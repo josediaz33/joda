@@ -6,7 +6,11 @@ import { formatInstantDate } from "@joda/ui/format/date";
 import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../api";
 import { Can } from "../Can";
-import { decantErrorMessage } from "../components/decants/decantErrors";
+import {
+  decantErrorMessage,
+  decantReadErrorMessage,
+  isStaleQueueError,
+} from "../components/decants/decantErrors";
 import {
   groupAvailability,
   lotLabel,
@@ -128,6 +132,11 @@ export default function Decants() {
     } else if (result.started.length === 1) {
       setStatus(`La orden ${orderRef(result.started[0]!)} quedó en curso.`);
     }
+    // La orden que falló por estar vieja deja de estar pendiente al releer: su error ya no se ve,
+    // así que se anuncia en la región de estado.
+    if (result.failed.some(({ cause }) => isStaleQueueError(cause))) {
+      setStatus("La cola se actualizó: otra persona tocó una o más órdenes.");
+    }
     // Si alguna falló, el frasco puede haber cambiado a medias: se relee siempre.
     try {
       await refresh();
@@ -138,12 +147,13 @@ export default function Decants() {
       ...result.started.map((order) => `decant-${order.id}-execute`),
       ...result.failed.map(({ order }) => `decant-${order.id}-start`),
       `decant-group-${group.sourceLotId}`,
+      "decant-title",
     ]);
   }
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
-      <h1 ref={headingRef} tabIndex={-1} className="font-display text-heading-lg">
+      <h1 id="decant-title" ref={headingRef} tabIndex={-1} className="font-display text-heading-lg">
         Fraccionamiento
       </h1>
       <p className="mt-2 max-w-2xl text-text-secondary">
@@ -155,7 +165,7 @@ export default function Decants() {
       {queue.isError && (
         <div className="mt-8">
           <p role="alert" className="text-error">
-            {decantErrorMessage(queue.error, "No se pudo consultar la cola de fraccionamiento.")}
+            {decantReadErrorMessage(queue.error)}
           </p>
           <Button className="mt-3" variant="outline" onClick={() => void queue.refetch()}>
             Reintentar

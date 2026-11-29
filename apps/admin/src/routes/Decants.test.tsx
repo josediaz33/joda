@@ -210,6 +210,16 @@ describe("RF-FRA-06 · la cola se agrupa por frasco de origen (WP-E07)", () => {
   });
 });
 
+describe("docs/security-spec.md §2.1 · leer la cola sin permiso (WP-E07)", () => {
+  it("un 404 al leer la cola dice que puede faltar el permiso, no que una orden quedó vieja", async () => {
+    renderFailingQueue(OPERATOR, apiError("NOT_FOUND", "No encontrado."));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "No se pudo consultar la cola de fraccionamiento: puede que ya no tengas permiso para verla.",
+    );
+  });
+});
+
 describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () => {
   it("«Iniciar» llama a start con la orden elegida y el foco pasa a «Ejecutar»", async () => {
     const user = userEvent.setup();
@@ -633,27 +643,58 @@ describe("RF-FRA-06 · un frasco sin código se distingue de otro (WP-E07; el lo
 });
 
 describe("RN-EST-03 · otra persona tocó la orden: la cola se relee sola (WP-E07)", () => {
-  it("un 409 al ejecutar relee la cola y la orden ya no ofrece «Ejecutar»", async () => {
+  it.each([
+    [
+      "CONFLICT_INVALID_TRANSITION",
+      "La orden ya no está en el estado esperado: otra persona pudo iniciarla, ejecutarla o cancelarla. La cola se actualizó.",
+    ],
+    [
+      "CONFLICT_ORDER_NOT_STARTED",
+      "La orden todavía no fue iniciada. Iniciala antes de ejecutarla. La cola se actualizó.",
+    ],
+    ["NOT_FOUND", "La orden no existe o ya no está disponible. La cola se actualizó."],
+  ])(
+    "un %s al ejecutar relee la cola y la orden ya no ofrece «Ejecutar»",
+    async (code, message) => {
+      const user = userEvent.setup();
+      renderQueue(OPERATOR, [group({ orders: [running] })]);
+      vi.mocked(api.executeDecantOrder).mockRejectedValueOnce(apiError(code, "texto de la API"));
+      await user.click(await screen.findByRole("button", { name: "Ejecutar orden #dddddddd" }));
+      const dialog = await screen.findByRole("dialog");
+      // Mientras este operador tenía el diálogo abierto, otro ya la ejecutó: la cola nueva no la trae.
+      vi.mocked(api.listDecantQueue).mockResolvedValue({ groups: [] });
+
+      await user.type(within(dialog).getByLabelText("Merma real (ml)"), "0,35");
+      await user.click(within(dialog).getByRole("button", { name: "Ejecutar orden" }));
+
+      expect((await within(dialog).findByRole("alert")).textContent).toBe(message);
+      await waitFor(() => expect(api.listDecantQueue).toHaveBeenCalledTimes(2));
+      await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+      expect(await screen.findByText("No hay órdenes de fraccionamiento pendientes.")).toBeTruthy();
+      expect(screen.queryByRole("button", { name: /Ejecutar orden/ })).toBeNull();
+    },
+  );
+
+  it("un 409 al iniciar anuncia que la cola se actualizó y lleva el foco al título si la orden desapareció", async () => {
     const user = userEvent.setup();
-    renderQueue(OPERATOR, [group({ orders: [running] })]);
-    vi.mocked(api.executeDecantOrder).mockRejectedValueOnce(
+    renderQueue(OPERATOR, [group({ orders: [pendingB] })]);
+    vi.mocked(api.startDecantOrder).mockRejectedValueOnce(
       apiError("CONFLICT_INVALID_TRANSITION", "texto de la API"),
     );
-    await user.click(await screen.findByRole("button", { name: "Ejecutar orden #dddddddd" }));
-    const dialog = await screen.findByRole("dialog");
-    // Mientras este operador tenía el diálogo abierto, otro ya la ejecutó: la cola nueva no la trae.
+    const start = await screen.findByRole("button", { name: "Iniciar orden #bbbbbbbb" });
+    // Otra persona ya la ejecutó: al releer, la orden no está.
     vi.mocked(api.listDecantQueue).mockResolvedValue({ groups: [] });
 
-    await user.type(within(dialog).getByLabelText("Merma real (ml)"), "0,35");
-    await user.click(within(dialog).getByRole("button", { name: "Ejecutar orden" }));
+    await user.click(start);
 
-    expect((await within(dialog).findByRole("alert")).textContent).toBe(
-      "La orden ya no está en el estado esperado: otra persona pudo iniciarla, ejecutarla o cancelarla. La cola se actualizó.",
+    await waitFor(() =>
+      expect(screen.getByRole("status").textContent).toBe(
+        "La cola se actualizó: otra persona tocó una o más órdenes.",
+      ),
     );
-    await waitFor(() => expect(api.listDecantQueue).toHaveBeenCalledTimes(2));
-    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
-    expect(await screen.findByText("No hay órdenes de fraccionamiento pendientes.")).toBeTruthy();
-    expect(screen.queryByRole("button", { name: /Ejecutar orden/ })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Fraccionamiento" })),
+    );
   });
 
   it("un error que no dice que la cola quedó vieja no la relee", async () => {

@@ -17,11 +17,16 @@ test.describe("el de depósito lleva una orden de fraccionamiento de la cola al 
   // Tras CADA corrida (también con --repeat-each): cierra lo que haya quedado y repone el granel
   // consumido con un ajuste, así el frasco de la muestra no se agota.
   test.afterEach(async () => {
-    try {
-      await drainSmokeDecantOrders();
-    } finally {
-      await restoreSmokeBulk();
+    // Si fallan las dos cosas, se informan las dos (la reposición no tapa el error del barrido).
+    const failures: string[] = [];
+    for (const cleanup of [drainSmokeDecantOrders, restoreSmokeBulk]) {
+      try {
+        await cleanup();
+      } catch (error) {
+        failures.push(String(error));
+      }
     }
+    if (failures.length > 0) throw new Error(failures.join(" | "));
   });
 
   test("ve la cola, inicia la orden, la ejecuta con la merma real que escribe y desaparece de la cola", async ({

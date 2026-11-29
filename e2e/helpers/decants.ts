@@ -89,7 +89,7 @@ export async function planSmokeDecantOrder(): Promise<{ orderId: string; sourceL
     // Por CÓDIGO: el texto lo escribe la API y puede cambiar.
     if (appCodeOf(error) === "CONFLICT_NO_BULK_AVAILABLE") {
       throw new Error(
-        `${String(error)} Ningún frasco de la muestra alcanza: corré \`pnpm dev:setup\` para reponer el entorno.`,
+        `${String(error)} Ningún frasco de la muestra alcanza: repetí el humo (el \`afterEach\` cierra la orden sobrante de una corrida cortada); si persiste, corré \`pnpm dev:setup\`.`,
       );
     }
     throw error;
@@ -144,6 +144,12 @@ export async function drainSmokeDecantOrders(): Promise<number> {
  * (`inventory.adjustment.create`, un movimiento `adjustment` más: el ledger es append-only y el
  * saldo neto de la corrida queda en cero). Así el humo se puede repetir sin agotar el frasco.
  * Se llama DESPUÉS de `drainSmokeDecantOrders`.
+ *
+ * Limitaciones conocidas: leer el saldo y ajustar NO es atómico, así que dos humos a la vez o
+ * alguien consumiendo ese lote a mano durante la corrida pueden hacer que se reponga de más (no
+ * aplica a CI, que corre uno solo sobre una base nueva). Y el ajuste positivo queda con
+ * `total_cost_pyg` NULL (correcto hoy: la capa de costo es de la salida, ADR-008): el motor de
+ * posteo (WP-H) tendrá que contemplar esos movimientos con los datos locales del humo.
  */
 export async function restoreSmokeBulk(): Promise<number> {
   const owner = await apiAs("owner");

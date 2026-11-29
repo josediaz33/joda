@@ -10,7 +10,7 @@ import {
 } from "./decantQueue";
 
 // WP-E07 · docs/domain-rules.md RN-FRA-02 (reserva = líquido + merma esperada) y
-// docs/domain-contracts.md §8.1 (`Quantity`: milésimas exactas, nunca `+` sobre number).
+// docs/domain-contracts.md §3.2 (`Quantity`: milésimas exactas, nunca `+` sobre number).
 
 function order(overrides: Partial<AdminDecantWorkOrder>): AdminDecantWorkOrder {
   return {

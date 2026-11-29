@@ -60,6 +60,14 @@ export function isStaleQueueError(cause: unknown): boolean {
   return code !== null && STALE_QUEUE_CODES.has(code);
 }
 
+/** El error de LEER la cola (no el de una acción): ahí un 404 es un permiso perdido, no una orden vieja. */
+export function decantReadErrorMessage(cause: unknown): string {
+  if (appCodeOf(cause) === "NOT_FOUND") {
+    return "No se pudo consultar la cola de fraccionamiento: puede que ya no tengas permiso para verla.";
+  }
+  return decantErrorMessage(cause, "No se pudo consultar la cola de fraccionamiento.");
+}
+
 /** El mensaje que ve el operador cuando una acción de fraccionamiento falla. */
 export function decantErrorMessage(cause: unknown, fallback: string): string {
   const code = appCodeOf(cause);
