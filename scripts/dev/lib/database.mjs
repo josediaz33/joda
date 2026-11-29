@@ -233,6 +233,38 @@ export async function seedReceivedLots(databaseUrl, { tenantId, createdBy, lots 
   });
 }
 
+/**
+ * El canal `presencial` y UN pedido borrador sin líneas, para colgarle órdenes de
+ * fraccionamiento (WP-E07). `inventory.decant.plan` exige una venta (RN-FRA-01) y todavía
+ * no hay API que cree canales (WP-C17b), así que el humo no puede armar un pedido por la
+ * API: esto es SQL, como el stock recibido. Idempotente; devuelve el id del pedido.
+ *
+ * @param {string} databaseUrl
+ * @param {{ tenantId: string; createdBy: string; code: string }} fixture
+ */
+export async function seedDecantFixtureSale(databaseUrl, { tenantId, createdBy, code }) {
+  return withSuperuser(databaseUrl, async (client) => {
+    await client.query(
+      `INSERT INTO app.sales_channels (tenant_id, code, name)
+       VALUES ($1, 'presencial', 'Presencial')
+       ON CONFLICT (tenant_id, code) DO NOTHING`,
+      [tenantId],
+    );
+    const existing = await client.query(
+      "SELECT id FROM app.sale_orders WHERE tenant_id = $1 AND code = $2",
+      [tenantId, code],
+    );
+    if (existing.rowCount && existing.rowCount > 0) return existing.rows[0].id;
+    const inserted = await client.query(
+      `INSERT INTO app.sale_orders (tenant_id, channel_id, code, created_by)
+       SELECT $1, id, $2, $3 FROM app.sales_channels WHERE tenant_id = $1 AND code = 'presencial'
+       RETURNING id`,
+      [tenantId, code, createdBy],
+    );
+    return inserted.rows[0].id;
+  });
+}
+
 /** @param {string} databaseUrl */
 export async function findTenantId(databaseUrl) {
   return withSuperuser(databaseUrl, async (client) => {

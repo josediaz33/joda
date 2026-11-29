@@ -17,6 +17,7 @@ vi.mock("./api", () => ({
     confirmEnroll: vi.fn(),
     verify: vi.fn(),
     listProducts: vi.fn(),
+    listDecantQueue: vi.fn(),
   },
 }));
 
@@ -110,6 +111,29 @@ describe("docs/security-spec.md §3.4 · permisos de presentación (WP-E04)", ()
     expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Sourcing" })).toBeNull();
     await waitFor(() => expect(window.location.pathname).toBe("/"));
+  });
+
+  it("sin inventory.stock:read no ve el enlace de fraccionamiento y una URL directa vuelve al inicio (WP-E07)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["catalog.product:read"],
+    });
+    renderApp("/fraccionamiento");
+
+    expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Fraccionamiento" })).toBeNull();
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(api.listDecantQueue).not.toHaveBeenCalled();
+  });
+
+  it("con inventory.stock:read ve el enlace de fraccionamiento (WP-E07)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["inventory.stock:read"],
+    });
+    renderApp("/");
+
+    expect(await screen.findByRole("link", { name: "Fraccionamiento" })).toBeTruthy();
   });
 
   it("con permiso de lectura del catálogo ve el enlace de categorías", async () => {
