@@ -1,0 +1,170 @@
+import { DECANT_FIXTURE_SALE_CODE } from "../../scripts/dev/lib/sampleData.mjs";
+import { apiAs } from "./api";
+
+type Api = Awaited<ReturnType<typeof apiAs>>;
+
+interface QueueOrder {
+  id: string;
+  saleOrderId: string | null;
+  status: "pending" | "in_progress";
+}
+
+/** El decant más chico de la muestra de Layton: lo que el humo fracciona (gasta ~5 ml; `restoreSmokeBulk` los repone). */
+const DECANT_SKU = "LAYTON-DECANT-5";
+const LAYTON_NAME = "Layton — Parfums de Marly";
+
+/** La referencia corta con la que el admin nombra una orden (`#` y los 8 primeros caracteres del id). */
+export function orderRef(orderId: string): string {
+  return `#${orderId.slice(0, 8)}`;
+}
+
+/** El pedido borrador que `pnpm dev:setup` siembra para colgarle órdenes del humo (scripts/dev/lib/database.mjs). */
+async function fixtureSaleId(owner: Api): Promise<string> {
+  let cursor: string | undefined;
+  do {
+    const page: {
+      items: Array<{ id: string; code: string }>;
+      nextCursor: string | null;
+    } = await owner.query("sales.order.list", { limit: 100, ...(cursor ? { cursor } : {}) });
+    const sale = page.items.find((item) => item.code === DECANT_FIXTURE_SALE_CODE);
+    if (sale) return sale.id;
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  throw new Error(
+    `No existe el pedido ${DECANT_FIXTURE_SALE_CODE}: corré \`pnpm dev:setup\` (o \`pnpm dev:seed\`).`,
+  );
+}
+
+async function decantVariantId(owner: Api): Promise<string> {
+  const found: { items: Array<{ id: string; name: string }> } = await owner.query(
+    "catalog.product.list",
+    { kind: "perfume", limit: 100 },
+  );
+  const layton = found.items.find((product) => product.name === LAYTON_NAME);
+  if (!layton) throw new Error(`No existe «${LAYTON_NAME}» en el catálogo de muestra.`);
+  const variants: Array<{ id: string; sku: string }> = await owner.query("catalog.variant.list", {
+    productId: layton.id,
+  });
+  const variant = variants.find((item) => item.sku === DECANT_SKU);
+  if (!variant) throw new Error(`No existe la variante ${DECANT_SKU} en el catálogo de muestra.`);
+  return variant.id;
+}
+
+/** El saldo (ml) que llevaba el lote de origen cuando el humo lo usó por primera vez en esta corrida. */
+const bulkBefore = new Map<string, number>();
+
+async function lotOnHand(owner: Api, lotId: string): Promise<number> {
+  const history: { lot: { onHand: number } } = await owner.query("inventory.lot.history", {
+    lotId,
+  });
+  return history.lot.onHand;
+}
+
+/** El código estable de un error de la API (`TrpcCallError.code`, scripts/dev/lib/trpcClient.mjs). */
+function appCodeOf(error: unknown): string | null {
+  if (typeof error !== "object" || error === null || !("code" in error)) return null;
+  return typeof error.code === "string" ? error.code : null;
+}
+
+/**
+ * Planifica por la API una orden de fraccionamiento de 1 decant de 5 ml de Layton, colgada
+ * del pedido del humo, y devuelve su id y el lote de granel de origen.
+ *
+ * ACOPLAMIENTO CON WP-C19 (#118, Bloque 1): es el ÚNICO lugar del humo que llama a
+ * `inventory.decant.plan`, con `saleOrderId`. C19 lo cambia a `saleOrderLineId` (.strict():
+ * 400), exige la venta en `awaiting_payment` o `paid` (el borrador sin líneas `DEV-FRACC-01`
+ * deja de servir: también cambia la SIEMBRA de scripts/dev) y su índice por línea hace que una
+ * orden ejecutada ocupe la línea (cada corrida necesitará una línea nueva). Ver WP-E07c.
+ */
+export async function planSmokeDecantOrder(): Promise<{ orderId: string; sourceLotId: string }> {
+  const owner = await apiAs("owner");
+  let planned: { order: { id: string; sourceLotId: string } };
+  try {
+    planned = await owner.mutation("inventory.decant.plan", {
+      saleOrderId: await fixtureSaleId(owner),
+      targetVariantId: await decantVariantId(owner),
+      qtyUnits: 1,
+    });
+  } catch (error) {
+    // Por CÓDIGO: el texto lo escribe la API y puede cambiar.
+    if (appCodeOf(error) === "CONFLICT_NO_BULK_AVAILABLE") {
+      throw new Error(
+        `${String(error)} Ningún frasco de la muestra alcanza: repetí el humo (el \`afterEach\` cierra la orden sobrante de una corrida cortada); si persiste, corré \`pnpm dev:setup\`.`,
+      );
+    }
+    throw error;
+  }
+  const { id: orderId, sourceLotId } = planned.order;
+  // `plan` no consume: este es el saldo de antes de ejecutar. `restoreSmokeBulk` repone la diferencia.
+  if (!bulkBefore.has(sourceLotId)) {
+    bulkBefore.set(sourceLotId, await lotOnHand(owner, sourceLotId));
+  }
+  return { orderId, sourceLotId };
+}
+
+/**
+ * Deja la cola como estaba: ejecuta (merma real 0) las órdenes que el humo planificó y no
+ * terminó, para que no queden reservando granel. No hay cancelación todavía (WP-C13c); cuando
+ * exista, esto pasa a cancelar. Idempotente, y barre también lo que dejó una corrida cortada.
+ * Una orden que falla no corta el barrido: se juntan los errores y se lanza uno al final.
+ */
+export async function drainSmokeDecantOrders(): Promise<number> {
+  const owner = await apiAs("owner");
+  const saleId = await fixtureSaleId(owner);
+  const queue: { groups: Array<{ orders: QueueOrder[] }> } = await owner.query(
+    "inventory.decant.list",
+    {},
+  );
+  let drained = 0;
+  const failures: string[] = [];
+  for (const group of queue.groups) {
+    for (const order of group.orders) {
+      if (order.saleOrderId !== saleId) continue;
+      try {
+        if (order.status === "pending") {
+          await owner.mutation("inventory.decant.start", { workOrderId: order.id });
+        }
+        await owner.mutation("inventory.decant.execute", { workOrderId: order.id, wasteActual: 0 });
+        drained++;
+      } catch (error) {
+        failures.push(`${orderRef(order.id)}: ${String(error)}`);
+      }
+    }
+  }
+  if (failures.length > 0) {
+    throw new Error(
+      `No se pudieron cerrar ${failures.length} órdenes del humo: ${failures.join(" | ")}`,
+    );
+  }
+  return drained;
+}
+
+/**
+ * Repone el granel que el humo consumió (líquido y merma) con un ajuste positivo del ledger
+ * (`inventory.adjustment.create`, un movimiento `adjustment` más: el ledger es append-only y el
+ * saldo neto de la corrida queda en cero). Así el humo se puede repetir sin agotar el frasco.
+ * Se llama DESPUÉS de `drainSmokeDecantOrders`.
+ *
+ * Limitaciones conocidas: leer el saldo y ajustar NO es atómico, así que dos humos a la vez o
+ * alguien consumiendo ese lote a mano durante la corrida pueden hacer que se reponga de más (no
+ * aplica a CI, que corre uno solo sobre una base nueva). Y el ajuste positivo queda con
+ * `total_cost_pyg` NULL (correcto hoy: la capa de costo es de la salida, ADR-008): el motor de
+ * posteo (WP-H) tendrá que contemplar esos movimientos con los datos locales del humo.
+ */
+export async function restoreSmokeBulk(): Promise<number> {
+  const owner = await apiAs("owner");
+  let restored = 0;
+  for (const [lotId, before] of bulkBefore) {
+    const consumed = Math.round((before - (await lotOnHand(owner, lotId))) * 1000) / 1000;
+    if (consumed > 0) {
+      await owner.mutation("inventory.adjustment.create", {
+        lotId,
+        qty: consumed,
+        reason: "Humo e2e: reposición del granel consumido",
+      });
+      restored += consumed;
+    }
+  }
+  bulkBefore.clear();
+  return restored;
+}

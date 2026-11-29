@@ -12,6 +12,9 @@ import {
   mfaActionOutput,
   staffLogoutOutput,
   staffSessionRefreshOutput,
+  listDecantOrdersOutput,
+  adminDecantWorkOrderSchema,
+  executeDecantOutput,
   type ListProductsInput,
   type CreateProductInput,
   type UpdateProductInput,
@@ -23,6 +26,8 @@ import {
   type SetVariantVisibilityInput,
   type UpdateVariantInput,
   type StaffLoginInput,
+  type StartDecantInput,
+  type ExecuteDecantInput,
 } from "@joda/contracts";
 
 // La cookie __Host-joda_a es httpOnly: fetch la envía, JavaScript nunca la lee.
@@ -70,6 +75,13 @@ export const api = {
     adminVariantSchema.parse(await trpc.mutation("catalog.variant.create", input)),
   updateVariant: async (input: UpdateVariantInput) =>
     adminVariantSchema.parse(await trpc.mutation("catalog.variant.update", input)),
+  // WP-E07. La cola de fraccionamiento ya llega agrupada por frasco de origen (RF-FRA-06).
+  listDecantQueue: async () =>
+    listDecantOrdersOutput.parse(await trpc.query("inventory.decant.list", {})),
+  startDecantOrder: async (input: StartDecantInput) =>
+    adminDecantWorkOrderSchema.parse(await trpc.mutation("inventory.decant.start", input)),
+  executeDecantOrder: async (input: ExecuteDecantInput) =>
+    executeDecantOutput.parse(await trpc.mutation("inventory.decant.execute", input)),
   uploadProductMedia: async (input: { productId: string; file: File; altText: string }) => {
     const body = new FormData();
     // C09 lee los campos al recibir el archivo: deben preceder a `file`.

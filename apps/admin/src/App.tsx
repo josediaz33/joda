@@ -13,6 +13,7 @@ const CatalogPreview = lazy(() => import("./routes/CatalogPreview"));
 const Categories = lazy(() => import("./routes/Categories"));
 const Accounting = lazy(() => import("./routes/Accounting"));
 const Sourcing = lazy(() => import("./routes/Sourcing"));
+const Decants = lazy(() => import("./routes/Decants"));
 
 function Loading() {
   return <main className="p-8 text-text-secondary">Cargando…</main>;
@@ -72,6 +73,9 @@ function SessionBoundary() {
               <Link to="/vista-catalogo">Catálogo</Link>
               <Link to="/categorias">Categorías</Link>
             </Can>
+            <Can perform="inventory.stock:read">
+              <Link to="/fraccionamiento">Fraccionamiento</Link>
+            </Can>
             <Can perform="accounting.journal:read">
               <Link to="/contabilidad">Contabilidad</Link>
             </Can>
@@ -115,6 +119,14 @@ function SessionBoundary() {
             element={
               <Guard perform="catalog.product:read">
                 <Categories />
+              </Guard>
+            }
+          />
+          <Route
+            path="/fraccionamiento"
+            element={
+              <Guard perform="inventory.stock:read">
+                <Decants />
               </Guard>
             }
           />

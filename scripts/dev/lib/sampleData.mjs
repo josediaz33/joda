@@ -1,4 +1,4 @@
-import { findStaffId, findTenantId, seedReceivedLots } from "./database.mjs";
+import { findStaffId, findTenantId, seedDecantFixtureSale, seedReceivedLots } from "./database.mjs";
 import { DEV_USERS, devUserFor } from "./devUsers.mjs";
 import { log } from "./process.mjs";
 import { createTrpcClient, signInWithMfa } from "./trpcClient.mjs";
@@ -13,6 +13,9 @@ import { createTrpcClient, signInWithMfa } from "./trpcClient.mjs";
 // Re-ejecutable: cada paso busca antes de crear.
 
 const USD_FX = 7300;
+
+/** Código del pedido borrador al que cuelgan las órdenes de fraccionamiento del humo (e2e/helpers/decants.ts). */
+export const DECANT_FIXTURE_SALE_CODE = "DEV-FRACC-01";
 
 /**
  * @typedef {{ ml: number; pricePyg: string }} DecantSize
@@ -358,6 +361,13 @@ export async function seedSampleData({ apiUrl, databaseUrl }) {
         unitLandedCostPyg: WATCH.stock.unitLandedCostPyg,
       },
     ],
+  });
+
+  // --- Pedido para las órdenes de fraccionamiento del humo (SQL: no hay API de canales, WP-C17b) ---
+  await seedDecantFixtureSale(databaseUrl, {
+    tenantId,
+    createdBy: ownerStaffId,
+    code: DECANT_FIXTURE_SALE_CODE,
   });
 
   // --- Inventario por la API ----------------------------------------------

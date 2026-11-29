@@ -17,6 +17,7 @@ vi.mock("./api", () => ({
     confirmEnroll: vi.fn(),
     verify: vi.fn(),
     listProducts: vi.fn(),
+    listDecantQueue: vi.fn(),
   },
 }));
 
@@ -110,6 +111,71 @@ describe("docs/security-spec.md §3.4 · permisos de presentación (WP-E04)", ()
     expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Sourcing" })).toBeNull();
     await waitFor(() => expect(window.location.pathname).toBe("/"));
+  });
+
+  it("sin inventory.stock:read no ve el enlace de fraccionamiento y una URL directa vuelve al inicio (WP-E07)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["catalog.product:read"],
+    });
+    renderApp("/fraccionamiento");
+
+    expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Fraccionamiento" })).toBeNull();
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(api.listDecantQueue).not.toHaveBeenCalled();
+  });
+
+  it("con inventory.stock:read ve el enlace de fraccionamiento (WP-E07)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["inventory.stock:read"],
+    });
+    renderApp("/");
+
+    expect(await screen.findByRole("link", { name: "Fraccionamiento" })).toBeTruthy();
+  });
+
+  it("con solo inventory.stock:read abre /fraccionamiento, ve la cola y no ve cómo iniciar ni ejecutar (WP-E07)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["inventory.stock:read"],
+    });
+    vi.mocked(api.listDecantQueue).mockResolvedValue({
+      groups: [
+        {
+          sourceLotId: "11111111-1111-4111-a111-111111111111",
+          sourceLotCode: "LAYTON-FRASCO-1",
+          openedAt: null,
+          onHandMl: 125,
+          committedMl: 10.2,
+          orders: [
+            {
+              id: "aaaaaaaa-0000-4000-a000-000000000001",
+              saleOrderId: null,
+              sourceLotId: "11111111-1111-4111-a111-111111111111",
+              targetVariantId: "22222222-2222-4222-a222-222222222222",
+              qtyUnits: 1,
+              mlPerUnit: 10,
+              mlExpected: 10,
+              wasteExpected: 0.2,
+              wasteActual: null,
+              status: "pending",
+              executedBy: null,
+              executedAt: null,
+              createdAt: "2026-10-01T12:00:00.000Z",
+              createdBy: null,
+            },
+          ],
+        },
+      ],
+    });
+    renderApp("/fraccionamiento");
+
+    expect(await screen.findByRole("heading", { name: "Frasco LAYTON-FRASCO-1" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/fraccionamiento");
+    expect(screen.queryByRole("button", { name: /Iniciar/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Ejecutar/ })).toBeNull();
   });
 
   it("con permiso de lectura del catálogo ve el enlace de categorías", async () => {
