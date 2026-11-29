@@ -9,7 +9,7 @@ interface QueueOrder {
   status: "pending" | "in_progress";
 }
 
-/** El decant más chico de la muestra de Layton: lo que el humo fracciona (gasta ~5 ml de un frasco de 125). */
+/** El decant más chico de la muestra de Layton: lo que el humo fracciona (gasta ~5 ml; `restoreSmokeBulk` los repone). */
 const DECANT_SKU = "LAYTON-DECANT-5";
 const LAYTON_NAME = "Layton — Parfums de Marly";
 
@@ -50,35 +50,63 @@ async function decantVariantId(owner: Api): Promise<string> {
   return variant.id;
 }
 
+/** El saldo (ml) que llevaba el lote de origen cuando el humo lo usó por primera vez en esta corrida. */
+const bulkBefore = new Map<string, number>();
+
+async function lotOnHand(owner: Api, lotId: string): Promise<number> {
+  const history: { lot: { onHand: number } } = await owner.query("inventory.lot.history", {
+    lotId,
+  });
+  return history.lot.onHand;
+}
+
+/** El código estable de un error de la API (`TrpcCallError.code`, scripts/dev/lib/trpcClient.mjs). */
+function appCodeOf(error: unknown): string | null {
+  if (typeof error !== "object" || error === null || !("code" in error)) return null;
+  return typeof error.code === "string" ? error.code : null;
+}
+
 /**
  * Planifica por la API una orden de fraccionamiento de 1 decant de 5 ml de Layton, colgada
- * del pedido del humo, y devuelve su id. Es el ÚNICO lugar del humo que llama a
- * `inventory.decant.plan`: si cambia su entrada (WP-C19 pasa a recibir la línea de venta),
- * se ajusta acá.
+ * del pedido del humo, y devuelve su id y el lote de granel de origen.
+ *
+ * ACOPLAMIENTO CON WP-C19 (#118, Bloque 1): es el ÚNICO lugar del humo que llama a
+ * `inventory.decant.plan`, con `saleOrderId`. C19 lo cambia a `saleOrderLineId` (.strict():
+ * 400), exige la venta en `awaiting_payment` o `paid` (el borrador sin líneas `DEV-FRACC-01`
+ * deja de servir: también cambia la SIEMBRA de scripts/dev) y su índice por línea hace que una
+ * orden ejecutada ocupe la línea (cada corrida necesitará una línea nueva). Ver WP-E07c.
  */
-export async function planSmokeDecantOrder(): Promise<string> {
+export async function planSmokeDecantOrder(): Promise<{ orderId: string; sourceLotId: string }> {
   const owner = await apiAs("owner");
+  let planned: { order: { id: string; sourceLotId: string } };
   try {
-    const planned: { order: { id: string } } = await owner.mutation("inventory.decant.plan", {
+    planned = await owner.mutation("inventory.decant.plan", {
       saleOrderId: await fixtureSaleId(owner),
       targetVariantId: await decantVariantId(owner),
       qtyUnits: 1,
     });
-    return planned.order.id;
   } catch (error) {
-    if (error instanceof Error && error.message.includes("granel")) {
+    // Por CÓDIGO: el texto lo escribe la API y puede cambiar.
+    if (appCodeOf(error) === "CONFLICT_NO_BULK_AVAILABLE") {
       throw new Error(
-        `${error.message} El frasco de Layton de la muestra se gastó con corridas anteriores: corré \`pnpm dev:setup\` para reponerlo.`,
+        `${String(error)} Ningún frasco de la muestra alcanza: corré \`pnpm dev:setup\` para reponer el entorno.`,
       );
     }
     throw error;
   }
+  const { id: orderId, sourceLotId } = planned.order;
+  // `plan` no consume: este es el saldo de antes de ejecutar. `restoreSmokeBulk` repone la diferencia.
+  if (!bulkBefore.has(sourceLotId)) {
+    bulkBefore.set(sourceLotId, await lotOnHand(owner, sourceLotId));
+  }
+  return { orderId, sourceLotId };
 }
 
 /**
  * Deja la cola como estaba: ejecuta (merma real 0) las órdenes que el humo planificó y no
  * terminó, para que no queden reservando granel. No hay cancelación todavía (WP-C13c); cuando
  * exista, esto pasa a cancelar. Idempotente, y barre también lo que dejó una corrida cortada.
+ * Una orden que falla no corta el barrido: se juntan los errores y se lanza uno al final.
  */
 export async function drainSmokeDecantOrders(): Promise<number> {
   const owner = await apiAs("owner");
@@ -88,15 +116,49 @@ export async function drainSmokeDecantOrders(): Promise<number> {
     {},
   );
   let drained = 0;
+  const failures: string[] = [];
   for (const group of queue.groups) {
     for (const order of group.orders) {
       if (order.saleOrderId !== saleId) continue;
-      if (order.status === "pending") {
-        await owner.mutation("inventory.decant.start", { workOrderId: order.id });
+      try {
+        if (order.status === "pending") {
+          await owner.mutation("inventory.decant.start", { workOrderId: order.id });
+        }
+        await owner.mutation("inventory.decant.execute", { workOrderId: order.id, wasteActual: 0 });
+        drained++;
+      } catch (error) {
+        failures.push(`${orderRef(order.id)}: ${String(error)}`);
       }
-      await owner.mutation("inventory.decant.execute", { workOrderId: order.id, wasteActual: 0 });
-      drained++;
     }
   }
+  if (failures.length > 0) {
+    throw new Error(
+      `No se pudieron cerrar ${failures.length} órdenes del humo: ${failures.join(" | ")}`,
+    );
+  }
   return drained;
+}
+
+/**
+ * Repone el granel que el humo consumió (líquido y merma) con un ajuste positivo del ledger
+ * (`inventory.adjustment.create`, un movimiento `adjustment` más: el ledger es append-only y el
+ * saldo neto de la corrida queda en cero). Así el humo se puede repetir sin agotar el frasco.
+ * Se llama DESPUÉS de `drainSmokeDecantOrders`.
+ */
+export async function restoreSmokeBulk(): Promise<number> {
+  const owner = await apiAs("owner");
+  let restored = 0;
+  for (const [lotId, before] of bulkBefore) {
+    const consumed = Math.round((before - (await lotOnHand(owner, lotId))) * 1000) / 1000;
+    if (consumed > 0) {
+      await owner.mutation("inventory.adjustment.create", {
+        lotId,
+        qty: consumed,
+        reason: "Humo e2e: reposición del granel consumido",
+      });
+      restored += consumed;
+    }
+  }
+  bulkBefore.clear();
+  return restored;
 }

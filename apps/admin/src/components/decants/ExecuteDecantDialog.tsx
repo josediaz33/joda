@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import {
   executeDecantInput,
   type AdminDecantWorkOrder,
@@ -17,8 +17,8 @@ import { formatPyg } from "@joda/ui/format/money";
 import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../../api";
 import { Can } from "../../Can";
-import { decantErrorMessage } from "./decantErrors";
-import { orderRef } from "./decantQueue";
+import { decantErrorMessage, isStaleQueueError } from "./decantErrors";
+import { lotLabel, orderRef } from "./decantQueue";
 
 // Ejecutar una orden de fraccionamiento (WP-E07, RN-FRA-03, RN-FRA-05). La merma real es
 // OBLIGATORIA y el campo NO se precarga: la esperada es una pista al lado, nunca un valor
@@ -65,13 +65,16 @@ export function ExecuteDecantDialog({
   group,
   onClose,
   onExecuted,
+  onStale,
   onCloseFocus,
 }: {
   order: AdminDecantWorkOrder;
-  group: Pick<DecantQueueGroup, "sourceLotCode">;
+  group: Pick<DecantQueueGroup, "sourceLotCode" | "sourceLotId">;
   onClose: () => void;
   /** La orden ya se ejecutó: la cola se relee, pero el diálogo sigue abierto con el resultado. */
   onExecuted: (result: ExecuteDecantOutput) => void;
+  /** La API dijo que la cola quedó vieja (otra persona tocó la orden): hay que releerla. */
+  onStale: () => void;
   onCloseFocus: () => void;
 }) {
   const [waste, setWaste] = useState("");
@@ -80,7 +83,8 @@ export function ExecuteDecantDialog({
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<ExecuteDecantOutput | null>(null);
   const ref = orderRef(order);
-  const lot = group.sourceLotCode ?? "sin código";
+  const lot = lotLabel(group);
+  const wasteRef = useRef<HTMLInputElement>(null);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -88,6 +92,7 @@ export function ExecuteDecantDialog({
     const parsed = parseWasteActual(waste, order.id);
     if (!parsed.ok) {
       setFieldError(parsed.message);
+      wasteRef.current?.focus();
       return;
     }
     setFieldError("");
@@ -100,6 +105,7 @@ export function ExecuteDecantDialog({
       onExecuted(output);
     } catch (cause) {
       setError(decantErrorMessage(cause, "No se pudo ejecutar la orden. Intentá de nuevo."));
+      if (isStaleQueueError(cause)) onStale();
     } finally {
       setSubmitting(false);
     }
@@ -109,7 +115,9 @@ export function ExecuteDecantDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose();
+        // Mientras se envía no se puede cerrar: se perdería el resultado (o el error) de una
+        // ejecución que sigue en curso en el servidor.
+        if (!open && !submitting) onClose();
       }}
     >
       <DialogContent
@@ -174,6 +182,7 @@ export function ExecuteDecantDialog({
                   Merma real (ml)
                 </label>
                 <input
+                  ref={wasteRef}
                   id="decant-waste-actual"
                   name="wasteActual"
                   type="text"
@@ -194,8 +203,7 @@ export function ExecuteDecantDialog({
                 />
                 <p id="decant-waste-hint" className="mt-1 text-sm text-text-secondary">
                   Merma esperada: {ml(order.wasteExpected)} (solo una referencia; declará la que
-                  realmente se perdió al trasvasar). El fondo no recuperable y la evaporación se
-                  registran aparte.
+                  realmente se perdió al trasvasar).
                 </p>
                 {fieldError && (
                   <p id="decant-waste-error" role="alert" className="mt-1 text-sm text-error">
@@ -209,7 +217,7 @@ export function ExecuteDecantDialog({
                 </p>
               )}
               <div className="flex justify-end gap-2">
-                <Button type="button" variant="outline" onClick={onClose}>
+                <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
                   Cancelar
                 </Button>
                 <Button type="submit" disabled={submitting}>

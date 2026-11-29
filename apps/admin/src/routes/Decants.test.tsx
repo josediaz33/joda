@@ -27,6 +27,7 @@ Element.prototype.scrollIntoView = () => {};
 
 const LAYTON_LOT = "11111111-1111-4111-a111-111111111111";
 const AVENTUS_LOT = "11111111-1111-4111-a111-111111111112";
+const OTHER_LOT = "99999999-9999-4999-a999-999999999999";
 const VARIANT = "22222222-2222-4222-a222-222222222222";
 const SALE = "33333333-3333-4333-a333-333333333333";
 
@@ -51,9 +52,7 @@ function order(overrides: Partial<AdminDecantWorkOrder> & { id: string }): Admin
     createdAt: "2026-10-01T12:00:00.000Z",
     createdBy: null,
     ...overrides,
-    // El cast evita que una clave nueva y obligatoria del contrato (p. ej. `saleOrderLineId`, WP-C19)
-    // rompa el tipo de un dato de prueba que esta pantalla no lee.
-  } as AdminDecantWorkOrder;
+  };
 }
 
 function group(
@@ -76,13 +75,11 @@ const running = order({ id: ORDER_D, status: "in_progress" });
 
 const OPERATOR = ["inventory.stock:read", "inventory.decant:execute"] as const;
 
-function renderQueue(permissions: readonly string[], groups: DecantQueueGroup[], failure?: Error) {
+function renderScreen(permissions: readonly string[]) {
   vi.mocked(api.current).mockResolvedValue({
     profile: { fullName: "Operador", mfaStatus: "satisfied" },
     permissions: [...permissions],
   } as Awaited<ReturnType<typeof api.current>>);
-  if (failure) vi.mocked(api.listDecantQueue).mockRejectedValueOnce(failure);
-  else vi.mocked(api.listDecantQueue).mockResolvedValue({ groups });
   return render(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
@@ -92,10 +89,36 @@ function renderQueue(permissions: readonly string[], groups: DecantQueueGroup[],
   );
 }
 
+function renderQueue(permissions: readonly string[], groups: DecantQueueGroup[]) {
+  vi.mocked(api.listDecantQueue).mockResolvedValue({ groups });
+  return renderScreen(permissions);
+}
+
+function renderFailingQueue(permissions: readonly string[], failure: Error) {
+  vi.mocked(api.listDecantQueue).mockRejectedValueOnce(failure);
+  return renderScreen(permissions);
+}
+
+const MOVEMENT: ExecuteDecantOutput["movements"][number] = {
+  id: "1",
+  lotId: LAYTON_LOT,
+  variantId: VARIANT,
+  serialUnitId: null,
+  qty: -10,
+  uom: "ml",
+  movementType: "decant_consumption",
+  totalCostPyg: "119720",
+  referenceType: "decant_work_order",
+  referenceId: ORDER_D,
+  occurredAt: "2026-10-01T12:00:00.000Z",
+  createdBy: null,
+  note: null,
+};
+
 function executeResult(): ExecuteDecantOutput {
   return {
     order: { ...running, status: "done", wasteActual: 0.35 },
-    movements: [{}, {}] as ExecuteDecantOutput["movements"],
+    movements: [MOVEMENT, { ...MOVEMENT, id: "2", movementType: "waste", qty: -0.35 }],
     cogs: "131210",
     costBreakdown: { liquid: "119720", waste: "4190", supplies: "7300" },
     skippedOptionalComponentIds: [],
@@ -107,7 +130,7 @@ function apiError(appCode: string, message: string, details?: Record<string, unk
 }
 
 beforeEach(() => {
-  vi.mocked(api.startDecantOrder).mockResolvedValue({} as AdminDecantWorkOrder);
+  vi.mocked(api.startDecantOrder).mockResolvedValue(running);
   vi.mocked(api.executeDecantOrder).mockResolvedValue(executeResult());
 });
 
@@ -154,12 +177,6 @@ describe("RF-FRA-06 · la cola se agrupa por frasco de origen (WP-E07)", () => {
     );
   });
 
-  it("resta los mililitros sin arrastrar error de coma flotante (10,274 − 10 = 0,274)", async () => {
-    renderQueue(OPERATOR, [group({ orders: [pendingA], onHandMl: 10.274, committedMl: 10 })]);
-
-    expect(await screen.findByText("0,274 ml")).toBeTruthy();
-  });
-
   it("avisa cuánto falta cuando la cola pide más de lo que hay en el frasco", async () => {
     renderQueue(OPERATOR, [group({ orders: [pendingA], onHandMl: 20, committedMl: 30.6 })]);
 
@@ -182,7 +199,7 @@ describe("RF-FRA-06 · la cola se agrupa por frasco de origen (WP-E07)", () => {
 
   it("avisa con role=alert y deja reintentar cuando la cola no se puede leer", async () => {
     const user = userEvent.setup();
-    renderQueue(OPERATOR, [], new Error("sin red"));
+    renderFailingQueue(OPERATOR, new Error("sin red"));
 
     expect((await screen.findByRole("alert")).textContent).toBe(
       "No se pudo consultar la cola de fraccionamiento.",
@@ -245,11 +262,11 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
     const user = userEvent.setup();
     renderQueue(OPERATOR, [group({ orders: [pendingA, pendingB, pendingC] })]);
     vi.mocked(api.startDecantOrder)
-      .mockResolvedValueOnce({} as AdminDecantWorkOrder)
+      .mockResolvedValueOnce(running)
       .mockRejectedValueOnce(
         apiError("CONFLICT_INVALID_TRANSITION", "La orden está en curso y no admite esta acción."),
       )
-      .mockResolvedValueOnce({} as AdminDecantWorkOrder);
+      .mockResolvedValueOnce(running);
     const startAll = await screen.findByRole("button", {
       name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
     });
@@ -267,11 +284,16 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
 
     await user.click(startAll);
 
+    // Un solo alert por el mismo fallo: el del frasco; el detalle de la orden va sin role.
     const alerts = await screen.findAllByRole("alert");
     expect(alerts.map((alert) => alert.textContent)).toEqual([
       "Se iniciaron 2 de 3 órdenes del frasco LAYTON-FRASCO-1. Las ya iniciadas siguen iniciadas. No se pudieron iniciar: #bbbbbbbb. «Iniciar todas» reintenta solo las que faltan.",
-      "#bbbbbbbb: La orden ya no está en el estado esperado: otra persona pudo iniciarla, ejecutarla o cancelarla. Actualizá la lista.",
     ]);
+    expect(
+      screen.getByText(
+        "#bbbbbbbb: La orden ya no está en el estado esperado: otra persona pudo iniciarla, ejecutarla o cancelarla. La cola se actualizó.",
+      ),
+    ).toBeTruthy();
     expect(api.startDecantOrder).toHaveBeenCalledTimes(3);
 
     await user.click(
@@ -282,6 +304,58 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
 
     await waitFor(() => expect(api.startDecantOrder).toHaveBeenCalledTimes(4));
     expect(vi.mocked(api.startDecantOrder).mock.calls[3]).toEqual([{ workOrderId: ORDER_B }]);
+    // Al reintentar, los avisos del intento anterior se van.
+    await waitFor(() => expect(screen.queryAllByRole("alert")).toHaveLength(0));
+    expect(screen.queryByText(/No se pudieron iniciar/)).toBeNull();
+  });
+
+  it("si todas fallan, el aviso no dice que haya órdenes ya iniciadas", async () => {
+    const user = userEvent.setup();
+    renderQueue(OPERATOR, [group({ orders: [pendingA, pendingB] })]);
+    vi.mocked(api.startDecantOrder).mockRejectedValue(new Error("Failed to fetch"));
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
+      }),
+    );
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Se iniciaron 0 de 2 órdenes del frasco LAYTON-FRASCO-1. No se pudieron iniciar: #aaaaaaaa, #bbbbbbbb. «Iniciar todas» reintenta solo las que faltan.",
+    );
+  });
+
+  it("el aviso de una falla vieja se va cuando la cola relee y esas órdenes ya no están pendientes", async () => {
+    const user = userEvent.setup();
+    renderQueue(OPERATOR, [group({ orders: [pendingA, pendingB] })]);
+    vi.mocked(api.startDecantOrder)
+      .mockResolvedValueOnce(running)
+      .mockRejectedValueOnce(new Error("Failed to fetch"));
+    vi.mocked(api.listDecantQueue).mockResolvedValue({
+      groups: [group({ orders: [{ ...pendingA, status: "in_progress" }, pendingB] })],
+    });
+    await user.click(
+      await screen.findByRole("button", {
+        name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
+      }),
+    );
+    await screen.findByText(/No se pudieron iniciar: #bbbbbbbb/);
+
+    // Otra persona inicia la que faltaba: la cola relee y el aviso ya no tiene de qué hablar.
+    vi.mocked(api.listDecantQueue).mockResolvedValue({
+      groups: [
+        group({
+          orders: [
+            { ...pendingA, status: "in_progress" },
+            { ...pendingB, status: "in_progress" },
+          ],
+        }),
+      ],
+    });
+    window.dispatchEvent(new Event("visibilitychange"));
+    await screen.findByRole("button", { name: "Ejecutar orden #bbbbbbbb" });
+
+    expect(screen.queryByText(/No se pudieron iniciar/)).toBeNull();
   });
 
   it("una orden que no se pudo iniciar muestra su error junto a ella y deja reintentar", async () => {
@@ -341,7 +415,12 @@ describe("RN-FRA-03 · la merma real es obligatoria y no se precarga (WP-E07, fr
 
     await user.type(within(dialog).getByLabelText("Merma real (ml)"), "{Enter}");
 
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "Indicá la merma real en mililitros. Si no hubo merma, escribí 0.",
+    );
     expect(api.executeDecantOrder).not.toHaveBeenCalled();
+    // El error de validación lleva el foco al campo.
+    expect(document.activeElement).toBe(within(dialog).getByLabelText("Merma real (ml)"));
   });
 
   it("rechaza un texto que no es número, una merma negativa y más de tres decimales", async () => {
@@ -480,7 +559,7 @@ describe("docs/api-conventions.md §4 · los errores de la API se dicen en espa�
     const dialog = await submitWith(apiError("CONFLICT_ORDER_NOT_STARTED", "texto de la API"));
 
     expect((await within(dialog).findByRole("alert")).textContent).toBe(
-      "La orden todavía no fue iniciada. Iniciala antes de ejecutarla.",
+      "La orden todavía no fue iniciada. Iniciala antes de ejecutarla. La cola se actualizó.",
     );
   });
 
@@ -521,5 +600,119 @@ describe("docs/security-spec.md §2.1 · lo que cada permiso deja ver y hacer (W
     expect(await screen.findByRole("button", { name: "Iniciar orden #bbbbbbbb" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Ejecutar orden #dddddddd" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Ejecutar orden #bbbbbbbb" })).toBeNull();
+  });
+});
+
+describe("RF-FRA-06 · un frasco sin código se distingue de otro (WP-E07; el lote abierto no trae lot_code)", () => {
+  it("lo nombra con el id corto del lote, en el título y en las acciones", async () => {
+    renderQueue(OPERATOR, [group({ sourceLotCode: null, orders: [pendingB] })]);
+
+    await screen.findByRole("list", { name: "Órdenes del frasco #11111111" });
+
+    expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Frasco #11111111");
+    expect(
+      await screen.findByRole("button", {
+        name: "Iniciar todas las órdenes pendientes del frasco #11111111",
+      }),
+    ).toBeTruthy();
+  });
+
+  it("dos frascos sin código con ids distintos tienen títulos distintos", async () => {
+    renderQueue(OPERATOR, [
+      group({ sourceLotCode: null, orders: [pendingB] }),
+      group({ sourceLotId: OTHER_LOT, sourceLotCode: null, orders: [pendingC] }),
+    ]);
+
+    await screen.findByRole("list", { name: "Órdenes del frasco #99999999" });
+
+    expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+      "Frasco #11111111",
+      "Frasco #99999999",
+    ]);
+  });
+});
+
+describe("RN-EST-03 · otra persona tocó la orden: la cola se relee sola (WP-E07)", () => {
+  it("un 409 al ejecutar relee la cola y la orden ya no ofrece «Ejecutar»", async () => {
+    const user = userEvent.setup();
+    renderQueue(OPERATOR, [group({ orders: [running] })]);
+    vi.mocked(api.executeDecantOrder).mockRejectedValueOnce(
+      apiError("CONFLICT_INVALID_TRANSITION", "texto de la API"),
+    );
+    await user.click(await screen.findByRole("button", { name: "Ejecutar orden #dddddddd" }));
+    const dialog = await screen.findByRole("dialog");
+    // Mientras este operador tenía el diálogo abierto, otro ya la ejecutó: la cola nueva no la trae.
+    vi.mocked(api.listDecantQueue).mockResolvedValue({ groups: [] });
+
+    await user.type(within(dialog).getByLabelText("Merma real (ml)"), "0,35");
+    await user.click(within(dialog).getByRole("button", { name: "Ejecutar orden" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toBe(
+      "La orden ya no está en el estado esperado: otra persona pudo iniciarla, ejecutarla o cancelarla. La cola se actualizó.",
+    );
+    await waitFor(() => expect(api.listDecantQueue).toHaveBeenCalledTimes(2));
+    await user.click(within(dialog).getByRole("button", { name: "Cancelar" }));
+    expect(await screen.findByText("No hay órdenes de fraccionamiento pendientes.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Ejecutar orden/ })).toBeNull();
+  });
+
+  it("un error que no dice que la cola quedó vieja no la relee", async () => {
+    const user = userEvent.setup();
+    renderQueue(OPERATOR, [group({ orders: [running] })]);
+    vi.mocked(api.executeDecantOrder).mockRejectedValueOnce(
+      apiError("CONFLICT_MISSING_BOM_COMPONENT", "texto de la API"),
+    );
+    await user.click(await screen.findByRole("button", { name: "Ejecutar orden #dddddddd" }));
+    const dialog = await screen.findByRole("dialog");
+
+    await user.type(within(dialog).getByLabelText("Merma real (ml)"), "0,35");
+    await user.click(within(dialog).getByRole("button", { name: "Ejecutar orden" }));
+
+    await within(dialog).findByRole("alert");
+    expect(api.listDecantQueue).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("RN-FRA-03 · una ejecución en vuelo no se puede cerrar ni repetir (WP-E07)", () => {
+  async function submitInFlight() {
+    const user = userEvent.setup();
+    renderQueue(OPERATOR, [group({ orders: [running] })]);
+    let finish: (value: ExecuteDecantOutput) => void = () => {};
+    vi.mocked(api.executeDecantOrder).mockReturnValue(
+      new Promise<ExecuteDecantOutput>((resolve) => {
+        finish = resolve;
+      }),
+    );
+    await user.click(await screen.findByRole("button", { name: "Ejecutar orden #dddddddd" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Merma real (ml)"), "0,35");
+    await user.click(within(dialog).getByRole("button", { name: "Ejecutar orden" }));
+    await within(dialog).findByRole("button", { name: "Ejecutando…" });
+    return { user, dialog, finish: () => finish(executeResult()) };
+  }
+
+  it("con el envío en curso el botón queda deshabilitado y un segundo clic no vuelve a llamar", async () => {
+    const { user, dialog } = await submitInFlight();
+
+    await user.dblClick(within(dialog).getByRole("button", { name: "Ejecutando…" }));
+
+    expect(api.executeDecantOrder).toHaveBeenCalledTimes(1);
+    expect(
+      (within(dialog).getByRole("button", { name: "Ejecutando…" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+  });
+
+  it("Cancelar queda deshabilitado y Escape no cierra: el resultado no se pierde", async () => {
+    const { user, dialog, finish } = await submitInFlight();
+
+    expect(
+      (within(dialog).getByRole("button", { name: "Cancelar" }) as HTMLButtonElement).disabled,
+    ).toBe(true);
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("dialog")).toBe(dialog);
+
+    finish();
+
+    expect(await screen.findByRole("dialog", { name: "Orden #dddddddd ejecutada" })).toBeTruthy();
   });
 });

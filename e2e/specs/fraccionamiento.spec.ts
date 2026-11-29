@@ -1,22 +1,33 @@
 import { expect, test } from "@playwright/test";
 import { apiAs, statusOfQuery } from "../helpers/api";
-import { drainSmokeDecantOrders, orderRef, planSmokeDecantOrder } from "../helpers/decants";
+import {
+  drainSmokeDecantOrders,
+  orderRef,
+  planSmokeDecantOrder,
+  restoreSmokeBulk,
+} from "../helpers/decants";
 import { loginAs } from "../helpers/login";
 
 // Módulo fraccionamiento del admin (RF-FRA-06, WP-E07), contra los datos de muestra
 // (scripts/dev/lib/sampleData.mjs: el frasco de Layton abierto y un pedido borrador para
 // colgarle órdenes). La orden se planifica POR LA API (regla 5 de e2e/helpers/login.ts) y
 // se identifica en pantalla por su referencia corta, así que el spec convive con cualquier
-// otra orden de la cola. Al terminar se ejecuta lo que haya quedado (`drainSmokeDecantOrders`).
+// otra orden de la cola. Al terminar cada corrida se cierra lo que haya quedado y se repone el granel.
 test.describe("el de depósito lleva una orden de fraccionamiento de la cola al resultado (RF-FRA-06, RN-FRA-03, WP-E07)", () => {
-  test.afterAll(async () => {
-    await drainSmokeDecantOrders();
+  // Tras CADA corrida (también con --repeat-each): cierra lo que haya quedado y repone el granel
+  // consumido con un ajuste, así el frasco de la muestra no se agota.
+  test.afterEach(async () => {
+    try {
+      await drainSmokeDecantOrders();
+    } finally {
+      await restoreSmokeBulk();
+    }
   });
 
   test("ve la cola, inicia la orden, la ejecuta con la merma real que escribe y desaparece de la cola", async ({
     page,
   }) => {
-    const orderId = await planSmokeDecantOrder();
+    const { orderId } = await planSmokeDecantOrder();
     const ref = orderRef(orderId);
     await loginAs(page, "deposito");
 

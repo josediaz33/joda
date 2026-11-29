@@ -32,9 +32,10 @@ function mlDetail(details: unknown, key: "required" | "available"): string | nul
 }
 
 const FIXED_MESSAGES: Readonly<Record<string, string>> = {
-  CONFLICT_ORDER_NOT_STARTED: "La orden todavía no fue iniciada. Iniciala antes de ejecutarla.",
+  CONFLICT_ORDER_NOT_STARTED:
+    "La orden todavía no fue iniciada. Iniciala antes de ejecutarla. La cola se actualizó.",
   CONFLICT_INVALID_TRANSITION:
-    "La orden ya no está en el estado esperado: otra persona pudo iniciarla, ejecutarla o cancelarla. Actualizá la lista.",
+    "La orden ya no está en el estado esperado: otra persona pudo iniciarla, ejecutarla o cancelarla. La cola se actualizó.",
   CONFLICT_MISSING_BOM_COMPONENT:
     "Falta un insumo obligatorio de la receta (vial, atomizador, etiqueta). No se ejecutó nada y la orden sigue en curso hasta que haya stock.",
   CONFLICT_INSUFFICIENT_BOM_COMPONENT:
@@ -44,8 +45,20 @@ const FIXED_MESSAGES: Readonly<Record<string, string>> = {
   CONFLICT_BOM_CHANGED: "La receta del decant cambió mientras se procesaba. Reintentá.",
   CONFLICT_SOURCE_LOT_NOT_DECANTABLE:
     "El frasco de origen ya no está abierto para fraccionar. La orden no se puede ejecutar mientras tanto.",
-  NOT_FOUND: "La orden no existe o ya no está disponible. Actualizá la lista.",
+  NOT_FOUND: "La orden no existe o ya no está disponible. La cola se actualizó.",
 };
+
+/** Errores que dicen que la cola que se ve quedó vieja: quien los recibe tiene que releerla. */
+const STALE_QUEUE_CODES = new Set([
+  "CONFLICT_INVALID_TRANSITION",
+  "CONFLICT_ORDER_NOT_STARTED",
+  "NOT_FOUND",
+]);
+
+export function isStaleQueueError(cause: unknown): boolean {
+  const code = appCodeOf(cause);
+  return code !== null && STALE_QUEUE_CODES.has(code);
+}
 
 /** El mensaje que ve el operador cuando una acción de fraccionamiento falla. */
 export function decantErrorMessage(cause: unknown, fallback: string): string {

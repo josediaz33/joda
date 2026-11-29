@@ -21,6 +21,15 @@ export function orderRef(order: Pick<AdminDecantWorkOrder, "id">): string {
   return `#${order.id.slice(0, 8)}`;
 }
 
+/**
+ * Cómo se nombra un frasco en pantalla. `inventory.lot.open` no le pone `lot_code` al granel y
+ * la cola todavía no trae producto (WP-C13h): sin código se usa el id corto del lote, que al
+ * menos distingue un frasco de otro.
+ */
+export function lotLabel(group: Pick<DecantQueueGroup, "sourceLotCode" | "sourceLotId">): string {
+  return group.sourceLotCode ?? `#${group.sourceLotId.slice(0, 8)}`;
+}
+
 /** Lo que una orden compromete del granel: el líquido más la merma esperada (RN-FRA-02). */
 export function orderCommittedMl(order: AdminDecantWorkOrder): Quantity {
   return Quantity.ml(order.mlExpected).plus(Quantity.ml(order.wasteExpected));

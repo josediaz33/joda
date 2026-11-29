@@ -9,6 +9,7 @@ import { Can } from "../Can";
 import { decantErrorMessage } from "../components/decants/decantErrors";
 import {
   groupAvailability,
+  lotLabel,
   orderCommittedMl,
   orderRef,
   pendingOrders,
@@ -56,7 +57,7 @@ export default function Decants() {
   const [orderErrors, setOrderErrors] = useState<Readonly<Record<string, string>>>({});
   // Resultado de «Iniciar todas» por frasco (lote de origen).
   const [groupNotices, setGroupNotices] = useState<
-    Readonly<Record<string, { text: string; failed: boolean }>>
+    Readonly<Record<string, { text: string; failedIds: readonly string[] }>>
   >({});
   const [status, setStatus] = useState("");
   const [execute, setExecute] = useState<OpenExecute | null>(null);
@@ -111,18 +112,18 @@ export default function Decants() {
         ),
       }));
     }
-    const lot = group.sourceLotCode ?? "sin código";
+    const lot = lotLabel(group);
     if (targets.length > 1) {
       const text =
         result.failed.length === 0
           ? `Se iniciaron las ${result.started.length} órdenes del frasco ${lot}.`
           : `Se iniciaron ${result.started.length} de ${targets.length} órdenes del frasco ${lot}. ` +
-            `Las ya iniciadas siguen iniciadas. No se pudieron iniciar: ${result.failed
+            `${result.started.length > 0 ? "Las ya iniciadas siguen iniciadas. " : ""}No se pudieron iniciar: ${result.failed
               .map(({ order }) => orderRef(order))
               .join(", ")}. «Iniciar todas» reintenta solo las que faltan.`;
       setGroupNotices((previous) => ({
         ...previous,
-        [group.sourceLotId]: { text, failed: result.failed.length > 0 },
+        [group.sourceLotId]: { text, failedIds: result.failed.map(({ order }) => order.id) },
       }));
     } else if (result.started.length === 1) {
       setStatus(`La orden ${orderRef(result.started[0]!)} quedó en curso.`);
@@ -172,8 +173,18 @@ export default function Decants() {
         {groups.map((group) => {
           const { onHand, committed, available } = groupAvailability(group);
           const pending = pendingOrders(group);
-          const notice = groupNotices[group.sourceLotId];
-          const lot = group.sourceLotCode ?? "sin código";
+          // Una falla vieja deja de mostrarse cuando la cola ya no tiene pendiente ninguna de las
+          // órdenes que fallaron (otra persona las inició, o se ejecutaron): el aviso quedó viejo.
+          const stored = groupNotices[group.sourceLotId];
+          const notice =
+            stored &&
+            (stored.failedIds.length === 0 ||
+              group.orders.some(
+                (order) => stored.failedIds.includes(order.id) && order.status === "pending",
+              ))
+              ? stored
+              : undefined;
+          const lot = lotLabel(group);
           const headingId = `decant-group-${group.sourceLotId}`;
           return (
             <section
@@ -234,8 +245,8 @@ export default function Decants() {
                 </dl>
                 {notice && (
                   <p
-                    role={notice.failed ? "alert" : "status"}
-                    className={notice.failed ? "text-sm text-error" : "text-sm"}
+                    role={notice.failedIds.length > 0 ? "alert" : "status"}
+                    className={notice.failedIds.length > 0 ? "text-sm text-error" : "text-sm"}
                   >
                     {notice.text}
                   </p>
@@ -260,8 +271,9 @@ export default function Decants() {
                         {ml(order.wasteExpected)} de merma esperada) · Creada el{" "}
                         {dateOrDash(order.createdAt)}
                       </p>
-                      {orderErrors[order.id] && (
-                        <p role="alert" className="mt-1 text-sm text-error">
+                      {order.status === "pending" && orderErrors[order.id] && (
+                        // Con aviso del frasco ya hay un alert por este fallo: este solo lo detalla.
+                        <p role={notice ? undefined : "alert"} className="mt-1 text-sm text-error">
                           {orderRef(order)}: {orderErrors[order.id]}
                         </p>
                       )}
@@ -310,6 +322,7 @@ export default function Decants() {
             setStatus(`La orden ${orderRef(result.order)} quedó ejecutada.`);
             void refresh();
           }}
+          onStale={() => void refresh()}
           onCloseFocus={() => {
             const opener = document.getElementById(`decant-${execute.order.id}-execute`);
             (opener ?? headingRef.current)?.focus();

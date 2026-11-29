@@ -137,7 +137,7 @@ Se puede correr **cuantas veces quieras sobre la misma base**: el humo busca los
 
 Cubre: el ingreso de **cada rol** con contraseña y segundo factor (y los rechazos: contraseña mala, código malo, sin sesión, salir, también desde la pantalla del segundo factor, y un ingreso con la verificación lenta); la **lista de catálogo** sembrada y el **alta de un producto** desde el formulario; y que el **vendedor no ve costos**: ni el menú de contabilidad y sourcing, ni por URL directa, y la API le responde 404 en proveedores, órdenes de compra y costo de lotes mientras el dueño recibe el costo puesto.
 
-**Cómo sumar pantallas** (WP-E06, WP-E07, …): un archivo `e2e/specs/<módulo>.spec.ts` por módulo del admin. `e2e/specs/catalog.spec.ts` es el modelo. Pantallas cubiertas: catálogo (`catalog.spec`), fraccionamiento (`fraccionamiento.spec`: cola → iniciar → ejecutar con merma real, y el vendedor sin acceso; consume ~5 ml del frasco de Layton por corrida, `pnpm dev:setup` lo repone).
+**Cómo sumar pantallas** (WP-E06, WP-E07, …): un archivo `e2e/specs/<módulo>.spec.ts` por módulo del admin. `e2e/specs/catalog.spec.ts` es el modelo. Pantallas cubiertas: catálogo (`catalog.spec`), fraccionamiento (`fraccionamiento.spec`: cola → iniciar → ejecutar con merma real, y el vendedor sin acceso; repone con un ajuste el granel que consume, así que se puede repetir las veces que haga falta).
 
 ```ts
 import { expect, test } from "@playwright/test";
