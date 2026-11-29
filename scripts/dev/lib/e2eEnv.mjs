@@ -10,6 +10,28 @@ import { assertDevelopmentEnvironment } from "./guards.mjs";
 // contra un servidor que no sea de esta máquina no pueden correr.
 
 /**
+ * La base del entorno local, para los pocos datos que ninguna API ofrece todavía (el id de un lote
+ * por su código, WP-E06). Mismas barandas que `readE2eTargets`: solo esta máquina, nunca producción.
+ *
+ * @param {{ env?: Record<string, string | undefined>; envLocalPath?: string }} [options]
+ * @returns {string}
+ */
+export function readE2eDatabaseUrl({ env = process.env, envLocalPath = ENV_LOCAL_PATH } = {}) {
+  assertDevelopmentEnvironment({ env });
+  if (!existsSync(envLocalPath)) {
+    throw new Error(
+      "No existe .env.local: corré `pnpm dev:setup` antes del humo (docs/runbooks/entorno-local.md).",
+    );
+  }
+  const databaseUrl = parseDotenv(readFileSync(envLocalPath, "utf8")).DATABASE_URL;
+  if (!databaseUrl) {
+    throw new Error(".env.local no tiene DATABASE_URL: volvé a correr `pnpm dev:setup`.");
+  }
+  assertDevelopmentEnvironment({ env, urls: [["DATABASE_URL", databaseUrl]] });
+  return databaseUrl;
+}
+
+/**
  * @param {{ env?: Record<string, string | undefined>; envLocalPath?: string }} [options]
  * @returns {{ adminUrl: string; apiUrl: string }}
  */

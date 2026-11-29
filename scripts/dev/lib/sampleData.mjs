@@ -18,6 +18,16 @@ const USD_FX = 7300;
 export const DECANT_FIXTURE_SALE_CODE = "DEV-FRACC-01";
 
 /**
+ * Lote de granel de Aventus que el humo de inventario (WP-E06, e2e/specs/inventario.spec.ts) ajusta
+ * con +0,001 ml y -0,001 ml: neto cero en el saldo y un costo de unos pocos guaraníes por corrida.
+ * Es de Aventus a propósito: ningún otro humo lo toca, y el granel de Layton lo usa el de
+ * fraccionamiento. No tiene lote padre (se compró a granel; no viene de abrir un frasco).
+ */
+export const INVENTORY_FIXTURE_BULK_LOT_CODE = "DEV-E2E-AVENTUS-GRANEL-01";
+/** El lote sellado de Aventus (4 frascos): el humo de inventario llega hasta el diálogo de la apertura y NO lo confirma. */
+export const INVENTORY_FIXTURE_SEALED_LOT_CODE = "DEV-AVENTUS-01";
+
+/**
  * @typedef {{ ml: number; pricePyg: string }} DecantSize
  * @typedef {{
  *   slug: string; name: string; concentration: string; nominalVolumeMl: number;
@@ -359,6 +369,17 @@ export async function seedSampleData({ apiUrl, databaseUrl }) {
         currency: "USD",
         fxRateToPyg: USD_FX,
         unitLandedCostPyg: WATCH.stock.unitLandedCostPyg,
+      },
+      {
+        // ~$1,72 por ml: el costo por ml de un Aventus de 100 ml (USD 215 y Gs 1.650.000 el frasco).
+        lotCode: INVENTORY_FIXTURE_BULK_LOT_CODE,
+        sku: "AVENTUS-GRANEL",
+        qty: 50,
+        uom: /** @type {const} */ ("ml"),
+        unitCostMinor: 215,
+        currency: "USD",
+        fxRateToPyg: USD_FX,
+        unitLandedCostPyg: 16_500,
       },
     ],
   });

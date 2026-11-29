@@ -14,6 +14,8 @@ const Categories = lazy(() => import("./routes/Categories"));
 const Accounting = lazy(() => import("./routes/Accounting"));
 const Sourcing = lazy(() => import("./routes/Sourcing"));
 const Decants = lazy(() => import("./routes/Decants"));
+const Inventory = lazy(() => import("./routes/Inventory"));
+const InventoryLot = lazy(() => import("./routes/InventoryLot"));
 
 function Loading() {
   return <main className="p-8 text-text-secondary">Cargando…</main>;
@@ -74,6 +76,7 @@ function SessionBoundary() {
               <Link to="/categorias">Categorías</Link>
             </Can>
             <Can perform="inventory.stock:read">
+              <Link to="/inventario">Inventario</Link>
               <Link to="/fraccionamiento">Fraccionamiento</Link>
             </Can>
             <Can perform="accounting.journal:read">
@@ -119,6 +122,22 @@ function SessionBoundary() {
             element={
               <Guard perform="catalog.product:read">
                 <Categories />
+              </Guard>
+            }
+          />
+          <Route
+            path="/inventario"
+            element={
+              <Guard perform="inventory.stock:read">
+                <Inventory />
+              </Guard>
+            }
+          />
+          <Route
+            path="/inventario/lotes/:lotId"
+            element={
+              <Guard perform="inventory.stock:read">
+                <InventoryLot />
               </Guard>
             }
           />
