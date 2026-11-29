@@ -78,6 +78,9 @@ export function inventoryErrorMessage(
   const isBusinessCode =
     code !== null && (code.startsWith("CONFLICT_") || code.startsWith("VALIDATION_"));
   if (isBusinessCode && cause instanceof Error && cause.message) return cause.message;
+  if (isUncertainOutcome(cause)) {
+    return `${fallback} Revisá el historial del lote antes de reintentar: puede que ya se haya registrado.`;
+  }
   return fallback;
 }
 
@@ -87,4 +90,17 @@ export function inventoryReadErrorMessage(cause: unknown, what: string): string 
     return `No se encontró ${what}: puede que no exista o que ya no tengas permiso para verlo.`;
   }
   return `No se pudo consultar ${what}. Intentá de nuevo.`;
+}
+
+/**
+ * ¿No se sabe si la operación se registró? Un error de red, un 500 o una respuesta ilegible pueden
+ * llegar DESPUÉS de que el servidor confirmó. Una validación, un conflicto conocido o un 404 dicen
+ * que no se registró nada. En el primer caso hay que releer antes de decidir y reintentar con la
+ * MISMA `Idempotency-Key` (docs/api-conventions.md §5).
+ */
+export function isUncertainOutcome(cause: unknown): boolean {
+  const code = appCodeOf(cause);
+  if (code === null) return true;
+  if (code === "NOT_FOUND" || code === "BAD_REQUEST") return false;
+  return !(code.startsWith("CONFLICT_") || code.startsWith("VALIDATION_"));
 }

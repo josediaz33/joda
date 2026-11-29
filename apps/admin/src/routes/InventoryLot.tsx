@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import type { AdminLot, AdminMovement } from "@joda/contracts";
+import { lotHistoryInput, type AdminLot, type AdminMovement } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { formatPyg } from "@joda/ui/format/money";
 import { api } from "../api";
@@ -33,9 +33,12 @@ export default function InventoryLot() {
   const { lotId = "" } = useParams();
   const queryClient = useQueryClient();
   const lotKey = ["inventory-lot", lotId] as const;
+  // Un identificador mal escrito en la URL no es un error de red: ni se consulta ni se dice «reintentá».
+  const validId = lotHistoryInput.safeParse({ lotId }).success;
   const history = useQuery({
     queryKey: lotKey,
     queryFn: () => api.lotHistory(lotId),
+    enabled: validId,
     retry: false,
   });
   const variantId = history.data?.lot.variantId;
@@ -78,7 +81,15 @@ export default function InventoryLot() {
         {lot ? `Lote ${lotRef(lot)}` : "Lote"}
       </h1>
 
-      {history.isPending && <p className="mt-8 text-text-secondary">Cargando el lote…</p>}
+      {!validId && (
+        <p role="alert" className="mt-8 text-error">
+          El identificador del lote de la dirección no es válido. Volvé a Inventario y escribilo de
+          nuevo.
+        </p>
+      )}
+      {validId && history.isPending && (
+        <p className="mt-8 text-text-secondary">Cargando el lote…</p>
+      )}
       {history.isError && (
         <div className="mt-8">
           <p role="alert" className="text-error">

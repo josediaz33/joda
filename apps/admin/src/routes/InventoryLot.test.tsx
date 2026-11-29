@@ -104,7 +104,7 @@ const ADMIN = [
   "inventory.decant:execute",
 ] as const;
 
-function renderLot(permissions: readonly string[]) {
+function renderLot(permissions: readonly string[], lotPath: string = LOT_ID) {
   vi.mocked(api.current).mockResolvedValue({
     profile: { fullName: "Operador", mfaStatus: "satisfied" },
     permissions: [...permissions],
@@ -113,7 +113,7 @@ function renderLot(permissions: readonly string[]) {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MemoryRouter initialEntries={[`/inventario/lotes/${LOT_ID}`]}>
+      <MemoryRouter initialEntries={[`/inventario/lotes/${lotPath}`]}>
         <Routes>
           <Route path="/inventario" element={<p>Pantalla de inventario</p>} />
           <Route path="/inventario/lotes/:lotId" element={<InventoryLot />} />
@@ -122,6 +122,8 @@ function renderLot(permissions: readonly string[]) {
     </QueryClientProvider>,
   );
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
 function apiError(appCode: string, message: string, details?: Record<string, unknown>) {
   return Object.assign(new Error(message), { data: { appCode, details } });
@@ -204,7 +206,7 @@ describe("RF-INV-05 · el lote muestra su estado, su saldo y su historial con co
     const rows = await screen.findAllByRole("row");
     // rows[0] es el encabezado.
     expect(within(rows[1]!).getByText("Ajuste")).toBeTruthy();
-    expect(within(rows[1]!).getByText("-1 unidades")).toBeTruthy();
+    expect(within(rows[1]!).getByText("-1 unidad")).toBeTruthy();
     expect(within(rows[1]!).getByText("Frasco roto")).toBeTruthy();
     expect(within(rows[2]!).getByText("Recepción de compra")).toBeTruthy();
     expect(within(rows[2]!).getByText("+3 unidades")).toBeTruthy();
@@ -364,7 +366,7 @@ describe("RF-INV-04, ADR-007 · el ajuste pide un motivo y se confirma antes de 
 
     const review = await screen.findByRole("dialog");
     expect(within(review).getByText("Confirmar ajuste", { selector: "h2" })).toBeTruthy();
-    expect(within(review).getByText("-1 unidades")).toBeTruthy();
+    expect(within(review).getByText("-1 unidad")).toBeTruthy();
     expect(within(review).getByText("3 unidades")).toBeTruthy();
     expect(within(review).getByText("2 unidades")).toBeTruthy();
     expect(within(review).getByText("Frasco roto en vitrina")).toBeTruthy();
@@ -381,11 +383,10 @@ describe("RF-INV-04, ADR-007 · el ajuste pide un motivo y se confirma antes de 
 
     expect(await screen.findByRole("dialog", { name: "Ajuste registrado" })).toBeTruthy();
     expect(api.createAdjustment).toHaveBeenCalledTimes(1);
-    expect(api.createAdjustment).toHaveBeenCalledWith({
-      lotId: LOT_ID,
-      qty: -1,
-      reason: "Frasco roto",
-    });
+    expect(api.createAdjustment).toHaveBeenCalledWith(
+      { lotId: LOT_ID, qty: -1, reason: "Frasco roto" },
+      expect.stringMatching(UUID),
+    );
     await waitFor(() => expect(api.lotHistory).toHaveBeenCalledTimes(2));
   });
 
@@ -398,11 +399,10 @@ describe("RF-INV-04, ADR-007 · el ajuste pide un motivo y se confirma antes de 
     await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
 
     await screen.findByRole("dialog", { name: "Ajuste registrado" });
-    expect(api.createAdjustment).toHaveBeenCalledWith({
-      lotId: LOT_ID,
-      qty: 2,
-      reason: "Conteo",
-    });
+    expect(api.createAdjustment).toHaveBeenCalledWith(
+      { lotId: LOT_ID, qty: 2, reason: "Conteo" },
+      expect.stringMatching(UUID),
+    );
   });
 
   it("en un lote de granel la coma decimal vale y la cantidad se manda con punto", async () => {
@@ -423,11 +423,10 @@ describe("RF-INV-04, ADR-007 · el ajuste pide un motivo y se confirma antes de 
     expect(within(review).getByText("97,5 ml")).toBeTruthy();
     await user.click(within(review).getByRole("button", { name: "Confirmar ajuste" }));
     await screen.findByRole("dialog", { name: "Ajuste registrado" });
-    expect(api.createAdjustment).toHaveBeenCalledWith({
-      lotId: BULK_ID,
-      qty: -2.5,
-      reason: "Evaporación",
-    });
+    expect(api.createAdjustment).toHaveBeenCalledWith(
+      { lotId: BULK_ID, qty: -2.5, reason: "Evaporación" },
+      expect.stringMatching(UUID),
+    );
   });
 
   it("«Volver» regresa al formulario con lo escrito", async () => {
@@ -658,6 +657,25 @@ describe("RN-LOT-02, ADR-009 · abrir un frasco es una conversión irreversible 
     ).toBeTruthy();
   });
 
+  it("la condición de la separación es qty_initial, no el saldo: un lote de 3 con 1 en saldo también separa (caso borde 21)", async () => {
+    vi.mocked(api.lotHistory).mockResolvedValue({
+      lot: lot({ qtyInitial: 3, onHand: 1 }),
+      movements: [],
+    });
+    const { dialog } = await openDialog();
+
+    expect(
+      within(dialog).getByText(/El lote nació con 3 unidades: se separa primero esa unidad/),
+    ).toBeTruthy();
+  });
+
+  it("no promete una reversión que no existe: el alta de un sellado por ajuste es WP-C11b", async () => {
+    const { dialog } = await openDialog();
+
+    expect(within(dialog).getByText(/Tratá la apertura como definitiva/)).toBeTruthy();
+    expect(within(dialog).getByText(/todavía no existe \(WP-C11b\)/)).toBeTruthy();
+  });
+
   it("un lote de un solo frasco no menciona la separación", async () => {
     vi.mocked(api.lotHistory).mockResolvedValue({
       lot: lot({ qtyInitial: 1, onHand: 1 }),
@@ -678,7 +696,7 @@ describe("RN-LOT-02, ADR-009 · abrir un frasco es una conversión irreversible 
 
     const result = await screen.findByRole("dialog", { name: "Frasco abierto" });
     expect(api.openLot).toHaveBeenCalledTimes(1);
-    expect(api.openLot).toHaveBeenCalledWith({ lotId: LOT_ID });
+    expect(api.openLot).toHaveBeenCalledWith({ lotId: LOT_ID }, expect.stringMatching(UUID));
     expect(within(result).getByText(/nació un lote de granel de 125 ml/)).toBeTruthy();
     expect(within(result).getByRole("link", { name: "#11111111" }).getAttribute("href")).toBe(
       `/inventario/lotes/${BULK_ID}`,
@@ -700,7 +718,7 @@ describe("RN-LOT-02, ADR-009 · abrir un frasco es una conversión irreversible 
     await user.click(within(dialog).getByRole("button", { name: "Abrir frasco" }));
 
     const result = await screen.findByRole("dialog", { name: "Frasco abierto" });
-    expect(within(result).getByText(/quedan 2 unidades sellados/)).toBeTruthy();
+    expect(within(result).getByText(/sellados que quedan: 2 unidades/)).toBeTruthy();
   });
 
   it("sin permiso de costos el resultado no muestra el costo del granel", async () => {
@@ -826,5 +844,151 @@ describe("RN-LOT-02 · una apertura en vuelo no se puede cerrar ni repetir (WP-E
     finish();
 
     expect(await screen.findByRole("dialog", { name: "Frasco abierto" })).toBeTruthy();
+  });
+});
+
+describe("docs/api-conventions.md §5 · una respuesta perdida no repite el efecto: se reintenta con la MISMA Idempotency-Key (WP-E06)", () => {
+  it("ajuste: el envío falla por red, se relee el lote, avisa que revise el historial y el reintento reutiliza la clave", async () => {
+    vi.mocked(api.createAdjustment)
+      .mockRejectedValueOnce(new Error("Network"))
+      .mockResolvedValueOnce(movement({ id: "2", qty: -1 }));
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+    await user.click(await screen.findByRole("button", { name: "Registrar ajuste" }));
+    const form = await screen.findByRole("dialog");
+    await user.type(within(form).getByLabelText("Cantidad (unidades)"), "-1");
+    await user.type(within(form).getByLabelText("Motivo"), "Frasco roto");
+    await user.click(within(form).getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "Revisá el historial del lote antes de reintentar",
+    );
+    await waitFor(() => expect(api.lotHistory).toHaveBeenCalledTimes(2));
+    await user.click(screen.getByRole("button", { name: "Confirmar ajuste" }));
+
+    await screen.findByRole("dialog", { name: "Ajuste registrado" });
+    const calls = vi.mocked(api.createAdjustment).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[0]![1]).toMatch(UUID);
+    expect(calls[1]![1]).toBe(calls[0]![1]);
+  });
+
+  it("ajuste: volver y revisar lo mismo conserva la clave; cambiar el motivo genera otra", async () => {
+    vi.mocked(api.createAdjustment).mockRejectedValue(new Error("Network"));
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+    await user.click(await screen.findByRole("button", { name: "Registrar ajuste" }));
+    const form = await screen.findByRole("dialog");
+    await user.type(within(form).getByLabelText("Cantidad (unidades)"), "-1");
+    await user.type(within(form).getByLabelText("Motivo"), "Frasco roto");
+    await user.click(within(form).getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+    await user.click(screen.getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+    await waitFor(() => expect(api.createAdjustment).toHaveBeenCalledTimes(2));
+
+    await user.click(await screen.findByRole("button", { name: "Volver" }));
+    await user.type(screen.getByLabelText("Motivo"), " en vitrina");
+    await user.click(screen.getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+    await waitFor(() => expect(api.createAdjustment).toHaveBeenCalledTimes(3));
+
+    const calls = vi.mocked(api.createAdjustment).mock.calls;
+    expect(calls[1]![1]).toBe(calls[0]![1]);
+    expect(calls[2]![1]).not.toBe(calls[0]![1]);
+  });
+
+  it("apertura: el envío falla por red, se relee el lote y el reintento reutiliza la clave (no abre otro frasco)", async () => {
+    vi.mocked(api.openLot)
+      .mockRejectedValueOnce(new Error("Network"))
+      .mockResolvedValueOnce(openResult());
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+    await user.click(await screen.findByRole("button", { name: "Abrir frasco" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByLabelText("Entiendo que la apertura no se puede deshacer."),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Abrir frasco" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toContain(
+      "Revisá el historial del lote antes de reintentar",
+    );
+    await waitFor(() => expect(api.lotHistory).toHaveBeenCalledTimes(2));
+    await user.click(within(dialog).getByRole("button", { name: "Abrir frasco" }));
+
+    await screen.findByRole("dialog", { name: "Frasco abierto" });
+    const calls = vi.mocked(api.openLot).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1]![1]).toBe(calls[0]![1]);
+  });
+
+  it("un conflicto conocido no pide revisar el historial", async () => {
+    vi.mocked(api.openLot).mockRejectedValue(
+      apiError("CONFLICT_LOT_RESERVED", "Este lote tiene una reserva vigente."),
+    );
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+    await user.click(await screen.findByRole("button", { name: "Abrir frasco" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByLabelText("Entiendo que la apertura no se puede deshacer."),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Abrir frasco" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).not.toContain(
+      "Revisá el historial",
+    );
+  });
+});
+
+describe("RF-INV-04 · tras registrar, el saldo que se muestra es el releído, no una proyección (WP-E06)", () => {
+  it("el paso final muestra el saldo del lote releído de la API", async () => {
+    vi.mocked(api.lotHistory)
+      .mockResolvedValueOnce({ lot: lot({ onHand: 3 }), movements: [movement()] })
+      .mockResolvedValue({ lot: lot({ onHand: 1 }), movements: [movement()] });
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+    await user.click(await screen.findByRole("button", { name: "Registrar ajuste" }));
+    const form = await screen.findByRole("dialog");
+    await user.type(within(form).getByLabelText("Cantidad (unidades)"), "-1");
+    await user.type(within(form).getByLabelText("Motivo"), "Frasco roto");
+    await user.click(within(form).getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+
+    const done = await screen.findByRole("dialog", { name: "Ajuste registrado" });
+    expect(await within(done).findByText("Saldo del lote: 1 unidad.")).toBeTruthy();
+  });
+});
+
+describe("RF-INV-05 · un identificador de lote mal escrito en la URL (WP-E06)", () => {
+  it("lo dice con su propio mensaje y no consulta la API", async () => {
+    renderLot(ADMIN, "no-es-un-uuid");
+
+    expect((await screen.findByRole("alert")).textContent).toContain(
+      "El identificador del lote de la dirección no es válido",
+    );
+    expect(api.lotHistory).not.toHaveBeenCalled();
+  });
+});
+
+describe("docs/frontend-spec.md · accesibilidad: el foco no se pierde al volver de la revisión (WP-E06)", () => {
+  it("«Volver» lleva el foco al campo de la cantidad", async () => {
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+    await user.click(await screen.findByRole("button", { name: "Registrar ajuste" }));
+    const form = await screen.findByRole("dialog");
+    await user.type(within(form).getByLabelText("Cantidad (unidades)"), "-1");
+    await user.type(within(form).getByLabelText("Motivo"), "Frasco roto");
+    await user.click(within(form).getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Volver" }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText("Cantidad (unidades)")),
+    );
   });
 });

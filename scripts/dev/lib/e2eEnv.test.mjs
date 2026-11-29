@@ -83,7 +83,7 @@ describe("readE2eTargets se niega a apuntar el humo fuera del entorno local (doc
 
 // WP-E06: el humo de inventario busca el id de un lote por su código en la base local (la API todavía
 // no lista lotes). Mismas barandas que `readE2eTargets`: solo esta máquina, nunca producción.
-describe("readE2eDatabaseUrl se niega a abrir una base que no es la del entorno local (WP-E06)", () => {
+describe("readE2eDatabaseUrl se niega a abrir una base que no es la del entorno local (docs/runbooks/entorno-local.md: solo esta máquina; WP-E06)", () => {
   let dir = "";
   let envLocalPath = "";
 

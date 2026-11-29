@@ -55,7 +55,9 @@ export function lotKindLabel(uom: QuantityUom): string {
  */
 export function safeQuantity(value: number, uom: QuantityUom): string {
   try {
-    return formatQuantity(value, uom);
+    // `formatQuantity` pluraliza por el valor con signo («-1 unidades»): se formatea el valor absoluto
+    // y el signo se antepone (WP-M27 corrige la raíz en packages/ui/format).
+    return value < 0 ? `-${formatQuantity(-value, uom)}` : formatQuantity(value, uom);
   } catch {
     return "—";
   }

@@ -9,7 +9,8 @@ import {
   DialogTitle,
 } from "@joda/ui/primitives/dialog";
 import { api } from "../../api";
-import { inventoryErrorMessage, isStaleLotError } from "./inventoryErrors";
+import { newIdempotencyKey } from "./idempotency";
+import { inventoryErrorMessage, isStaleLotError, isUncertainOutcome } from "./inventoryErrors";
 import {
   balanceAfter,
   lotRef,
@@ -22,6 +23,9 @@ import {
 // NO edita un saldo ni un movimiento, solo agrega un movimiento `adjustment` con cantidad con signo.
 // El motivo es OBLIGATORIO y el campo NO se precarga (con un motivo por defecto, un Enter lo
 // firmaría sin que nadie lo haya escrito). Dos pasos: se completa, se revisa y recién ahí se confirma.
+// Cada confirmación lleva una `Idempotency-Key` que nace al entrar a la revisión y se REUTILIZA si el
+// envío falla sin saber si llegó (red, 500): reintentar no duplica el ajuste. Cambiar la cantidad o el
+// motivo (otro cuerpo) genera una clave nueva; volver y revisar lo mismo, no.
 
 const inputClass =
   "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
@@ -57,12 +61,20 @@ export function AdjustmentDialog({
   const qtyRef = useRef<HTMLInputElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
   const reviewRef = useRef<HTMLDivElement>(null);
+  const keyRef = useRef<{ key: string; qty: number; reason: string } | null>(null);
+  const cameFromReview = useRef(false);
   const uom = lot.uom;
   const ref = lotRef(lot);
 
-  // Al pasar de paso el botón que se apretó desaparece: el foco va al panel nuevo.
+  // Al pasar de paso el botón que se apretó desaparece: el foco va al panel nuevo; al volver de la
+  // revisión, al campo de la cantidad.
   useEffect(() => {
-    if (step !== "form") reviewRef.current?.focus();
+    if (step !== "form") {
+      cameFromReview.current = true;
+      reviewRef.current?.focus();
+    } else if (cameFromReview.current) {
+      qtyRef.current?.focus();
+    }
   }, [step]);
 
   function review(event: FormEvent) {
@@ -96,6 +108,11 @@ export function AdjustmentDialog({
       return;
     }
     if (parsed.ok) {
+      const trimmed = reason.trim();
+      const previous = keyRef.current;
+      if (!previous || previous.qty !== parsed.value || previous.reason !== trimmed) {
+        keyRef.current = { key: newIdempotencyKey(), qty: parsed.value, reason: trimmed };
+      }
       setQty(parsed.value);
       setBaseline(lot.onHand);
       setStep("review");
@@ -108,6 +125,7 @@ export function AdjustmentDialog({
     try {
       const created = await api.createAdjustment(
         createAdjustmentInput.parse({ lotId: lot.id, qty, reason }),
+        keyRef.current?.key ?? newIdempotencyKey(),
       );
       setMovement(created);
       setStep("done");
@@ -119,12 +137,14 @@ export function AdjustmentDialog({
           uom,
         }),
       );
-      if (isStaleLotError(cause)) onStale();
+      // Sin saber si se registró (red, 500), se relee: el historial dice si el ajuste ya está.
+      if (isStaleLotError(cause) || isUncertainOutcome(cause)) onStale();
     } finally {
       setSubmitting(false);
     }
   }
 
+  // La proyección con la que se revisó, antes de enviar. Tras el envío se muestra el saldo releído.
   const resulting = (() => {
     try {
       return safeQuantity(balanceAfter(baseline, qty, uom), uom);
@@ -158,7 +178,11 @@ export function AdjustmentDialog({
                 historial del lote ya lo muestra.
               </DialogDescription>
             </DialogHeader>
-            <p role="status">Saldo del lote: {resulting}.</p>
+            <p role="status">
+              {lot.onHand === baseline
+                ? "Actualizando el saldo del lote…"
+                : `Saldo del lote: ${safeQuantity(lot.onHand, uom)}.`}
+            </p>
             <div className="flex justify-end">
               <Button type="button" onClick={onClose}>
                 Cerrar

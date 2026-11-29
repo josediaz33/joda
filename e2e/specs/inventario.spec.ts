@@ -13,8 +13,8 @@ import { loginAs } from "../helpers/login";
 //
 // RE-EJECUTABLE POR DISEÑO (lección de WP-E07):
 //   - Los ajustes van sobre un granel que solo este spec toca (Aventus, 50 ml): +0,001 ml y después
-//     -0,001 ml, neto cero. El ledger es append-only: cada corrida deja 2 movimientos y unos pocos
-//     guaraníes de costo (el negativo consume 0,001 ml a Gs. 16.500 por ml); no se borran, y la
+//     -0,001 ml, neto cero. El ledger es append-only: cada corrida deja 2 movimientos y Gs. 17
+//     de costo (el negativo consume 0,001 ml a Gs. 16.500 por ml = 16,5, que redondea a 17); no se borran, y la
 //     tabla del historial los muestra del más nuevo al más viejo. `restoreInventoryFixture` repone
 //     el saldo antes y después de cada corrida, también si una quedó cortada.
 //   - La APERTURA DE FRASCO NO SE EJECUTA acá: consume un frasco sellado para siempre y crea un
@@ -85,7 +85,12 @@ test.describe("el de depósito consulta saldos y ajusta un lote sin editar el sa
     await page
       .getByLabel("Variante", { exact: true })
       .selectOption({ label: "AVENTUS-GRANEL · Granel" });
-    await expect(page.getByLabel("Saldo de AVENTUS-GRANEL")).toContainText("50 ml");
+    await expect(
+      page
+        .getByLabel("Saldo de AVENTUS-GRANEL")
+        .getByText("En existencia", { exact: true })
+        .locator("xpath=following-sibling::dd"),
+    ).toHaveText("50 ml");
 
     // Al lote, por su identificador.
     await page.getByLabel("Identificador del lote").fill(lotId);

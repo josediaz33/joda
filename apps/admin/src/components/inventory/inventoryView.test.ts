@@ -64,6 +64,8 @@ describe("docs/domain-contracts.md · las cantidades no acumulan error de coma f
   it("el signo positivo es explícito y el negativo lo trae el formato", () => {
     expect(signedQuantity(5, "unit")).toBe("+5 unidades");
     expect(signedQuantity(-0.15, "ml")).toBe("-0,15 ml");
+    expect(signedQuantity(-1, "unit")).toBe("-1 unidad");
+    expect(signedQuantity(-2, "unit")).toBe("-2 unidades");
   });
 });
 

@@ -12,14 +12,15 @@ import {
 import { formatPyg } from "@joda/ui/format/money";
 import { api } from "../../api";
 import { Can } from "../../Can";
-import { inventoryErrorMessage, isStaleLotError } from "./inventoryErrors";
+import { newIdempotencyKey } from "./idempotency";
+import { inventoryErrorMessage, isStaleLotError, isUncertainOutcome } from "./inventoryErrors";
 import { lotRef, safeQuantity } from "./inventoryView";
 
 // Apertura de frasco (WP-E06, RF-INV-08, RN-LOT-02, ADR-009). NO es un cambio de estado: es una
 // CONVERSIÓN entre dos lotes, en una sola transacción. Del sellado (unidades) se descuenta UN frasco
 // y nace un lote de granel (ml) que hereda su costo. Es irreversible (RN-LOT-03: un sellado abierto
-// es terminal; abrirlo por error se corrige con dos ajustes, caso borde 22), así que no se envía sin
-// una confirmación explícita. El volumen del granel lo fija el producto en el servidor: la pantalla
+// es terminal) y hoy NO se puede revertir: el alta de un sellado por ajuste (caso borde 22) no existe
+// todavía (WP-C11b). Por eso no se envía sin una confirmación explícita. El volumen del granel lo fija el producto en el servidor: la pantalla
 // no lo calcula ni lo inventa, lo muestra cuando la API lo devuelve.
 
 export function OpenLotDialog({
@@ -38,6 +39,9 @@ export function OpenLotDialog({
   onCloseFocus: () => void;
 }) {
   const [understood, setUnderstood] = useState(false);
+  // La clave nace con el diálogo y se reutiliza al reintentar: una respuesta perdida tras el commit no
+  // abre OTRO frasco (en un lote de varios, el siguiente) al volver a apretar.
+  const [idempotencyKey] = useState(newIdempotencyKey);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState<OpenLotOutput | null>(null);
@@ -53,7 +57,7 @@ export function OpenLotDialog({
     setError("");
     setSubmitting(true);
     try {
-      const output = await api.openLot(openLotInput.parse({ lotId: lot.id }));
+      const output = await api.openLot(openLotInput.parse({ lotId: lot.id }), idempotencyKey);
       setResult(output);
       onOpened(output);
     } catch (cause) {
@@ -63,7 +67,8 @@ export function OpenLotDialog({
           uom: "unit",
         }),
       );
-      if (isStaleLotError(cause)) onStale();
+      // Sin saber si se abrió (red, 500), se relee: el estado del lote dice si el frasco ya está abierto.
+      if (isStaleLotError(cause) || isUncertainOutcome(cause)) onStale();
     } finally {
       setSubmitting(false);
     }
@@ -112,8 +117,8 @@ export function OpenLotDialog({
                 <>
                   <dt className="text-text-secondary">Lote original</dt>
                   <dd>
-                    {lotRef(result.sourceLot)} · quedan{" "}
-                    {safeQuantity(result.sourceLot.onHand, "unit")} sellados
+                    {lotRef(result.sourceLot)} · sellados que quedan:{" "}
+                    {safeQuantity(result.sourceLot.onHand, "unit")}
                   </dd>
                 </>
               )}
@@ -163,8 +168,10 @@ export function OpenLotDialog({
             </dl>
             <p className="border-l-4 border-error pl-3 text-sm">
               <strong>No se puede deshacer.</strong> Un frasco abierto no vuelve a venderse sellado:
-              el lote sellado queda cerrado para siempre. Si se abrió por error, se corrige con dos
-              ajustes (dar de baja el granel y dar de alta un sellado nuevo), no reabriendo.
+              el lote sellado queda cerrado para siempre. Tratá la apertura como definitiva: dar de
+              alta un sellado nuevo por ajuste todavía no existe (WP-C11b), así que una apertura
+              hecha por error no se puede revertir; solo se puede dar de baja el granel con un
+              ajuste.
             </p>
             <div className="flex items-start gap-2">
               <input
