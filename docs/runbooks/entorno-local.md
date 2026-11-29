@@ -121,7 +121,7 @@ Sembrados **por SQL** (no hay API todavía; el mecanismo más fiel disponible), 
 - **El tenant `joda` y su personal** (`staff_users` + roles): para llamar a la API hace falta ya una sesión, así que el primer usuario no puede crearse por ella. Usa las mismas funciones de siembra que la base (`seed_roles`, plan de cuentas, reglas de posteo).
 - **El stock recibido**: un lote por producto con su movimiento `purchase_receipt` (el saldo lo proyecta el trigger), como lo hace la suite de integración de la API. La recepción de compras (WP-C15) todavía no existe; cuando exista, este tramo pasa a ser una llamada a la API.
 
-No hay canales de venta (`sales_channels`): ningún WP los crea todavía (WP-C17b), así que no se pueden armar pedidos de mostrador desde el admin.
+No hay canales de venta por la API (`sales_channels`): ningún WP los crea todavía (WP-C17b), así que no se pueden armar pedidos de mostrador desde el admin. La única excepción es el humo de fraccionamiento: `pnpm dev:setup` siembra por SQL el canal `presencial` y un pedido borrador `DEV-FRACC-01` para colgarle órdenes.
 
 ## 7. Humo de punta a punta (`pnpm e2e:smoke`)
 
@@ -137,7 +137,7 @@ Se puede correr **cuantas veces quieras sobre la misma base**: el humo busca los
 
 Cubre: el ingreso de **cada rol** con contraseña y segundo factor (y los rechazos: contraseña mala, código malo, sin sesión, salir, también desde la pantalla del segundo factor, y un ingreso con la verificación lenta); la **lista de catálogo** sembrada y el **alta de un producto** desde el formulario; y que el **vendedor no ve costos**: ni el menú de contabilidad y sourcing, ni por URL directa, y la API le responde 404 en proveedores, órdenes de compra y costo de lotes mientras el dueño recibe el costo puesto.
 
-**Cómo sumar pantallas** (WP-E06, WP-E07, …): un archivo `e2e/specs/<módulo>.spec.ts` por módulo del admin. `e2e/specs/catalog.spec.ts` es el modelo.
+**Cómo sumar pantallas** (WP-E06, WP-E07, …): un archivo `e2e/specs/<módulo>.spec.ts` por módulo del admin. `e2e/specs/catalog.spec.ts` es el modelo. Pantallas cubiertas: catálogo (`catalog.spec`), fraccionamiento (`fraccionamiento.spec`: cola → iniciar → ejecutar con merma real, y el vendedor sin acceso; consume ~5 ml del frasco de Layton por corrida, `pnpm dev:setup` lo repone).
 
 ```ts
 import { expect, test } from "@playwright/test";
