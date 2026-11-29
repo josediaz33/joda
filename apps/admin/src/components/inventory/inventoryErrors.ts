@@ -79,7 +79,7 @@ export function inventoryErrorMessage(
     code !== null && (code.startsWith("CONFLICT_") || code.startsWith("VALIDATION_"));
   if (isBusinessCode && cause instanceof Error && cause.message) return cause.message;
   if (isUncertainOutcome(cause)) {
-    return `${fallback} Revisá el historial del lote antes de reintentar: puede que ya se haya registrado.`;
+    return `${fallback} Reintentá desde acá: es seguro, no se duplica. Si cerrás este diálogo, revisá antes el historial del lote.`;
   }
   return fallback;
 }

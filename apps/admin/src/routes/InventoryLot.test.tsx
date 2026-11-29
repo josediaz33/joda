@@ -862,7 +862,7 @@ describe("docs/api-conventions.md §5 · una respuesta perdida no repite el efec
     await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
 
     expect((await screen.findByRole("alert")).textContent).toContain(
-      "Revisá el historial del lote antes de reintentar",
+      "Reintentá desde acá: es seguro, no se duplica",
     );
     await waitFor(() => expect(api.lotHistory).toHaveBeenCalledTimes(2));
     await user.click(screen.getByRole("button", { name: "Confirmar ajuste" }));
@@ -916,7 +916,7 @@ describe("docs/api-conventions.md §5 · una respuesta perdida no repite el efec
     await user.click(within(dialog).getByRole("button", { name: "Abrir frasco" }));
 
     expect((await within(dialog).findByRole("alert")).textContent).toContain(
-      "Revisá el historial del lote antes de reintentar",
+      "Reintentá desde acá: es seguro, no se duplica",
     );
     await waitFor(() => expect(api.lotHistory).toHaveBeenCalledTimes(2));
     await user.click(within(dialog).getByRole("button", { name: "Abrir frasco" }));
@@ -941,7 +941,7 @@ describe("docs/api-conventions.md §5 · una respuesta perdida no repite el efec
     await user.click(within(dialog).getByRole("button", { name: "Abrir frasco" }));
 
     expect((await within(dialog).findByRole("alert")).textContent).not.toContain(
-      "Revisá el historial",
+      "Reintentá desde acá",
     );
   });
 });
@@ -990,5 +990,99 @@ describe("docs/frontend-spec.md · accesibilidad: el foco no se pierde al volver
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByLabelText("Cantidad (unidades)")),
     );
+  });
+});
+
+describe("docs/api-conventions.md §5 · cada operación nueva lleva su propia clave: una clave repetida perdería un ajuste en silencio (WP-E06)", () => {
+  async function adjust(user: ReturnType<typeof userEvent.setup>, qty: string, reason: string) {
+    await user.click(await screen.findByRole("button", { name: "Registrar ajuste" }));
+    const form = await screen.findByRole("dialog");
+    await user.type(within(form).getByLabelText("Cantidad (unidades)"), qty);
+    await user.type(within(form).getByLabelText("Motivo"), reason);
+    await user.click(within(form).getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+    return screen.findByRole("dialog", { name: "Ajuste registrado" });
+  }
+
+  it("dos ajustes seguidos con la misma cantidad y el mismo motivo mandan claves distintas", async () => {
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+
+    const first = await adjust(user, "-1", "Frasco roto");
+    await user.click(within(first).getAllByRole("button", { name: "Cerrar" })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await adjust(user, "-1", "Frasco roto");
+
+    const calls = vi.mocked(api.createAdjustment).mock.calls;
+    expect(calls).toHaveLength(2);
+    expect(calls[1]![1]).not.toBe(calls[0]![1]);
+  });
+
+  it("un ajuste y después una apertura mandan claves distintas", async () => {
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+
+    const done = await adjust(user, "-1", "Frasco roto");
+    await user.click(within(done).getAllByRole("button", { name: "Cerrar" })[0]!);
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    await user.click(await screen.findByRole("button", { name: "Abrir frasco" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByLabelText("Entiendo que la apertura no se puede deshacer."),
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Abrir frasco" }));
+    await screen.findByRole("dialog", { name: "Frasco abierto" });
+
+    expect(vi.mocked(api.openLot).mock.calls[0]![1]).not.toBe(
+      vi.mocked(api.createAdjustment).mock.calls[0]![1],
+    );
+  });
+
+  it("cambiar SOLO la cantidad genera una clave nueva", async () => {
+    vi.mocked(api.createAdjustment).mockRejectedValue(new Error("Network"));
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+    await user.click(await screen.findByRole("button", { name: "Registrar ajuste" }));
+    const form = await screen.findByRole("dialog");
+    await user.type(within(form).getByLabelText("Cantidad (unidades)"), "-1");
+    await user.type(within(form).getByLabelText("Motivo"), "Frasco roto");
+    await user.click(within(form).getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+    await user.clear(screen.getByLabelText("Cantidad (unidades)"));
+    await user.type(screen.getByLabelText("Cantidad (unidades)"), "-2");
+    await user.click(screen.getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+    await waitFor(() => expect(api.createAdjustment).toHaveBeenCalledTimes(2));
+
+    const calls = vi.mocked(api.createAdjustment).mock.calls;
+    expect(calls[1]![0]).toEqual({ lotId: LOT_ID, qty: -2, reason: "Frasco roto" });
+    expect(calls[1]![1]).not.toBe(calls[0]![1]);
+  });
+
+  it("cambiar SOLO el motivo genera una clave nueva", async () => {
+    vi.mocked(api.createAdjustment).mockRejectedValue(new Error("Network"));
+    const user = userEvent.setup();
+    renderLot(ADMIN);
+    await user.click(await screen.findByRole("button", { name: "Registrar ajuste" }));
+    const form = await screen.findByRole("dialog");
+    await user.type(within(form).getByLabelText("Cantidad (unidades)"), "-1");
+    await user.type(within(form).getByLabelText("Motivo"), "Frasco roto");
+    await user.click(within(form).getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "Volver" }));
+    await user.clear(screen.getByLabelText("Motivo"));
+    await user.type(screen.getByLabelText("Motivo"), "Roto en vitrina");
+    await user.click(screen.getByRole("button", { name: "Revisar ajuste" }));
+    await user.click(await screen.findByRole("button", { name: "Confirmar ajuste" }));
+    await waitFor(() => expect(api.createAdjustment).toHaveBeenCalledTimes(2));
+
+    const calls = vi.mocked(api.createAdjustment).mock.calls;
+    expect(calls[1]![0]).toEqual({ lotId: LOT_ID, qty: -1, reason: "Roto en vitrina" });
+    expect(calls[1]![1]).not.toBe(calls[0]![1]);
   });
 });
