@@ -14,14 +14,17 @@
 --    `accounting.deposit:read`, INSERT exige `accounting.deposit:write`;
 --    UPDATE y DELETE no tienen política permisiva, así que se deniegan sin
 --    error (cero filas): una aplicación es plata asignada y no se edita ni se
---    borra. DESHACERLA es la reversión de WP-C21c (RN-SEN, caso borde 15), que
+--    borra. DESHACERLA es la reversión de WP-C20c (RN-SEN, caso borde 15), que
 --    trae su propio mecanismo. `tenant_isolation` (RESTRICTIVE, 0016) sigue
 --    combinándose con AND.
 --
 -- 2. `trg_deposit_application_guard` (BEFORE INSERT, SECURITY DEFINER): una
 --    aplicación vincula una seña y un pedido DEL MISMO CLIENTE (un pedido sin
 --    cliente no recibe señas) y las señas aplicadas a un pedido no superan su
---    total. Son invariantes de integridad, no lógica de negocio: no decide qué
+--    total, y el pedido no está `cancelled`. Una fila de otro tenant que el de la
+--    sesión se rechaza con el mismo mensaje que una inexistente (la política de
+--    INSERT corre DESPUÉS de este disparador: sin esto, los mensajes distintos
+--    dirían si una seña ajena existe). Son invariantes de integridad, no lógica de negocio: no decide qué
 --    seña aplicar ni cuánto, solo impide dejar la plata mal asignada. Toma el
 --    pedido `FOR UPDATE` para que dos aplicaciones concurrentes por otro
 --    camino no lean la misma suma (la API ya lo bloquea antes, RN-RES-07: el
@@ -39,18 +42,24 @@
 --    `customer_id` y `tenant_id` no cambian (corregir una seña mal cargada es
 --    devolverla y registrar otra, no editarla) y `refunded_pyg` no baja (el
 --    dinero que se devolvió no se desdevuelve). `applied_pyg` sí puede bajar:
---    es lo que hace la reversión de una aplicación (C21c); lo ata el
+--    es lo que hace la reversión de una aplicación (C20c); lo ata el
 --    constraint trigger del punto 3 a las aplicaciones que queden. La capa 1
 --    (0030) deja el UPDATE a cualquiera con `deposit:write`; qué columna cambia
 --    cada operación lo impone la API.
 --
--- 5. `trg_so_no_cancel_with_deposits` (BEFORE UPDATE OF status sobre
+-- 5. `trg_so_no_exit_with_deposits` (BEFORE UPDATE OF status sobre
 --    `sale_orders`, SECURITY DEFINER): un pedido con señas aplicadas no pasa a
---    `cancelled`. Cancelar suelta las reservas pero no devuelve la seña
---    aplicada: quedaría plata asignada a una venta que no va a ocurrir. La
---    base lo impide aunque quien cancela no pueda leer las señas (la API lo
---    comprueba antes y responde con mensaje propio). Anular una venta COBRADA
---    con señas aplicadas lo rechaza la API (C21) hasta que C21c las revierta.
+--    `cancelled` ni a `refunded`. Cancelar suelta las reservas pero no devuelve
+--    la seña aplicada: quedaría plata asignada a una venta que no va a ocurrir;
+--    anular una venta cobrada tampoco la revierte. La base lo impide aunque
+--    quien lo intenta no pueda leer las señas (RLS le ocultaría las aplicaciones
+--    al conteo de la API, que responde con mensaje propio cuando las ve). Vale
+--    hasta que WP-C20c (revertir una aplicación) y WP-C21c (anular con señas)
+--    lo reemplacen: ES una decisión provisional puesta en un disparador (docs/
+--    decisiones-provisionales.md); revertirla es una migración nueva que lo
+--    reemplace, y el ETL (WP-D07) que cargue pedidos viejos cancelados o
+--    anulados con aplicaciones tiene que cargarlos ya en su estado final (el
+--    disparador solo mira el CAMBIO de estado, no inserciones).
 --
 -- No cambia: quién puede escribir `customer_deposits` (0030); la FK
 -- `customer_deposits.sale_order_id` (RESTRICT, 0034); los CHECK de 0006.
@@ -77,8 +86,16 @@ DECLARE
   v_deposit_customer uuid;
   v_order_customer   uuid;
   v_order_total      bigint;
+  v_order_status     app.sale_order_status;
   v_already_applied  bigint;
 BEGIN
+  -- Con SECURITY DEFINER esta función ve todos los tenants y corre antes que la política de
+  -- INSERT: una aplicación de otro tenant se rechaza igual que una seña inexistente.
+  IF NEW.tenant_id <> app.current_tenant_id() THEN
+    RAISE EXCEPTION 'La seña % no existe en el tenant de la aplicación', NEW.deposit_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
   SELECT d.customer_id INTO v_deposit_customer
     FROM app.customer_deposits d
    WHERE d.id = NEW.deposit_id AND d.tenant_id = NEW.tenant_id;
@@ -87,12 +104,18 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  SELECT o.customer_id, o.total_pyg::bigint INTO v_order_customer, v_order_total
+  SELECT o.customer_id, o.total_pyg::bigint, o.status
+    INTO v_order_customer, v_order_total, v_order_status
     FROM app.sale_orders o
    WHERE o.id = NEW.sale_order_id AND o.tenant_id = NEW.tenant_id
      FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'El pedido % no existe en el tenant de la aplicación', NEW.sale_order_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF v_order_status = 'cancelled' THEN
+    RAISE EXCEPTION 'El pedido % está cancelado y no recibe señas', NEW.sale_order_id
       USING ERRCODE = 'check_violation';
   END IF;
 
@@ -189,18 +212,26 @@ CREATE TRIGGER trg_deposit_guard
 -- ---------------------------------------------------------------------
 -- 5. Un pedido con señas aplicadas no se cancela.
 -- ---------------------------------------------------------------------
-CREATE FUNCTION app.guard_so_no_cancel_with_deposits() RETURNS trigger
+CREATE FUNCTION app.guard_so_no_exit_with_deposits() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
 BEGIN
-  IF NEW.status = 'cancelled' AND OLD.status IS DISTINCT FROM 'cancelled'
+  IF NEW.status IN ('cancelled', 'refunded') AND OLD.status IS DISTINCT FROM NEW.status
      AND EXISTS (SELECT 1 FROM app.customer_deposit_applications a
                   WHERE a.sale_order_id = OLD.id AND a.tenant_id = OLD.tenant_id) THEN
-    RAISE EXCEPTION 'El pedido % tiene señas aplicadas y no se puede cancelar', OLD.id
+    RAISE EXCEPTION 'El pedido % tiene señas aplicadas y no puede pasar a %', OLD.id, NEW.status
       USING ERRCODE = 'check_violation';
   END IF;
   RETURN NEW;
 END $$;
 
-CREATE TRIGGER trg_so_no_cancel_with_deposits
+CREATE TRIGGER trg_so_no_exit_with_deposits
   BEFORE UPDATE OF status ON app.sale_orders
-  FOR EACH ROW EXECUTE FUNCTION app.guard_so_no_cancel_with_deposits();
+  FOR EACH ROW EXECUTE FUNCTION app.guard_so_no_exit_with_deposits();
+
+-- ---------------------------------------------------------------------
+-- Funciones de disparador: nadie las ejecuta por fuera del disparador (como 0043).
+-- ---------------------------------------------------------------------
+REVOKE ALL ON FUNCTION app.guard_deposit_application() FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.assert_deposit_applied_matches() FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.guard_deposit_update() FROM PUBLIC;
+REVOKE ALL ON FUNCTION app.guard_so_no_exit_with_deposits() FROM PUBLIC;

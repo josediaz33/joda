@@ -160,6 +160,8 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C20b](wp/WP-C20b.md)          | Seña en moneda extranjera                                | C20                      |
 | ☐      | [WP-C20c](wp/WP-C20c.md)          | Revertir la aplicación de una seña                       | C20, C22                 |
 | ☐      | [WP-C20d](wp/WP-C20d.md)          | RLS de unposted_events y regla deposit.refunded          | C20                      |
+| ☐      | [WP-C20e](wp/WP-C20e.md)          | Retención de stock por seña (deposit_hold)               | C20, C18b                |
+| ☐      | [WP-C20f](wp/WP-C20f.md)          | Reporte de señas vencidas con saldo (RN-SEN-04)          | C20                      |
 | ☑      | [WP-C21](wp/cerrados/WP-C21.md)   | Módulo ventas: anulación por reversión                   | C19                      |
 | ☐      | [WP-C21b](wp/WP-C21b.md)          | Anular un pedido con decants (caso borde 13)             | C21, C13c                |
 | ☐      | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas, cobro y fiscal               | C21, C20, C22, C23       |

@@ -368,8 +368,9 @@ async function applyInTransaction(
 }
 
 /**
- * Desvincular la seña del borrador al que estaba enganchada (WP-C17: con una enganchada, el
- * borrador no se borra). Solo de un pedido en `draft`: de uno que avanzó no, la seña es de esa venta.
+ * Desvincular la seña del pedido al que estaba enganchada (WP-C17: con una enganchada, el
+ * borrador no se borra). Solo de un pedido en `draft` o `cancelled`: de uno que avanzó no, la seña
+ * es de esa venta.
  */
 export async function unlinkDeposit(
   db: PrismaClient,
@@ -394,10 +395,12 @@ export async function unlinkDeposit(
     }
     const order = await depositRepo.findOrderForDeposit(tx, tenantId, orderId);
     if (!order) throw toTRPCError(NOT_FOUND);
-    if (order.status !== "draft") {
+    // Un pedido cancelado no va a cobrarse: la seña enganchada no tiene otra salida (aplicarla
+    // exige desvincularla antes) y soltarla no mueve dinero.
+    if (order.status !== "draft" && order.status !== "cancelled") {
       conflict(
         "CONFLICT_ORDER_NOT_DRAFT",
-        "Solo se desvincula una seña de un pedido en borrador.",
+        "Solo se desvincula una seña de un pedido en borrador o cancelado.",
         { status: order.status },
       );
     }

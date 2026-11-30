@@ -178,7 +178,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 212: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 216: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -381,12 +381,12 @@ Quién puede insertar la devolución y sus capas no cambia: `sales.order:refund`
 
 `customer_deposit_applications` (una fila por aplicación, RN-SEN-03) y el contador `customer_deposits.applied_pyg`. La base sostiene cinco invariantes, todos disparadores de integridad (ninguno decide qué seña aplicar ni cuánto):
 
-- **`trg_deposit_application_guard`** (BEFORE INSERT, `SECURITY DEFINER`): seña y pedido son del mismo cliente (un pedido sin cliente no recibe señas) y las aplicaciones de un pedido suman a lo sumo su `total_pyg`. Toma el pedido `FOR UPDATE`.
+- **`trg_deposit_application_guard`** (BEFORE INSERT, `SECURITY DEFINER`): seña y pedido son del mismo cliente (un pedido sin cliente no recibe señas), el pedido no está `cancelled`, y las aplicaciones de un pedido suman a lo sumo su `total_pyg`. Toma el pedido `FOR UPDATE` (lo prueba `deposits.integration.test.ts` con dos conexiones; sin él, falla). Una fila de otro tenant que el de la sesión se rechaza con el mismo mensaje que una inexistente.
 - **`trg_deposit_counter_matches` y `trg_deposit_applications_match`** (constraints diferidos): al COMMIT, `applied_pyg` es la suma de las aplicaciones de la seña.
 - **`trg_deposit_guard`** (BEFORE UPDATE de la seña): `amount_pyg`, `customer_id` y `tenant_id` no cambian y `refunded_pyg` no baja. `applied_pyg` puede bajar: lo usará la reversión de una aplicación (WP-C20c), atada a las aplicaciones que queden.
-- **`trg_so_no_cancel_with_deposits`** (BEFORE UPDATE OF status de `sale_orders`): un pedido con señas aplicadas no pasa a `cancelled`.
+- **`trg_so_no_exit_with_deposits`** (BEFORE UPDATE OF status de `sale_orders`): un pedido con señas aplicadas no pasa a `cancelled` ni a `refunded` (decisión provisional puesta en un disparador: hasta WP-C20c y WP-C21c; revertirla es una migración nueva, y el ETL, WP-D07, carga los pedidos viejos ya en su estado final).
 
-Políticas: ver `docs/security-spec.md`, «Señas». Invariantes 202 a 212. La API solo aplica a un pedido en `awaiting_payment` y engancha una seña a un pedido `draft` o `awaiting_payment` del mismo cliente.
+Políticas: ver `docs/security-spec.md`, «Señas». Invariantes 202 a 216. La API solo aplica a un pedido en `awaiting_payment` y engancha una seña a un pedido `draft` o `awaiting_payment` del mismo cliente.
 
 ---
 

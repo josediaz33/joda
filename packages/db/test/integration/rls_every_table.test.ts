@@ -137,7 +137,7 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "purchase_orders.trg_po_updated": "este archivo: set_updated_at",
   "roles.trg_system_roles_guard": "write_permissions.test.ts (WP-B11c)",
   "sale_order_transitions.trg_so_transitions_immutable": "este archivo: guard_append_only",
-  "sale_orders.trg_so_no_cancel_with_deposits":
+  "sale_orders.trg_so_no_exit_with_deposits":
     "apps/api deposits.integration.test.ts (WP-C20: cancelar como joda_api) e invariantes 210 y 211",
   "sale_orders.trg_so_no_return_to_draft": "write_permissions.test.ts (WP-B11d)",
   "sale_orders.trg_so_updated": "este archivo: set_updated_at",

@@ -5481,7 +5481,7 @@ SELECT pg_temp.expect_fail_like(209, 'Bajar refunded_pyg de una seña',
   $$,
   '%no deshace una devolución ya hecha%');
 
--- 210 ─ Un pedido con señas aplicadas no se cancela.
+-- 210 ─ Un pedido con señas aplicadas no se cancela (ni se anula: el 213).
 SELECT pg_temp.expect_fail_like(210, 'Cancelar un pedido con una seña aplicada',
   $$DO $x$
     DECLARE
@@ -5502,7 +5502,7 @@ SELECT pg_temp.expect_fail_like(210, 'Cancelar un pedido con una seña aplicada'
       UPDATE app.sale_orders SET status = 'cancelled' WHERE id = '21021021-0000-0000-0000-000000000210';
     END $x$
   $$,
-  '%tiene señas aplicadas y no se puede cancelar%');
+  '%tiene señas aplicadas y no puede pasar a cancelled%');
 
 -- 211 ─ Control positivo de 210: un pedido SIN señas aplicadas se cancela.
 SELECT pg_temp.expect_fail_like(211, 'Cancelar un pedido sin señas aplicadas',
@@ -5521,7 +5521,7 @@ SELECT pg_temp.expect_fail_like(211, 'Cancelar un pedido sin señas aplicadas',
 
 -- 212 ─ Las aplicaciones de seña se leen con `accounting.deposit:read` y se escriben con
 -- `accounting.deposit:write`; no tienen política de UPDATE ni de DELETE (una aplicación no
--- se edita ni se borra: la deshace C21c) ni quedó la `tenant_access` con `true` de 0014.
+-- se edita ni se borra: la deshace WP-C20c) ni quedó la `tenant_access` con `true` de 0014.
 WITH politicas AS (
   SELECT p.polname, p.polcmd, p.polpermissive,
          COALESCE(pg_get_expr(p.polqual, p.polrelid), '') AS usando,
@@ -5538,6 +5538,87 @@ SELECT pg_temp.expect_true(212,
                  AND usando LIKE '%has_permission(''accounting.deposit:read''%')
   AND EXISTS (SELECT 1 FROM politicas WHERE polpermissive AND polcmd = 'a'
                  AND con_check LIKE '%has_permission(''accounting.deposit:write''%'));
+
+-- 213 ─ Ni pasa a `refunded`: anular una venta cobrada no revierte la aplicación, y
+-- la guarda de la API (C21) lee las aplicaciones bajo RLS, que un rol sin
+-- `accounting.deposit:read` no ve. La base falla cerrado (revisión cruzada de C20).
+SELECT pg_temp.expect_fail_like(213, 'Anular un pedido con una seña aplicada',
+  $$DO $x$
+    DECLARE
+      v_deposit uuid;
+    BEGIN
+      INSERT INTO app.sale_orders (id, tenant_id, channel_id, customer_id, code, status,
+                                   subtotal_pyg, total_pyg)
+      VALUES ('21321321-0000-0000-0000-000000000213', '11111111-1111-1111-1111-111111111111',
+              'bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001',
+              'VTA-INV-213', 'paid', 800000, 800000);
+      INSERT INTO app.customer_deposits (tenant_id, customer_id, amount_pyg, applied_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'aaaaaaaa-0000-0000-0000-000000000001',
+              500000, 300000)
+      RETURNING id INTO v_deposit;
+      INSERT INTO app.customer_deposit_applications (tenant_id, deposit_id, sale_order_id, amount_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_deposit,
+              '21321321-0000-0000-0000-000000000213', 300000);
+      UPDATE app.sale_orders SET status = 'refunded' WHERE id = '21321321-0000-0000-0000-000000000213';
+    END $x$
+  $$,
+  '%tiene señas aplicadas y no puede pasar a refunded%');
+
+-- 214 ─ Una seña no cambia de cliente (complementa el 208, que cubre el monto).
+SELECT pg_temp.expect_fail_like(214, 'Cambiar el cliente de una seña ya registrada',
+  $$DO $x$
+    DECLARE
+      v_deposit uuid;
+    BEGIN
+      INSERT INTO app.customers (id, tenant_id, full_name, email, phone)
+      VALUES ('aaaaaaaa-0000-0000-0000-000000000214', '11111111-1111-1111-1111-111111111111',
+              'Otro cliente 214', 'otro214@example.com', '+595 985 000214');
+      INSERT INTO app.customer_deposits (tenant_id, customer_id, amount_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'aaaaaaaa-0000-0000-0000-000000000001', 500000)
+      RETURNING id INTO v_deposit;
+      UPDATE app.customer_deposits SET customer_id = 'aaaaaaaa-0000-0000-0000-000000000214'
+       WHERE id = v_deposit;
+    END $x$
+  $$,
+  '%no cambia de monto, de cliente ni de tenant%');
+
+-- 215 ─ Ni de tenant. El disparador corre antes que la FK compuesta, así que lo que
+-- rechaza es él (con el tenant del vecino, la FK (customer_id, tenant_id) también fallaría).
+SELECT pg_temp.expect_fail_like(215, 'Cambiar el tenant de una seña ya registrada',
+  $$DO $x$
+    DECLARE
+      v_deposit uuid;
+    BEGIN
+      INSERT INTO app.customer_deposits (tenant_id, customer_id, amount_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'aaaaaaaa-0000-0000-0000-000000000001', 500000)
+      RETURNING id INTO v_deposit;
+      UPDATE app.customer_deposits SET tenant_id = '22222222-2222-2222-2222-222222222222'
+       WHERE id = v_deposit;
+    END $x$
+  $$,
+  '%no cambia de monto, de cliente ni de tenant%');
+
+-- 216 ─ Un pedido cancelado no recibe señas.
+SELECT pg_temp.expect_fail_like(216, 'Aplicar una seña a un pedido cancelado',
+  $$DO $x$
+    DECLARE
+      v_deposit uuid;
+    BEGIN
+      INSERT INTO app.sale_orders (id, tenant_id, channel_id, customer_id, code, status,
+                                   subtotal_pyg, total_pyg)
+      VALUES ('21621621-0000-0000-0000-000000000216', '11111111-1111-1111-1111-111111111111',
+              'bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001',
+              'VTA-INV-216', 'cancelled', 800000, 800000);
+      INSERT INTO app.customer_deposits (tenant_id, customer_id, amount_pyg, applied_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'aaaaaaaa-0000-0000-0000-000000000001',
+              500000, 100000)
+      RETURNING id INTO v_deposit;
+      INSERT INTO app.customer_deposit_applications (tenant_id, deposit_id, sale_order_id, amount_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_deposit,
+              '21621621-0000-0000-0000-000000000216', 100000);
+    END $x$
+  $$,
+  '%está cancelado y no recibe señas%');
 
 \echo ''
 \echo '=============================================================='

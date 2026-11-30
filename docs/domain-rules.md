@@ -615,7 +615,7 @@ Agregar al carrito no aparta inventario. La disponibilidad se muestra, no se blo
 | Seña recibida                 | Hasta la fecha de vencimiento de la seña |
 | Retención manual del personal | Definida por el operador, máximo 30 días |
 
-Los valores de la tabla son los de la especificación y mandan en los medios que cubre (`computeReservationExpiresAt`, `packages/domain/src/sales/reservation.ts`, WP-A09).
+Los valores de la tabla son los de la especificación y mandan en los medios que cubre (`computeReservationExpiresAt`, `packages/domain/src/sales/reservation.ts`, WP-A09). **Hoy ningún código escribe las filas «Seña recibida» (`deposit_hold`) ni «Retención manual»** (`manual_hold`): WP-C20 registra y aplica señas pero no reserva stock; la retención por seña es WP-C20e.
 
 **Pedido en espera de pago sin medio de pago registrado** (decisión de José, 2026-10-29): la reserva que nace al pasar un pedido a `awaiting_payment` sin que el sistema conozca el medio de pago dura **24 h**, y esa duración es **configurable por tenant**. Es el único caso que la tabla no cubre, y hoy es el único que existe: todavía no hay pagos (el pedido lo carga el personal, WP-C17). En cuanto el medio se registra, manda la tabla (tarjeta 30 min, transferencia 48 h, seña hasta su vencimiento) y ese valor no es configurable. La configuración es `tenants.reservation_ttl_hours` (entero de 1 a 720 horas, 24 por defecto; `0041`) y no tiene todavía un procedimiento que la cambie: se cambia con un `UPDATE` de operaciones hasta que haya una pantalla de ajustes (WP-C18e). Cómo se interpretó la decisión frente a esta tabla, y por qué una columna: `docs/decisiones-provisionales.md`.
 

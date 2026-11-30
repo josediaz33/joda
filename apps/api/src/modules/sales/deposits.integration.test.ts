@@ -25,6 +25,8 @@ const OTHER_OWNER = "c2000000-0000-4000-a000-0000000000a4";
 const WAREHOUSE = "c2000000-0000-4000-a000-0000000000a5";
 const READER = "c2000000-0000-4000-a000-0000000000a6";
 const REFUND_ONLY = "c2000000-0000-4000-a000-0000000000a7";
+const REFUND_BLIND = "c2000000-0000-4000-a000-0000000000a8";
+const CANCEL_BLIND = "c2000000-0000-4000-a000-0000000000a9";
 const OWNER_SESSION = "c2000000-0000-4000-a000-0000000000b1";
 const SELLER_SESSION = "c2000000-0000-4000-a000-0000000000b2";
 const MANAGER_SESSION = "c2000000-0000-4000-a000-0000000000b3";
@@ -32,6 +34,8 @@ const OTHER_SESSION = "c2000000-0000-4000-a000-0000000000b4";
 const WAREHOUSE_SESSION = "c2000000-0000-4000-a000-0000000000b5";
 const READER_SESSION = "c2000000-0000-4000-a000-0000000000b6";
 const REFUND_ONLY_SESSION = "c2000000-0000-4000-a000-0000000000b7";
+const REFUND_BLIND_SESSION = "c2000000-0000-4000-a000-0000000000b8";
+const CANCEL_BLIND_SESSION = "c2000000-0000-4000-a000-0000000000b9";
 const CHANNEL = "c2000000-0000-4000-a000-0000000000c1";
 const OTHER_CHANNEL = "c2000000-0000-4000-a000-0000000000c2";
 
@@ -54,6 +58,10 @@ const otherCtx = ctxOf(OTHER_OWNER, OTHER_SESSION, OTHER_TENANT);
 const warehouseCtx = ctxOf(WAREHOUSE, WAREHOUSE_SESSION);
 const readerCtx = ctxOf(READER, READER_SESSION);
 const refundOnlyCtx = ctxOf(REFUND_ONLY, REFUND_ONLY_SESSION);
+// Anula (y lee el ledger y los asientos) pero NO lee señas: la guarda de C21 sobre las aplicaciones
+// le vería cero filas bajo RLS (0044). Y otro que cancela pedidos sin leer señas.
+const refundBlindCtx = ctxOf(REFUND_BLIND, REFUND_BLIND_SESSION);
+const cancelBlindCtx = ctxOf(CANCEL_BLIND, CANCEL_BLIND_SESSION);
 
 interface Rejection {
   readonly code: string;
@@ -163,6 +171,8 @@ describe(
         deps,
         idempotency,
       );
+
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     const keyed = (key: string, input: unknown): IdempotencyRequest => ({
       scope: API_IDEMPOTENCY_SCOPE,
@@ -307,6 +317,23 @@ describe(
           REFUND_ONLY_SESSION,
           "c20_refund_only",
           ["sales.order:read", "sales.order:refund", "accounting.deposit:read"],
+        ],
+        [
+          REFUND_BLIND,
+          REFUND_BLIND_SESSION,
+          "c20_refund_blind",
+          [
+            "sales.order:read",
+            "sales.order:refund",
+            "inventory.stock:read",
+            "accounting.journal:read",
+          ],
+        ],
+        [
+          CANCEL_BLIND,
+          CANCEL_BLIND_SESSION,
+          "c20_cancel_blind",
+          ["sales.order:read", "sales.order:write"],
         ],
       ] as const) {
         const role = await q<{ id: string }>(
@@ -1060,6 +1087,159 @@ describe(
         );
         expect(entries.rows[0]!.n).toBe(0);
         expect(drift.rows[0]!.n).toBe(0);
+      });
+    });
+
+    // -------------------------------------------------------------------
+    describe("revisión cruzada de C20 · la guarda de C21 y la cancelación no dependen de que quien actúa lea las señas", () => {
+      it("anular exige TAMBIÉN accounting.deposit:read: quien reembolsa y lee ledger y asientos pero no señas recibe 403 y el pedido con seña aplicada sigue cobrado", async () => {
+        const customer = await seedCustomer();
+        const order = await seedOrder(customer, 2);
+        const deposit = await register(customer, "100000");
+        await apply(deposit.id, order, "100000");
+        await sales.confirmOrder(db, sellerCtx, { id: order }, deps, null);
+
+        const blind = await rejection(
+          sales.refundOrder(db, refundBlindCtx, { id: order, reason: "Error" }, deps, null),
+        );
+        const owner = await rejection(
+          sales.refundOrder(db, ownerCtx, { id: order, reason: "Error" }, deps, null),
+        );
+
+        expect(blind).toMatchObject({ code: "FORBIDDEN_INSUFFICIENT_PERMISSION", httpStatus: 403 });
+        expect(owner).toMatchObject({
+          code: "CONFLICT_REFUND_HAS_ACCOUNTING_EFFECTS",
+          httpStatus: 409,
+        });
+        expect(await orderStatus(order)).toBe("paid");
+      });
+
+      it("cancelar sin poder leer señas: el pedido con una seña aplicada responde 409 con código estable (la base lo rechaza), no 500, y no cambia", async () => {
+        const customer = await seedCustomer();
+        const order = await seedOrder(customer, 2);
+        const deposit = await register(customer, "100000");
+        await apply(deposit.id, order, "100000");
+
+        const blocked = await rejection(
+          sales.transitionOrder(db, cancelBlindCtx, { id: order, toStatus: "cancelled" }, deps),
+        );
+        const other = await seedOrder(customer, 1);
+        const cancelled = await sales.transitionOrder(
+          db,
+          cancelBlindCtx,
+          { id: other, toStatus: "cancelled" },
+          deps,
+        );
+
+        expect(blocked).toMatchObject({
+          code: "CONFLICT_ORDER_HAS_DEPOSIT_APPLICATIONS",
+          httpStatus: 409,
+        });
+        expect(await orderStatus(order)).toBe("awaiting_payment");
+        expect(cancelled.status).toBe("cancelled");
+      });
+
+      it("la seña enganchada a un pedido cancelado se desvincula (no mueve dinero) y vuelve a poder aplicarse a otro pedido", async () => {
+        const customer = await seedCustomer();
+        const draft = await seedOrder(customer, 1, "draft");
+        const deposit = await register(customer, "100000", ownerCtx, { saleOrderId: draft });
+        await sales.transitionOrder(db, ownerCtx, { id: draft, toStatus: "cancelled" }, deps);
+        const stuck = await rejection(apply(deposit.id, await seedOrder(customer, 1), "100000"));
+
+        const unlinked = await deposits.unlinkDeposit(db, ownerCtx, deposit.id);
+        const applied = await apply(deposit.id, await seedOrder(customer, 1), "100000");
+
+        expect(stuck).toMatchObject({
+          code: "CONFLICT_DEPOSIT_LINKED_TO_OTHER_ORDER",
+          httpStatus: 409,
+        });
+        expect(unlinked).toMatchObject({ saleOrderId: null, appliedPyg: "0", refundedPyg: "0" });
+        expect(applied.appliedPyg).toBe("100000");
+      });
+    });
+
+    // -------------------------------------------------------------------
+    describe("RN-RES-07 · el bloqueo propio de la base y devolver contra aplicar la misma seña", () => {
+      /**
+       * Aplica por la base, SIN el bloqueo de la API (el pedido primero): lo único que serializa dos
+       * aplicaciones al mismo pedido es el `FOR UPDATE` del disparador de 0044. La primera inserta y
+       * espera; la segunda arranca mientras la primera sigue abierta.
+       */
+      function directApply(
+        depositId: string,
+        orderId: string,
+        hooks: { inserted?: () => void; gate?: Promise<void> } = {},
+      ) {
+        return db.$transaction(
+          async (tx) => {
+            await tx.$executeRaw`SELECT set_config('app.user_id', ${OWNER}, true), set_config('app.tenant_id', ${TENANT}, true), set_config('app.audience', 'staff', true), set_config('app.session_id', ${OWNER_SESSION}, true)`;
+            await tx.customer_deposit_applications.create({
+              data: {
+                tenant_id: TENANT,
+                deposit_id: depositId,
+                sale_order_id: orderId,
+                amount_pyg: 100000n,
+                applied_by: OWNER,
+              },
+            });
+            hooks.inserted?.();
+            if (hooks.gate) await hooks.gate;
+            await tx.customer_deposits.updateMany({
+              where: { id: depositId, tenant_id: TENANT },
+              data: { applied_pyg: { increment: 100000n } },
+            });
+          },
+          { timeout: 20_000, maxWait: 20_000 },
+        );
+      }
+
+      it("dos señas de 100.000 al mismo pedido de 100.000 por la base, a la vez: la segunda espera al pedido y se rechaza; nunca se aplica más que su total", async () => {
+        const customer = await seedCustomer();
+        const order = await seedOrder(customer, 1);
+        const first = await register(customer, "100000");
+        const second = await register(customer, "100000");
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        let inserted!: () => void;
+        const insertedFirst = new Promise<void>((resolve) => (inserted = resolve));
+
+        const one = directApply(first.id, order, { inserted, gate });
+        await insertedFirst;
+        const two = directApply(second.id, order);
+        // Con el bloqueo, la segunda está esperando al pedido; sin él, ya habría terminado.
+        await sleep(1500);
+        release();
+        const results = await Promise.allSettled([one, two]);
+
+        expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+        const rejected = results.find((r) => r.status === "rejected") as PromiseRejectedResult;
+        expect((rejected.reason as Error).message).toContain("superarían su total");
+        const total = await q<{ total: string }>(
+          "SELECT COALESCE(sum(amount_pyg), 0)::text AS total FROM app.customer_deposit_applications WHERE sale_order_id = $1",
+          [order],
+        );
+        expect(total.rows[0]!.total).toBe("100000");
+      });
+
+      it("aplicar y devolver la MISMA seña a la vez: una entra y la otra recibe 409; aplicado más devuelto nunca pasa lo recibido", async () => {
+        for (let round = 0; round < 3; round += 1) {
+          const customer = await seedCustomer();
+          const order = await seedOrder(customer, 5);
+          const deposit = await register(customer, "500000");
+
+          const results = await Promise.allSettled([
+            apply(deposit.id, order, "300000"),
+            refund(deposit.id, "300000"),
+          ]);
+
+          const deadlocks = results.filter(
+            (r) => r.status === "rejected" && JSON.stringify(r.reason).includes("40P01"),
+          );
+          expect(deadlocks).toEqual([]);
+          expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+          const row = await depositRow(deposit.id);
+          expect(BigInt(row.applied) + BigInt(row.refunded)).toBe(300000n);
+        }
       });
     });
   },
