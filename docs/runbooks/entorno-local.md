@@ -7,7 +7,7 @@ Lo que queda funcionando al terminar:
 - El **mismo adaptador de Supabase Auth** que usará producción (`supabasePasswordProvider.ts`, sin cambios) contra un **GoTrue local** de versión fija. No hay ningún proveedor de auth falso en el arranque de la API.
 - **Un usuario por rol** (dueño, encargado, vendedor, depósito), cada uno con su segundo factor ya inscripto.
 - **Datos de muestra** creados por la API: tres perfumes con frasco sellado, granel y decants, un reloj Casio serializado, un proveedor, una orden de compra y stock recibido.
-- Un **humo de Playwright** (`pnpm e2e:smoke`) que entra con cada rol, navega el catálogo, crea un producto y comprueba que el vendedor no ve costos.
+- Un **humo de Playwright** (`pnpm e2e:smoke`) que cubre: el ingreso de cada rol con segundo factor, el catálogo y el alta de un producto, los permisos (el vendedor no ve costos), el fraccionamiento y el inventario.
 
 > **Todo esto es solo para desarrollo en tu máquina.** Los usuarios tienen contraseñas conocidas (están abajo, en este mismo archivo). Los scripts se niegan a correr con `NODE_ENV=production` o `JODA_ENV=production` (en cualquier grafía: `Production`, ` production`…) y contra cualquier servidor que no sea `localhost`/`127.0.0.1`; el humo de Playwright también, aunque lo corras a mano con `playwright test`. Nunca reutilices estas contraseñas en un entorno real.
 
@@ -44,6 +44,7 @@ pnpm dev
 3. **Comprueba que no borra lo que no creó él** (ver el aviso de abajo) y corre **`pnpm db:reset`**: borra y recrea toda la base `joda` (migraciones + seed base). Fija la contraseña de `joda_api` (la del `.env.local`) con un `ALTER ROLE` del setup. **Vacía también la base 0 del Redis del proyecto** (`FLUSHDB`: la que usa la API; sesiones y permisos en caché de una base anterior no valen. Las bases 1–15 de ese Redis no se tocan).
 4. Da de alta los cuatro usuarios **en GoTrue** (Admin API, correo confirmado) y **en `staff_users`**, con su rol, en el tenant `joda`.
 5. Levanta la API un rato y **siembra por la API** (HTTP + tRPC, con la sesión del dueño) el segundo factor de los cuatro usuarios y los datos de muestra. La apaga al terminar.
+6. Con `pnpm dev` (el último comando del bloque de arriba) también se levanta el storefront (Next, `next dev`) en http://localhost:3000, sin variable `JODA_*` para moverlo, escuchando en todas las interfaces. `pnpm dev` puede modificar `apps/storefront/next-env.d.ts` (archivo versionado que genera Next): antes de commitear, `git restore apps/storefront/next-env.d.ts` (ver WP-M30).
 
 **Es re-ejecutable.** Cada corrida termina en el mismo estado, con la base reiniciada. Si solo querés reponer los datos de muestra sin tocar la base, con la API ya levantada (`pnpm dev`): `pnpm dev:seed`.
 
@@ -53,17 +54,18 @@ pnpm dev
 
 ## 3. Qué quedó corriendo
 
-Valores por defecto (los del entorno de siempre). Todos los puertos de host se publican **solo en `127.0.0.1`**.
+Valores por defecto (los del entorno de siempre). Todos los puertos de host se publican **solo en `127.0.0.1`**: vale para los contenedores y para la API y los medios (con `API_HOST=127.0.0.1`), no para el storefront de desarrollo (fila de abajo).
 
-| Qué                          | Dónde                                                      | Variable para moverlo  |
-| ---------------------------- | ---------------------------------------------------------- | ---------------------- |
-| Admin (Vite)                 | http://localhost:5173                                      | `JODA_ADMIN_PORT`      |
-| API (Fastify + tRPC)         | http://localhost:3333                                      | `JODA_API_PORT`        |
-| Servidor de medios           | http://media.localhost:3334 (otro _host_ que el de la API) | `JODA_MEDIA_PORT`      |
-| Postgres 16                  | `127.0.0.1:55432`, base `joda`                             | `JODA_PG_PORT`         |
-| Redis 7                      | `127.0.0.1:6379`                                           | `JODA_REDIS_PORT`      |
-| Auth local (proxy + GoTrue)  | `http://127.0.0.1:54321/auth/v1`                           | `JODA_SUPABASE_PORT`   |
-| Proyecto de `docker compose` | `joda` (contenedores `joda-postgres-1`, `joda-redis-1`, …) | `JODA_COMPOSE_PROJECT` |
+| Qué                           | Dónde                                                      | Variable para moverlo  |
+| ----------------------------- | ---------------------------------------------------------- | ---------------------- |
+| Storefront (Next, `next dev`) | http://localhost:3000 (todas las interfaces)               | —                      |
+| Admin (Vite)                  | http://localhost:5173                                      | `JODA_ADMIN_PORT`      |
+| API (Fastify + tRPC)          | http://localhost:3333                                      | `JODA_API_PORT`        |
+| Servidor de medios            | http://media.localhost:3334 (otro _host_ que el de la API) | `JODA_MEDIA_PORT`      |
+| Postgres 16                   | `127.0.0.1:55432`, base `joda`                             | `JODA_PG_PORT`         |
+| Redis 7                       | `127.0.0.1:6379`                                           | `JODA_REDIS_PORT`      |
+| Auth local (proxy + GoTrue)   | `http://127.0.0.1:54321/auth/v1`                           | `JODA_SUPABASE_PORT`   |
+| Proyecto de `docker compose`  | `joda` (contenedores `joda-postgres-1`, `joda-redis-1`, …) | `JODA_COMPOSE_PROJECT` |
 
 **Para mover un puerto o tener dos entornos a la vez**, fijá las variables al correr el setup (se guardan en `.env.local`):
 
@@ -79,14 +81,14 @@ Los contenedores de las pruebas automáticas (Testcontainers usa puertos aleator
 
 ## 4. Usuarios de prueba
 
-| Rol        | Correo               | Contraseña              | Qué ve                                                     |
-| ---------- | -------------------- | ----------------------- | ---------------------------------------------------------- |
-| `owner`    | `owner@joda.test`    | `JodaDev-owner-2026`    | Todo: catálogo, contabilidad, sourcing.                    |
-| `manager`  | `manager@joda.test`  | `JodaDev-manager-2026`  | Todo salvo gestión de usuarios.                            |
-| `vendedor` | `vendedor@joda.test` | `JodaDev-vendedor-2026` | Catálogo en lectura. Sin contabilidad, sourcing ni costos. |
-| `deposito` | `deposito@joda.test` | `JodaDev-deposito-2026` | Catálogo en lectura. Sin precios de compra ni márgenes.    |
+| Rol        | Correo               | Contraseña              | Qué ve                                                                                                                                                         |
+| ---------- | -------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner`    | `owner@joda.test`    | `JodaDev-owner-2026`    | Todo: catálogo, contabilidad, sourcing.                                                                                                                        |
+| `manager`  | `manager@joda.test`  | `JodaDev-manager-2026`  | Todo salvo gestión de usuarios.                                                                                                                                |
+| `vendedor` | `vendedor@joda.test` | `JodaDev-vendedor-2026` | Catálogo en lectura. Sin contabilidad, sourcing ni costos.                                                                                                     |
+| `deposito` | `deposito@joda.test` | `JodaDev-deposito-2026` | Ve costos de lote y del historial (hoy `inventory.stock:read` los incluye): pregunta ABIERTA para José, ver `docs/decisiones-provisionales.md` (E06) y WP-C28. |
 
-**Segundo factor (TOTP).** El personal lo tiene obligatorio (WP-C04), así que después de la contraseña el admin pide un código de 6 dígitos. El setup inscribe el de los cuatro usuarios **con un secreto al azar por máquina** (no hay un código de desarrollo común: lo genera la API al inscribir y queda en `.data/dev/totp-secrets.json`, ignorado por git). Para sacar el código:
+**Segundo factor (TOTP).** El personal lo tiene obligatorio (WP-C04), así que después de la contraseña el admin pide un código de 6 dígitos. El setup inscribe el de los cuatro usuarios **con un secreto al azar por máquina** (no hay un código de desarrollo común: lo genera la API al inscribir y queda en `.data/dev/totp-secrets.json` (lo genera `pnpm dev:setup`; no está en el repo), ignorado por git). Para sacar el código:
 
 ```powershell
 pnpm dev:totp owner        # 758110   (vence en 20 s)
@@ -192,7 +194,7 @@ Con otro proyecto (`JODA_COMPOSE_PROJECT`), cambiá `-p joda`. Para regenerar lo
 | «No existe .env.local»                                                  | Corré `pnpm dev:setup` primero.                                                                                                                                                                                                                                    |
 | La API no arranca: «Configuración de entorno inválida»                  | Falta `.env.local` o está incompleto. `pnpm dev:setup` lo vuelve a escribir sin cambiar los secretos.                                                                                                                                                              |
 | El ingreso dice «Email o contraseña incorrectos» con la contraseña bien | El Auth local no está sano (`docker ps`: `…-auth-1` y `…-auth-proxy-1` en «healthy») o la base se reinició sin recrear los usuarios. Corré `pnpm dev:setup`.                                                                                                       |
-| Pide inscribir el segundo factor / «ya tiene el segundo factor»         | Se borró `.data/dev/totp-secrets.json` pero no la base. `pnpm dev:setup` recrea todo junto.                                                                                                                                                                        |
+| Pide inscribir el segundo factor / «ya tiene el segundo factor»         | Se borró `.data/dev/totp-secrets.json` (lo genera `pnpm dev:setup`; no está en el repo) pero no la base. `pnpm dev:setup` recrea todo junto.                                                                                                                       |
 | «El código ingresado no es válido»                                      | El código vence a los 30 s: pedí uno nuevo con `pnpm dev:totp <rol>`. Si el reloj de Windows está desfasado, sincronizalo (Configuración → Hora e idioma → Sincronizar ahora). Varios intentos malos seguidos bloquean un rato (guardia de fuerza bruta en Redis). |
 | Las imágenes no cargan                                                  | `media.localhost` solo resuelve a tu máquina en Chrome y Edge. En otro navegador, agregá `127.0.0.1 media.localhost` al archivo `hosts`.                                                                                                                           |
 | `ENAMETOOLONG` / «path too long» al instalar o compilar                 | La ruta del repo es muy larga. Cloná en `C:\dev\joda`. En Windows 10/11 también se puede activar «Rutas largas» (`LongPathsEnabled`), pero una ruta corta evita el problema de raíz.                                                                               |

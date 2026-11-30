@@ -240,8 +240,8 @@ Objetivo: esqueleto de los tres apps (`storefront`, `admin`, `api`) con un
 Criterio de aceptación: `pnpm build` produce los tres artefactos; el CI
 corre en un PR; con el pipeline ya existente, queda evaluado con José si
 conviene GitHub Pro y activar `required_status_checks` del lado del
-servidor con los nombres de los jobs (hoy `main` solo tiene el hook local
-`pre-push`, ver CONTRIBUTING.md §10).
+servidor con los nombres de los jobs (`main` tiene protección del lado del servidor, exige 1 aprobación; ver CONTRIBUTING.md §10; el hook local
+`pre-push` es una red adicional).
 
 TRAMPAS DE ESTA TAREA:
 · Esto está vencido, no es una tarea más: sin pipeline, siete PR ya se
