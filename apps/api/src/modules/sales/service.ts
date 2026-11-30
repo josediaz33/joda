@@ -459,6 +459,7 @@ export async function transitionOrder(
       // órdenes ya tomadas, se rompe el orden ascendente y dos cancelaciones se interbloquean.
       decantOrdersCancelled = await cancelOpenWorkOrdersOfSale(tx, ctx, input.id, deps, {
         meta: ctx.auditMeta,
+        reason: input.reason ?? "Se canceló la venta de la orden.",
         canCancelOrders: await repo.sessionHasPermission(tx, "inventory.decant:plan"),
         alsoLockVariantIds: await reservationsRepo.listOpenReservationVariantIds(
           tx,

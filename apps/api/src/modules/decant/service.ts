@@ -844,6 +844,8 @@ export async function cancelLockedWorkOrders(
     if (!transition.ok) throw toTRPCError(invalidTransitionError(order.status, "cancelled"));
   }
 
+  // Consultas en un bucle (una por orden): son pocas (una orden por línea de venta) y entran en la
+  // medición de timeouts de WP-C19f.
   const reservedVariantIds: string[] = [...(options.alsoLockVariantIds ?? [])];
   for (const order of orders) {
     reservedVariantIds.push(
@@ -976,6 +978,8 @@ export async function cancelOpenWorkOrdersOfSale(
   deps: DecantServiceDeps,
   options: {
     readonly meta: DecantAuditMeta;
+    /** El motivo con el que se canceló la venta (queda en la auditoría de cada orden). */
+    readonly reason: string;
     /** Si la sesión tiene `inventory.decant:plan`: sin él, con órdenes por cancelar, 403 y nada cambia. */
     readonly canCancelOrders: boolean;
     /** Las variantes de las reservas del propio pedido, para el mismo bloqueo (ver `cancelLockedWorkOrders`). */
@@ -1003,7 +1007,7 @@ export async function cancelOpenWorkOrdersOfSale(
     );
   }
   const cancelled = await cancelLockedWorkOrders(tx, session, orders, deps, {
-    reason: "Se canceló la venta de la orden.",
+    reason: options.reason,
     cause: "sale_cancelled",
     meta: options.meta,
     alsoLockVariantIds: options.alsoLockVariantIds,
