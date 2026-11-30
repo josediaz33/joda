@@ -3,7 +3,7 @@
 --
 -- Lo que la base tiene que dar para que confirmar una venta (el pedido pasa a
 -- `paid`, RN-VTA-02) consuma el inventario sin que el vendedor lea costos.
--- Dos piezas, ninguna debilita una política ni un permiso.
+-- Tres piezas, ninguna debilita una política ni un permiso.
 --
 -- 1. LA UNIDAD SERIALIZADA DE UN MOVIMIENTO ES DE LA VARIANTE DEL MOVIMIENTO.
 --    `inventory_movements` guarda `variant_id` y `serial_unit_id`, y la FK de la
@@ -60,6 +60,26 @@
 --    persona: el vendedor sigue sin procedimiento que devuelva un costo.
 --    Decisión registrada en docs/decisiones-provisionales.md, con cómo revertirla.
 --    Solo `joda_api` la ejecuta (REVOKE de PUBLIC, como 0011 y 0039).
+--
+-- 3. `inventory_movements.sale_order_line_id`: LA LÍNEA DE LA VENTA A LA QUE
+--    PERTENECE LA SALIDA, EN UNA COLUMNA Y NO EN `note`. Decisión de José
+--    (2026-11-30). La confirmación escribe una salida `sale` por capa de costo
+--    y necesita decir de qué línea del pedido salió: en un texto libre
+--    (`note`) nadie podría consultarla, cruzarla ni protegerla de otro tenant.
+--    Columna NULLABLE (casi todo movimiento no es de una línea de venta: una
+--    recepción, un ajuste, un fraccionamiento) con FK compuesta
+--    `(sale_order_line_id, tenant_id)`, el mismo patrón que 0023 y 0039
+--    (`decant_work_orders.sale_order_line_id`): una salida no apunta a la línea
+--    de otro tenant. Sin CHECK sobre `movement_type`: una devolución
+--    (`return_in`, `sales.order:refund`) también se ligará a su línea cuando
+--    llegue, y un CHECK restrictivo habría que aflojarlo. Quién escribe la
+--    columna lo sigue fijando la política de INSERT de 0034 (`sale` exige
+--    `sales.order:write`), que no cambia. NO TOCA EL APPEND-ONLY: agregar una
+--    columna nullable no ejecuta `trg_movements_immutable` (BEFORE UPDATE OR
+--    DELETE) ni reescribe ninguna fila; escrita la columna, el ledger sigue sin
+--    permitir cambiarla (invariante 179). Índice parcial para encontrar las
+--    salidas de una línea y para que el `ON DELETE RESTRICT` de la línea no
+--    recorra el ledger. EXPAND-SAFE: columna nueva, nullable, sin datos.
 -- =====================================================================
 SET search_path = app, public;
 
@@ -128,3 +148,16 @@ END $$;
 
 REVOKE ALL ON FUNCTION app.list_sale_allocation_lots(uuid[]) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.list_sale_allocation_lots(uuid[]) TO joda_api;
+
+-- 3. La línea de venta de una salida.
+ALTER TABLE app.inventory_movements ADD COLUMN sale_order_line_id uuid;
+
+ALTER TABLE app.inventory_movements
+  ADD CONSTRAINT inventory_movements_sale_order_line_id_fkey
+  FOREIGN KEY (sale_order_line_id, tenant_id)
+  REFERENCES app.sale_order_lines (id, tenant_id)
+  ON DELETE RESTRICT;
+
+CREATE INDEX mov_sale_order_line
+  ON app.inventory_movements (sale_order_line_id)
+  WHERE sale_order_line_id IS NOT NULL;

@@ -278,10 +278,11 @@ describe(
         occurred_at: Date;
         created_by: string;
         note: string;
+        sale_order_line_id: string | null;
       }>(
         `SELECT id::text, lot_id, variant_id, serial_unit_id, qty::text, total_cost_pyg::text,
-                movement_type::text, occurred_at, created_by, note
-           FROM app.inventory_movements WHERE reference_id = $1 ORDER BY id`,
+                movement_type::text, occurred_at, created_by, note, sale_order_line_id
+           FROM app.inventory_movements WHERE reference_id = $1 ORDER BY app.inventory_movements.id`,
         [orderId],
       );
       return rows.rows;
@@ -584,6 +585,11 @@ describe(
           ["sale", older, "-2.000", "2800000", SELLER],
         ]);
         expect(movements.every((m) => m.occurred_at.getTime() === NOW.getTime())).toBe(true);
+        // Cada salida nombra su línea en la columna (0042), no en un texto libre.
+        expect(movements.map((m) => m.sale_order_line_id)).toEqual([
+          confirmed.lines[0]!.id,
+          confirmed.lines[0]!.id,
+        ]);
         expect(
           (await layersOf(order.id)).map((l) => [
             l.lot_id,
@@ -621,8 +627,18 @@ describe(
           { variantId: shared, qty: "2" },
         ]);
 
-        await confirm(order.id);
+        const confirmed = await confirm(order.id);
 
+        // Cada salida lleva la línea de la que sale: la 1 una salida, la 2 una, la 3 dos.
+        const lineIds = confirmed.lines.map((line) => line.id);
+        expect(
+          (await movementsOf(order.id)).map((m) => [m.sale_order_line_id, m.total_cost_pyg]),
+        ).toEqual([
+          [lineIds[0], "200"],
+          [lineIds[1], "28000"],
+          [lineIds[2], "250"],
+          [lineIds[2], "100"],
+        ]);
         // Línea 1: 2 del primero (200). Línea 3: 1 del primero (100) y 1 del segundo (250), con
         // la capa del segundo (id más bajo) primero.
         expect(await lineCogs(order.id)).toEqual(["200", "28000", "350"]);
@@ -762,6 +778,7 @@ describe(
         expect(movements.map((m) => [m.lot_id, m.serial_unit_id, m.qty, m.total_cost_pyg])).toEqual(
           [[dear, unit, "-1.000", "950000"]],
         );
+        expect(movements.map((m) => m.sale_order_line_id)).toEqual([line.id]);
         expect(await onHand(dear)).toBe("2.000");
         expect(await onHand(cheap)).toBe("3.000");
         const sold = await q<{ status: string; sold_order_line_id: string }>(

@@ -203,6 +203,8 @@ export interface InsertSaleMovementInput {
   readonly saleOrderId: string;
   readonly occurredAt: Date;
   readonly createdBy: string;
+  /** La línea del pedido de la que sale la mercadería (`sale_order_line_id`, 0042). */
+  readonly saleOrderLineId: string;
   readonly note: string;
 }
 
@@ -232,11 +234,13 @@ export async function insertSaleMovementWithLayer(
   await tx.$executeRaw`
     INSERT INTO app.inventory_movements
       (tenant_id, lot_id, variant_id, serial_unit_id, qty, uom, movement_type,
-       total_cost_pyg, reference_type, reference_id, occurred_at, created_by, note)
+       total_cost_pyg, reference_type, reference_id, sale_order_line_id, occurred_at,
+       created_by, note)
     VALUES
       (${input.tenantId}::uuid, ${input.lotId}::uuid, ${input.variantId}::uuid,
        ${input.serialUnitId}::uuid, ${-input.qty}::numeric, ${input.uom}::app.uom, 'sale',
        ${input.totalCostPyg}::bigint, 'sale_order', ${input.saleOrderId}::uuid,
+       ${input.saleOrderLineId}::uuid,
        ${input.occurredAt.toISOString()}::timestamptz, ${input.createdBy}::uuid, ${input.note})`;
   await tx.$executeRaw`
     INSERT INTO app.movement_cost_allocations

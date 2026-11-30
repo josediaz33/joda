@@ -4582,6 +4582,92 @@ SELECT pg_temp.expect_fail_like(176, 'El dueño de otro tenant no obtiene los lo
   $$,
   'Una de las variantes no existe en el tenant de la sesión');
 
+-- 177 a 179 ─ La línea de venta de una salida (`inventory_movements.
+-- sale_order_line_id`, misma migración). 177 la FK compuesta: una salida del
+-- tenant real no apunta a la línea de OTRO tenant (el destino es una copia de
+-- la línea 0a en un tenant vecino, creada sin FKs ni disparadores). 178 el
+-- control positivo, como `joda_api` con el vendedor: la salida con la línea
+-- de su tenant se acepta. 179 el ledger sigue inmutable con la columna nueva.
+
+-- 177 ─ Lo único que puede rechazar la línea ajena es la FK compuesta.
+SELECT pg_temp.expect_fail_like(177, 'Salida sale con la línea de venta de otro tenant',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+      VALUES ('18181818-0000-0000-0000-000000000177', 'tenant-inv-177', 'Inv 177 SA', 'Inv 177');
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO app.sale_order_lines
+      SELECT (jsonb_populate_record(NULL::app.sale_order_lines,
+                to_jsonb(l) || jsonb_build_object('id', 'b1770000-0000-0000-0000-000000000001',
+                                                  'tenant_id', '18181818-0000-0000-0000-000000000177'))).*
+        FROM app.sale_order_lines l
+       WHERE l.id = 'cccccccc-0000-0000-0000-00000000000a';
+      SET LOCAL session_replication_role = origin;
+      PERFORM pg_temp.b18_actor('vendedor', 177);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000177', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000177', true);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, sale_order_line_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 'b1770000-0000-0000-0000-000000000001',
+              -1, 'unit', 'sale', 4500);
+      RAISE EXCEPTION 'se aceptó la salida';
+    END $x$
+  $$,
+  '%inventory_movements_sale_order_line_id_fkey%');
+
+-- 178 ─ Control positivo del 177: con la línea de su propio tenant (y sin
+-- línea) el vendedor registra la salida, sin `RETURNING` (0037).
+SELECT pg_temp.expect_fail_like(178, 'Salida sale con la línea de venta de su tenant, y otra sin línea',
+  $$DO $x$
+    DECLARE
+      v_filas int;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 178);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000178', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000178', true);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, sale_order_line_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 'cccccccc-0000-0000-0000-00000000000a',
+              -1, 'unit', 'sale', 4500),
+             ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a2',
+              '55555555-0000-0000-0000-00000000a002', NULL, -1, 'unit', 'sale', 2500);
+      GET DIAGNOSTICS v_filas = ROW_COUNT;
+      IF v_filas = 2 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO filas=%', v_filas;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 179 ─ El ledger sigue inmutable con la columna nueva: ni ligar a una línea
+-- una salida ya escrita ni soltarla se puede hacer con UPDATE (corregir es
+-- insertar un movimiento de ajuste). Lo rechaza `trg_movements_immutable`,
+-- incluso para el superusuario.
+SELECT pg_temp.expect_fail_like(179, 'UPDATE de sale_order_line_id sobre una salida ya escrita',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, sale_order_line_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 'cccccccc-0000-0000-0000-00000000000a',
+              -1, 'unit', 'sale', 4500);
+      UPDATE app.inventory_movements SET sale_order_line_id = NULL
+       WHERE sale_order_line_id = 'cccccccc-0000-0000-0000-00000000000a'
+         AND note IS NULL AND total_cost_pyg = 4500 AND qty = -1;
+      RAISE EXCEPTION 'se aceptó el UPDATE';
+    END $x$
+  $$,
+  '%es append-only%');
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'

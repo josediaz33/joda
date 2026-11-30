@@ -799,9 +799,10 @@ async function confirmInTransaction(
           unitCostPyg: layer.unitCost.minor,
           totalCostPyg: layer.totalCost.minor,
           saleOrderId: input.id,
+          saleOrderLineId: line.id,
           occurredAt: now,
           createdBy: ctx.userId,
-          note: `Venta ${before.code}, línea ${line.position + 1}`,
+          note: `Venta ${before.code}`,
         });
         movementCount += 1;
         layerCount += 1;
