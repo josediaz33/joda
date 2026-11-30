@@ -22,4 +22,4 @@ RF-VTA-07, RF-VTA-08. **Dos cosas que WP-B11 dejó para este WP:** (1) quién au
 - **Pruebas:** 24 de integración como `joda_api` con roles sembrados, 11 invariantes, contrato y dominio al 100%; mutaciones sobre las guardas, todas detectadas.
 - **Fuera de alcance → WPs nuevos:** C20b (seña en moneda extranjera), C20c (reversión de una aplicación), C20d (RLS de `unposted_events`/`posting_rules`, regla `deposit.refunded`).
 
-**PRs:** PR_NUM
+**PRs:** #126
