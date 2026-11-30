@@ -855,7 +855,18 @@ export async function executeWorkOrder(
   const idempotency = buildIdempotencyRequest(ctx.req, input);
 
   const { result } = await withIdempotentTx(db, session, idempotency, async (tx) => {
-    // La orden se bloquea primero: dos ejecuciones de la misma orden se
+    // RN-RES-07 · la fila del pedido de la línea (si la orden nació de una venta) va
+    // ANTES que la de la orden y que el stock: confirmar o cancelar ese pedido arranca
+    // por su fila, y ejecutar escribe el costo de su línea. Con otro orden hay
+    // interbloqueo. Se lee a qué pedido pertenece sin bloquear, y se bloquea.
+    const saleOrderId = await repo.peekSaleOrderIdOfWorkOrder(
+      tx,
+      session.tenantId,
+      input.workOrderId,
+    );
+    if (saleOrderId !== null) await repo.lockSaleOrder(tx, session.tenantId, saleOrderId);
+
+    // La orden se bloquea después: dos ejecuciones de la misma orden se
     // serializan acá, y la segunda lee `done` y el dominio la rechaza.
     const order = await repo.findWorkOrderForUpdate(tx, input.workOrderId);
     if (!order) throw toTRPCError(NOT_FOUND_ERROR);
@@ -961,6 +972,8 @@ export async function executeWorkOrder(
 
     const lotById = new Map(lockedLots.map((lot) => [lot.id, lot]));
     const movementIds: bigint[] = [];
+    // Lo que quedó en las capas de costo: es lo que se suma a la venta (Σ capas = COGS).
+    let allocatedCogs = 0n;
     for (const movement of execution.movements) {
       // Una merma real de 0 es válida (RF-FRA-05 exige declararla, no que sea
       // positiva), pero no hay nada que descontar: el ledger no admite
@@ -996,6 +1009,25 @@ export async function executeWorkOrder(
         unitCostPyg: lot.unit_landed_cost_pyg,
         totalCostPyg: movement.totalCost.minor,
       });
+      allocatedCogs += movement.totalCost.minor;
+    }
+    if (allocatedCogs !== execution.cogs.minor) {
+      throw new Error(
+        `las capas de la orden ${order.id} suman ${allocatedCogs} y el COGS del dominio es ${execution.cogs.minor}`,
+      );
+    }
+
+    // RN-FRA-04 · el costo de un decant bajo pedido se asienta ahora (la confirmación
+    // dejó su línea en cero, RN-VTA-07): se suma al de la línea y al del pedido en la
+    // misma transacción. Una orden sin línea de venta no tiene a quién sumárselo.
+    if (saleOrderId !== null && order.sale_order_line_id !== null) {
+      await repo.addCogsToSaleLineAndOrder(
+        tx,
+        session.tenantId,
+        saleOrderId,
+        order.sale_order_line_id,
+        allocatedCogs,
+      );
     }
 
     const done = await repo.markWorkOrderDone(tx, order.id, {
@@ -1025,6 +1057,8 @@ export async function executeWorkOrder(
         status: done.status,
         wasteActual: String(input.wasteActual),
         cogsPyg: execution.cogs.minor.toString(),
+        saleOrderId,
+        saleOrderLineId: order.sale_order_line_id,
         movementIds: movementIds.map((id) => id.toString()),
         reservationsReleased,
         skippedOptionalComponentIds: [...execution.skippedOptionalComponents],

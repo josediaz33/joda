@@ -1166,6 +1166,201 @@ describe(
         );
         expect(held.rows[0]!.n).toBe(1);
       });
+
+      // ---------------------------------------------------------------
+      // WP-C19b · ejecutar el decant completa el costo de su línea y de su pedido.
+      // Decant de 2 × 10 ml, granel a 11.972 Gs./ml, 1 vial a 4.500, merma real 0,7 ml:
+      //   líquido 20 × 11.972 = 239.440 · merma 0,7 × 11.972 = 8.380 · insumos 2 × 4.500 = 9.000
+      // ---------------------------------------------------------------
+      describe("RN-FRA-04 · RN-COS-05 · ejecutar el decant suma su COGS a la línea y al pedido (WP-C19b)", () => {
+        const DECANT_COGS = 256_820n;
+        const SEALED_COGS = 2_000n;
+        const executorCtx = (headers: Record<string, string> = {}): RequestContext => ({
+          ...requestContext(ownerCtx),
+          req: { ip: "127.0.0.1", headers } as unknown as FastifyRequest,
+        });
+        const execute = (workOrderId: string, headers: Record<string, string> = {}) =>
+          decant.executeWorkOrder(db, { clock }, executorCtx(headers), {
+            workOrderId,
+            wasteActual: 0.7,
+          });
+
+        async function mixedOrder() {
+          const scenario = await decantScenario(100);
+          const sealed = await seedVariant();
+          const sealedLot = await seedLot(sealed, 5, 2_000);
+          const order = await awaiting([
+            { variantId: sealed, qty: "1" },
+            { variantId: scenario.target, qty: "2" },
+          ]);
+          return { ...scenario, sealed, sealedLot, order };
+        }
+
+        async function workOrderOf(orderId: string): Promise<string> {
+          const rows = await q<{ id: string }>(
+            "SELECT id FROM app.decant_work_orders WHERE sale_order_id = $1",
+            [orderId],
+          );
+          return rows.rows[0]!.id;
+        }
+
+        async function plannedAndStarted(lineId: string, target: string) {
+          const planned = await decant.planWorkOrder(db, { clock }, requestContext(sellerCtx), {
+            saleOrderLineId: lineId,
+            targetVariantId: target,
+            qtyUnits: 2,
+          });
+          await decant.startWorkOrder(db, requestContext(ownerCtx), {
+            workOrderId: planned.order.id,
+          });
+          return planned.order.id;
+        }
+
+        /** Σ de TODAS las capas del pedido: las de sus salidas `sale` y las de las ejecuciones de sus decants. */
+        async function allLayersTotal(orderId: string): Promise<string> {
+          return (
+            await q<{ total: string }>(
+              `SELECT COALESCE(sum(a.total_cost_pyg), 0)::text AS total
+                 FROM app.movement_cost_allocations a
+                 JOIN app.inventory_movements m ON m.id = a.movement_id
+                WHERE m.reference_id = $1
+                   OR m.reference_id IN (SELECT id FROM app.decant_work_orders WHERE sale_order_id = $1)`,
+              [orderId],
+            )
+          ).rows[0]!.total;
+        }
+
+        async function expectEverythingAdds(orderId: string): Promise<void> {
+          const order = await orderRow(orderId);
+          const lines = await lineCogs(orderId);
+          expect(await driftRows()).toBe(0);
+          expect(lines.reduce((sum, value) => sum + BigInt(value), 0n).toString()).toBe(
+            order.cogs_pyg,
+          );
+          expect(order.cogs_pyg).toBe(await allLayersTotal(orderId));
+        }
+
+        it("pedido mixto: confirmar deja el decant en cero y ejecutarlo suma 256.820 a su línea y al pedido; Σ líneas = pedido = Σ capas y sin deriva", async () => {
+          const scenario = await mixedOrder();
+          await confirm(scenario.order.id);
+          expect(await lineCogs(scenario.order.id)).toEqual(["2000", "0"]);
+          const workOrderId = await workOrderOf(scenario.order.id);
+          await decant.startWorkOrder(db, requestContext(ownerCtx), { workOrderId });
+
+          const executed = await execute(workOrderId);
+
+          expect(executed.cogs).toBe(DECANT_COGS.toString());
+          expect(await lineCogs(scenario.order.id)).toEqual([
+            SEALED_COGS.toString(),
+            DECANT_COGS.toString(),
+          ]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe(
+            (SEALED_COGS + DECANT_COGS).toString(),
+          );
+          expect(await allLayersTotal(scenario.order.id)).toBe(
+            (SEALED_COGS + DECANT_COGS).toString(),
+          );
+          await expectEverythingAdds(scenario.order.id);
+        });
+
+        it("ejecutar dos veces no suma dos veces: la segunda se rechaza (409) y la línea y el pedido siguen igual", async () => {
+          const scenario = await mixedOrder();
+          await confirm(scenario.order.id);
+          const workOrderId = await workOrderOf(scenario.order.id);
+          await decant.startWorkOrder(db, requestContext(ownerCtx), { workOrderId });
+          await execute(workOrderId);
+
+          const rejected = await rejection(execute(workOrderId));
+
+          expect(rejected.httpStatus).toBe(409);
+          expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("258820");
+          await expectEverythingAdds(scenario.order.id);
+        });
+
+        it("reintentar con la misma Idempotency-Key devuelve la respuesta guardada y el costo se suma una sola vez", async () => {
+          const scenario = await mixedOrder();
+          await confirm(scenario.order.id);
+          const workOrderId = await workOrderOf(scenario.order.id);
+          await decant.startWorkOrder(db, requestContext(ownerCtx), { workOrderId });
+          const headers = { "idempotency-key": "ejecutar-c19b" };
+
+          const first = await execute(workOrderId, headers);
+          const second = await execute(workOrderId, headers);
+
+          expect(second).toEqual(first);
+          expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("258820");
+          await expectEverythingAdds(scenario.order.id);
+        });
+
+        it("una ejecución rechazada no deja costo en la venta: quien no lee lotes (el vendedor) recibe 404 y la línea sigue en cero", async () => {
+          const scenario = await mixedOrder();
+          await confirm(scenario.order.id);
+          const workOrderId = await workOrderOf(scenario.order.id);
+          await decant.startWorkOrder(db, requestContext(ownerCtx), { workOrderId });
+
+          const rejected = await rejection(
+            decant.executeWorkOrder(db, { clock }, requestContext(sellerCtx), {
+              workOrderId,
+              wasteActual: 0.7,
+            }),
+          );
+
+          expect(rejected.httpStatus).toBe(404);
+          // Nada de costo ni de montos en el rechazo que ve el vendedor.
+          expect(rejected.text).not.toMatch(/256820|239440|11972/);
+          expect(await lineCogs(scenario.order.id)).toEqual(["2000", "0"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("2000");
+          const state = await q<{ status: string }>(
+            "SELECT status::text FROM app.decant_work_orders WHERE id = $1",
+            [workOrderId],
+          );
+          expect(state.rows[0]!.status).toBe("in_progress");
+        });
+
+        it("ejecutar ANTES de cobrar no se pierde: confirmar después suma lo suyo al costo que la ejecución ya dejó", async () => {
+          const scenario = await mixedOrder();
+          const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
+          const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
+
+          await execute(workOrderId);
+          expect(await lineCogs(scenario.order.id)).toEqual(["0", "256820"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("256820");
+
+          await confirm(scenario.order.id);
+
+          expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("258820");
+          await expectEverythingAdds(scenario.order.id);
+        });
+
+        for (const [title, executeFirst] of [
+          ["la ejecución llega primero y la confirmación después", true],
+          ["la confirmación llega primero y la ejecución después", false],
+        ] as const) {
+          it(`RN-RES-07 · ejecutar y confirmar el mismo pedido a la vez no se interbloquean y el costo cierra: ${title}`, async () => {
+            const scenario = await mixedOrder();
+            const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
+            const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
+            const runExecute = () => execute(workOrderId);
+            const runConfirm = () => confirm(scenario.order.id);
+
+            // Los dos esperan la fila del pedido que retiene la compuerta, en ese orden de llegada.
+            const settled = await runBothWaiting(
+              "SELECT id FROM app.sale_orders WHERE id = $1 FOR UPDATE",
+              [scenario.order.id],
+              executeFirst ? runExecute : runConfirm,
+              executeFirst ? runConfirm : runExecute,
+            );
+
+            expect(settled.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
+            expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
+            expect((await orderRow(scenario.order.id)).status).toBe("paid");
+            await expectEverythingAdds(scenario.order.id);
+          });
+        }
+      });
     });
 
     // -------------------------------------------------------------------

@@ -1566,6 +1566,62 @@ describe(
         expect(await onHand(bulkLotId)).toBe("104.300");
       });
 
+      it("WP-C19b · una orden sin línea de venta (la columna es nullable) se ejecuta igual y no toca ningún costo de venta", async () => {
+        const scenario = await createScenario();
+        await seedBulkLot(scenario.bulkVariantId, { qty: 114.65, unitCostPyg: 11_972 });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+        await testDb.superuserClient.query(
+          "UPDATE app.decant_work_orders SET sale_order_line_id = NULL WHERE id = $1",
+          [orderId],
+        );
+
+        const executed = await mutateOk<ExecuteDecantOutput>("inventory.decant.execute", {
+          workOrderId: orderId,
+          wasteActual: 0.35,
+        });
+
+        expect(executed.cogs).toBe("131210");
+        const sale = await testDb.superuserClient.query(
+          `SELECT o.cogs_pyg::text AS order_cogs,
+                  (SELECT COALESCE(sum(cogs_pyg), 0)::text FROM app.sale_order_lines WHERE sale_order_id = o.id) AS lines_cogs
+             FROM app.sale_orders o WHERE o.id = $1`,
+          [scenario.saleOrderId],
+        );
+        expect(sale.rows[0]).toEqual({ order_cogs: "0", lines_cogs: "0" });
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("WP-C19b · una orden ligada a una línea de venta le suma su COGS (131.210) a la línea y al pedido, y el rastro de auditoría nombra la línea", async () => {
+        const scenario = await createScenario();
+        await seedBulkLot(scenario.bulkVariantId, { qty: 114.65, unitCostPyg: 11_972 });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+
+        await mutateOk<ExecuteDecantOutput>("inventory.decant.execute", {
+          workOrderId: orderId,
+          wasteActual: 0.35,
+        });
+
+        const sale = await testDb.superuserClient.query(
+          `SELECT o.cogs_pyg::text AS order_cogs, l.cogs_pyg::text AS line_cogs, l.id AS line_id
+             FROM app.sale_orders o JOIN app.sale_order_lines l ON l.sale_order_id = o.id
+            WHERE o.id = $1`,
+          [scenario.saleOrderId],
+        );
+        expect(sale.rows).toHaveLength(1);
+        expect(sale.rows[0]).toMatchObject({ order_cogs: "131210", line_cogs: "131210" });
+        const audit = await testDb.superuserClient.query(
+          "SELECT after FROM app.audit_log WHERE action = 'inventory.decant.execute' AND entity_id = $1",
+          [orderId],
+        );
+        expect(audit.rows[0].after).toMatchObject({
+          saleOrderId: scenario.saleOrderId,
+          saleOrderLineId: sale.rows[0].line_id,
+        });
+        expect(await driftRows()).toBe(0);
+      });
+
       it("un granel que deja de ser decantable entre planificar y ejecutar se rechaza y no consume nada", async () => {
         const scenario = await createScenario();
         const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
