@@ -30,4 +30,4 @@ paquetes de trabajo siguientes, ver [`docs/backlog.md`](./docs/backlog.md).
 - [`CONTRIBUTING.md`](./CONTRIBUTING.md) — cómo contribuir.
 - [`docs/architecture/`](./docs/architecture/) — arquitectura de referencia.
 - [`docs/adr/`](./docs/adr/) — decisiones arquitectónicas.
-- [`docs/backlog.md`](./docs/backlog.md) — plan de trabajo y paquetes.
+- [`docs/backlog.md`](./docs/backlog.md) — plan de trabajo: índice de paquetes (el detalle de cada uno, en `docs/wp/`).

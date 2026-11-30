@@ -31,6 +31,9 @@ Antes de trabajar en un área, leé lo que corresponde. **No inventes decisiones
 | `docs/security-spec.md`                           | Antes de tocar auth, permisos o RLS.                                  |
 | `packages/db/README.md`                           | Antes de escribir una migración.                                      |
 | `docs/runbooks/entorno-local.md`                  | Para levantar el entorno local, entrar al admin y correr el humo e2e. |
+| `docs/backlog.md` + `docs/wp/WP-<id>.md`          | Para tomar un WP: la fila del índice y su archivo (ver más abajo).    |
+
+**Cómo se toma un WP (lectura acotada, menos de 60 KB).** `docs/backlog.md` es un índice de una línea por WP: no se lee entero, se busca la fila con `grep "WP-<id>" docs/backlog.md`. El detalle del WP (criterio de aceptación, decisiones, notas) está en `docs/wp/WP-<id>.md` si está abierto y en `docs/wp/cerrados/WP-<id>.md` si está hecho (con su resolución en 15 líneas y el enlace a sus PR). De los demás documentos de la tabla se leen **solo las secciones que el archivo del WP cite**, ubicadas con `grep -n`; nunca un documento entero. Los archivos de `docs/wp/cerrados/` no se leen salvo que el WP los cite, y `docs/runbooks/archivo/` es historia. Las dependencias se verifican en la columna de estado del índice.
 
 Además, `.claude/rules/` contiene reglas con alcance por ruta que se cargan solas cuando trabajás con archivos que coincidan. Llevan los no negociables de cada área; la profundidad sigue estando en los documentos de arriba. Los seis archivos son estos. Claude Code carga cada uno solo cuando tocás un archivo de su alcance; si vas a trabajar un área sin haber abierto todavía un archivo suyo, leé el que corresponda antes de tocarla:
 
@@ -47,7 +50,7 @@ Además, `.claude/rules/` contiene reglas con alcance por ruta que se cargan sol
 
 Se trabaja solo con Claude: una carpeta principal en `main` más los worktrees de los subagentes (ver «Carpeta principal compartida» y «Modo bloque autónomo» más abajo).
 
-- **Claude Code** carga `AGENTS.md` (vía el import de `CLAUDE.md`) y los archivos de `.claude/rules/` que coincidan por ruta. Las skills (`.claude/skills/`: `tomar-wp`, `revisar-pr`), los subagentes (`.claude/agents/`: `revisor`) y los hooks están configurados en `.claude/`.
+- **Claude Code** carga `AGENTS.md` (vía el import de `CLAUDE.md`) y los archivos de `.claude/rules/` que coincidan por ruta. Las skills (`.claude/skills/`: `tomar-wp`, `revisar-pr`), los subagentes (`.claude/agents/`: `desarrollo`, `revisor`, `revisor-critico`, `mecanico`, `auditor-bloque`, cada uno con su modelo y esfuerzo en el frontmatter) y los hooks están configurados en `.claude/`.
 - **Los guardas mecánicos** —prettier automático, bloqueo de `prisma migrate`, bloqueo de edición de migraciones aplicadas— son hooks de `.claude/settings.json`: se aplican solos, en la sesión principal y en los subagentes. Los hooks de git (`commit-msg`, `pre-push`) también protegen, porque son de git y no del agente.
 - **Next.js 16 escribe `AGENTS.md`/`CLAUDE.md` por su cuenta.** Su feature `agentRules` regenera esos dos archivos dentro de `apps/storefront/` en cada `next dev`/`next build` (ver `node_modules/next/dist/server/lib/generate-agent-files.js`), compitiendo con este archivo como fuente única de reglas para agentes. Desactivada con `agentRules: false` en `apps/storefront/next.config.ts` (WP-A02) — si alguien actualiza Next sin saber de esa opción, o la borra al tocar `next.config.ts` por otro motivo, el archivo reaparece en silencio en el próximo `dev`/`build`. Verificar que siga en `false` si ese archivo cambia.
 
@@ -188,20 +191,29 @@ Varias sesiones o bloques pueden correr en paralelo sobre el mismo disco, así q
 
 ### Modo bloque autónomo
 
-El humano entrega un «bloque» (lista ordenada de WPs) y el trabajo avanza sin pedir confirmación paso a paso. El detalle (estructura del encargo, plantilla, ciclo por WP, ajustes de eficiencia) está en `docs/runbooks/prompts-playbook.md` §8; acá van las reglas que no se negocian:
+El humano entrega un «bloque» (lista ordenada de WPs) y el trabajo avanza sin pedir confirmación paso a paso. El detalle (estructura del encargo, reanudación con archivo de estado, plantilla, ciclo por WP, ajustes de eficiencia) está en `docs/runbooks/prompts-playbook.md` §8; acá van las reglas que no se negocian:
 
-- **El orquestador no implementa.** Por cada WP lanza un subagente de DESARROLLO (worktree propio, verificación local mínima, un solo push, PR con descripción completa, `gh pr checks --watch` en 0; NO fusiona) y después un subagente REVISOR independiente (agente `revisor`) que clasifica los hallazgos como bloqueante, media o baja.
-- **Las correcciones las hace el MISMO subagente de desarrollo** (se lo retoma con `SendMessage`); el revisor hace una ronda acotada a los commits nuevos. Máximo 3 rondas: si tras la tercera persiste un bloqueante, el WP queda BLOQUEADO (se registra y se sigue). Las bajas triviales se corrigen; las demás van al backlog como WP con ID libre, verificado en `origin/main` y en las ramas remotas.
+- **El orquestador no implementa.** Por cada WP lanza un subagente de DESARROLLO (agente `desarrollo`; worktree propio, verificación local mínima, un solo push, PR con descripción completa, `gh pr checks --watch` en 0; NO fusiona) y después un subagente REVISOR independiente (`revisor` o `revisor-critico`, según el nivel) que clasifica los hallazgos como bloqueante, media o baja. El orquestador deja su estado en `../joda-wt/ESTADO-<bloque>.md` (fuera del repo) para poder reanudarse.
+- **Las correcciones las hace el MISMO subagente de desarrollo** (se lo retoma con `SendMessage`); el revisor hace una ronda acotada a los commits nuevos. Máximo 3 rondas en CRÍTICO y 2 en NORMAL: si tras la última persiste un bloqueante, el WP queda BLOQUEADO (se registra y se sigue). Las bajas triviales se corrigen; las demás van al backlog como WP con ID libre, verificado en `origin/main` y en las ramas remotas.
 - **El merge lo hace el orquestador** desde la carpeta principal: `gh pr merge <n> --merge`, sin `--delete-branch`; después se borra la rama remota, el worktree y los contenedores, y `git pull --ff-only`. `main` está protegida (1 aprobación requerida y la única cuenta es la autora): `--admin` solo si José lo autorizó explícitamente para ese bloque.
 - **Decisiones de negocio: el bloque no se detiene.** Se elige la opción más restrictiva y fácil de revertir y se registra en `docs/decisiones-provisionales.md` (WP · pregunta · opción elegida · alternativa · cómo revertir), dentro del PR. Esto reemplaza al «preguntá antes de asumir» de arriba solo mientras corre un bloque autónomo; fuera de él, se pregunta.
 - **Paradas duras** (las únicas razones para detener un bloque): CI de `main` en rojo que el bloque no causó; hacen falta credenciales o cuentas externas; una acción destructiva fuera de los worktrees del bloque; un cambio que debilite RLS, permisos o el manejo de secretos.
-- **Cierre del bloque:** un revisor audita `git diff <SHA_INICIO>..origin/main` (backlog y docs sin contradicciones, decisiones registradas, migraciones nuevas solo si el bloque las tenía), se corre el entorno de punta a punta en un worktree limpio y se entrega un reporte: tabla WP · PR · commit de merge · rondas · estado, bloqueos, decisiones provisionales, WPs nuevos y pasos para que José pruebe.
+- **Cierre del bloque:** el agente `auditor-bloque` audita `git diff <SHA_INICIO>..origin/main` (backlog y docs sin contradicciones, decisiones registradas, migraciones nuevas solo si el bloque las tenía), se corre el entorno de punta a punta en un worktree limpio y se entrega un reporte: tabla WP · PR · commit de merge · rondas · estado, bloqueos, decisiones provisionales, WPs nuevos y pasos para que José pruebe.
+
+### Niveles de proceso
+
+El orquestador clasifica cada WP al tomarlo. El nivel fija el agente, el revisor y las rondas (la tabla de modelos y esfuerzo está en `docs/runbooks/prompts-playbook.md` §8.5; cada agente declara su modelo y esfuerzo en `.claude/agents/`).
+
+- **CRÍTICO** si toca **migraciones, RLS o permisos; costos, COGS o dinero; auth o secretos; bloqueos o concurrencia.** Desarrollo `desarrollo` (sonnet, `high`), revisor `revisor-critico` (sonnet, `xhigh`), hasta 3 rondas; las mutaciones sobre los invariantes y guardas nuevos (máximo 5) solo valen en este nivel.
+- **NORMAL** si es API o UI sin dinero, permisos ni base de datos. Desarrollo `desarrollo`, revisor `revisor` (sonnet, `medium`), hasta 2 rondas.
+- **LIVIANO** si es pulido, documentación o refactor sin cambio de comportamiento. Se agrupan por módulo en un solo PR (hasta 6 WPs o ~400 líneas, un commit por WP), desarrollo `mecanico` (haiku, `low`) o `desarrollo` si hay código, una sola ronda de `revisor` y solo si el PR toca código, sin mutaciones. **Si toca dinero, permisos, base de datos o concurrencia, se reclasifica CRÍTICO** y sale del grupo.
+- Ante la duda entre dos niveles, el más alto. El agente de desarrollo que descubre que el WP es de un nivel mayor lo avisa en su informe.
 
 ---
 
 ## Estado actual
 
-El estado de cada bloque (A a H) y de cada WP vive en `docs/backlog.md`, que es la fuente única: acá no se duplica.
+El estado de cada bloque (A a H) y de cada WP vive en `docs/backlog.md` (índice, una línea por WP) y en `docs/wp/`, que son la fuente única: acá no se duplica.
 
 El sistema v2 (Dexie) sigue en producción hasta el bloque F. Nada de lo que se escriba acá lo afecta: el ETL solo lee.
 

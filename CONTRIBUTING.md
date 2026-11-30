@@ -184,7 +184,7 @@ Todo PR necesita aprobación. La revisión mira, en este orden:
 
 Prettier decide el formato. **No se discute formato en revisiones.**
 
-**Quién revisa.** Un subagente revisor independiente (agente `revisor`, skill `revisar-pr`) en contexto limpio, sin el de quien escribió el código; aplica las siete preguntas de `docs/runbooks/prompts-playbook.md` §4.2 y solo reporta. Clasifica cada hallazgo como bloqueante, media o baja. Las correcciones las hace el mismo subagente de desarrollo que escribió el PR, y el revisor hace una ronda acotada a los commits nuevos. Máximo 3 rondas: si tras la tercera persiste un bloqueante, el WP queda BLOQUEADO y se reporta. Las bajas triviales se corrigen en el PR; el resto va al backlog como WP con ID propio. Qué rigor lleva cada paquete lo fija §6 del playbook.
+**Quién revisa.** Un subagente revisor independiente (agente `revisor` o `revisor-critico` según el nivel del WP, skill `revisar-pr`) en contexto limpio, sin el de quien escribió el código; aplica las siete preguntas de `docs/runbooks/prompts-playbook.md` §4.2 y solo reporta. Clasifica cada hallazgo como bloqueante, media o baja. Las correcciones las hace el mismo subagente de desarrollo que escribió el PR, y el revisor hace una ronda acotada a los commits nuevos. Máximo 3 rondas: si tras la tercera persiste un bloqueante, el WP queda BLOQUEADO y se reporta. Las bajas triviales se corrigen en el PR; el resto va al backlog como WP con ID propio. Qué rigor lleva cada paquete lo fija §6 del playbook.
 
 **Merge.** Lo hace quien orquesta, desde la carpeta principal y con `gh` (`gh pr merge <n> --merge`, sin `--delete-branch`), una vez que el CI está en verde y la revisión cerrada. Después se borran la rama remota, el worktree y los contenedores del PR, y se actualiza la carpeta principal con `git pull --ff-only`. `main` exige una aprobación y la única cuenta es la autora del PR: `--admin` solo si José lo autorizó de forma explícita para ese trabajo.
 
@@ -440,8 +440,9 @@ sección.
 ### 11.2 Skills (`.claude/skills/`)
 
 - **`.claude/skills/tomar-wp/SKILL.md`** — **ejecuta** un WP del backlog de
-  punta a punta en la misma sesión: rama, lectura de contexto (playbook §2 si
-  existe sesión escrita, si no backlog + documentos del área), ambigüedades
+  punta a punta en la misma sesión: rama, lectura de contexto (fila del índice del
+  backlog + `docs/wp/WP-<id>.md` + solo las secciones de los documentos del área
+  que ese archivo cite), ambigüedades
   preguntadas todas juntas antes de escribir código, implementación,
   autoverificación contra `AGENTS.md`/`CLAUDE.md` y
   `docs/engineering-principles.md` Parte V, y PR. **No arma un prompt para
@@ -486,7 +487,8 @@ dejó pendiente:
   un subagente en un worktree aislado y descartable, al que se le pidió
   "Tomá WP-A12 del backlog" sin más contexto. Creó la rama
   `feat/a12-domain-test-lint-hardening`, leyó `docs/backlog.md` y la Sesión
-  15 de `docs/runbooks/prompts-playbook.md` de verdad (no que un prompt se
+  15 del playbook de entonces (hoy en
+  `docs/runbooks/archivo/prompts-playbook-historico.md`) de verdad (no que un prompt se
   los sugiriera), y llegó a editar `packages/domain/src/shared/quantity.ts`
   (agregó `Quantity.zero(uom)`, autorizado por la nota del backlog) antes de
   frenar — el diagnóstico no necesitaba terminar el WP entero, solo
