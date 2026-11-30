@@ -157,7 +157,9 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C19g](wp/WP-C19g.md)          | Ejecutar un decant antes del cobro: política y pedido…   | C19b, C13c               |
 | ☐      | [WP-C19h](wp/WP-C19h.md)          | Invariante de base: COGS del pedido = Σ de sus líneas    | C19b                     |
 | ☐      | [WP-C20](wp/WP-C20.md)            | Módulo ventas: señas y aplicación                        | C17, A09                 |
-| ☐      | [WP-C21](wp/WP-C21.md)            | Módulo ventas: anulación por reversión                   | C19                      |
+| ☑      | [WP-C21](wp/cerrados/WP-C21.md)   | Módulo ventas: anulación por reversión                   | C19                      |
+| ☐      | [WP-C21b](wp/WP-C21b.md)          | Anular un pedido con decants (órdenes sin cancelar)      | C21, C13c                |
+| ☐      | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas aplicadas y cobro             | C21, C20, C22            |
 | ☐      | [WP-C22](wp/WP-C22.md)            | Módulo contabilidad: plan de cuentas, caja, arqueo       | C02                      |
 | ☐      | [WP-C23](wp/WP-C23.md)            | Módulo fiscal: documentos, adaptador manual, puerto      | C17                      |
 | ☐      | [WP-C24](wp/WP-C24.md)            | Módulo seguridad: administración de usuarios y roles     | C05, B11c, B20           |

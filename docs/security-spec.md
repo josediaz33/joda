@@ -304,6 +304,15 @@ Confirmar el pago elige de qué lotes sale la mercadería (RN-LOT-05) y a qué c
 - **`sales.order:write` basta para vender; un pedido con un decant bajo pedido exige además `inventory.decant:plan`.** `sales.order:write` es el permiso del movimiento `sale` (0034), de las reservas `order_pending_payment` (0041) y de `list_sale_allocation_lots`. La línea de un decant crea su orden de fraccionamiento en la misma transacción (`createPlannedWorkOrder`), y eso pide `inventory.decant:plan` (`list_decant_plan_lots`, 0039; las reservas `decant_hold`, 0041). Quien tiene solo `sales.order:write` confirma los pedidos sin decants; con un decant en el pedido, `sales.order.confirm` responde 403 antes de escribir nada (comprueba `app.has_permission('inventory.decant:plan')` al empezar) y el pedido no cambia. El `vendedor` tiene los dos por seed. No se suma ningún permiso ni se debilita ninguno.
 - **Lo que no cierra:** `sale_orders.cogs_pyg` y `sale_order_lines.cogs_pyg` siguen legibles por tenant (WP-B11g); la API no los devuelve.
 
+#### Anular una venta (WP-C21, `0043`)
+
+`sales.order.refund` devuelve el inventario con un movimiento `return_in` por cada salida del pedido (RN-VTA-03). Reglas de la API que lo acompañan:
+
+- **Permiso `sales.order:refund`** (dueño y encargado por seed), el mismo de la política de INSERT de `return_in` (0034) y de sus capas (0039). El vendedor, que tiene `sales.order:write` del mismo módulo, recibe 403 (`docs/api-conventions.md` §9.2); quien no tiene nada del módulo, 404.
+- **Leer lo que se revierte exige además `inventory.stock:read` y `accounting.journal:read`** (el ledger, sus capas y los asientos del pedido): el dueño y el encargado los tienen. Sin ellos la lectura vendría vacía y la anulación parecería no tener nada que revertir, así que el servicio responde 403 antes de escribir. No se suma ningún permiso ni se abre ninguna lectura al vendedor.
+- **Con `RETURNING`.** A diferencia del `sale` del vendedor, quien anula lee el ledger, así que el movimiento y sus capas se escriben en UNA sentencia con CTE, sin savepoint (0039): `app.can_allocate_cost_to_movement` es VOLATILE y ve el movimiento que acaba de insertar el CTE.
+- **El costo no sale de la API.** Ni en la respuesta, ni en un error, ni en `audit_log.after` (`movementsReversed`, `costLayers`, `serialUnitsReturned`), ni en `idempotency_keys.response`. Hay una prueba de cada una.
+
 #### Planificar un decant sin leer lotes (H1 de WP-C13; decisión de José, 2026-10-07; implementado por WP-B18, `0039`)
 
 **El problema.** `lots_read` exige `inventory.stock:read`, que incluye los costos de lote (§2). El `vendedor` no lo tiene, así que bajo RLS no ve ningún lote, y planificar un decant al vender (`createPlannedWorkOrder`, que C19 llama dentro de su transacción de confirmación) necesita leer el granel candidato. Sin una salida, el vendedor recibía un `CONFLICT_NO_BULK_AVAILABLE` que decía «abrí un frasco» aunque el granel existía.

@@ -3,6 +3,7 @@ import {
   createSaleOrderInput,
   listSaleOrdersInput,
   listSaleOrdersOutput,
+  refundSaleOrderInput,
   removeSaleOrderOutput,
   saleOrderByIdInput,
   saleOrderSchema,
@@ -54,6 +55,9 @@ function staff(ctx: RequestContext): service.SalesContext {
 // política, el endpoint y la base dejan de coincidir.
 const READ = { permission: "sales.order:read" } as const;
 const WRITE = { permission: "sales.order:write" } as const;
+// Anular y devolver el inventario es de quien puede reembolsar (dueño y encargado), no del vendedor:
+// es el permiso del movimiento `return_in` (0034) y de sus capas (0039).
+const REFUND = { permission: "sales.order:refund" } as const;
 
 export function createSalesRouter(db: PrismaClient | null, deps: service.SalesServiceDeps | null) {
   return router({
@@ -101,6 +105,21 @@ export function createSalesRouter(db: PrismaClient | null, deps: service.SalesSe
         .output(saleOrderSchema)
         .mutation(({ ctx, input }) =>
           service.confirmOrder(
+            requireDb(db),
+            staff(ctx),
+            input,
+            requireDeps(deps),
+            buildIdempotencyRequest(ctx.req, input),
+          ),
+        ),
+      // Anular una venta cobrada devuelve el inventario por reversión (WP-C21, RF-VTA-09): irreversible
+      // como confirmar, así que acepta `Idempotency-Key` (docs/api-conventions.md §5).
+      refund: staffProcedure
+        .meta(REFUND)
+        .input(refundSaleOrderInput)
+        .output(saleOrderSchema)
+        .mutation(({ ctx, input }) =>
+          service.refundOrder(
             requireDb(db),
             staff(ctx),
             input,

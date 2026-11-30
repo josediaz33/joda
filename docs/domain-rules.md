@@ -690,6 +690,16 @@ El inventario se consume **al confirmarse el pago**, no al crear el pedido. Un p
 
 Anular una venta genera movimientos de reversión (`return_in`) hacia los mismos lotes de origen, con el mismo costo. **Nunca se editan los movimientos originales.**
 
+**Qué cumple hoy el código** (WP-C21, `0043_sale_reversal_link.sql`; RF-VTA-09): `sales.order.refund` (`sales.order:refund`, motivo obligatorio, `Idempotency-Key` opcional) lleva un pedido cobrado (`paid` y los estados siguientes) a `refunded` en UNA transacción, y es el único camino a ese estado.
+
+- **Una devolución por salida.** Cada salida `sale` del pedido queda intacta y se le inserta un `return_in` espejo: mismo lote, variante, unidad serializada, pedido y línea, cantidad opuesta, MISMO costo y una copia de sus capas de costo, una por una. Se liga a la salida con `inventory_movements.reverses_movement_id`; la base impone que sea el espejo exacto (incluidas las capas, al cierre de la transacción) y que una salida se revierta una sola vez (invariantes 180 a 189). El saldo del lote lo sube el disparador de siempre y `v_balance_drift` sigue en cero.
+- **Orden de bloqueo** (RN-RES-07): el pedido, las variantes de lo que se revierte y sus lotes, ascendentes y en una sentencia. Las reservas del pedido ya se soltaron al confirmar.
+- **COGS:** `cogs_pyg` de cada línea y del pedido baja lo que cuestan las capas revertidas, o sea queda en cero: una venta anulada no costó (RN-COS-05); lo que costó vive en el ledger. El pedido tiene que seguir cerrando contra la suma de sus líneas, si no la anulación falla.
+- **Unidad serializada:** vuelve a `available` y se suelta de la línea (`sold_order_line_id` NULL); el rastro queda en la salida y la devolución, que llevan `serial_unit_id`. Solo si seguía `sold` y ligada a esa línea.
+- **Se rechaza (409) sin escribir nada:** el pedido no está cobrado o ya se anuló (`CONFLICT_INVALID_TRANSITION`); tiene una orden de fraccionamiento sin cancelar (`CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS`: el líquido ya fraccionado no vuelve a granel; WP-C21b); tiene asientos contables o aplicaciones de seña (`CONFLICT_REFUND_HAS_ACCOUNTING_EFFECTS`: esta operación no los revierte; WP-C21c); un sellado al que volvería la mercadería ya está abierto para decantar (`CONFLICT_REFUND_LOT_NOT_RETURNABLE`); una unidad serializada ya no figura vendida en esa línea (`CONFLICT_SERIAL_UNIT_NOT_RETURNABLE`).
+- **Quién:** `sales.order:refund` (dueño y encargado; el vendedor recibe 403) y, para leer lo que revierte, `inventory.stock:read` y `accounting.journal:read`. El COGS no viaja en la respuesta, la auditoría ni la clave de idempotencia.
+- **Qué no hace:** no devuelve dinero ni toca pagos (módulo de pagos, ADR-020), no revierte asientos ni aplicaciones de seña, y no admite devoluciones parciales: se anula la venta entera.
+
 ### RN-VTA-04 · Venta de unidad serializada
 
 Una línea con `serial_unit_id` mueve exactamente 1 unidad. Al confirmarse, la unidad pasa a `sold` y queda vinculada a la línea de venta.
