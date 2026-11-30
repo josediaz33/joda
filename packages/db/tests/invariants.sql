@@ -4668,6 +4668,647 @@ SELECT pg_temp.expect_fail_like(179, 'UPDATE de sale_order_line_id sobre una sal
   $$,
   '%es append-only%');
 
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-C21 (0043_sale_reversal_link.sql): anular una venta inserta un
+-- `return_in` por cada salida `sale`, y la base exige que sea el ESPEJO de la
+-- salida que revierte: mismo lote, variante, unidad, pedido, línea y costo,
+-- cantidad opuesta y las mismas capas; y que una salida se revierta una vez.
+-- Los casos que fallan usan el patrón de siempre (se inserta la salida y su
+-- capa y se intenta la devolución); los que dependen de los constraint
+-- triggers diferidos los fuerzan con `SET CONSTRAINTS ... IMMEDIATE`.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- 180 ─ Control positivo: la devolución que es el espejo exacto de la salida,
+-- con sus capas copiadas, pasa los tres controles (el espejo, el cuadre de
+-- totales y el espejo de capas al cierre). Se rechaza a propósito al final
+-- para no dejar filas.
+SELECT pg_temp.expect_fail_like(180, 'Devolución espejo de la salida, con las mismas capas (control positivo)',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+      v_rev bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg,
+         reference_type, reference_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500,
+              'sale_order', 'b1800000-0000-0000-0000-000000000180')
+      RETURNING id INTO v_sale;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4500, 4500);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg,
+         reference_type, reference_id, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500,
+              'sale_order', 'b1800000-0000-0000-0000-000000000180', v_sale)
+      RETURNING id INTO v_rev;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4500, 4500);
+      SET CONSTRAINTS app.trg_cost_allocation_matches,
+                      app.trg_movement_reversal_layers_mirror IMMEDIATE;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 181 ─ Una devolución de OTRA cantidad no es el espejo: la salida fue de 1
+-- unidad y la devolución, de 2 (aunque el costo coincida).
+SELECT pg_temp.expect_fail_like(181, 'Devolución con una cantidad distinta de la salida que revierte',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 2, 'unit', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 182 ─ Ni de OTRO costo: mismo lote y cantidad, un guaraní de más. Una
+-- reversión que no devuelve el costo exacto descuadra el COGS.
+SELECT pg_temp.expect_fail_like(182, 'Devolución con un costo distinto del de la salida que revierte',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4501, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 183 ─ Solo una devolución (`return_in`) revierte: un ajuste con
+-- `reverses_movement_id` no es una anulación de venta.
+SELECT pg_temp.expect_fail_like(183, 'Un movimiento que no es return_in declarando que revierte una salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'adjustment', v_sale);
+      RAISE EXCEPTION 'se aceptó el movimiento';
+    END $x$
+  $$,
+  '%tiene que ser una devolución%');
+
+-- 184 ─ Solo se revierte una salida por venta: una devolución no revierte
+-- una recepción ni un ajuste.
+SELECT pg_temp.expect_fail_like(184, 'Una devolución declarando que revierte un movimiento que no es una salida por venta',
+  $$DO $x$
+    DECLARE
+      v_adj bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'adjustment')
+      RETURNING id INTO v_adj;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', v_adj);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%Solo se revierte una salida por venta%');
+
+-- 185 ─ Una salida se revierte UNA vez. La segunda devolución, idéntica a la
+-- primera, la rechaza el índice único parcial: es la base la que impide la
+-- doble anulación aunque quien escriba no pase por el estado del pedido.
+SELECT pg_temp.expect_fail_like(185, 'Segunda devolución de la misma salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la segunda devolución';
+    END $x$
+  $$,
+  '%inventory_movements_single_reversal%');
+
+-- 186 ─ Las capas de la devolución son las de la salida: aquí la capa de la
+-- devolución suma el mismo total (cuadra con el movimiento, así que
+-- `trg_cost_allocation_matches` la deja pasar) pero con otro costo unitario.
+-- Lo único que la rechaza es el espejo de capas, al cierre.
+SELECT pg_temp.expect_fail_like(186, 'Devolución con capas de costo distintas de las de la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+      v_rev bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4500, 4500);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale)
+      RETURNING id INTO v_rev;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4499, 4500);
+      SET CONSTRAINTS app.trg_cost_allocation_matches,
+                      app.trg_movement_reversal_layers_mirror IMMEDIATE;
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no son las de la salida que revierte%');
+
+-- 187 ─ Una devolución SIN capas tampoco pasa: `trg_cost_allocation_matches`
+-- solo corre al insertar una capa, así que un movimiento con costo y sin
+-- capas lo evadiría. El espejo de capas va sobre el movimiento.
+SELECT pg_temp.expect_fail_like(187, 'Devolución sin capas de costo cuando la salida las tenía',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4500, 4500);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale);
+      SET CONSTRAINTS app.trg_cost_allocation_matches,
+                      app.trg_movement_reversal_layers_mirror IMMEDIATE;
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no son las de la salida que revierte%');
+
+-- 188 ─ La salida a revertir es del tenant de la devolución. Una devolución
+-- del tenant 188, con lote y variante propios, que apunta a una salida del
+-- tenant real: la función no la encuentra en SU tenant.
+SELECT pg_temp.expect_fail_like(188, 'Devolución de un tenant que revierte la salida de otro tenant',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+      VALUES ('18818818-0000-0000-0000-000000000188', 'tenant-inv-188', 'Inv 188 SA', 'Inv 188');
+      INSERT INTO app.products (id, tenant_id, kind, slug, name, status)
+      VALUES ('18818818-0000-0000-0000-0000000000a1',
+              '18818818-0000-0000-0000-000000000188', 'accessory', 'inv-188', 'Inv 188', 'draft');
+      INSERT INTO app.product_variants (id, tenant_id, product_id, sku, variant_type, uom, price_pyg)
+      VALUES ('18818818-0000-0000-0000-0000000000b1',
+              '18818818-0000-0000-0000-000000000188',
+              '18818818-0000-0000-0000-0000000000a1', 'INV-188', 'unit', 'unit', 0);
+      INSERT INTO app.inventory_lots
+        (id, tenant_id, variant_id, qty_initial, uom, unit_cost_minor, currency,
+         fx_rate_to_pyg, landed_cost_pyg, unit_landed_cost_pyg)
+      VALUES ('18818818-0000-0000-0000-0000000000c1',
+              '18818818-0000-0000-0000-000000000188',
+              '18818818-0000-0000-0000-0000000000b1', 1, 'unit', 0, 'PYG', 1, 0, 0);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('18818818-0000-0000-0000-000000000188', '18818818-0000-0000-0000-0000000000c1',
+              '18818818-0000-0000-0000-0000000000b1', 1, 'unit', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no existe en el tenant de la devolución%');
+
+-- 189 ─ La forma de lo anterior, para que borrarlo o ensancharlo no pase
+-- desapercibido: el índice único parcial, la FK compuesta con el tenant, los
+-- dos disparadores (el diferido es de constraint) y sus funciones, SECURITY
+-- DEFINER con `search_path` fijo y sin ejecución por PUBLIC.
+SELECT pg_temp.expect_true(189,
+  'Reversión de ventas: índice único, FK con tenant, y los dos disparadores con sus funciones',
+  (SELECT count(*) FROM pg_indexes
+    WHERE schemaname = 'app' AND tablename = 'inventory_movements'
+      AND indexname = 'inventory_movements_single_reversal'
+      AND indexdef LIKE 'CREATE UNIQUE INDEX%(reverses_movement_id)%WHERE%reverses_movement_id IS NOT NULL%') = 1
+  AND (SELECT count(*) FROM pg_constraint c
+        WHERE c.conname = 'inventory_movements_reverses_movement_id_fkey'
+          AND c.contype = 'f'
+          AND c.conrelid = 'app.inventory_movements'::regclass
+          AND pg_get_constraintdef(c.oid) LIKE
+              'FOREIGN KEY (reverses_movement_id, tenant_id) REFERENCES%inventory_movements(id, tenant_id)%') = 1
+  AND (SELECT count(*) FROM pg_trigger t
+        WHERE t.tgrelid = 'app.inventory_movements'::regclass
+          AND t.tgname = 'trg_movement_reversal_mirrors'
+          AND NOT t.tgisinternal AND NOT t.tgdeferrable) = 1
+  AND (SELECT count(*) FROM pg_trigger t
+        WHERE t.tgrelid = 'app.inventory_movements'::regclass
+          AND t.tgname = 'trg_movement_reversal_layers_mirror'
+          AND NOT t.tgisinternal AND t.tgdeferrable AND t.tginitdeferred) = 1
+  AND (SELECT count(*) FROM pg_proc p
+        WHERE p.pronamespace = 'app'::regnamespace
+          AND p.proname IN ('assert_movement_reversal_mirrors', 'assert_reversal_layers_mirror')
+          AND p.prosecdef
+          AND 'search_path=app, pg_temp' = ANY (COALESCE(p.proconfig, '{}'))
+          AND NOT has_function_privilege('public', p.oid, 'EXECUTE')) = 2);
+
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-C21, ronda 1 de la revisión: un invariante negativo por CADA campo que el
+-- espejo compara y por cada forma de capa distinta. Todos parten de la misma
+-- salida (1 unidad del lote a1, costo 4.500) y cambian UNA cosa en la
+-- devolución; así, si alguien saca una comparación de
+-- `assert_movement_reversal_mirrors` o debilita el espejo de capas, falla el
+-- invariante de ese campo y no otro. 181 y 182 ya cubren la cantidad y el costo.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- 190 ─ Otro LOTE de la misma variante. Un lote hermano de la variante `a001`:
+-- la FK (lote, variante) lo deja pasar, y solo el espejo ve que no es el lote
+-- de la salida.
+SELECT pg_temp.expect_fail_like(190, 'Devolución a otro lote de la misma variante',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_lots
+        (id, tenant_id, variant_id, qty_initial, uom, unit_cost_minor, currency,
+         fx_rate_to_pyg, landed_cost_pyg, unit_landed_cost_pyg)
+      VALUES ('b1900000-0000-0000-0000-0000000000c1', '11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 0, 'PYG', 1, 0, 0);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'b1900000-0000-0000-0000-0000000000c1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 191 ─ Otra VARIANTE (con el lote de esa variante: la FK compuesta de lote y
+-- variante ya obliga a que vayan juntos, así que el campo se prueba como par).
+SELECT pg_temp.expect_fail_like(191, 'Devolución con el lote y la variante de otra variante',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a2',
+              '55555555-0000-0000-0000-00000000a002', 1, 'unit', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 192 ─ La UNIDAD SERIALIZADA: la salida llevaba una unidad y la devolución, otra
+-- de la misma variante.
+SELECT pg_temp.expect_fail_like(192, 'Devolución con otra unidad serializada que la de la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.serialized_units (id, tenant_id, variant_id, serial_number)
+      VALUES ('b1920000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 'SN-INV-192A'),
+             ('b1920000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 'SN-INV-192B');
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, serial_unit_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 'b1920000-0000-0000-0000-000000000001',
+              -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, serial_unit_id, qty, uom, movement_type, total_cost_pyg,
+         reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 'b1920000-0000-0000-0000-000000000002',
+              1, 'unit', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 193 ─ Y SIN unidad cuando la salida la llevaba (el `IS DISTINCT FROM` ve el NULL).
+SELECT pg_temp.expect_fail_like(193, 'Devolución sin la unidad serializada que llevaba la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.serialized_units (id, tenant_id, variant_id, serial_number)
+      VALUES ('b1930000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 'SN-INV-193');
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, serial_unit_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 'b1930000-0000-0000-0000-000000000001',
+              -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 194 ─ La UNIDAD DE MEDIDA: la salida fue en unidades y la devolución en ml. Va
+-- antes que `trg_movement_uom` (por nombre), así que lo rechaza el espejo y no
+-- la coherencia con el lote.
+SELECT pg_temp.expect_fail_like(194, 'Devolución en otra unidad de medida que la de la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'ml', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 195 ─ El TIPO de referencia.
+SELECT pg_temp.expect_fail_like(195, 'Devolución con otro reference_type que el de la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg,
+         reference_type, reference_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500,
+              'sale_order', 'b1950000-0000-0000-0000-000000000001')
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg,
+         reference_type, reference_id, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500,
+              'goods_receipt', 'b1950000-0000-0000-0000-000000000001', v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 196 ─ El PEDIDO (`reference_id`): la devolución apunta a otro pedido.
+SELECT pg_temp.expect_fail_like(196, 'Devolución con otro reference_id que el de la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg,
+         reference_type, reference_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500,
+              'sale_order', 'b1960000-0000-0000-0000-000000000001')
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg,
+         reference_type, reference_id, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500,
+              'sale_order', 'b1960000-0000-0000-0000-000000000002', v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- 197 ─ La LÍNEA de venta: la salida es de la línea `…0a` y la devolución, de
+-- ninguna (el `IS DISTINCT FROM` ve el NULL).
+SELECT pg_temp.expect_fail_like(197, 'Devolución sin la línea de venta que llevaba la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, sale_order_line_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 'cccccccc-0000-0000-0000-00000000000a',
+              -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale);
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no es el espejo de la salida%');
+
+-- ── El espejo de CAPAS. Siempre la misma salida de 6.000 con la capa A
+-- (1 u., costo 2.000) dos veces y la capa B (2 u., costo 1.000, total 2.000), y
+-- una devolución cuyas capas suman lo mismo (el cuadre de totales las deja
+-- pasar) pero NO son las de la salida.
+
+-- 198 ─ Una capa de OTRO lote.
+SELECT pg_temp.expect_fail_like(198, 'Devolución con una capa de otro lote que la de la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+      v_rev bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4500, 4500);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale)
+      RETURNING id INTO v_rev;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a2', 1, 4500, 4500);
+      SET CONSTRAINTS app.trg_cost_allocation_matches,
+                      app.trg_movement_reversal_layers_mirror IMMEDIATE;
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no son las de la salida que revierte%');
+
+-- 199 ─ Una capa de OTRA CANTIDAD: mismo lote, costo unitario y total, 2 unidades
+-- en vez de 1.
+SELECT pg_temp.expect_fail_like(199, 'Devolución con una capa de otra cantidad que la de la salida',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+      v_rev bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4500, 4500);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale)
+      RETURNING id INTO v_rev;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a1', 2, 4500, 4500);
+      SET CONSTRAINTS app.trg_cost_allocation_matches,
+                      app.trg_movement_reversal_layers_mirror IMMEDIATE;
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no son las de la salida que revierte%');
+
+-- 200 ─ Una capa SOBRANTE: la devolución trae las de la salida más una de costo
+-- cero. El total cuadra; solo el sentido «capas de la devolución que no están
+-- en la salida» del espejo la ve.
+SELECT pg_temp.expect_fail_like(200, 'Devolución con una capa de más que la salida no tenía',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+      v_rev bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4500, 4500);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500, v_sale)
+      RETURNING id INTO v_rev;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a1', 1, 4500, 4500),
+             ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a1', 1, 0, 0);
+      SET CONSTRAINTS app.trg_cost_allocation_matches,
+                      app.trg_movement_reversal_layers_mirror IMMEDIATE;
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no son las de la salida que revierte%');
+
+-- 201 ─ El espejo de capas es de MULTICONJUNTO (`EXCEPT ALL`), no de conjunto: la
+-- salida tiene las capas A, A y B; la devolución, A, B y B. Con `EXCEPT` a secas
+-- los dos conjuntos {A, B} son iguales y pasaría. A (1 u., 2.000 c/u) y B
+-- (2 u., 1.000 c/u) pesan lo mismo, así que los totales cuadran.
+SELECT pg_temp.expect_fail_like(201, 'Devolución con las mismas capas pero repetidas distinto (multiconjunto)',
+  $$DO $x$
+    DECLARE
+      v_sale bigint;
+      v_rev bigint;
+    BEGIN
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 6000)
+      RETURNING id INTO v_sale;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 1, 2000, 2000),
+             ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 1, 2000, 2000),
+             ('11111111-1111-1111-1111-111111111111', v_sale,
+              '99999999-0000-0000-0000-0000000000a1', 2, 1000, 2000);
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reverses_movement_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 6000, v_sale)
+      RETURNING id INTO v_rev;
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a1', 1, 2000, 2000),
+             ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a1', 2, 1000, 2000),
+             ('11111111-1111-1111-1111-111111111111', v_rev,
+              '99999999-0000-0000-0000-0000000000a1', 2, 1000, 2000);
+      SET CONSTRAINTS app.trg_cost_allocation_matches,
+                      app.trg_movement_reversal_layers_mirror IMMEDIATE;
+      RAISE EXCEPTION 'se aceptó la devolución';
+    END $x$
+  $$,
+  '%no son las de la salida que revierte%');
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'

@@ -159,7 +159,7 @@ export const listSaleOrdersOutput = paginatedOutputSchema(saleOrderSchema);
 /**
  * Solo las transiciones que no tocan inventario ni cobro (RN-VTA-02): pasar a
  * `awaiting_payment` y cancelar (un pedido con órdenes de fraccionamiento sin
- * cancelar no se cancela). Confirmar el pago es `confirmSaleOrderInput` (WP-C19); devolver, de WP-C21.
+ * cancelar no se cancela). Confirmar el pago es `confirmSaleOrderInput` (WP-C19); anular una venta cobrada es `refundSaleOrderInput` (WP-C21).
  */
 export const transitionSaleOrderInput = z
   .object({
@@ -186,3 +186,20 @@ export const confirmSaleOrderInput = z
   })
   .strict();
 export type ConfirmSaleOrderInput = z.infer<typeof confirmSaleOrderInput>;
+
+/**
+ * Anular una venta cobrada (WP-C21, RF-VTA-09, RN-VTA-03): `paid` (y los estados
+ * siguientes) `→ refunded`, devolviendo el inventario por reversión. Tiene su
+ * procedimiento, su permiso (`sales.order:refund`) y su `Idempotency-Key`, y no
+ * es una transición más de `transitionSaleOrderInput`. El motivo es OBLIGATORIO:
+ * una anulación sin motivo no se puede auditar. Sin monto ni medio: devolver el
+ * dinero al cliente es del módulo de pagos. La respuesta es el pedido
+ * administrativo de siempre, sin costos.
+ */
+export const refundSaleOrderInput = z
+  .object({
+    id: uuid,
+    reason: z.string().trim().min(1).max(MAX_TRANSITION_REASON_LENGTH),
+  })
+  .strict();
+export type RefundSaleOrderInput = z.infer<typeof refundSaleOrderInput>;

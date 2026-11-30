@@ -53,7 +53,11 @@ export const findSerialUnits = (tx: TenantTx, tenantId: string, ids: string[]) =
  * daría 0 para él y la cancelación pasaría en silencio; la prueba de
  * `sales.integration.test.ts` que cancela como vendedor es la red.
  */
-export const countOpenDecantOrders = (tx: TenantTx, tenantId: string, saleOrderId: string) =>
+export const countNonCancelledDecantOrders = (
+  tx: TenantTx,
+  tenantId: string,
+  saleOrderId: string,
+) =>
   tx.decant_work_orders.count({
     where: { tenant_id: tenantId, sale_order_id: saleOrderId, status: { not: "cancelled" } },
   });
@@ -304,4 +308,162 @@ export async function sessionHasPermission(tx: TenantTx, code: string): Promise<
   const rows = await tx.$queryRaw<{ allowed: boolean }[]>`
     SELECT app.has_permission(${code}) AS allowed`;
   return rows[0]?.allowed === true;
+}
+
+// ---------------------------------------------------------------------
+// Anulación por reversión — WP-C21 (RF-VTA-09, RN-VTA-03).
+// ---------------------------------------------------------------------
+
+/** El valor de `inventory_movements.reference_type` de lo que mueve una venta (lo escribe `insertSaleMovementWithLayer`). */
+const SALE_ORDER_MOVEMENT_REFERENCE = "sale_order";
+
+/** Una salida `sale` del pedido y si ya tiene su devolución. Costos: el servicio no los copia a nada que salga. */
+export interface SaleMovementToReverse {
+  readonly id: bigint;
+  readonly lot_id: string;
+  readonly variant_id: string;
+  readonly serial_unit_id: string | null;
+  readonly sale_order_line_id: string | null;
+  readonly total_cost_pyg: bigint | null;
+  readonly already_reversed: boolean;
+}
+
+/**
+ * Las salidas `sale` que escribió la confirmación del pedido (RN-VTA-07: `reference_type =
+ * 'sale_order'`, `reference_id` el pedido), por `id`. Una por capa de costo de cada línea. Lo lee
+ * `inventory.stock:read` (0037): el servicio lo comprueba antes. El decant NO entra acá: su costo lo
+ * escribe la ejecución, con movimientos de otro tipo (RN-FRA-03).
+ */
+export const listSaleMovementsOfOrder = (tx: TenantTx, tenantId: string, orderId: string) =>
+  tx.$queryRaw<SaleMovementToReverse[]>`
+    SELECT m.id, m.lot_id, m.variant_id, m.serial_unit_id, m.sale_order_line_id, m.total_cost_pyg,
+           EXISTS (SELECT 1 FROM app.inventory_movements r
+                    WHERE r.reverses_movement_id = m.id AND r.tenant_id = m.tenant_id) AS already_reversed
+      FROM app.inventory_movements m
+     WHERE m.tenant_id = ${tenantId}::uuid
+       AND m.movement_type = 'sale'
+       AND m.reference_type = ${SALE_ORDER_MOVEMENT_REFERENCE}
+       AND m.reference_id = ${orderId}::uuid
+     ORDER BY m.id`;
+
+/**
+ * Estado y tipo de variante de los lotes a los que vuelve la mercadería, leídos CON los lotes ya
+ * bloqueados. Sin costos: solo lo que decide si el lote puede recibir la devolución.
+ */
+export const findLotsForReturn = (tx: TenantTx, tenantId: string, lotIds: readonly string[]) =>
+  tx.inventory_lots.findMany({
+    where: { id: { in: [...lotIds] }, tenant_id: tenantId },
+    select: { id: true, status: true, product_variants: { select: { variant_type: true } } },
+  });
+
+/** Las unidades serializadas que la venta movió, con el vínculo que la confirmación les dejó. */
+export const findSerialUnitsForReturn = (tx: TenantTx, tenantId: string, ids: readonly string[]) =>
+  tx.serialized_units.findMany({
+    where: { id: { in: [...ids] }, tenant_id: tenantId },
+    select: { id: true, status: true, sold_order_line_id: true },
+  });
+
+/**
+ * La unidad vuelve en estado `returned` y se suelta de la línea, solo si sigue `sold` y ligada a
+ * ESA línea: la guarda va en el `WHERE`. NO vuelve a `available`: el caso borde 14 de
+ * `docs/domain-rules.md` dice que la unidad vuelve con su serial y el destino lo determina la
+ * inspección (`returned → available` lo libera WP-C21d). Devuelve cuántas tomó; el servicio exige
+ * que sean todas. Una sentencia, no una por unidad.
+ */
+export async function markSerialUnitsReturned(
+  tx: TenantTx,
+  tenantId: string,
+  units: readonly { readonly id: string; readonly lineId: string }[],
+): Promise<number> {
+  if (units.length === 0) return 0;
+  return tx.$executeRaw`
+    UPDATE app.serialized_units u
+       SET status = 'returned', sold_order_line_id = NULL
+      FROM unnest(${units.map((unit) => unit.id)}::uuid[], ${units.map((unit) => unit.lineId)}::uuid[])
+           AS v(id, line_id)
+     WHERE u.id = v.id AND u.tenant_id = ${tenantId}::uuid
+       AND u.status = 'sold' AND u.sold_order_line_id = v.line_id`;
+}
+
+/**
+ * Efectos de la venta que esta anulación NO sabe revertir: asientos de la venta, aplicaciones de
+ * señas, cobros (`payments` que no fallaron) y documentos fiscales emitidos (cola, enviado,
+ * aprobado o en contingencia: un documento fiscal no se anula con un movimiento de inventario,
+ * hace falta una nota de crédito, RN-FIS-01). Ninguno lo escribe hoy la API (no hay motor de
+ * posteo, ni módulo de señas, pagos o fiscal), así que en la práctica es cero; si aparece uno, la
+ * anulación se rechaza en vez de dejar contabilidad, caja o fisco desfasados del inventario. Lo
+ * lee quien tiene `accounting.journal:read`; `payments`, `fiscal_documents` y las aplicaciones de
+ * seña solo piden tenant.
+ */
+export async function countUnrevertableEffects(
+  tx: TenantTx,
+  tenantId: string,
+  orderId: string,
+): Promise<{
+  journalEntries: number;
+  depositApplications: number;
+  payments: number;
+  fiscalDocuments: number;
+}> {
+  const rows = await tx.$queryRaw<
+    {
+      journal_entries: number;
+      deposit_applications: number;
+      payments: number;
+      fiscal_documents: number;
+    }[]
+  >`
+    SELECT
+      (SELECT count(*)::int FROM app.journal_entries j
+        WHERE j.tenant_id = ${tenantId}::uuid AND j.source_type = 'sale_order'
+          AND j.source_id = ${orderId}::uuid AND j.reverses_id IS NULL
+          AND j.status <> 'reversed') AS journal_entries,
+      (SELECT count(*)::int FROM app.customer_deposit_applications d
+        WHERE d.tenant_id = ${tenantId}::uuid AND d.sale_order_id = ${orderId}::uuid)
+        AS deposit_applications,
+      (SELECT count(*)::int FROM app.payments p
+        WHERE p.tenant_id = ${tenantId}::uuid AND p.sale_order_id = ${orderId}::uuid
+          AND p.status <> 'failed') AS payments,
+      (SELECT count(*)::int FROM app.fiscal_documents f
+        WHERE f.tenant_id = ${tenantId}::uuid AND f.sale_order_id = ${orderId}::uuid
+          AND f.status IN ('queued', 'sent', 'approved', 'contingency')) AS fiscal_documents`;
+  return {
+    journalEntries: rows[0]?.journal_entries ?? 0,
+    depositApplications: rows[0]?.deposit_applications ?? 0,
+    payments: rows[0]?.payments ?? 0,
+    fiscalDocuments: rows[0]?.fiscal_documents ?? 0,
+  };
+}
+
+/**
+ * Descuenta de cada línea lo que se revirtió de su costo y del pedido el total: `cogs_pyg` es lo
+ * que la venta le costó al negocio, y una venta anulada no le costó nada (RN-VTA-07: el COGS del pedido es la suma de sus líneas). Resta, no
+ * pisa con cero: un costo que no vino de estas salidas (un decant ejecutado, que bloquea la
+ * anulación hoy) no se pierde si mañana pudiera coexistir. Devuelve `true` si el pedido cierra
+ * contra la suma de sus líneas, que es la identidad que el servicio exige antes de confirmar.
+ */
+export async function subtractReversedCogs(
+  tx: TenantTx,
+  tenantId: string,
+  orderId: string,
+  perLine: readonly { readonly lineId: string; readonly cogsPyg: bigint }[],
+): Promise<boolean> {
+  if (perLine.length > 0) {
+    await tx.$executeRaw`
+      UPDATE app.sale_order_lines l
+         SET cogs_pyg = l.cogs_pyg - v.cogs
+        FROM unnest(${perLine.map((line) => line.lineId)}::uuid[], ${perLine.map((line) => line.cogsPyg)}::bigint[])
+             AS v(id, cogs)
+       WHERE l.id = v.id AND l.tenant_id = ${tenantId}::uuid AND l.sale_order_id = ${orderId}::uuid`;
+    const total = perLine.reduce((sum, line) => sum + line.cogsPyg, 0n);
+    await tx.$executeRaw`
+      UPDATE app.sale_orders SET cogs_pyg = cogs_pyg - ${total}::bigint
+       WHERE id = ${orderId}::uuid AND tenant_id = ${tenantId}::uuid`;
+  }
+  const rows = await tx.$queryRaw<{ balanced: boolean }[]>`
+    SELECT (o.cogs_pyg = COALESCE((SELECT sum(l.cogs_pyg) FROM app.sale_order_lines l
+                                    WHERE l.sale_order_id = o.id), 0)) AS balanced
+      FROM app.sale_orders o
+     WHERE o.id = ${orderId}::uuid AND o.tenant_id = ${tenantId}::uuid`;
+  return rows[0]?.balanced === true;
 }

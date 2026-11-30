@@ -122,6 +122,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "sales.order.confirm",
       "sales.order.create",
       "sales.order.list",
+      "sales.order.refund",
       "sales.order.remove",
       "sales.order.transition",
     ]);
@@ -187,6 +188,8 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
     expect(procedures["sales.order.remove"]?._def.meta?.permission).toBe("sales.order:write");
     expect(procedures["sales.order.transition"]?._def.meta?.permission).toBe("sales.order:write");
     expect(procedures["sales.order.confirm"]?._def.meta?.permission).toBe("sales.order:write");
+    // WP-C21: anular devuelve el inventario con `return_in`, cuyo permiso (0034, 0039) es el de reembolsar.
+    expect(procedures["sales.order.refund"]?._def.meta?.permission).toBe("sales.order:refund");
     expect(procedures["sales.order.list"]?._def.meta?.permission).toBe("sales.order:read");
     expect(procedures["sales.order.byId"]?._def.meta?.permission).toBe("sales.order:read");
   });

@@ -252,6 +252,67 @@ export async function insertSaleMovementWithLayer(
        ${input.totalCostPyg}::bigint)`;
 }
 
+export interface InsertSaleReversalsInput {
+  readonly tenantId: string;
+  /** Las salidas `sale` a revertir. */
+  readonly movementIds: readonly bigint[];
+  readonly occurredAt: Date;
+  readonly createdBy: string;
+  readonly note: string;
+}
+
+/**
+ * Revierte salidas por venta (WP-C21, RN-VTA-03): por cada una, UN movimiento `return_in` espejo
+ * (mismo lote, variante, unidad, pedido, línea y costo; cantidad opuesta; `reverses_movement_id`
+ * apuntando a la salida) y COPIA de sus capas de costo, una por una. Una sola sentencia con CTE:
+ * el ledger no se lee en un bucle ni se escribe movimiento por movimiento. Nada se edita: la
+ * salida original queda intacta (`trg_movements_immutable`). La base impone que sea el espejo
+ * exacto y que no se revierta dos veces (0043).
+ *
+ * Con `RETURNING`: quien anula (`sales.order:refund`) tiene `inventory.stock:read`, que el SELECT
+ * de movimientos y de capas exige (0037), y el servicio lo comprueba antes. Es UNA sentencia, así
+ * que no hay savepoint (0039): el movimiento y sus capas son de la misma transacción y
+ * `app.can_allocate_cost_to_movement` (VOLATILE, 0039) ve el movimiento que acaba de insertar el
+ * CTE. Devuelve cuántos movimientos y capas escribió; el servicio exige que sean los esperados.
+ */
+export async function insertSaleReversals(
+  tx: TenantTx,
+  input: InsertSaleReversalsInput,
+): Promise<{ movements: number; layers: number }> {
+  const rows = await tx.$queryRaw<{ movements: number; layers: number }[]>`
+    WITH src AS (
+      SELECT m.id, m.lot_id, m.variant_id, m.serial_unit_id, m.qty, m.uom, m.total_cost_pyg,
+             m.reference_type, m.reference_id, m.sale_order_line_id
+        FROM app.inventory_movements m
+       WHERE m.tenant_id = ${input.tenantId}::uuid
+         AND m.movement_type = 'sale'
+         AND m.id = ANY(${[...input.movementIds]}::bigint[])
+       ORDER BY m.id
+    ), ins AS (
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, serial_unit_id, qty, uom, movement_type, total_cost_pyg,
+         reference_type, reference_id, sale_order_line_id, reverses_movement_id, occurred_at,
+         created_by, note)
+      SELECT ${input.tenantId}::uuid, s.lot_id, s.variant_id, s.serial_unit_id, -s.qty, s.uom,
+             'return_in', s.total_cost_pyg, s.reference_type, s.reference_id,
+             s.sale_order_line_id, s.id, ${input.occurredAt.toISOString()}::timestamptz,
+             ${input.createdBy}::uuid, ${input.note}
+        FROM src s
+       ORDER BY s.id
+      RETURNING id, reverses_movement_id
+    ), lay AS (
+      INSERT INTO app.movement_cost_allocations
+        (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+      SELECT ${input.tenantId}::uuid, i.id, a.lot_id, a.qty, a.unit_cost_pyg, a.total_cost_pyg
+        FROM ins i
+        JOIN app.movement_cost_allocations a
+          ON a.movement_id = i.reverses_movement_id AND a.tenant_id = ${input.tenantId}::uuid
+      RETURNING id
+    )
+    SELECT (SELECT count(*) FROM ins)::int AS movements, (SELECT count(*) FROM lay)::int AS layers`;
+  return rows[0] ?? { movements: 0, layers: 0 };
+}
+
 // ---------------------------------------------------------------------
 // Apertura de frasco — WP-C11 (RN-LOT-02, ADR-009).
 // ---------------------------------------------------------------------

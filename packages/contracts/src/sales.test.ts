@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   confirmSaleOrderInput,
   createSaleOrderInput,
+  refundSaleOrderInput,
   saleOrderLineSchema,
   saleOrderReservationSchema,
   saleOrderSchema,
@@ -193,5 +194,35 @@ describe("RN-RES-06 · la reserva que sale en el pedido", () => {
     expect(saleOrderReservationSchema.safeParse({ ...reservation, reason: "regalo" }).success).toBe(
       false,
     );
+  });
+});
+
+describe("RF-VTA-09 · refundSaleOrderInput — anular una venta cobrada es un procedimiento propio (WP-C21)", () => {
+  const id = "33333333-3333-4333-a333-333333333391";
+
+  it("acepta el id del pedido y un motivo", () => {
+    expect(refundSaleOrderInput.safeParse({ id, reason: "Error de carga" }).success).toBe(true);
+  });
+
+  it("exige un motivo: una anulación sin motivo no se puede auditar", () => {
+    expect(refundSaleOrderInput.safeParse({ id }).success).toBe(false);
+    expect(refundSaleOrderInput.safeParse({ id, reason: "   " }).success).toBe(false);
+    expect(refundSaleOrderInput.safeParse({ id, reason: null }).success).toBe(false);
+  });
+
+  it("rechaza lo que el cliente no decide: el estado, el costo, los movimientos y el monto", () => {
+    for (const extra of [
+      { toStatus: "refunded" },
+      { cogsPyg: "1" },
+      { movementIds: [] },
+      { amountPyg: "1000" },
+    ]) {
+      expect(refundSaleOrderInput.safeParse({ id, reason: "x", ...extra }).success).toBe(false);
+    }
+  });
+
+  it("exige un uuid y limita el largo del motivo", () => {
+    expect(refundSaleOrderInput.safeParse({ id: "no-es-uuid", reason: "x" }).success).toBe(false);
+    expect(refundSaleOrderInput.safeParse({ id, reason: "x".repeat(501) }).success).toBe(false);
   });
 });

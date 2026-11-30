@@ -522,8 +522,11 @@ model inventory_movements {
   created_by                String?                     @db.Uuid
   note                      String?
   sale_order_line_id        String?                     @db.Uuid
+  reverses_movement_id      BigInt?
   staff_users               staff_users?                @relation(fields: [created_by, tenant_id], references: [id, tenant_id], onDelete: NoAction, onUpdate: NoAction, map: "inventory_movements_created_by_fkey")
   inventory_lots            inventory_lots              @relation(fields: [lot_id, variant_id, tenant_id], references: [id, variant_id, tenant_id], onUpdate: NoAction, map: "inventory_movements_lot_id_fkey")
+  inventory_movements       inventory_movements?        @relation("inventory_movementsToinventory_movements", fields: [reverses_movement_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "inventory_movements_reverses_movement_id_fkey")
+  other_inventory_movements inventory_movements[]       @relation("inventory_movementsToinventory_movements")
   sale_order_lines          sale_order_lines?           @relation(fields: [sale_order_line_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "inventory_movements_sale_order_line_id_fkey")
   serialized_units          serialized_units?           @relation(fields: [serial_unit_id, variant_id, tenant_id], references: [id, variant_id, tenant_id], onUpdate: NoAction, map: "inventory_movements_serial_unit_id_fkey")
   tenants                   tenants                     @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)

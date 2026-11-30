@@ -70,6 +70,7 @@ const CROSS_TENANT_FKS = [
   "inventory_lots.variant_id",
   "inventory_movements.created_by",
   "inventory_movements.lot_id",
+  "inventory_movements.reverses_movement_id",
   "inventory_movements.sale_order_line_id",
   "inventory_movements.serial_unit_id",
   "inventory_movements.variant_id",
@@ -161,6 +162,11 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     code: "23503",
     message: /^Lote .* no encontrado en el tenant del movimiento/,
     why: "trg_movement_uom (BEFORE, 0018) busca el lote en el tenant del movimiento",
+  },
+  "inventory_movements.reverses_movement_id": {
+    code: "23514",
+    message: /^Un movimiento que revierte a otro tiene que ser una devolución/,
+    why: "trg_movement_reversal_mirrors (BEFORE, 0043): la copia que arma la prueba no es un return_in, y la devolución se rechaza antes de buscar la salida. Con un return_in, la misma función no encuentra la salida del vecino en SU tenant (invariante 188)",
   },
   "inventory_movements.variant_id": {
     code: "23503",
