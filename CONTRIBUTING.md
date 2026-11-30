@@ -38,9 +38,9 @@ Git no la activa solo.
   IA que se haya colado en el mensaje de commit (`Co-Authored-By: Claude...`,
   `🤖 Generated with...`, `Claude-Session:...`), incluso si la configuración
   del asistente para omitirlo no se respetó.
-- **`pre-push`** bloquea el empuje directo a `main` (ver § Despliegue: hoy es
-  la única protección de `main` que existe, porque no hay `required_status_checks`
-  del servidor todavía). Se saltea con `git push --no-verify` cuando es
+- **`pre-push`** bloquea el empuje directo a `main` (ver § Despliegue: es una
+  red adicional contra el descuido; la protección de `main` del lado del
+  servidor está descrita ahí). Se saltea con `git push --no-verify` cuando es
   deliberado — no protege contra alguien decidido, protege contra el `git
 push origin main` por costumbre.
 
@@ -295,20 +295,27 @@ Antes de un despliegue que incluya migración: verificar que la recuperación a 
 
 ### Estado de la protección de `main`
 
-Hoy es un hook local (`.githooks/pre-push`, § Entorno local), no protección
-del lado del servidor: el repo es privado en un plan gratuito de GitHub, que
-no habilita branch protection ni rulesets para repos privados (exige GitHub
-Pro o hacer el repo público). El hook evita el descuido, no a alguien
-decidido a saltárselo con `--no-verify`.
+`main` tiene protección del lado del servidor (verificada con
+`gh api repos/josediaz33/joda/branches/main/protection`):
+
+- Exige **1 aprobación** de revisión: es la única regla de merge activa. No hay
+  `required_status_checks` ni se exige la rama al día.
+- No permite `push --force` ni borrar la rama. `enforce_admins` está en `false`.
+- Como la única cuenta del repo es la autora de los PR, nadie puede aprobarlos:
+  el merge usa `--admin` solo con autorización explícita de José (§4).
+- El hook local `.githooks/pre-push` (§ Entorno local) sigue como red adicional:
+  evita el descuido, no a alguien decidido a saltárselo con `--no-verify`.
 
 **El pipeline de CI ya existe (WP-A02):** `.github/workflows/ci.yml` corre en
-cada PR (y en cada push a `main`) con tres jobs. Los nombres de check que
+cada PR (y en cada push a `main`) con varios jobs. Los nombres de check que
 GitHub expone (y contra los que matchearía `required_status_checks`, si algún
-día se activa) son:
+día se activa, hoy no lo está) son:
 
 - `Typecheck + lint + format`
 - `Test`
 - `Build`
+- `DB`
+- `E2E smoke (entorno local)`
 
 **Ojo:** esos son los `name:` de cada job, no la clave del job en el YAML
 (`quality`/`test`/`build`). `required_status_checks` matchea por el nombre
@@ -323,17 +330,13 @@ real en vez de asumir la del YAML:
 gh api repos/josediaz33/joda/commits/<sha>/check-runs --jq '.check_runs[].name'
 ```
 
-**GitHub Pro — evaluado y descartado por ahora, no es un pendiente
-abierto.** El CI corriendo en cada PR ya cubre lo que importa: nadie fusiona
-sin que `Typecheck + lint + format`, `Test` y `Build` hayan pasado, porque
-alguien tiene que mirar el PR y fusionarlo a mano. Lo único que agregaría
-`required_status_checks` del lado del servidor es bloquear un `push --force`
-directo a `main` — algo que hoy ya cubre la disciplina de un solo
-desarrollador, no una herramienta. El plan gratuito de GitHub no ofrece esa
-protección en un repo privado; GitHub Pro (o hacer el repo público) sí.
-**Se reevalúa cuando entre alguien más al repositorio** — ahí "la disciplina
-de no fusionar en rojo" deja de alcanzar, porque ya no es una sola persona
-decidiendo. Hasta entonces, no hay nada que activar.
+**`required_status_checks` — recomendación futura, no activa.** Hoy nadie
+fusiona un PR en rojo por disciplina de quien orquesta (el CI corre sobre el
+merge con `main` y se espera con `gh pr checks <n> --watch` antes de fusionar),
+no porque el servidor lo impida. Activar `required_status_checks` con los
+nombres de arriba lo volvería mecánico. **Se reevalúa cuando entre alguien más
+al repositorio**: ahí «la disciplina de no fusionar en rojo» deja de alcanzar.
+Hasta entonces, no hay nada que activar.
 
 ---
 

@@ -674,11 +674,11 @@ Causa 2, el admin (E04b): `useLogout` vaciaba la caché y dejaba a `SessionBound
 No reproducido ni explicado: el síntoma «tras recargar, sigue mostrando la sesión» (la hipótesis es WP-C03c). Cuatro verdes seguidos en CI valen poco frente a la línea base de 5/14 fallos; pesa la reproducción determinista (con 800 ms de lentitud, falla antes y pasa después). Hallazgos nuevos: C03c (CRÍTICO), C04b, E04c.
 Evidencia antes/después, reglas de oro para specs nuevos (encabezado de `e2e/helpers/login.ts`) y decisiones provisionales: en el PR #117, `docs/runbooks/entorno-local.md` y `docs/decisiones-provisionales.md`.
 
-**Resolución (M28, 2026-11-30, PR #121).** Se trabaja solo con Claude: `AGENTS.md`, `CONTRIBUTING.md` (§2, §4.3, §9) y el playbook pierden las reglas, los carriles y los prompts de Codex.
+**Resolución (M28, 2026-11-30, PR #121).** Se trabaja solo con Claude: `AGENTS.md`, `CONTRIBUTING.md` (§2, §4, §9, §10) y el playbook pierden las reglas, los carriles y los prompts de Codex.
 
 - `AGENTS.md` suma «Carpeta principal compartida» y «Modo bloque autónomo»; el playbook suma §8 (estructura, ciclo, plantilla del encargo, ajustes de eficiencia) y reescribe §3, §4.2 y §6 para el revisor en contexto limpio.
 - Quedan menciones a Codex solo en ADR, backlog histórico y las entradas `.agents/` y `.codex/` de `.gitignore`. Se agrega `.tmp/` a `.gitignore` y `.prettierignore`.
-- Fuera de alcance: la tabla «Estado actual» de `AGENTS.md` está desactualizada, y §10 de `CONTRIBUTING.md` sigue diciendo que `main` no tiene protección. Detalle en el PR.
+- Ronda 1: §10 de `CONTRIBUTING.md` describe la protección real de `main` (1 aprobación, sin checks requeridos) y «Estado actual» de `AGENTS.md` apunta al backlog. Detalle en el PR.
 
 **Avance de WP-C03b por M18 (no lo cierra).** El contrato de `StaffAuthProvider` corre ahora también contra el adaptador real y un GoTrue local (`pnpm test:auth-local`, y en el job `e2e` de CI), con usuario correcto, contraseña incorrecta, correo inexistente y `apikey` inválida. C03b sigue ☐: es contra un proyecto real de Supabase (F00b), y falta el flujo de MFA de ese proveedor.
 

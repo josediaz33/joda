@@ -201,16 +201,7 @@ El humano entrega un «bloque» (lista ordenada de WPs) y el trabajo avanza sin 
 
 ## Estado actual
 
-| Bloque                                                     | Estado                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------- |
-| A — Monorepo, `packages/domain`, contratos                 | Pendiente                                               |
-| B — Esquema Postgres                                       | **Validado** contra PG16 (63 tablas, 78/78 invariantes) |
-| C — API: auth, RBAC, catálogo, inventario, ventas, compras | Pendiente                                               |
-| D — ETL, imágenes, reconciliación                          | Pendiente                                               |
-| E — Admin migrado a la API                                 | Pendiente                                               |
-| F — **Corte a la nube**                                    | Meta intermedia                                         |
-| G — Storefront                                             | Posterior al corte                                      |
-| H — Motor de posteo + integración fiscal                   | Posterior                                               |
+El estado de cada bloque (A a H) y de cada WP vive en `docs/backlog.md`, que es la fuente única: acá no se duplica.
 
 El sistema v2 (Dexie) sigue en producción hasta el bloque F. Nada de lo que se escriba acá lo afecta: el ETL solo lee.
 

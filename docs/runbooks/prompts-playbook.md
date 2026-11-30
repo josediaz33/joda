@@ -2574,4 +2574,4 @@ Un revisor (`revisor`, con el modelo más fuerte) audita `git diff <SHA_INICIO>.
 | No crítico                                                                                  | sonnet          | sonnet · `medium` |
 | Mecánico: filas de backlog, documentación sin decisiones, limpieza                          | haiku · `low`   | sonnet · `medium` |
 
-Opus se reserva para la auditoría de cierre del bloque (§8.4).
+`haiku`/`low` aplica al desarrollo de los WP mecánicos; el revisor de un WP mecánico sigue en `sonnet`/`medium` (interpretación provisional, registrada en `docs/decisiones-provisionales.md`). Opus se reserva para la auditoría de cierre del bloque (§8.4).
