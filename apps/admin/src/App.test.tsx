@@ -155,6 +155,7 @@ describe("docs/security-spec.md §3.4 · permisos de presentación (WP-E04)", ()
           orders: [
             {
               id: "aaaaaaaa-0000-4000-a000-000000000001",
+              saleOrderLineId: null,
               saleOrderId: null,
               sourceLotId: "11111111-1111-4111-a111-111111111111",
               targetVariantId: "22222222-2222-4222-a222-222222222222",

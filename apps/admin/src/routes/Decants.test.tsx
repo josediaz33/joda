@@ -38,6 +38,7 @@ const ORDER_D = "dddddddd-0000-4000-a000-000000000004";
 
 function order(overrides: Partial<AdminDecantWorkOrder> & { id: string }): AdminDecantWorkOrder {
   return {
+    saleOrderLineId: null,
     saleOrderId: SALE,
     sourceLotId: LAYTON_LOT,
     targetVariantId: VARIANT,

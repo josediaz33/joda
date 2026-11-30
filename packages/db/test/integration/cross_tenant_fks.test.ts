@@ -70,6 +70,7 @@ const CROSS_TENANT_FKS = [
   "inventory_lots.variant_id",
   "inventory_movements.created_by",
   "inventory_movements.lot_id",
+  "inventory_movements.sale_order_line_id",
   "inventory_movements.serial_unit_id",
   "inventory_movements.variant_id",
   "journal_entries.created_by",
