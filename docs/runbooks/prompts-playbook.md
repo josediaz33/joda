@@ -184,7 +184,7 @@ El agente `auditor-bloque` (el modelo más fuerte) audita `git diff <SHA_INICIO>
 - **Verificación local mínima.** Typecheck y lint completos; tests solo del paquete tocado y, de integración, solo los archivos afectados; `pnpm db:test` solo si se tocó la base; la suite completa la corre el CI. Reporter `dot`; el detalle, solo de lo que falla.
 - **Mutaciones** solo sobre los invariantes y guardas nuevos del WP, máximo 5 por WP, y solo en WPs CRÍTICOS. Los LIVIANOS no llevan mutaciones.
 - **Un solo push** tras la verificación local. Rebase solo ante un conflicto que GitHub marque: la protección de `main` no exige la rama al día, y el CI del PR ya corre sobre el merge con `main`.
-- **Notas de resolución** de 5 líneas como máximo por WP en su archivo de `docs/wp/`; el detalle va en el cuerpo del PR.
+- **Notas de resolución** de 15 líneas como máximo por WP en su archivo de `docs/wp/`; el detalle va en el cuerpo del PR.
 - **Niveles de proceso, agente y modelo.** El nivel lo fija el orquestador al clasificar el WP (reglas en `AGENTS.md` §Niveles de proceso):
 
 | Nivel   | Desarrollo                                              | Revisor                             | Rondas máx. | Notas                                                        |
