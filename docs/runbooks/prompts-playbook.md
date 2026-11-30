@@ -40,7 +40,7 @@ El `PROMPT_MAESTRO.md`. Solo estructura, colocación de documentos y commit inic
 ### Sesión 2 — WP-A01 · Monorepo base
 
 ```
-Antes de tocar nada: git checkout -b feat/a01-monorepo-base
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a01-monorepo-base origin/main
 
 Tomá WP-A01 del backlog.
 
@@ -70,7 +70,7 @@ del esqueleto. Si el alcance crece, pará y consultá.
 ### Sesión 3 — WP-A03 · Objetos de valor
 
 ```
-Antes de tocar nada: git checkout -b feat/a03-domain-value-objects
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a03-domain-value-objects origin/main
 
 Tomá WP-A03 del backlog.
 
@@ -101,7 +101,7 @@ Alcance: solo shared/. Nada de costeo ni de IVA todavía.
 ### Sesión 4 — WP-A04 · IVA
 
 ```
-Antes de tocar nada: git checkout -b feat/a04-tax-vat
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a04-tax-vat origin/main
 
 Tomá WP-A04 del backlog.
 
@@ -131,7 +131,7 @@ Alcance: solo tax/. Un PR.
 ### Sesión 5 — WP-A05 · Costo puesto y flete
 
 ```
-Antes de tocar nada: git checkout -b feat/a05-procurement-landed-cost
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a05-procurement-landed-cost origin/main
 
 Tomá WP-A05 del backlog.
 
@@ -160,7 +160,7 @@ Alcance: solo procurement/. No toques inventario todavía.
 ### Sesión 6 — WP-A06 · Selección de lotes y capas de costo
 
 ```
-Antes de tocar nada: git checkout -b feat/a06-inventory-allocation
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a06-inventory-allocation origin/main
 
 Tomá WP-A06 del backlog.
 
@@ -227,7 +227,7 @@ Alcance: solo decant/. Un PR.
 ### Sesión 8 — WP-A02 · CI
 
 ```
-Antes de tocar nada: git checkout -b feat/a02-ci-pipeline
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a02-ci-pipeline origin/main
 
 Tomá WP-A02 del backlog.
 
@@ -268,7 +268,7 @@ confirme, no es parte de esta sesión. Si el alcance crece, pará y consultá.
 ### Sesión 9 — WP-A13 · Apertura de frasco (`lotOpening`)
 
 ```
-Antes de tocar nada: git checkout -b feat/a13-lot-opening
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a13-lot-opening origin/main
 
 Tomá WP-A13 del backlog.
 
@@ -306,7 +306,7 @@ granel en LotSnapshot es WP-A15, no de esta sesión.
 ### Sesión 10 — WP-A15 · Completar la validación de origen del granel
 
 ```
-Antes de tocar nada: git checkout -b feat/a15-bulk-lot-origin-validation
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a15-bulk-lot-origin-validation origin/main
 
 Tomá WP-A15 del backlog.
 
@@ -349,7 +349,7 @@ Alcance: solo la validación de origen (`variantType` + `uom`) en
 ### Sesión 11 — WP-A08 · Máquinas de estado
 
 ```
-Antes de tocar nada: git checkout -b feat/a08-state-machines
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a08-state-machines origin/main
 
 Tomá WP-A08 del backlog.
 
@@ -393,7 +393,7 @@ a cada estado — eso es de otros WP. Un PR.
 ### Sesión 12 — WP-A09 · Ventas
 
 ```
-Antes de tocar nada: git checkout -b feat/a09-sales-domain
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a09-sales-domain origin/main
 
 Tomá WP-A09 del backlog.
 
@@ -433,7 +433,7 @@ Alcance: solo sales/. La máquina de estados es WP-A08.
 ### Sesión 13 — WP-A11 · Contracts
 
 ```
-Antes de tocar nada: git checkout -b feat/a11-contracts-base
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a11-contracts-base origin/main
 
 Tomá WP-A11 del backlog.
 
@@ -468,7 +468,7 @@ arman junto con el WP de ese módulo en el bloque C.
 ### Sesión 14 — WP-A10 · Dataset dorado
 
 ```
-Antes de tocar nada: git checkout -b feat/a10-golden-dataset
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a10-golden-dataset origin/main
 
 Tomá WP-A10 del backlog.
 
@@ -506,7 +506,7 @@ pedilos. Ver también §7 más abajo.
 ### Sesión 15 — WP-A12 · Endurecer el lint de pureza en tests
 
 ```
-Antes de tocar nada: git checkout -b feat/a12-domain-test-lint-hardening
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/a12-domain-test-lint-hardening origin/main
 
 Tomá WP-A12 del backlog.
 
@@ -583,7 +583,7 @@ Alcance: incorporación e integración con CI. Sin cambios al esquema.
 ### Sesión 17 — WP-B04 · Prisma por introspección
 
 ```
-Antes de tocar nada: git checkout -b feat/b04-prisma-introspection
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/b04-prisma-introspection origin/main
 
 Tomá WP-B04 del backlog.
 
@@ -616,7 +616,7 @@ Alcance: solo la introspección y el script db:pull. Sin cambios al esquema.
 ### Sesión 18 — WP-B05 · Testcontainers
 
 ```
-Antes de tocar nada: git checkout -b feat/b05-testcontainers
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/b05-testcontainers origin/main
 
 Tomá WP-B05 del backlog.
 
@@ -651,7 +651,7 @@ Los tests de integración de cada módulo se escriben junto con ese módulo.
 ### Sesión 19 — WP-B07 · docker-compose
 
 ```
-Antes de tocar nada: git checkout -b feat/b07-docker-compose
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/b07-docker-compose origin/main
 
 Tomá WP-B07 del backlog.
 
@@ -716,14 +716,14 @@ Alcance: solo este test.
 
 **Fase 1, secuencial (Sesiones 21 a 27): C01 → C02 → C03 → C04 → C05 → C06 → C07.** Cada sesión se apoya en la anterior: C02 (`withTenantTx`) necesita el esqueleto tRPC de C01; C04 (segundo factor) necesita la sesión de personal de C03; C05 (permisos) necesita esa misma sesión para saber a quién autorizar; C06 (idempotencia) y C07 (auditoría) necesitan la transacción con contexto de C02 para escribir dentro de ella. No arranques dos sesiones de esta fase en paralelo — el resultado más común es dos versiones distintas de `withTenantTx` en el mismo repo, una de las cuales termina perdiendo.
 
-**Fase 2, paralelizable (Sesiones 28 a 45): el resto.** Una vez cerrada la Fase 1, los módulos de catálogo, inventario, fraccionamiento, compras, sourcing, ventas, contabilidad, fiscal, seguridad y observabilidad dependen todos de la cimentación, pero no todos entre sí. La columna "Depende de" del backlog marca el orden real dentro de cada módulo (C11 antes que C13, C18b antes que C19); entre módulos, varias sesiones pueden abrirse a la vez en ramas separadas. Ver "Reparto entre agentes" al final de esta sección para el criterio de quién toma cada una.
+**Fase 2, paralelizable (Sesiones 28 a 45): el resto.** Una vez cerrada la Fase 1, los módulos de catálogo, inventario, fraccionamiento, compras, sourcing, ventas, contabilidad, fiscal, seguridad y observabilidad dependen todos de la cimentación, pero no todos entre sí. La columna "Depende de" del backlog marca el orden real dentro de cada módulo (C11 antes que C13, C18b antes que C19); entre módulos, varias sesiones pueden abrirse a la vez en ramas separadas. Ver «Qué WP de la Fase 2 escribe en el ledger» al final de esta sección para el criterio de riesgo de cada una.
 
 ---
 
 ### Sesión 21 — WP-C01 · Esqueleto Fastify + tRPC
 
 ```
-Antes de tocar nada: git checkout -b feat/c01-api-skeleton
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c01-api-skeleton origin/main
 
 Tomá WP-C01 del backlog.
 
@@ -766,7 +766,7 @@ Sin autenticación real (C03) ni transacciones con set_config (C02).
 ### Sesión 22 — WP-C02 · withTenantTx
 
 ```
-Antes de tocar nada: git checkout -b feat/c02-tenant-tx
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c02-tenant-tx origin/main
 
 Tomá WP-C02 del backlog.
 
@@ -812,7 +812,7 @@ ni idempotencia (C06) todavía, aunque ambas van a usar esta misma función.
 ### Sesión 23 — WP-C03 · Autenticación de personal
 
 ```
-Antes de tocar nada: git checkout -b feat/c03-staff-auth
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c03-staff-auth origin/main
 
 Tomá WP-C03 del backlog.
 
@@ -852,7 +852,7 @@ Clientes (audiencia customer) y segundo factor quedan para después.
 ### Sesión 24 — WP-C04 · Segundo factor obligatorio
 
 ```
-Antes de tocar nada: git checkout -b feat/c04-staff-mfa
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c04-staff-mfa origin/main
 
 Tomá WP-C04 del backlog.
 
@@ -889,7 +889,7 @@ lo inventes acá).
 ### Sesión 25 — WP-C05 · Middleware de permisos
 
 ```
-Antes de tocar nada: git checkout -b feat/c05-permissions
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c05-permissions origin/main
 
 Tomá WP-C05 del backlog.
 
@@ -932,7 +932,7 @@ el WP de ese módulo, no todos acá.
 ### Sesión 26 — WP-C06 · Middleware de idempotencia
 
 ```
-Antes de tocar nada: git checkout -b feat/c06-idempotency
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c06-idempotency origin/main
 
 Tomá WP-C06 del backlog.
 
@@ -971,7 +971,7 @@ son otro mecanismo, bloque G.
 ### Sesión 27 — WP-C07 · Auditoría
 
 ```
-Antes de tocar nada: git checkout -b feat/c07-audit-log
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c07-audit-log origin/main
 
 Tomá WP-C07 del backlog.
 
@@ -1011,7 +1011,7 @@ existen.
 ### Sesión 28 — WP-C08 · Catálogo: productos y BOM
 
 ```
-Antes de tocar nada: git checkout -b feat/c08-catalog-core
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c08-catalog-core origin/main
 
 Tomá WP-C08 del backlog.
 
@@ -1050,7 +1050,7 @@ es WP-C09, la siguiente sesión.
 ### Sesión 29 — WP-C09 · Catálogo: medios
 
 ```
-Antes de tocar nada: git checkout -b feat/c09-catalog-media
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c09-catalog-media origin/main
 
 Tomá WP-C09 del backlog.
 
@@ -1087,7 +1087,7 @@ avanzadas — eso es infraestructura, no de este WP.
 ### Sesión 30 — WP-C10 · Inventario: saldos, ajustes, historial
 
 ```
-Antes de tocar nada: git checkout -b feat/c10-inventory-balances
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c10-inventory-balances origin/main
 
 Tomá WP-C10 del backlog.
 
@@ -1125,7 +1125,7 @@ serializados (C12) y fraccionamiento (C13) son sesiones propias.
 ### Sesión 31 — WP-C11 · Inventario: apertura de frasco
 
 ```
-Antes de tocar nada: git checkout -b feat/c11-lot-opening-api
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c11-lot-opening-api origin/main
 
 Tomá WP-C11 del backlog.
 
@@ -1195,7 +1195,7 @@ no se reescribe entera.
 ### Sesión 32 — WP-C12 · Inventario: unidades serializadas
 
 ```
-Antes de tocar nada: git checkout -b feat/c12-serialized-units
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c12-serialized-units origin/main
 
 Tomá WP-C12 del backlog.
 
@@ -1254,7 +1254,7 @@ unidades serializadas. El consumo al vender es WP-C19.
 ### Sesión 33 — WP-C13 · Fraccionamiento: planificación y ejecución
 
 ```
-Antes de tocar nada: git checkout -b feat/c13-decant-orders
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c13-decant-orders origin/main
 
 Tomá WP-C13 del backlog.
 
@@ -1298,7 +1298,7 @@ C19 es quien lo dispara en el flujo real.
 ### Sesión 34 — WP-C14 · Compras: proveedores y máquina de estados
 
 ```
-Antes de tocar nada: git checkout -b feat/c14-purchase-orders
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c14-purchase-orders origin/main
 
 Tomá WP-C14 del backlog.
 
@@ -1336,7 +1336,7 @@ Alcance: proveedores y el ciclo de vida de la orden de compra. Recepciones
 ### Sesión 35 — WP-C15 · Compras: recepciones
 
 ```
-Antes de tocar nada: git checkout -b feat/c15-receipts
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c15-receipts origin/main
 
 Tomá WP-C15 del backlog.
 
@@ -1377,7 +1377,7 @@ en sí es WP-C14.
 ### Sesión 36 — WP-C16 · Sourcing: escenarios y comparación
 
 ```
-Antes de tocar nada: git checkout -b feat/c16-sourcing
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c16-sourcing origin/main
 
 Tomá WP-C16 del backlog.
 
@@ -1413,7 +1413,7 @@ compra. Sin canales de venta (RF-MKT-08…10, fuera del bloque C).
 ### Sesión 37 — WP-C17 · Ventas: pedidos, totales, IVA
 
 ```
-Antes de tocar nada: git checkout -b feat/c17-sales-orders
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c17-sales-orders origin/main
 
 Tomá WP-C17 del backlog.
 
@@ -1454,7 +1454,7 @@ sesiones propias.
 ### Sesión 38 — WP-C18b · Ventas: reservas con TTL
 
 ```
-Antes de tocar nada: git checkout -b feat/c18b-reservations
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c18b-reservations origin/main
 
 Tomá WP-C18b del backlog (WP-C18 quedó reemplazado por C18a, el esquema,
 ya hecho, y C18b, la API: leé «Decisiones (C18)» en el backlog).
@@ -1511,7 +1511,7 @@ WP-C19, no de esta sesión.
 ### Sesión 39 — WP-C19 · Ventas: confirmación, consumo y COGS
 
 ```
-Antes de tocar nada: git checkout -b feat/c19-sale-confirmation
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c19-sale-confirmation origin/main
 
 Tomá WP-C19 del backlog.
 
@@ -1578,7 +1578,7 @@ orquesta.
 ### Sesión 40 — WP-C20 · Ventas: señas y aplicación
 
 ```
-Antes de tocar nada: git checkout -b feat/c20-deposits
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c20-deposits origin/main
 
 Tomá WP-C20 del backlog.
 
@@ -1617,7 +1617,7 @@ transaccional del pasivo.
 ### Sesión 41 — WP-C21 · Ventas: anulación por reversión
 
 ```
-Antes de tocar nada: git checkout -b feat/c21-sale-voiding
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c21-sale-voiding origin/main
 
 Tomá WP-C21 del backlog.
 
@@ -1655,7 +1655,7 @@ con inspección de mercadería (RF-VTA-12) son bloque I, posterior.
 ### Sesión 42 — WP-C22 · Contabilidad: plan de cuentas, caja, arqueo
 
 ```
-Antes de tocar nada: git checkout -b feat/c22-accounting-core
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c22-accounting-core origin/main
 
 Tomá WP-C22 del backlog.
 
@@ -1695,7 +1695,7 @@ Alcance: plan de cuentas, caja, arqueo. El motor de posteo es bloque H.
 ### Sesión 43 — WP-C23 · Fiscal: documentos y puerto
 
 ```
-Antes de tocar nada: git checkout -b feat/c23-fiscal-documents
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c23-fiscal-documents origin/main
 
 Tomá WP-C23 del backlog.
 
@@ -1731,7 +1731,7 @@ homologado es WP-H07.
 ### Sesión 44 — WP-C24 · Seguridad: usuarios y roles
 
 ```
-Antes de tocar nada: git checkout -b feat/c24-user-admin
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c24-user-admin origin/main
 
 Tomá WP-C24 del backlog.
 
@@ -1766,7 +1766,7 @@ redefine.
 ### Sesión 45 — WP-C25 · Observabilidad
 
 ```
-Antes de tocar nada: git checkout -b feat/c25-observability
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/c25-observability origin/main
 
 Tomá WP-C25 del backlog.
 
@@ -1806,34 +1806,34 @@ visualización — eso es reportes (bloque E/G), no de esta sesión.
 
 ---
 
-### Reparto entre agentes — Fase 2
+### Qué WP de la Fase 2 escribe en el ledger
 
-**Esta tabla reparte quién IMPLEMENTA, no quién revisa.** Que un paquete quede con Codex acá no lo saca de la revisión — la mayoría de los que Codex puede implementar son igual de riesgo alto por permisos, dinero, autenticación o la frontera fiscal, no solo por el ledger. Quién revisa cada uno, y con qué rigor, lo decide §6 "Niveles de rigor por paquete" — de forma independiente de esta tabla, y aplica igual sin importar qué agente implementó.
+**Esta tabla marca el riesgo sobre el ledger, no quién implementa ni quién revisa.** Todo se implementa con Claude; quién revisa cada paquete y con qué rigor lo decide §6 «Niveles de rigor por paquete», de forma independiente de esta tabla. Varios de los paquetes que no tocan el ledger son igual de riesgo alto por permisos, dinero, autenticación o la frontera fiscal.
 
-El criterio de esta tabla es **qué escribe en el ledger de inventario** (`inventory_movements`, append-only desde WP-B01). CLAUDE.md ya lo dice para el código en sí — corregir un error ahí es insertar un movimiento de ajuste, nunca editar uno existente — y eso vale tanto para quien lo escribe como para quien lo revisa después: un `git revert` deshace el código que produjo una fila mal escrita, pero no deshace la fila ya insertada en un Postgres compartido. Los paquetes que insertan movimientos reales del ledger, o que cambian cómo lo hacen los caminos que los insertan (C18b: el orden de bloqueo; AGENTS.md además deja `packages/db/` fuera de Codex), quedan con Claude Code, que tiene encima los guardas mecánicos de `.claude/` (bloqueo de `prisma migrate`, formateo automático, hooks). El resto puede repartirse con Codex, porque AGENTS.md es explícito en que **esos guardas mecánicos no protegen a Codex** — ahí las reglas "mecánicas" de Claude Code vuelven a ser de confianza, y conviene reservar esa situación para paquetes donde un descuido de implementación sale barato de corregir. Cuando Codex implementa un paquete de riesgo alto según §6, la revisión en sesión limpia le toca a Claude Code — nunca a Codex revisándose a sí mismo.
+El criterio de la tabla es **qué escribe en el ledger de inventario** (`inventory_movements`, append-only desde WP-B01). CLAUDE.md ya lo dice para el código en sí — corregir un error ahí es insertar un movimiento de ajuste, nunca editar uno existente — y vale tanto para quien lo escribe como para quien lo revisa después: un `git revert` deshace el código que produjo una fila mal escrita, pero no deshace la fila ya insertada en un Postgres compartido. Los paquetes que insertan movimientos reales del ledger, o que cambian cómo lo hacen los caminos que los insertan (C18b: el orden de bloqueo), son WP críticos en el reparto de modelos de §8.
 
-| Sesión | WP   | ¿Escribe en `inventory_movements`?                                        | Implementa                      | Por qué                                                                                                                 |
-| ------ | ---- | ------------------------------------------------------------------------- | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| 28     | C08  | No                                                                        | Codex                           | Catálogo puro, sin tocar stock.                                                                                         |
-| 29     | C09  | No                                                                        | Codex                           | Archivos y derivados, sin tocar stock — pero riesgo alto igual por §6 (carga de archivos), con revisión de Claude Code. |
-| 30     | C10  | Sí (ajustes)                                                              | **Claude Code**                 | Un ajuste mal escrito es una fila de ledger real, no reversible con `git revert`.                                       |
-| 31     | C11  | Sí                                                                        | **Claude Code**                 | Conversión de lote en cuatro pasos transaccionales (ADR-009); un error deja un frasco a medio abrir.                    |
-| 32     | C12  | Sí (indirecto, vía venta/transferencia)                                   | **Claude Code**                 | Trazabilidad serial es tan irreversible como el resto del ledger.                                                       |
-| 33     | C13  | Sí                                                                        | **Claude Code**                 | Ejecución consume granel + insumos reales; la mitad más delicada del dominio (WP-A07).                                  |
-| 34     | C14  | No                                                                        | Codex                           | La orden de compra no genera stock hasta la recepción (C15).                                                            |
-| 35     | C15  | Sí                                                                        | **Claude Code**                 | Genera lotes y sus movimientos de entrada, de forma transaccional.                                                      |
-| 36     | C16  | No, por diseño (RF-SRC-04)                                                | Codex                           | Un escenario no debe tocar inventario ni caja — si lo hiciera, sería el bug del WP.                                     |
-| 37     | C17  | No (RN-VTA-02: se consume al confirmar el pago, no al crear)              | Codex                           | El pedido en sí no mueve stock todavía — pero riesgo alto igual por §6 (dinero/totales), con revisión de Claude Code.   |
-| 38     | C18b | Sí (indirecto: reordena el bloqueo de los caminos que escriben el ledger) | **Claude Code**                 | Reordena el bloqueo de los caminos que insertan movimientos (apertura, ajustes, decants) y valida la apertura.          |
-| 39     | C19  | Sí — el de mayor riesgo del proyecto                                      | **Claude Code, exclusivamente** | Consumo real + COGS + bloqueo bajo concurrencia. Revisión en sesión limpia obligatoria además (§6).                     |
-| 40     | C20  | No (toca caja/pasivo, no inventario)                                      | Codex                           | Dinero, pero no el ledger de stock — riesgo alto igual por §6, con revisión de Claude Code.                             |
-| 41     | C21  | Sí (`return_in`)                                                          | **Claude Code**                 | Inserta movimientos de reversión reales hacia lotes reales.                                                             |
-| 42     | C22  | No (caja/plan de cuentas, no inventario)                                  | Codex                           | Dinero, pero no el ledger de stock — riesgo alto igual por §6, con revisión de Claude Code.                             |
-| 43     | C23  | No                                                                        | Codex                           | Documentos fiscales, sin tocar stock ni caja — riesgo alto igual por §6 (frontera fiscal).                              |
-| 44     | C24  | No                                                                        | Codex                           | Sensible por seguridad, no escribe el ledger — riesgo alto igual por §6 (permisos), con revisión de Claude Code.        |
-| 45     | C25  | No                                                                        | Codex                           | Solo lectura y configuración de alertas.                                                                                |
+| Sesión | WP   | ¿Escribe en `inventory_movements`?                                        | Por qué importa                                                                                                |
+| ------ | ---- | ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 28     | C08  | No                                                                        | Catálogo puro, sin tocar stock.                                                                                |
+| 29     | C09  | No                                                                        | Archivos y derivados, sin tocar stock — pero riesgo alto igual por §6 (carga de archivos).                     |
+| 30     | C10  | Sí (ajustes)                                                              | Un ajuste mal escrito es una fila de ledger real, no reversible con `git revert`.                              |
+| 31     | C11  | Sí                                                                        | Conversión de lote en cuatro pasos transaccionales (ADR-009); un error deja un frasco a medio abrir.           |
+| 32     | C12  | Sí (indirecto, vía venta/transferencia)                                   | Trazabilidad serial es tan irreversible como el resto del ledger.                                              |
+| 33     | C13  | Sí                                                                        | Ejecución consume granel + insumos reales; la mitad más delicada del dominio (WP-A07).                         |
+| 34     | C14  | No                                                                        | La orden de compra no genera stock hasta la recepción (C15).                                                   |
+| 35     | C15  | Sí                                                                        | Genera lotes y sus movimientos de entrada, de forma transaccional.                                             |
+| 36     | C16  | No, por diseño (RF-SRC-04)                                                | Un escenario no debe tocar inventario ni caja — si lo hiciera, sería el bug del WP.                            |
+| 37     | C17  | No (RN-VTA-02: se consume al confirmar el pago, no al crear)              | El pedido en sí no mueve stock todavía — pero riesgo alto igual por §6 (dinero/totales).                       |
+| 38     | C18b | Sí (indirecto: reordena el bloqueo de los caminos que escriben el ledger) | Reordena el bloqueo de los caminos que insertan movimientos (apertura, ajustes, decants) y valida la apertura. |
+| 39     | C19  | Sí — el de mayor riesgo del proyecto                                      | Consumo real + COGS + bloqueo bajo concurrencia. Revisión obligatoria del subagente `revisor` (§6, §8).        |
+| 40     | C20  | No (toca caja/pasivo, no inventario)                                      | Dinero, pero no el ledger de stock — riesgo alto igual por §6.                                                 |
+| 41     | C21  | Sí (`return_in`)                                                          | Inserta movimientos de reversión reales hacia lotes reales.                                                    |
+| 42     | C22  | No (caja/plan de cuentas, no inventario)                                  | Dinero, pero no el ledger de stock — riesgo alto igual por §6.                                                 |
+| 43     | C23  | No                                                                        | Documentos fiscales, sin tocar stock ni caja — riesgo alto igual por §6 (frontera fiscal).                     |
+| 44     | C24  | No                                                                        | Sensible por seguridad, no escribe el ledger — riesgo alto igual por §6 (permisos).                            |
+| 45     | C25  | No                                                                        | Solo lectura y configuración de alertas.                                                                       |
 
-La Fase 1 (Sesiones 21 a 27) queda fuera de este reparto porque es secuencial y de cimiento: conviene que la lleve una sola sesión/agente de punta a punta para que `withTenantTx`, el mapeador de errores y el middleware de permisos salgan coherentes entre sí, en vez de conciliar cuatro estilos distintos después. Todas sus sesiones son riesgo alto según §6 salvo C01, C06 y C07.
+La Fase 1 (Sesiones 21 a 27) queda fuera de esta tabla porque es secuencial y de cimiento: conviene que la lleve una sola sesión de punta a punta, sin WP en paralelo, para que `withTenantTx`, el mapeador de errores y el middleware de permisos salgan coherentes entre sí, en vez de conciliar cuatro estilos distintos después. Todas sus sesiones son riesgo alto según §6 salvo C01, C06 y C07.
 
 ---
 
@@ -1842,7 +1842,7 @@ La Fase 1 (Sesiones 21 a 27) queda fuera de este reparto porque es secuencial y 
 El primer paquete de frontend merece su propio prompt porque es donde un agente, sin instrucciones, produce la estética genérica.
 
 ```
-Antes de tocar nada: git checkout -b feat/e01-design-tokens
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e01-design-tokens origin/main
 
 Tomá WP-E01 del backlog.
 
@@ -1881,14 +1881,14 @@ El paso final —plan antes que código— es el que más diferencia hace. Un ag
 
 ## Bloque E — Admin y UI compartida
 
-El estado de cada sesión sigue las dependencias y casillas de `docs/backlog.md` al 25/09/2026. Revalidalo antes de copiar un prompt. Para Codex, anteponé el preámbulo de §3 a **cada** sesión.
+El estado de cada sesión sigue las dependencias y casillas de `docs/backlog.md` al 25/09/2026. Revalidalo antes de copiar un prompt.
 
 ### Sesión E02 — WP-E02 · Primitivas shadcn
 
 **Dependencia:** E01 (cerrado). **Estado hoy:** libre.
 
 ```
-Antes de tocar nada: git checkout -b feat/e02-ui-primitives
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e02-ui-primitives origin/main
 
 Tomá WP-E02 del backlog.
 
@@ -1916,7 +1916,7 @@ Alcance: solo WP-E02. Si el alcance crece, pará y consultá.
 **Dependencia:** A01. **Estado hoy:** libre.
 
 ```
-Antes de tocar nada: git checkout -b feat/e03-ui-format
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e03-ui-format origin/main
 
 Tomá WP-E03 del backlog.
 
@@ -1949,7 +1949,7 @@ Alcance: solo WP-E03. Si el alcance crece, pará y consultá.
 **Dependencias:** C05 (cerrado), E02. **Estado hoy:** esperando E02.
 
 ```
-Antes de tocar nada: git checkout -b feat/e04-admin-base
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e04-admin-base origin/main
 
 Tomá WP-E04 del backlog.
 
@@ -1976,7 +1976,7 @@ Alcance: solo WP-E04. Si el alcance crece, pará y consultá.
 **Dependencias:** C08 y C09 (cerrados), E04. **Estado hoy:** esperando E04.
 
 ```
-Antes de tocar nada: git checkout -b feat/e05-admin-catalog
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e05-admin-catalog origin/main
 
 Tomá WP-E05 del backlog.
 
@@ -2002,7 +2002,7 @@ Alcance: solo WP-E05. Si el alcance crece, pará y consultá.
 **Dependencia:** E04. **Estado hoy:** esperando E04.
 
 ```
-Antes de tocar nada: git checkout -b feat/e12-admin-keyboard
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e12-admin-keyboard origin/main
 
 Tomá WP-E12 del backlog.
 
@@ -2027,7 +2027,7 @@ Alcance: solo WP-E12. Si el alcance crece, pará y consultá.
 **Dependencias:** C10 (cerrado), C11, C12 y E04. **Estado hoy:** esperando C11, C12 y E04.
 
 ```
-Antes de tocar nada: git checkout -b feat/e06-admin-inventory
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e06-admin-inventory origin/main
 
 Tomá WP-E06 del backlog.
 
@@ -2056,7 +2056,7 @@ Alcance: solo WP-E06. Si el alcance crece, pará y consultá.
 **La parte de sourcing ya tiene un cimiento (WP-C16, 2026-10-09):** `apps/admin/src/routes/Sourcing.tsx` es exactamente la vista previa que la trampa de abajo pedía — reusa `projectScenarioLines`/`compareScenarioLines` de `@joda/domain` en el navegador. Quien tome E09 la integra contra la API real de WP-C16b (habilita Guardar/Convertir) en vez de reescribirla desde cero.
 
 ```
-Antes de tocar nada: git checkout -b feat/e09-admin-procurement
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e09-admin-procurement origin/main
 
 Tomá WP-E09 del backlog.
 
@@ -2083,7 +2083,7 @@ Alcance: solo WP-E09. Si el alcance crece, pará y consultá.
 **Dependencias:** C13 y E04. **Estado hoy:** esperando ambas.
 
 ```
-Antes de tocar nada: git checkout -b feat/e07-admin-decants
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e07-admin-decants origin/main
 
 Tomá WP-E07 del backlog.
 
@@ -2109,7 +2109,7 @@ Alcance: solo WP-E07. Si el alcance crece, pará y consultá.
 **Dependencias:** C17, C18b, C19, C20, C21 y E04. **Estado hoy:** esperando todas.
 
 ```
-Antes de tocar nada: git checkout -b feat/e08-admin-sales
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e08-admin-sales origin/main
 
 Tomá WP-E08 del backlog.
 
@@ -2137,7 +2137,7 @@ Alcance: solo WP-E08. Si el alcance crece, pará y consultá.
 **Dependencias:** C22 y E04. **Estado hoy:** esperando ambas.
 
 ```
-Antes de tocar nada: git checkout -b feat/e10-admin-accounting
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e10-admin-accounting origin/main
 
 Tomá WP-E10 del backlog.
 
@@ -2162,7 +2162,7 @@ Alcance: solo WP-E10. Si el alcance crece, pará y consultá.
 **Dependencias:** C25 y E04. **Estado hoy:** esperando ambas.
 
 ```
-Antes de tocar nada: git checkout -b feat/e11-admin-reports
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/e11-admin-reports origin/main
 
 Tomá WP-E11 del backlog.
 
@@ -2186,7 +2186,7 @@ Alcance: solo WP-E11. Si el alcance crece, pará y consultá.
 ### Sesión de ejemplo — WP-G03 · URLs y facetas
 
 ```
-Antes de tocar nada: git checkout -b feat/g03-storefront-urls-facets
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/g03-storefront-urls-facets origin/main
 
 Tomá WP-G03 del backlog.
 
@@ -2214,40 +2214,19 @@ filtros es WP-G04.
 
 ## 3. Plantilla para el resto
 
-### Preámbulo para Codex — pegar antes de cada prompt de sesión
+### Preámbulo de la sesión
 
-Codex no carga la skill `tomar-wp` ni `.claude/rules/` por ruta. Pegá este bloque **antes** del prompt específico de cada WP que tome Codex:
+La skill `tomar-wp` ya trae el circuito de un WP (rama, contexto, implementación, autoverificación y PR) y `.claude/rules/` carga sola las reglas por ruta, así que el prompt de una sesión no necesita repetirlos. Lo que sí tiene que decir:
 
-```
-Trabajás en el worktree joda-codex-ui. Antes de tocar nada, ejecutá
-git checkout main && git pull y creá la rama propia del WP.
+- **Dónde trabaja:** un worktree propio, `../joda-wt/<bloque>-<wp>`, creado desde `origin/main`; la carpeta principal no se toca (`AGENTS.md` §Carpeta principal compartida).
+- **Qué lee:** `AGENTS.md`, el archivo de `.claude/rules/` del área (la carga automática no está verificada en la extensión de VS Code, ver §5), los documentos del área y la fila del WP en `docs/backlog.md`, con `grep -n` y sin leer el backlog entero.
+- **Qué entrega:** `pnpm typecheck`, `pnpm lint`, `pnpm format:check` y los tests del paquete tocado en verde; PR con la plantilla de `CONTRIBUTING.md`; revisión del subagente `revisor` (§4.2); el WP en el backlog con su `Resolución` de 5 líneas como máximo. El PR no se fusiona desde la sesión de desarrollo.
+- **Qué hace con lo que encuentra fuera de alcance:** una fila con ID y criterio de aceptación en `docs/backlog.md`, no una nota suelta.
 
-Leé SIEMPRE AGENTS.md, .claude/rules/frontend.md,
-.claude/rules/contracts.md, .claude/rules/testing.md,
-docs/frontend-spec.md, ADR-023 y la fila del WP en docs/backlog.md.
-Leé además todos los documentos que nombre el prompt de esta sesión.
-
-Si un criterio de este playbook difiere del backlog, pará y reportá la
-diferencia: manda el backlog. Reuní todas las ambigüedades antes de escribir
-código y preguntalas juntas.
-
-Nunca toques packages/db ni la lógica de apps/api.
-
-Al terminar, corré pnpm typecheck, pnpm lint, pnpm format:check, pnpm test y
-pnpm build; todos deben quedar en verde. Commiteá y verificá git status
-limpio. Recorré la lista "Antes de abrir un PR" de
-docs/engineering-principles.md. Abrí el PR con la plantilla de
-CONTRIBUTING.md y pedí la revisión del subagente revisor. No fusiones:
-avisá cuando el PR esté listo.
-
-Si encontrás algo fuera del alcance, anotá una fila con ID y criterio de
-aceptación en docs/backlog.md; no lo dejes como nota suelta.
-```
-
-La rama del prompt de sesión identifica el WP; si ya la creaste con el preámbulo, no la crees de nuevo. La excepción de §6 para PRs de documentación pura sigue vigente: la revisión con subagente se exige en las sesiones de código.
+En modo bloque autónomo, todo esto lo fija el encargo común (§8).
 
 ```
-Antes de tocar nada: git checkout -b feat/<área>-<tema>
+Antes de tocar nada: git worktree add ../joda-wt/<bloque>-<wp> -b feat/<área>-<tema> origin/main
 
 Tomá WP-<id> del backlog.
 
@@ -2307,7 +2286,7 @@ Pedir el listado antes del arreglo evita que corrija tres cosas de apuro y rompa
 
 ### 4.2 Revisión cruzada
 
-En una sesión **nueva y limpia**, sin el contexto de quien escribió el código:
+En un **subagente revisor en contexto limpio** (agente `revisor`, skill `revisar-pr`), sin el contexto de quien escribió el código:
 
 ```
 Revisá el PR de la rama <rama> como si no lo hubieras escrito vos.
@@ -2339,13 +2318,13 @@ Decime, en este orden:
 No arregles nada. Solo reportá.
 ```
 
-Que sea una sesión nueva importa: un agente que acaba de escribir el código está sesgado a validarlo.
+Que sea un contexto limpio importa: un agente que acaba de escribir el código está sesgado a validarlo. Por eso el revisor nunca es la misma conversación que el desarrollador, aunque ambos sean Claude.
 
 El circuito es de una sola vía: el revisor solo reporta. Los hallazgos vuelven
-a la sesión de desarrollo, que es la que tiene la rama y el contexto de por
-qué cada cosa quedó como quedó. Una vez entregado el análisis, la sesión de
-revisión se cierra: dos sesiones opinando sobre el mismo código se
-contradicen.
+al subagente de desarrollo (se lo retoma con `SendMessage`), que es el que
+tiene la rama y el contexto de por qué cada cosa quedó como quedó. Una vez
+entregado el análisis, el revisor se cierra; si hace falta una segunda ronda,
+es una pasada acotada a los commits nuevos (§8).
 
 ### 4.3 Cuando se desvía
 
@@ -2459,7 +2438,7 @@ Si notás que ignora una instrucción, `/context` es el primer diagnóstico: cas
 
 **Sesión nueva por paquete de trabajo.** El contexto acumulado de tres tareas hace que el agente arrastre supuestos de la primera hacia la tercera. Es una de las causas más comunes de decisiones que nadie tomó.
 
-**Sesión nueva para revisar.** Ver 4.2.
+**Revisor nuevo para revisar.** Ver 4.2.
 
 **Si una sesión se está alargando y el agente empieza a repetirse o a proponer cambios cada vez más amplios, cortala.** Commiteá lo que esté en verde, abrí una sesión limpia y volvé a empezar desde el punto siguiente. Insistir en un contexto degradado cuesta más que reiniciar.
 
@@ -2477,9 +2456,9 @@ Si notás que ignora una instrucción, `/context` es el primer diagnóstico: cas
 
 Los tres eran "verde" en todo lo que el CI sabe medir, y los tres eran incorrectos. Esa es la razón de fondo de esta sección, no una preferencia de proceso.
 
-**Riesgo alto — revisión en sesión limpia aparte (§4.2), o directamente por el otro agente.** Todo lo que escribe en el ledger, toca dinero, permisos, esquema, autenticación o la frontera fiscal. En el bloque C: C02, C03, C04, C05, C09, C10, C11, C12, C13, C15, C17, C18a, C18b, C19, C20, C21, C22, C23, C24. Acá la revisión es completa: una sesión nueva y sin el contexto de quien escribió el código, con las siete preguntas de §4.2 — o, si quien implementó fue Codex, que revise Claude Code (y viceversa si implementó Claude Code). Dos agentes distintos leyendo el mismo código de forma independiente es una revisión más fuerte que la misma sesión reinterpretándose a sí misma, y más fuerte que un subagente dentro de la misma conversación — evitá que el mismo agente que implementó sea también el que revisa, aunque sea en una sesión "nueva".
+**Riesgo alto — subagente `revisor` con el esfuerzo más alto (§4.2, §8).** Todo lo que escribe en el ledger, toca dinero, permisos, esquema, autenticación o la frontera fiscal. En el bloque C: C02, C03, C04, C05, C09, C10, C11, C12, C13, C15, C17, C18a, C18b, C19, C20, C21, C22, C23, C24. Acá la revisión es completa: un subagente `revisor` nuevo y sin el contexto de quien escribió el código, con las siete preguntas de §4.2 y el modelo y esfuerzo que §8 fija para un WP crítico. El revisor nunca es la conversación que implementó, ni una continuación suya: una sesión que acaba de escribir el código está sesgada a validarlo.
 
-**Riesgo medio o bajo — subagente `revisor`.** El resto del bloque C: C01, C06, C07, C08, C14, C16, C25. Misma skill (`revisar-pr`), las mismas siete preguntas de §4.2, contexto aislado del subagente — sin necesitar una sesión ni un agente completamente aparte.
+**Riesgo medio o bajo — subagente `revisor`.** El resto del bloque C: C01, C06, C07, C08, C14, C16, C25. Misma skill (`revisar-pr`), las mismas siete preguntas de §4.2, contexto aislado del subagente, con esfuerzo medio (§8).
 
 **Lo único que se salta la revisión es lo que no produce código:** PRs de documentación pura, actualizaciones del backlog, correcciones de texto. Este mismo cambio es un ejemplo.
 
@@ -2498,3 +2477,101 @@ Tres momentos en los que la sesión se detiene y decidís vos, no el agente:
 **WP-Gc01, el contenido de las fichas.** Las descripciones propias las escribís vos. Un agente puede ayudarte a redactar a partir de tus notas, pero no puede inventar cómo proyecta un perfume ni con qué lo compararías: si lo hace, estás publicando contenido falso sobre productos reales, y además genérico, que es justamente lo que no posiciona.
 
 **WP-F03, el corte.** Es una decisión de negocio con una ventana de indisponibilidad. Se ejecuta con el guion en la mano y con vos mirando.
+
+---
+
+## 8. Modo bloque autónomo
+
+Un «bloque» es una lista ordenada de WPs que José entrega de una vez y que avanza sin pedirle confirmación paso a paso. Las reglas que no se negocian están en `AGENTS.md` (§Carpeta principal compartida y §Modo bloque autónomo); acá va el cómo: la estructura, el ciclo, la plantilla del encargo y los ajustes de eficiencia.
+
+### 8.1 Estructura de un encargo de bloque
+
+- **El orquestador** es la sesión que recibe el bloque. **No implementa**: lanza subagentes, lee sus informes, fusiona y lleva el registro (tabla de WPs, bloqueos, decisiones provisionales, WPs nuevos).
+- **Un subagente de DESARROLLO por WP.** Recibe el encargo común (§8.3) más el WP. Trabaja en su worktree `../joda-wt/<bloque>-<wp>`, hace la verificación local mínima, un solo push, abre el PR con descripción completa y espera `gh pr checks <n> --watch` en 0. No fusiona.
+- **Un subagente REVISOR por WP** (agente `revisor`, skill `revisar-pr`), en contexto limpio, con las siete preguntas de §4.2. Solo reporta, y clasifica cada hallazgo como **bloqueante**, **media** o **baja**.
+- **Una auditoría de cierre** por bloque (§8.4).
+
+### 8.2 Ciclo por WP
+
+1. El orquestador verifica que `main` está en verde y que la carpeta principal sigue en `main` (`git fetch` y `git pull --ff-only` entre WPs, nunca en medio de uno).
+2. Lanza el subagente de desarrollo; este entrega PR, rama y worktree.
+3. Lanza el revisor; recibe los hallazgos clasificados.
+4. **Correcciones: las hace el MISMO subagente de desarrollo**, retomado con `SendMessage` (ya tiene el contexto de por qué cada cosa quedó como quedó). El revisor hace una ronda acotada a los commits nuevos.
+5. **Máximo 3 rondas.** Si tras la tercera persiste un bloqueante, el WP queda **BLOQUEADO**: se registra y se sigue con el siguiente. Las bajas triviales se corrigen; las demás van al backlog como WP con ID libre, verificado en `origin/main` y en las ramas remotas.
+6. **El merge lo hace el orquestador** desde la carpeta principal: `gh pr merge <n> --merge`, sin `--delete-branch`. Después se borran la rama remota, el worktree y los contenedores del WP, y se corre `git pull --ff-only`. `main` está protegida (1 aprobación requerida y la única cuenta es la autora): `--admin` solo se usa si José lo autorizó explícitamente para ese bloque.
+7. **Decisiones de negocio: el bloque no se detiene.** Se elige la opción más restrictiva y fácil de revertir y se registra en `docs/decisiones-provisionales.md` (WP · pregunta · opción elegida · alternativa · cómo revertir), dentro del PR.
+8. **Paradas duras** (las únicas razones para detener un bloque): CI de `main` en rojo que el bloque no causó; hacen falta credenciales o cuentas externas; una acción destructiva fuera de los worktrees del bloque; un cambio que debilite RLS, permisos o el manejo de secretos.
+
+### 8.3 Plantilla del encargo común
+
+Un archivo (en el scratchpad del orquestador, no versionado) que cada subagente de desarrollo lee primero. Estructura:
+
+```
+# Encargo común — Bloque <n> (modo bloque autónomo)
+Respondé siempre en español. Mensajes cortos: el detalle vive en el PR.
+
+## Contexto
+- Repo y carpeta principal; leé AGENTS.md y la fila del WP en docs/backlog.md
+  (grep -n, nunca el backlog entero) y los documentos que cite.
+- Qué otros bloques corren en paralelo, en el mismo disco y con el mismo Docker.
+- Ruta de gh si no está en el PATH.
+
+## Reglas duras del bloque
+1. Qué NO se toca (migraciones si el carril DB es de otro bloque; módulos que
+   otro bloque está cambiando). Si el WP lo necesita: BLOQUEADO, se reporta y se frena.
+2. Carpeta principal: siempre en main. Nunca switch, checkout, commit, stash ni
+   reset ahí; solo git fetch. Todo el trabajo va en el worktree propio.
+3. Worktree: git worktree add ../joda-wt/<bloque>-<wp> -b <rama> origin/main.
+   Se borra SOLO el propio (worktree, rama y contenedores), nunca otro.
+4. Contenedores: nombre único joda-<bloque>-<wp>-pg y puerto propio de un rango
+   reservado al bloque; no se tocan los de desarrollo (55432, 6379) ni los de otros.
+5. Sin líneas de atribución en commits ni en la descripción del PR.
+6. Decisiones de negocio: no parar; opción más restrictiva y reversible,
+   registrada en docs/decisiones-provisionales.md dentro del PR.
+7. Paradas duras (las de §8.2).
+8. docs/backlog.md: celdas nuevas por debajo del ancho máximo de su columna
+   (Prettier re-alinea la tabla entera si no); marcar el WP ☑ con número de PR
+   y una Resolución de 5 líneas como máximo; lo descubierto fuera de alcance,
+   como WP nuevo con ID libre. Una tarea, un PR.
+
+## Entorno de trabajo en el worktree
+- pnpm install --offline --frozen-lockfile; build de los paquetes de los que
+  depende lo que se toca; los paquetes se consumen por dist/.
+- Tipos con tsc -p tsconfig.json --noEmit dentro de CADA paquete tocado.
+- Suite de apps/api con --maxWorkers=2; la salida va a un archivo, no a | head.
+- Logs temporales en .tmp/ dentro del worktree.
+- Borrar un worktree en Windows: git worktree remove --force; si falla por
+  rutas largas, cmd /c rmdir /s /q <ruta> y git worktree prune.
+
+## Verificación obligatoria antes del PR
+tipos y lint · tests del paquete tocado · format:check · releer el ADR que el
+cambio mencione. Push, PR con descripción completa (qué, por qué, cómo se
+verificó, decisiones provisionales, lo que queda fuera) y gh pr checks <n>
+--watch sin filtros con código 0. NO fusionar. Devolver: PR, rama, worktree y
+un resumen de 5 líneas (más cualquier bloqueo).
+
+## Ajustes de eficiencia
+(los de §8.5)
+```
+
+### 8.4 Cierre del bloque
+
+Un revisor (`revisor`, con el modelo más fuerte) audita `git diff <SHA_INICIO>..origin/main`: backlog y documentos sin contradicciones, decisiones registradas, migraciones nuevas solo si el bloque las tenía. Después se corre el entorno de punta a punta (`docs/runbooks/entorno-local.md`) en un worktree limpio y se entrega el reporte a José: tabla WP · PR · commit de merge · rondas · estado; bloqueos; decisiones provisionales; WPs nuevos; pasos para que José pruebe. §4.6 (etiquetar el bloque) sigue aplicando.
+
+### 8.5 Ajustes de eficiencia
+
+- **Correcciones con el mismo subagente** de desarrollo, no con uno nuevo.
+- **Lectura acotada.** `grep -n "WP-<id>" docs/backlog.md` y leer solo esas líneas y las notas que cite; igual con `domain-rules.md`, `security-spec.md` y `data-model.md` (la sección o regla que corresponde). Nunca el backlog ni este playbook enteros: se busca con `grep -n` y se lee solo el tramo.
+- **Verificación local mínima.** Typecheck y lint completos; tests solo del paquete tocado y, de integración, solo los archivos afectados; `pnpm db:test` solo si se tocó la base; la suite completa la corre el CI. Reporter `dot`; el detalle, solo de lo que falla.
+- **Mutaciones** solo sobre los invariantes y guardas nuevos del WP, máximo 5 por WP.
+- **Un solo push** tras la verificación local. Rebase solo ante un conflicto que GitHub marque: la protección de `main` no exige la rama al día, y el CI del PR ya corre sobre el merge con `main`.
+- **Notas de resolución** en `docs/backlog.md` de 5 líneas como máximo por WP; el detalle va en el cuerpo del PR.
+- **Modelo y esfuerzo por subagente:**
+
+| Tipo de WP                                                                                  | Desarrollo      | Revisor           |
+| ------------------------------------------------------------------------------------------- | --------------- | ----------------- |
+| CRÍTICO: migraciones/RLS/permisos, costos/COGS/dinero, auth/secretos, bloqueos/concurrencia | sonnet · `high` | sonnet · `xhigh`  |
+| No crítico                                                                                  | sonnet          | sonnet · `medium` |
+| Mecánico: filas de backlog, documentación sin decisiones, limpieza                          | haiku · `low`   | sonnet · `medium` |
+
+`haiku`/`low` aplica al desarrollo de los WP mecánicos; el revisor de un WP mecánico sigue en `sonnet`/`medium` (interpretación provisional, registrada en `docs/decisiones-provisionales.md`). Opus se reserva para la auditoría de cierre del bloque (§8.4).

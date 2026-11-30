@@ -9,7 +9,7 @@ description: Usar cuando el usuario pide tomar un paquete de trabajo del backlog
 
 Seguí estos siete pasos, en orden, para el WP que el usuario nombró:
 
-1. **Crear la rama antes de tocar nada.** `git checkout -b feat/<área>-<tema>` (o `fix/`/`db/` según corresponda, CONTRIBUTING.md §2). Nunca trabajar sobre `main`.
+1. **Crear la rama antes de tocar nada, en un worktree propio.** `git worktree add ../joda-wt/<bloque>-<wp> -b <rama> origin/main` (la rama como `feat/<área>-<tema>`, o `fix/`/`db/` según corresponda, CONTRIBUTING.md §2). La carpeta principal queda siempre en `main`; nunca trabajar sobre `main`.
 
 2. **Buscar si hay una sesión escrita para este WP.** Revisá `docs/runbooks/prompts-playbook.md` §2: si tiene una sesión para este WP, leerla primero — trae las trampas específicas del área y los números concretos del criterio de aceptación, y la tabla "Trampas por área" de §3 si hace falta completar el panorama. Si no hay sesión escrita, armar el contexto desde la fila del backlog y los documentos del área (paso siguiente).
 

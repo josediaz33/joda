@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Contexto del proyecto para Codex. Se lee al inicio de cada sesión.
+Contexto del proyecto para Claude (orquestador y subagentes). Se lee al inicio de cada sesión.
 Si algo acá contradice tu criterio general, **gana esto**. Si algo acá contradice un ADR, gana el ADR y hay que corregir este archivo.
 
 ---
@@ -32,9 +32,7 @@ Antes de trabajar en un área, leé lo que corresponde. **No inventes decisiones
 | `packages/db/README.md`                           | Antes de escribir una migración.                                      |
 | `docs/runbooks/entorno-local.md`                  | Para levantar el entorno local, entrar al admin y correr el humo e2e. |
 
-Además, `.claude/rules/` contiene reglas con alcance por ruta que se cargan solas cuando trabajás con archivos que coincidan. Llevan los no negociables de cada área; la profundidad sigue estando en los documentos de arriba. El nombre del directorio es un resto de cuando solo existía Claude Code — las reglas no son específicas de esa herramienta, aplican igual acá.
-
-**Codex no tiene carga automática por ruta.** Los seis archivos son estos — abrí el que corresponda antes de tocar esa área:
+Además, `.claude/rules/` contiene reglas con alcance por ruta que se cargan solas cuando trabajás con archivos que coincidan. Llevan los no negociables de cada área; la profundidad sigue estando en los documentos de arriba. Los seis archivos son estos. Claude Code carga cada uno solo cuando tocás un archivo de su alcance; si vas a trabajar un área sin haber abierto todavía un archivo suyo, leé el que corresponda antes de tocarla:
 
 | Archivo                      | Alcance (paths)                                                                   | Qué cubre                                                                                                                                                                                                               |
 | ---------------------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -45,15 +43,13 @@ Además, `.claude/rules/` contiene reglas con alcance por ruta que se cargan sol
 | `.claude/rules/contracts.md` | `packages/contracts/**/*.ts`                                                      | Zod `.strict()` en todo esquema, dinero como `string` (nunca número), DTOs públicos y administrativos como esquemas distintos con su test de claves prohibidas.                                                         |
 | `.claude/rules/testing.md`   | `**/*.test.ts`, `**/*.test.tsx`, `**/*.spec.ts`, `e2e/**`, `packages/db/tests/**` | Cada `describe` cita la regla (`RN-XXX-nn`) que verifica, sin lógica dentro del test, determinismo (reloj e ids inyectados), integración con Postgres real vía Testcontainers.                                          |
 
-## Herramientas por agente
+## Herramientas
 
-- **Claude Code** carga solo `AGENTS.md` (vía el import de `CLAUDE.md`) y los archivos de `.claude/rules/` que coincidan por ruta, y tiene skills, subagentes y hooks configurados en `.claude/`.
-- **Codex** carga solo `AGENTS.md`. No descubre `.claude/skills/`, `.claude/agents/`, `.claude/rules/` ni los hooks. Todo lo que necesite leer hay que nombrarlo explícitamente en el prompt.
-- **Los guardas mecánicos** —prettier automático, bloqueo de `prisma migrate`, bloqueo de edición de migraciones aplicadas— **no protegen a Codex.** Los hooks de git (`commit-msg`, `pre-push`) sí, porque son de git y no del agente.
-- **No se mantienen espejos de la configuración de `.claude/` para otras herramientas.** Si Codex necesita una instrucción, se le nombra el archivo en el prompt — no se copian `.claude/skills/` ni `.claude/agents/` a un directorio propio de Codex. Que Codex regenere algo como `.codex/` por su cuenta no es problema mientras quede en `.gitignore` y nadie lo trate como fuente de verdad, pero una copia de las skills no puede volver a versionarse: una skill duplicada y desactualizada es peor que ninguna, porque Codex la sigue creyendo vigente.
-- **Next.js 16 también escribe `AGENTS.md`/`CLAUDE.md` por su cuenta, y es el mismo problema que `.codex/`.** Su feature `agentRules` regenera esos dos archivos dentro de `apps/storefront/` en cada `next dev`/`next build` (ver `node_modules/next/dist/server/lib/generate-agent-files.js`), compitiendo con este archivo como fuente única de reglas para agentes. Desactivada con `agentRules: false` en `apps/storefront/next.config.ts` (WP-A02) — si alguien actualiza Next sin saber de esa opción, o la borra al tocar `next.config.ts` por otro motivo, el archivo reaparece en silencio en el próximo `dev`/`build`. Verificar que siga en `false` si ese archivo cambia.
+Se trabaja solo con Claude: una carpeta principal en `main` más los worktrees de los subagentes (ver «Carpeta principal compartida» y «Modo bloque autónomo» más abajo).
 
-Esa penúltima línea es la importante: quien trabaje con Codex tiene que saber que las reglas que en Claude Code son mecánicas, ahí vuelven a ser de confianza. Por eso Codex no trabaja sobre `packages/db/`.
+- **Claude Code** carga `AGENTS.md` (vía el import de `CLAUDE.md`) y los archivos de `.claude/rules/` que coincidan por ruta. Las skills (`.claude/skills/`: `tomar-wp`, `revisar-pr`), los subagentes (`.claude/agents/`: `revisor`) y los hooks están configurados en `.claude/`.
+- **Los guardas mecánicos** —prettier automático, bloqueo de `prisma migrate`, bloqueo de edición de migraciones aplicadas— son hooks de `.claude/settings.json`: se aplican solos, en la sesión principal y en los subagentes. Los hooks de git (`commit-msg`, `pre-push`) también protegen, porque son de git y no del agente.
+- **Next.js 16 escribe `AGENTS.md`/`CLAUDE.md` por su cuenta.** Su feature `agentRules` regenera esos dos archivos dentro de `apps/storefront/` en cada `next dev`/`next build` (ver `node_modules/next/dist/server/lib/generate-agent-files.js`), compitiendo con este archivo como fuente única de reglas para agentes. Desactivada con `agentRules: false` en `apps/storefront/next.config.ts` (WP-A02) — si alguien actualiza Next sin saber de esa opción, o la borra al tocar `next.config.ts` por otro motivo, el archivo reaparece en silencio en el próximo `dev`/`build`. Verificar que siga en `false` si ese archivo cambia.
 
 ---
 
@@ -179,20 +175,33 @@ No des una tarea por terminada sin esto:
 - **Si una decisión te parece equivocada, decilo.** Los ADRs se pueden reemplazar con otro ADR, pero no se ignoran en silencio. Argumentá primero, cambiá después.
 - **Español para nombres de negocio en documentación y UI; inglés para identificadores de código y base de datos.** El `GLOSARIO.md` mapea ambos.
 
+### Carpeta principal compartida
+
+Varias sesiones o bloques pueden correr en paralelo sobre el mismo disco, así que la carpeta principal del repo es de todos y no es de nadie:
+
+- **Queda SIEMPRE en la rama `main`.** Nunca `git switch`, `checkout`, `commit`, `stash` ni `reset` ahí. Lo único permitido es `git fetch` y `git pull --ff-only`, entre un WP y el siguiente (nunca en medio de uno).
+- **Los merges se hacen con `gh` desde la carpeta principal**, que no toca el checkout.
+- **Todo el trabajo va en worktrees `../joda-wt/<bloque>-<wp>`**, creados desde `origin/main` por los subagentes. Cada subagente borra SOLO su worktree, su rama y sus contenedores; nunca se borra, mueve ni desregistra un worktree que no creó el propio bloque.
+- **Contenedores de prueba con nombre único** (`joda-<bloque>-<wp>-pg`) y puertos propios. El entorno de desarrollo de José usa 55432 (Postgres) y 6379 (Redis): no se toca.
+- **Logs temporales dentro del worktree** (`.tmp/`, no versionado), nunca sueltos en `joda-wt/`.
+- **Borrar un worktree en Windows:** `git worktree remove --force` y, si falla por rutas largas, `cmd /c rmdir /s /q <ruta>` y `git worktree prune`.
+
+### Modo bloque autónomo
+
+El humano entrega un «bloque» (lista ordenada de WPs) y el trabajo avanza sin pedir confirmación paso a paso. El detalle (estructura del encargo, plantilla, ciclo por WP, ajustes de eficiencia) está en `docs/runbooks/prompts-playbook.md` §8; acá van las reglas que no se negocian:
+
+- **El orquestador no implementa.** Por cada WP lanza un subagente de DESARROLLO (worktree propio, verificación local mínima, un solo push, PR con descripción completa, `gh pr checks --watch` en 0; NO fusiona) y después un subagente REVISOR independiente (agente `revisor`) que clasifica los hallazgos como bloqueante, media o baja.
+- **Las correcciones las hace el MISMO subagente de desarrollo** (se lo retoma con `SendMessage`); el revisor hace una ronda acotada a los commits nuevos. Máximo 3 rondas: si tras la tercera persiste un bloqueante, el WP queda BLOQUEADO (se registra y se sigue). Las bajas triviales se corrigen; las demás van al backlog como WP con ID libre, verificado en `origin/main` y en las ramas remotas.
+- **El merge lo hace el orquestador** desde la carpeta principal: `gh pr merge <n> --merge`, sin `--delete-branch`; después se borra la rama remota, el worktree y los contenedores, y `git pull --ff-only`. `main` está protegida (1 aprobación requerida y la única cuenta es la autora): `--admin` solo si José lo autorizó explícitamente para ese bloque.
+- **Decisiones de negocio: el bloque no se detiene.** Se elige la opción más restrictiva y fácil de revertir y se registra en `docs/decisiones-provisionales.md` (WP · pregunta · opción elegida · alternativa · cómo revertir), dentro del PR. Esto reemplaza al «preguntá antes de asumir» de arriba solo mientras corre un bloque autónomo; fuera de él, se pregunta.
+- **Paradas duras** (las únicas razones para detener un bloque): CI de `main` en rojo que el bloque no causó; hacen falta credenciales o cuentas externas; una acción destructiva fuera de los worktrees del bloque; un cambio que debilite RLS, permisos o el manejo de secretos.
+- **Cierre del bloque:** un revisor audita `git diff <SHA_INICIO>..origin/main` (backlog y docs sin contradicciones, decisiones registradas, migraciones nuevas solo si el bloque las tenía), se corre el entorno de punta a punta en un worktree limpio y se entrega un reporte: tabla WP · PR · commit de merge · rondas · estado, bloqueos, decisiones provisionales, WPs nuevos y pasos para que José pruebe.
+
 ---
 
 ## Estado actual
 
-| Bloque                                                     | Estado                                                  |
-| ---------------------------------------------------------- | ------------------------------------------------------- |
-| A — Monorepo, `packages/domain`, contratos                 | Pendiente                                               |
-| B — Esquema Postgres                                       | **Validado** contra PG16 (63 tablas, 78/78 invariantes) |
-| C — API: auth, RBAC, catálogo, inventario, ventas, compras | Pendiente                                               |
-| D — ETL, imágenes, reconciliación                          | Pendiente                                               |
-| E — Admin migrado a la API                                 | Pendiente                                               |
-| F — **Corte a la nube**                                    | Meta intermedia                                         |
-| G — Storefront                                             | Posterior al corte                                      |
-| H — Motor de posteo + integración fiscal                   | Posterior                                               |
+El estado de cada bloque (A a H) y de cada WP vive en `docs/backlog.md`, que es la fuente única: acá no se duplica.
 
 El sistema v2 (Dexie) sigue en producción hasta el bloque F. Nada de lo que se escriba acá lo afecta: el ETL solo lee.
 

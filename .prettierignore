@@ -4,3 +4,6 @@ dist
 coverage
 pnpm-lock.yaml
 packages/db/prisma/schema.prisma
+
+# Archivos temporales de los subagentes (no versionados)
+.tmp
