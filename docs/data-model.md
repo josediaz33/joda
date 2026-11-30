@@ -178,7 +178,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 201: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 212: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -376,6 +376,17 @@ Quién puede insertar la devolución y sus capas no cambia: `sales.order:refund`
 **Las capas de una devolución tienen `qty` positiva**, igual que las de la salida (`movement_cost_allocations.qty > 0`): sumar capas sin mirar el `movement_type` del movimiento al que pertenecen DUPLICA el costo de una venta anulada. Los reportes de costo y de margen (WP-B11g y los que lean el ledger) tienen que netear por `movement_type` (`sale` suma, `return_in` resta), como hace `expectBooksBalanceAfterRefund` en la prueba de integración.
 
 **Pendiente, con su WP:** una devolución a un lote en `quarantine`, `damaged` o `depleted` (la base solo rechaza el sellado abierto; la mercadería repone el saldo de un lote que no se vende) y la liberación de una unidad `returned` tras inspección: WP-C21d.
+
+### 4.13 La aplicación de una seña a un pedido (WP-C20, `0044`)
+
+`customer_deposit_applications` (una fila por aplicación, RN-SEN-03) y el contador `customer_deposits.applied_pyg`. La base sostiene cinco invariantes, todos disparadores de integridad (ninguno decide qué seña aplicar ni cuánto):
+
+- **`trg_deposit_application_guard`** (BEFORE INSERT, `SECURITY DEFINER`): seña y pedido son del mismo cliente (un pedido sin cliente no recibe señas) y las aplicaciones de un pedido suman a lo sumo su `total_pyg`. Toma el pedido `FOR UPDATE`.
+- **`trg_deposit_counter_matches` y `trg_deposit_applications_match`** (constraints diferidos): al COMMIT, `applied_pyg` es la suma de las aplicaciones de la seña.
+- **`trg_deposit_guard`** (BEFORE UPDATE de la seña): `amount_pyg`, `customer_id` y `tenant_id` no cambian y `refunded_pyg` no baja. `applied_pyg` puede bajar: lo usará la reversión de una aplicación (WP-C20c), atada a las aplicaciones que queden.
+- **`trg_so_no_cancel_with_deposits`** (BEFORE UPDATE OF status de `sale_orders`): un pedido con señas aplicadas no pasa a `cancelled`.
+
+Políticas: ver `docs/security-spec.md`, «Señas». Invariantes 202 a 212. La API solo aplica a un pedido en `awaiting_payment` y engancha una seña a un pedido `draft` o `awaiting_payment` del mismo cliente.
 
 ---
 

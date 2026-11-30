@@ -31,6 +31,7 @@ import {
 import { lockVariantsThenLots, shareLockVariantsAscending } from "../../db/stockLocks.js";
 import { createPlannedWorkOrder, listDecantVariantIds } from "../decant/service.js";
 import * as inventoryRepo from "../inventory/repository.js";
+import * as depositRepo from "./depositRepository.js";
 import * as reservationsRepo from "../reservations/repository.js";
 import {
   listOrderReservations,
@@ -425,6 +426,22 @@ export async function transitionOrder(
           "CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS",
           409,
           "No se puede cancelar el pedido porque tiene órdenes de fraccionamiento sin cancelar.",
+        ),
+      );
+    }
+    // Una seña aplicada es plata asignada a esta venta: cancelarla la dejaría asignada a algo que
+    // no va a ocurrir. La base lo impide igual (0044, `trg_so_no_cancel_with_deposits`), pero
+    // quien cancela puede no leer señas (la lectura pide `accounting.deposit:read`): la base
+    // responde un 409 genérico, y este conteo, uno que dice qué pasó.
+    if (
+      result.value === "cancelled" &&
+      (await depositRepo.countApplicationsOfOrder(tx, ctx.tenantId, input.id)) > 0
+    ) {
+      throw toTRPCError(
+        appError(
+          "CONFLICT_ORDER_HAS_DEPOSIT_APPLICATIONS",
+          409,
+          "No se puede cancelar el pedido porque tiene señas aplicadas.",
         ),
       );
     }

@@ -143,6 +143,8 @@ const CROSS_TENANT_FKS = [
 // una fila real del tenant y cambia solo la columna de la FK.
 const INSERT_ONLY_TABLES = new Set([
   "audit_log",
+  // Una aplicación de seña no se edita (0044: sin política de UPDATE); el intento es un INSERT.
+  "customer_deposit_applications",
   "fiscal_events",
   "inventory_movements",
   "movement_cost_allocations",
@@ -153,6 +155,21 @@ const INSERT_ONLY_TABLES = new Set([
 // FKs cuyo cruce rechaza OTRA barrera antes que la FK compuesta. Siguen
 // rechazadas, que es lo que importa; cada una dice cuál la frena y por qué.
 const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; why: string }> = {
+  "customer_deposit_applications.deposit_id": {
+    code: "23514",
+    message: /^La seña .* no existe en el tenant de la aplicación/,
+    why: "trg_deposit_application_guard (BEFORE, 0044) busca la seña en el tenant de la aplicación",
+  },
+  "customer_deposit_applications.sale_order_id": {
+    code: "23514",
+    message: /^El pedido .* no existe en el tenant de la aplicación/,
+    why: "trg_deposit_application_guard (BEFORE, 0044) busca el pedido en el tenant de la aplicación",
+  },
+  "customer_deposits.customer_id": {
+    code: "23514",
+    message: /^La seña .* no cambia de monto, de cliente ni de tenant/,
+    why: "trg_deposit_guard (BEFORE, 0044): una seña no cambia de cliente, ni al de otro tenant",
+  },
   "inventory_balances.lot_id": {
     code: "42501",
     message: /^permission denied for table inventory_balances/,

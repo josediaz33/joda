@@ -118,6 +118,12 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "market.supplier.create",
       "market.supplier.list",
       "market.supplier.update",
+      "sales.deposit.applyToOrder",
+      "sales.deposit.byId",
+      "sales.deposit.create",
+      "sales.deposit.list",
+      "sales.deposit.refund",
+      "sales.deposit.unlink",
       "sales.order.byId",
       "sales.order.confirm",
       "sales.order.create",
@@ -181,6 +187,18 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
   // WP-C17: escribir un pedido (crear, borrar el borrador, pasarlo a espera de pago o
   // cancelarlo) es el permiso que la política de DELETE de `sale_orders` (0034) y el
   // mapeo de WP-B11 piden; leer, el de ver pedidos.
+  it("RF-VTA-07, RF-VTA-08 · sales.deposit.* exige accounting.deposit:read/write; devolver exige sales.order:refund (y el servicio, deposit:write)", () => {
+    const procedures = flattenProcedures(createAppRouter(null));
+    for (const name of ["create", "applyToOrder", "unlink"]) {
+      expect(procedures[`sales.deposit.${name}`]?._def.meta?.permission).toBe(
+        "accounting.deposit:write",
+      );
+    }
+    expect(procedures["sales.deposit.list"]?._def.meta?.permission).toBe("accounting.deposit:read");
+    expect(procedures["sales.deposit.byId"]?._def.meta?.permission).toBe("accounting.deposit:read");
+    expect(procedures["sales.deposit.refund"]?._def.meta?.permission).toBe("sales.order:refund");
+  });
+
   it("RF-VTA-01…03 · sales.order.* exige sales.order:write para escribir y sales.order:read para consultar", () => {
     const procedures = flattenProcedures(createAppRouter(null));
 

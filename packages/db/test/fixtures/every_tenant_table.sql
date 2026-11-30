@@ -65,9 +65,9 @@ INSERT INTO customer_addresses (tenant_id, customer_id, line1, city)
 VALUES ('11111111-1111-1111-1111-111111111111', 'aaaaaaaa-0000-0000-0000-000000000001',
         'Calle 1', 'Encarnación');
 
-INSERT INTO customer_deposits (id, tenant_id, customer_id, amount_pyg)
+INSERT INTO customer_deposits (id, tenant_id, customer_id, amount_pyg, applied_pyg)
 VALUES ('b08b0000-0000-0000-0000-000000000004', '11111111-1111-1111-1111-111111111111',
-        'aaaaaaaa-0000-0000-0000-000000000001', 100000);
+        'aaaaaaaa-0000-0000-0000-000000000001', 100000, 50000);
 INSERT INTO customer_deposit_applications (tenant_id, deposit_id, sale_order_id, amount_pyg)
 VALUES ('11111111-1111-1111-1111-111111111111', 'b08b0000-0000-0000-0000-000000000004',
         'cccccccc-0000-0000-0000-000000000001', 50000);
