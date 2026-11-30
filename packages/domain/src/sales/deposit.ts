@@ -38,13 +38,30 @@ export interface DepositApplication {
  * lo lanza. Es justo el ejemplo que cita docs/domain-contracts.md §4 ("seña
  * sobre-aplicada") de un fallo que el negocio contempla.
  */
-export type DepositApplicationError = {
-  readonly code: "DEPOSIT_LIMIT_EXCEEDED";
-  readonly amountPyg: Money;
-  readonly appliedPyg: Money;
-  readonly refundedPyg: Money;
-  readonly requestedPyg: Money;
-};
+export type DepositApplicationError =
+  | {
+      readonly code: "DEPOSIT_LIMIT_EXCEEDED";
+      readonly amountPyg: Money;
+      readonly appliedPyg: Money;
+      readonly refundedPyg: Money;
+      readonly requestedPyg: Money;
+    }
+  | {
+      /** Se pidió aplicar más de lo que le falta cubrir al pedido (total menos lo ya aplicado). */
+      readonly code: "ORDER_BALANCE_EXCEEDED";
+      readonly pendingPyg: Money;
+      readonly requestedPyg: Money;
+    };
+
+/**
+ * Lo que le falta cubrir a un pedido con señas: su total menos lo ya aplicado (RN-SEN-03: un
+ * pedido puede recibir varias señas, cada aplicación es una fila propia). Nunca negativo: un
+ * pedido que ya recibió más que su total (datos viejos o ETL) no tiene saldo, no uno negativo.
+ */
+export function pendingOrderBalance(totalPyg: Money, appliedToOrderPyg: Money): Money {
+  const pending = totalPyg.minus(appliedToOrderPyg);
+  return pending.isNegative() ? Money.zero("PYG") : pending;
+}
 
 /**
  * RN-SEN-02, RN-SEN-03 · aplica `requestedPyg` de `deposit` al pedido
@@ -57,6 +74,10 @@ export type DepositApplicationError = {
  * devuelve el registro de la aplicación y el pasivo que queda, para que el
  * llamador decida qué persistir.
  *
+ * `orderPendingPyg` (opcional) es lo que le falta cubrir al pedido
+ * (`pendingOrderBalance`): si se pasa, aplicar más que eso devuelve
+ * `ORDER_BALANCE_EXCEEDED` — una seña no cubre más que la venta que la recibe.
+ *
  * **Ejemplo verificado (RN-SEN-03).** Seña de Gs. 500.000 aplicada íntegra
  * a un pedido: `remainingLiability` da 0 — el pasivo se agotó, tal como
  * describe el ejemplo de docs/domain-rules.md.
@@ -65,11 +86,16 @@ export function applyDepositToOrder(
   deposit: Deposit,
   saleOrderId: string,
   requestedPyg: Money,
+  orderPendingPyg?: Money,
 ): Result<{ application: DepositApplication; remainingLiability: Money }, DepositApplicationError> {
   if (requestedPyg.isNegative() || requestedPyg.isZero()) {
     throw new InvalidDepositInputError(
       `applyDepositToOrder requiere requestedPyg positivo, recibido ${requestedPyg.minor.toString()}.`,
     );
+  }
+
+  if (orderPendingPyg !== undefined && requestedPyg.compare(orderPendingPyg) > 0) {
+    return err({ code: "ORDER_BALANCE_EXCEEDED", pendingPyg: orderPendingPyg, requestedPyg });
   }
 
   const projectedApplied = deposit.appliedPyg.plus(requestedPyg);
@@ -104,4 +130,102 @@ export function isDepositAwaitingManualReview(deposit: Deposit, now: Date): bool
   return (
     deposit.expiresAt.getTime() < now.getTime() && !remainingDepositLiability(deposit).isZero()
   );
+}
+
+export interface DepositRefund {
+  readonly depositId: string;
+  readonly amountPyg: Money;
+}
+
+export type DepositRefundError = {
+  readonly code: "DEPOSIT_REFUND_EXCEEDS_AVAILABLE";
+  readonly availablePyg: Money;
+  readonly requestedPyg: Money;
+};
+
+/**
+ * RN-SEN-02, RF-VTA-08 · devuelve `requestedPyg` de la seña al cliente: sube `refunded_pyg`. Solo
+ * se devuelve lo que sigue siendo pasivo — lo recibido menos lo aplicado a pedidos y lo ya
+ * devuelto —: lo aplicado ya es de una venta y se revierte con ella (caso borde 15), no se
+ * devuelve por acá. Revalida el límite siempre, como `applyDepositToOrder`, porque el saldo que
+ * recibe pudo quedar viejo.
+ */
+export function refundDeposit(
+  deposit: Deposit,
+  requestedPyg: Money,
+): Result<{ refund: DepositRefund; remainingLiability: Money }, DepositRefundError> {
+  if (requestedPyg.isNegative() || requestedPyg.isZero()) {
+    throw new InvalidDepositInputError(
+      `refundDeposit requiere requestedPyg positivo, recibido ${requestedPyg.minor.toString()}.`,
+    );
+  }
+  const available = remainingDepositLiability(deposit);
+  if (requestedPyg.compare(available) > 0) {
+    return err({ code: "DEPOSIT_REFUND_EXCEEDS_AVAILABLE", availablePyg: available, requestedPyg });
+  }
+  return ok({
+    refund: { depositId: deposit.id, amountPyg: requestedPyg },
+    remainingLiability: available.minus(requestedPyg),
+  });
+}
+
+/**
+ * Los hechos de una seña que el motor de posteo convierte en asiento (RN-CTB-04; docs/domain-rules.md
+ * RN-CTB-05). Los tres son plantillas de `posting_rules` (`deposit.received`, `deposit.applied`
+ * sembradas, apagadas; `deposit.refunded` todavía sin regla): el asiento lo arma el motor (WP-H01)
+ * desde `payload.amount_pyg`, no este archivo. Acá solo se dice qué pasó, con importes como
+ * `string` (nunca `number` ni `bigint` en un `jsonb`).
+ */
+export type DepositEventCode = "deposit.received" | "deposit.applied" | "deposit.refunded";
+
+export interface DepositAccountingEvent {
+  readonly eventCode: DepositEventCode;
+  readonly sourceType: "customer_deposit";
+  readonly sourceId: string;
+  readonly payload: {
+    readonly amount_pyg: string;
+    readonly deposit_id: string;
+    readonly customer_id: string;
+    readonly sale_order_id: string | null;
+  };
+}
+
+export function depositAccountingEvent(
+  eventCode: DepositEventCode,
+  deposit: { readonly id: string; readonly customerId: string },
+  amountPyg: Money,
+  saleOrderId: string | null,
+): DepositAccountingEvent {
+  if (amountPyg.isNegative() || amountPyg.isZero()) {
+    throw new InvalidDepositInputError(
+      `depositAccountingEvent requiere un importe positivo, recibido ${amountPyg.minor.toString()}.`,
+    );
+  }
+  return {
+    eventCode,
+    sourceType: "customer_deposit",
+    sourceId: deposit.id,
+    payload: {
+      amount_pyg: amountPyg.minor.toString(),
+      deposit_id: deposit.id,
+      customer_id: deposit.customerId,
+      sale_order_id: saleOrderId,
+    },
+  };
+}
+
+/** `unposted_events.reason` (docs/data-model.md; RN-CTB-05: un evento sin postear nunca se descarta en silencio). */
+export type UnpostedReason = "rule_missing" | "rule_disabled" | "error";
+
+/**
+ * Por qué un evento de seña queda en la bandeja y no en un asiento. Sin regla: `rule_missing`;
+ * con la regla apagada (se encienden de a una): `rule_disabled`. Con la regla encendida también
+ * queda sin postear, porque el motor (WP-H01) todavía no existe: `error`, no un silencio. Cuando
+ * el motor exista, solo llegan acá los que no pudo postear.
+ */
+export function unpostedReasonForRule(
+  rule: { readonly isEnabled: boolean } | null,
+): UnpostedReason {
+  if (rule === null) return "rule_missing";
+  return rule.isEnabled ? "error" : "rule_disabled";
 }

@@ -849,14 +849,27 @@ describe(
           "INSERT INTO app.customers (tenant_id, full_name) VALUES ($1, 'Cliente C21') RETURNING id",
           [TENANT],
         );
-        const deposit = await q<{ id: string }>(
-          "INSERT INTO app.customer_deposits (tenant_id, customer_id, sale_order_id, amount_pyg, applied_pyg) VALUES ($1, $2, $3, 100000, 50000) RETURNING id",
-          [TENANT, customer.rows[0]!.id, orderId],
-        );
-        await q(
-          "INSERT INTO app.customer_deposit_applications (tenant_id, deposit_id, sale_order_id, amount_pyg) VALUES ($1, $2, $3, 50000)",
-          [TENANT, deposit.rows[0]!.id, orderId],
-        );
+        // Desde 0044 la base exige que la seña y el pedido sean del mismo cliente y que el
+        // contador `applied_pyg` cuadre con las aplicaciones al cierre de la transacción.
+        await q("BEGIN");
+        try {
+          await q("UPDATE app.sale_orders SET customer_id = $2 WHERE id = $1", [
+            orderId,
+            customer.rows[0]!.id,
+          ]);
+          const deposit = await q<{ id: string }>(
+            "INSERT INTO app.customer_deposits (tenant_id, customer_id, sale_order_id, amount_pyg, applied_pyg) VALUES ($1, $2, $3, 100000, 50000) RETURNING id",
+            [TENANT, customer.rows[0]!.id, orderId],
+          );
+          await q(
+            "INSERT INTO app.customer_deposit_applications (tenant_id, deposit_id, sale_order_id, amount_pyg) VALUES ($1, $2, $3, 50000)",
+            [TENANT, deposit.rows[0]!.id, orderId],
+          );
+          await q("COMMIT");
+        } catch (error) {
+          await q("ROLLBACK");
+          throw error;
+        }
         const before = await totalMovements();
 
         const rejected = await rejection(refund(orderId));

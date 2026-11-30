@@ -156,7 +156,12 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C19f](wp/WP-C19f.md)          | Confirmación: consultas en bucle, timeouts y humo…       | C19, E07c                |
 | ☐      | [WP-C19g](wp/WP-C19g.md)          | Ejecutar un decant antes del cobro: política y pedido…   | C19b, C13c               |
 | ☐      | [WP-C19h](wp/WP-C19h.md)          | Invariante de base: COGS del pedido = Σ de sus líneas    | C19b                     |
-| ☐      | [WP-C20](wp/WP-C20.md)            | Módulo ventas: señas y aplicación                        | C17, A09                 |
+| ☑      | [WP-C20](wp/cerrados/WP-C20.md)   | Módulo ventas: señas y aplicación                        | C17, A09                 |
+| ☐      | [WP-C20b](wp/WP-C20b.md)          | Seña en moneda extranjera                                | C20                      |
+| ☐      | [WP-C20c](wp/WP-C20c.md)          | Revertir la aplicación de una seña                       | C20, C22                 |
+| ☐      | [WP-C20d](wp/WP-C20d.md)          | RLS de unposted_events y regla deposit.refunded          | C20                      |
+| ☐      | [WP-C20e](wp/WP-C20e.md)          | Retención de stock por seña (deposit_hold)               | C20, C18b                |
+| ☐      | [WP-C20f](wp/WP-C20f.md)          | Reporte de señas vencidas con saldo (RN-SEN-04)          | C20                      |
 | ☑      | [WP-C21](wp/cerrados/WP-C21.md)   | Módulo ventas: anulación por reversión                   | C19                      |
 | ☐      | [WP-C21b](wp/WP-C21b.md)          | Anular un pedido con decants (caso borde 13)             | C21, C13c                |
 | ☐      | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas, cobro y fiscal               | C21, C20, C22, C23       |

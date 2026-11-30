@@ -1,19 +1,28 @@
 import {
+  applyCustomerDepositInput,
   confirmSaleOrderInput,
+  createCustomerDepositInput,
   createSaleOrderInput,
+  customerDepositByIdInput,
+  customerDepositSchema,
+  listCustomerDepositsInput,
+  listCustomerDepositsOutput,
   listSaleOrdersInput,
   listSaleOrdersOutput,
+  refundCustomerDepositInput,
   refundSaleOrderInput,
   removeSaleOrderOutput,
   saleOrderByIdInput,
   saleOrderSchema,
   transitionSaleOrderInput,
+  unlinkCustomerDepositInput,
 } from "@joda/contracts";
 import type { PrismaClient } from "@joda/db";
 import { appError, toTRPCError } from "../../middleware/errorMapper.js";
 import { buildIdempotencyRequest } from "../../middleware/idempotency.js";
 import { router, staffProcedure } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
+import * as depositService from "./depositService.js";
 import * as service from "./service.js";
 
 function requireDb(db: PrismaClient | null): PrismaClient {
@@ -58,6 +67,9 @@ const WRITE = { permission: "sales.order:write" } as const;
 // Anular y devolver el inventario es de quien puede reembolsar (dueño y encargado), no del vendedor:
 // es el permiso del movimiento `return_in` (0034) y de sus capas (0039).
 const REFUND = { permission: "sales.order:refund" } as const;
+// Señas (WP-C20): leer, y registrar, aplicar y desvincular con el permiso de las políticas de 0030 y 0044.
+const DEPOSIT_READ = { permission: "accounting.deposit:read" } as const;
+const DEPOSIT_WRITE = { permission: "accounting.deposit:write" } as const;
 
 export function createSalesRouter(db: PrismaClient | null, deps: service.SalesServiceDeps | null) {
   return router({
@@ -120,6 +132,69 @@ export function createSalesRouter(db: PrismaClient | null, deps: service.SalesSe
         .output(saleOrderSchema)
         .mutation(({ ctx, input }) =>
           service.refundOrder(
+            requireDb(db),
+            staff(ctx),
+            input,
+            requireDeps(deps),
+            buildIdempotencyRequest(ctx.req, input),
+          ),
+        ),
+    }),
+    deposit: router({
+      list: staffProcedure
+        .meta(DEPOSIT_READ)
+        .input(listCustomerDepositsInput)
+        .output(listCustomerDepositsOutput)
+        .query(({ ctx, input }) => depositService.listDeposits(requireDb(db), staff(ctx), input)),
+      byId: staffProcedure
+        .meta(DEPOSIT_READ)
+        .input(customerDepositByIdInput)
+        .output(customerDepositSchema)
+        .query(({ ctx, input }) => depositService.getDeposit(requireDb(db), staff(ctx), input.id)),
+      // Recibir plata y aplicarla son efectos de dinero: aceptan `Idempotency-Key`
+      // (docs/api-conventions.md §5, «aplicar seña»).
+      create: staffProcedure
+        .meta(DEPOSIT_WRITE)
+        .input(createCustomerDepositInput)
+        .output(customerDepositSchema)
+        .mutation(({ ctx, input }) =>
+          depositService.createDeposit(
+            requireDb(db),
+            staff(ctx),
+            input,
+            requireDeps(deps),
+            buildIdempotencyRequest(ctx.req, input),
+          ),
+        ),
+      // `apply` es palabra reservada de tRPC (no se puede nombrar un procedimiento así).
+      applyToOrder: staffProcedure
+        .meta(DEPOSIT_WRITE)
+        .input(applyCustomerDepositInput)
+        .output(customerDepositSchema)
+        .mutation(({ ctx, input }) =>
+          depositService.applyDeposit(
+            requireDb(db),
+            staff(ctx),
+            input,
+            requireDeps(deps),
+            buildIdempotencyRequest(ctx.req, input),
+          ),
+        ),
+      unlink: staffProcedure
+        .meta(DEPOSIT_WRITE)
+        .input(unlinkCustomerDepositInput)
+        .output(customerDepositSchema)
+        .mutation(({ ctx, input }) =>
+          depositService.unlinkDeposit(requireDb(db), staff(ctx), input.id),
+        ),
+      // Devolver plata exige LOS DOS permisos: `sales.order:refund` acá y `accounting.deposit:write`
+      // en el servicio (decisión provisional de WP-C20, docs/decisiones-provisionales.md).
+      refund: staffProcedure
+        .meta(REFUND)
+        .input(refundCustomerDepositInput)
+        .output(customerDepositSchema)
+        .mutation(({ ctx, input }) =>
+          depositService.refundDepositAmount(
             requireDb(db),
             staff(ctx),
             input,

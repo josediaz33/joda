@@ -169,6 +169,25 @@ export async function updateOrderStatus(
 export const removeOrder = (tx: TenantTx, tenantId: string, id: string) =>
   tx.sale_orders.delete({ where: { id, tenant_id: tenantId }, select: { id: true } });
 
+/**
+ * Cancela el pedido con SQL crudo: si la base rechaza la cancelación (0044: el pedido tiene señas
+ * aplicadas que quien cancela no puede leer), el error llega con su SQLSTATE y el mapeador lo
+ * traduce. Un `updateMany` de Prisma lo envolvería sin código y respondería 500.
+ */
+export async function cancelOrder(
+  tx: TenantTx,
+  tenantId: string,
+  id: string,
+  from: SaleOrderStatus,
+  cancelledAt: Date,
+): Promise<boolean> {
+  const count = await tx.$executeRaw`
+    UPDATE app.sale_orders SET status = 'cancelled'::app.sale_order_status, cancelled_at = ${cancelledAt}
+     WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid
+       AND status = ${from}::app.sale_order_status`;
+  return count === 1;
+}
+
 export const insertTransition = (
   tx: TenantTx,
   data: Prisma.sale_order_transitionsUncheckedCreateInput,
@@ -389,11 +408,13 @@ export async function markSerialUnitsReturned(
  * Efectos de la venta que esta anulación NO sabe revertir: asientos de la venta, aplicaciones de
  * señas, cobros (`payments` que no fallaron) y documentos fiscales emitidos (cola, enviado,
  * aprobado o en contingencia: un documento fiscal no se anula con un movimiento de inventario,
- * hace falta una nota de crédito, RN-FIS-01). Ninguno lo escribe hoy la API (no hay motor de
- * posteo, ni módulo de señas, pagos o fiscal), así que en la práctica es cero; si aparece uno, la
- * anulación se rechaza en vez de dejar contabilidad, caja o fisco desfasados del inventario. Lo
- * lee quien tiene `accounting.journal:read`; `payments`, `fiscal_documents` y las aplicaciones de
- * seña solo piden tenant.
+ * hace falta una nota de crédito, RN-FIS-01). Desde WP-C20 la API escribe aplicaciones de seña
+ * (los demás todavía no: no hay motor de posteo ni módulos de pagos o fiscal); si aparece uno, la
+ * anulación se rechaza en vez de dejar contabilidad, caja o fisco desfasados del inventario. Se lee
+ * BAJO RLS: los asientos piden `accounting.journal:read` y las aplicaciones de seña, desde 0044,
+ * `accounting.deposit:read` (`payments` y `fiscal_documents` solo piden tenant). Quien no lee una de
+ * esas tablas ve cero filas y la guarda quedaría ciega: por eso `refundOrder` exige ambos permisos
+ * antes de leer, y la base rechaza igual pasar a `refunded` con señas aplicadas (0044).
  */
 export async function countUnrevertableEffects(
   tx: TenantTx,

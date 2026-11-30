@@ -24,6 +24,7 @@ import { withIdempotentTx, type IdempotencyRequest } from "../../db/withIdempote
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
 import {
   appError,
+  hasSqlState,
   isPrismaKnownError,
   toTRPCError,
   type ApiError,
@@ -31,6 +32,7 @@ import {
 import { lockVariantsThenLots, shareLockVariantsAscending } from "../../db/stockLocks.js";
 import { createPlannedWorkOrder, listDecantVariantIds } from "../decant/service.js";
 import * as inventoryRepo from "../inventory/repository.js";
+import * as depositRepo from "./depositRepository.js";
 import * as reservationsRepo from "../reservations/repository.js";
 import {
   listOrderReservations,
@@ -428,6 +430,22 @@ export async function transitionOrder(
         ),
       );
     }
+    // Una seña aplicada es plata asignada a esta venta: cancelarla la dejaría asignada a algo que
+    // no va a ocurrir. Quien cancela puede no leer señas (la lectura pide `accounting.deposit:read`)
+    // y entonces este conteo da cero: la base lo impide igual (0044, `trg_so_no_exit_with_deposits`)
+    // y su rechazo se traduce al mismo 409 más abajo.
+    if (
+      result.value === "cancelled" &&
+      (await depositRepo.countApplicationsOfOrder(tx, ctx.tenantId, input.id)) > 0
+    ) {
+      throw toTRPCError(
+        appError(
+          "CONFLICT_ORDER_HAS_DEPOSIT_APPLICATIONS",
+          409,
+          "No se puede cancelar el pedido porque tiene señas aplicadas.",
+        ),
+      );
+    }
     const now = deps.clock.now();
     // RN-RES-07: la fila del pedido ya está bloqueada (primero la entidad); las
     // variantes las bloquea el servicio de reservas, antes de leer el disponible.
@@ -450,11 +468,28 @@ export async function transitionOrder(
         deps,
       );
     }
-    const updated = await repo.updateOrderStatus(tx, ctx.tenantId, input.id, before.status, {
-      status: result.value,
-      ...(result.value === "awaiting_payment" && { placedAt: now }),
-      ...(result.value === "cancelled" && { cancelledAt: now }),
-    });
+    let updated: boolean;
+    if (result.value === "cancelled") {
+      try {
+        updated = await repo.cancelOrder(tx, ctx.tenantId, input.id, before.status, now);
+      } catch (error) {
+        if (hasSqlState(error, "23514")) {
+          throw toTRPCError(
+            appError(
+              "CONFLICT_ORDER_HAS_DEPOSIT_APPLICATIONS",
+              409,
+              "No se puede cancelar el pedido porque tiene señas aplicadas.",
+            ),
+          );
+        }
+        throw error;
+      }
+    } else {
+      updated = await repo.updateOrderStatus(tx, ctx.tenantId, input.id, before.status, {
+        status: result.value,
+        ...(result.value === "awaiting_payment" && { placedAt: now }),
+      });
+    }
     if (!updated) throw toTRPCError(FORBIDDEN_ACTION);
     await repo.insertTransition(tx, {
       tenant_id: ctx.tenantId,
@@ -942,7 +977,7 @@ const refundBlocked = (code: string, message: string, details?: Record<string, u
  *     una unidad que ya no está vendida.
  *   · **Permisos:** `sales.order:refund` (router; el que tiene `sales.order:write` y no este recibe
  *     403, el mismo módulo, `docs/api-conventions.md` §9.2) y, para leer el ledger que revierte,
- *     `inventory.stock:read` y `accounting.journal:read` (el dueño y el encargado los tienen; sin
+ *     `inventory.stock:read`, `accounting.journal:read` y `accounting.deposit:read` (el dueño y el encargado los tienen; sin
  *     ellos, 403 antes de escribir). El COGS no viaja en la respuesta, la auditoría ni la clave de
  *     idempotencia.
  *   · **Reintentar:** con la misma `Idempotency-Key` devuelve la respuesta guardada; sin clave, un
@@ -986,12 +1021,13 @@ async function refundInTransaction(
   }
   const now = deps.clock.now();
 
-  // Leer el ledger que se revierte y los asientos del pedido exige estos dos permisos; sin ellos
+  // Leer el ledger que se revierte, los asientos del pedido y las señas aplicadas exige estos tres permisos; sin ellos
   // la lectura vendría vacía y la anulación parecería no tener nada que revertir. 403 limpio y
   // antes de escribir, como el decant del vendedor al confirmar.
   if (
     !(await repo.sessionHasPermission(tx, "inventory.stock:read")) ||
-    !(await repo.sessionHasPermission(tx, "accounting.journal:read"))
+    !(await repo.sessionHasPermission(tx, "accounting.journal:read")) ||
+    !(await repo.sessionHasPermission(tx, "accounting.deposit:read"))
   ) {
     throw toTRPCError(FORBIDDEN_ACTION);
   }
