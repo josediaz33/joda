@@ -26,6 +26,8 @@ for (const route of [
   "Accounting",
   "Sourcing",
   "Decants",
+  "Inventory",
+  "InventoryLot",
 ]) {
   const key = `src/routes/${route}.tsx`;
   if (

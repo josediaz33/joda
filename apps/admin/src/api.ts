@@ -1,4 +1,4 @@
-import { createTRPCUntypedClient, httpBatchLink } from "@trpc/client";
+import { createTRPCUntypedClient, httpBatchLink, httpLink, splitLink } from "@trpc/client";
 import {
   listProductsOutput,
   adminProductSchema,
@@ -15,6 +15,11 @@ import {
   listDecantOrdersOutput,
   adminDecantWorkOrderSchema,
   executeDecantOutput,
+  stockAvailabilitySchema,
+  lotHistoryOutput,
+  adminMovementSchema,
+  openLotOutput,
+  listSerializedUnitsOutput,
   type ListProductsInput,
   type CreateProductInput,
   type UpdateProductInput,
@@ -28,14 +33,29 @@ import {
   type StaffLoginInput,
   type StartDecantInput,
   type ExecuteDecantInput,
+  type CreateAdjustmentInput,
+  type OpenLotInput,
+  type ListSerializedUnitsInput,
 } from "@joda/contracts";
 
 // La cookie __Host-joda_a es httpOnly: fetch la envía, JavaScript nunca la lee.
+const withCredentials: typeof fetch = (input, init) =>
+  fetch(input, { ...init, credentials: "include" });
+
+// Una mutación irreversible manda `Idempotency-Key` (docs/api-conventions.md §5): la clave viaja en el
+// contexto de la operación y esa operación sale SOLA en su petición (`httpLink`, sin batch). La cabecera
+// es de la petición entera: con `httpBatchLink` dos operaciones del mismo instante compartirían clave.
+// Las demás operaciones siguen agrupadas como siempre.
 const trpc = createTRPCUntypedClient({
   links: [
-    httpBatchLink({
-      url: "/trpc",
-      fetch: (input, init) => fetch(input, { ...init, credentials: "include" }),
+    splitLink({
+      condition: (op) => typeof op.context.idempotencyKey === "string",
+      true: httpLink({
+        url: "/trpc",
+        fetch: withCredentials,
+        headers: ({ op }) => ({ "Idempotency-Key": String(op.context.idempotencyKey) }),
+      }),
+      false: httpBatchLink({ url: "/trpc", fetch: withCredentials }),
     }),
   ],
 });
@@ -82,6 +102,27 @@ export const api = {
     adminDecantWorkOrderSchema.parse(await trpc.mutation("inventory.decant.start", input)),
   executeDecantOrder: async (input: ExecuteDecantInput) =>
     executeDecantOutput.parse(await trpc.mutation("inventory.decant.execute", input)),
+  // WP-E06. Saldo por variante, historial de un lote, ajuste, apertura de frasco y unidades
+  // serializadas. La API todavía no lista lotes (WP-C27): se llega a uno por su identificador
+  // o desde las unidades serializadas de una variante.
+  stockAvailable: async (variantId: string) =>
+    stockAvailabilitySchema.parse(await trpc.query("inventory.stock.available", { variantId })),
+  lotHistory: async (lotId: string) =>
+    lotHistoryOutput.parse(await trpc.query("inventory.lot.history", { lotId })),
+  variantById: async (id: string) =>
+    adminVariantSchema.parse(await trpc.query("catalog.variant.byId", { id })),
+  // Ajuste y apertura son irreversibles: llevan `Idempotency-Key`, y reintentar con la MISMA clave no
+  // repite el efecto si el primer envío sí llegó a registrarse.
+  createAdjustment: async (input: CreateAdjustmentInput, idempotencyKey: string) =>
+    adminMovementSchema.parse(
+      await trpc.mutation("inventory.adjustment.create", input, { context: { idempotencyKey } }),
+    ),
+  openLot: async (input: OpenLotInput, idempotencyKey: string) =>
+    openLotOutput.parse(
+      await trpc.mutation("inventory.lot.open", input, { context: { idempotencyKey } }),
+    ),
+  listSerials: async (input: ListSerializedUnitsInput) =>
+    listSerializedUnitsOutput.parse(await trpc.query("inventory.serial.list", input)),
   uploadProductMedia: async (input: { productId: string; file: File; altText: string }) => {
     const body = new FormData();
     // C09 lee los campos al recibir el archivo: deben preceder a `file`.

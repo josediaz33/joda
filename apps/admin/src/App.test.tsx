@@ -18,6 +18,9 @@ vi.mock("./api", () => ({
     verify: vi.fn(),
     listProducts: vi.fn(),
     listDecantQueue: vi.fn(),
+    stockAvailable: vi.fn(),
+    lotHistory: vi.fn(),
+    variantById: vi.fn(),
   },
 }));
 
@@ -176,6 +179,77 @@ describe("docs/security-spec.md §3.4 · permisos de presentación (WP-E04)", ()
     expect(window.location.pathname).toBe("/fraccionamiento");
     expect(screen.queryByRole("button", { name: /Iniciar/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Ejecutar/ })).toBeNull();
+  });
+
+  it("sin inventory.stock:read no ve el enlace de inventario y una URL directa vuelve al inicio, sin pedir nada a la API (WP-E06)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["catalog.product:read"],
+    });
+    renderApp("/inventario");
+
+    expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Inventario" })).toBeNull();
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(api.listProducts).not.toHaveBeenCalled();
+  });
+
+  it("sin inventory.stock:read la ruta de un lote vuelve al inicio y no lo consulta (WP-E06)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["catalog.product:read", "inventory.decant:execute"],
+    });
+    renderApp("/inventario/lotes/11111111-1111-4111-a111-111111111111");
+
+    expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(api.lotHistory).not.toHaveBeenCalled();
+  });
+
+  it("con inventory.stock:read ve el enlace de inventario (WP-E06)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["inventory.stock:read"],
+    });
+    renderApp("/");
+
+    expect(await screen.findByRole("link", { name: "Inventario" })).toBeTruthy();
+  });
+
+  it("con solo inventory.stock:read abre un lote real, ve su historial y no ve cómo ajustar ni abrir (WP-E06)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["inventory.stock:read"],
+    });
+    vi.mocked(api.lotHistory).mockResolvedValue({
+      lot: {
+        id: "11111111-1111-4111-a111-111111111111",
+        variantId: "22222222-2222-4222-a222-222222222222",
+        lotCode: "DEV-LAYTON-01",
+        batchCode: null,
+        parentLotId: null,
+        status: "available",
+        uom: "unit",
+        qtyInitial: 3,
+        onHand: 3,
+        unitCost: { minor: "14000", currency: "USD" },
+        fxRateToPyg: 7500,
+        landedCostPyg: "3225000",
+        unitLandedCostPyg: "1075000",
+        manufacturedAt: null,
+        expiryAt: null,
+        openedAt: null,
+        receivedAt: "2026-09-20T12:00:00.000Z",
+      },
+      movements: [],
+    });
+    vi.mocked(api.variantById).mockRejectedValue(new Error("sin variante"));
+    renderApp("/inventario/lotes/11111111-1111-4111-a111-111111111111");
+
+    expect(await screen.findByRole("heading", { name: "Lote DEV-LAYTON-01" })).toBeTruthy();
+    expect(window.location.pathname).toBe("/inventario/lotes/11111111-1111-4111-a111-111111111111");
+    expect(screen.queryByRole("button", { name: "Registrar ajuste" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Abrir frasco" })).toBeNull();
   });
 
   it("con permiso de lectura del catálogo ve el enlace de categorías", async () => {

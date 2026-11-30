@@ -291,6 +291,25 @@ export async function findStaffId(databaseUrl, tenantId, email) {
 }
 
 /**
+ * El id de un lote por su `lot_code` (único por tenant; el entorno local tiene uno solo). El humo
+ * de inventario (WP-E06) lo necesita porque la API todavía no lista lotes (WP-C27): no hay otro
+ * camino de un código a un identificador.
+ *
+ * @param {string} databaseUrl
+ * @param {string} lotCode
+ * @returns {Promise<string | null>}
+ */
+export async function findLotIdByCode(databaseUrl, lotCode) {
+  return withSuperuser(databaseUrl, async (client) => {
+    const result = await client.query(
+      "SELECT id FROM app.inventory_lots WHERE lot_code = $1 ORDER BY received_at LIMIT 1",
+      [lotCode],
+    );
+    return result.rows[0]?.id ?? null;
+  });
+}
+
+/**
  * Cuántas tablas tiene la base y si lleva la marca de un `pnpm dev:setup` previo
  * (resetGuard.mjs). Lo que `db:reset` borra son los esquemas `app` y `public`: eso se cuenta.
  * Una base que todavía no existe no tiene nada que perder.
