@@ -59,7 +59,8 @@ orden determinístico hay interbloqueo en pedidos multilínea. Dejá el comentar
 en el código: es el tipo de detalle que alguien "limpia" en un refactor.
 
 **La fila de `product_variants` (`FOR UPDATE`, por `id`) va antes que los
-lotes**, en todo camino que decide sobre stock: es el orden único del sistema
+lotes**, en todo camino que decide sobre stock (reservar, abrir un frasco,
+decantar, confirmar o anular una venta, ajustar): es el orden único del sistema
 (`docs/domain-rules.md` RN-RES-07). Lotes sin variante primero = interbloqueo.
 **Desde WP-C18b todos los caminos existentes lo cumplen, y todos pasan por
 `lockVariantsThenLots`** (`apps/api/src/db/stockLocks.ts`, el modo de bloqueo en

@@ -21,6 +21,10 @@
 --    `reverses_movement_id`. Es la defensa de la base contra la doble
 --    anulación (la de la API es el estado del pedido, que es una sola fila
 --    bloqueada; esta es la de quien llegue por otro camino, como el ETL).
+--    ALCANCE: «una vez» vale solo para las devoluciones que DECLARAN
+--    `reverses_movement_id`. Un `return_in` sin ese vínculo (una devolución
+--    parcial futura, o un ajuste a mano) no está limitado por este índice ni
+--    por el espejo: es otra operación, que traerá sus propias reglas.
 --
 -- 3. `trg_movement_reversal_mirrors` (BEFORE INSERT, SECURITY DEFINER): un
 --    movimiento con `reverses_movement_id` tiene que ser una devolución

@@ -23,10 +23,14 @@ const OWNER = "c2100000-0000-4000-a000-0000000000a1";
 const SELLER = "c2100000-0000-4000-a000-0000000000a2";
 const MANAGER = "c2100000-0000-4000-a000-0000000000a3";
 const OTHER_OWNER = "c2100000-0000-4000-a000-0000000000a4";
+const LEDGER_ONLY = "c2100000-0000-4000-a000-0000000000a5";
+const JOURNAL_ONLY = "c2100000-0000-4000-a000-0000000000a6";
 const OWNER_SESSION = "c2100000-0000-4000-a000-0000000000b1";
 const SELLER_SESSION = "c2100000-0000-4000-a000-0000000000b2";
 const MANAGER_SESSION = "c2100000-0000-4000-a000-0000000000b3";
 const OTHER_SESSION = "c2100000-0000-4000-a000-0000000000b4";
+const LEDGER_ONLY_SESSION = "c2100000-0000-4000-a000-0000000000b5";
+const JOURNAL_ONLY_SESSION = "c2100000-0000-4000-a000-0000000000b6";
 const CHANNEL = "c2100000-0000-4000-a000-0000000000c1";
 const OTHER_CHANNEL = "c2100000-0000-4000-a000-0000000000c2";
 
@@ -47,6 +51,8 @@ const ownerCtx = ctxOf(OWNER, OWNER_SESSION);
 const sellerCtx = ctxOf(SELLER, SELLER_SESSION);
 const managerCtx = ctxOf(MANAGER, MANAGER_SESSION);
 const otherCtx = ctxOf(OTHER_OWNER, OTHER_SESSION, OTHER_TENANT);
+const ledgerOnlyCtx = ctxOf(LEDGER_ONLY, LEDGER_ONLY_SESSION);
+const journalOnlyCtx = ctxOf(JOURNAL_ONLY, JOURNAL_ONLY_SESSION);
 
 interface Rejection {
   readonly code: string;
@@ -444,6 +450,35 @@ describe(
           [session, tenant, id],
         );
       }
+      // Dos roles que reembolsan pero leen UNA sola de las dos cosas que la anulación necesita
+      // leer: el ledger (`inventory.stock:read`) o los asientos (`accounting.journal:read`).
+      for (const [userId, sessionId, code, permission] of [
+        [LEDGER_ONLY, LEDGER_ONLY_SESSION, "c21_ledger_only", "inventory.stock:read"],
+        [JOURNAL_ONLY, JOURNAL_ONLY_SESSION, "c21_journal_only", "accounting.journal:read"],
+      ] as const) {
+        const role = await q<{ id: string }>(
+          "INSERT INTO app.roles (tenant_id, code, name) VALUES ($1, $2, $2) RETURNING id",
+          [TENANT, code],
+        );
+        for (const granted of ["sales.order:read", "sales.order:refund", permission]) {
+          await q(
+            "INSERT INTO app.role_permissions (tenant_id, role_id, permission_code) VALUES ($1, $2, $3)",
+            [TENANT, role.rows[0]!.id, granted],
+          );
+        }
+        await q(
+          "INSERT INTO app.staff_users (id, tenant_id, auth_subject, email, full_name) VALUES ($1, $2, $3, $4, $3)",
+          [userId, TENANT, code, `${code}@test.local`],
+        );
+        await q(
+          "INSERT INTO app.staff_user_roles (tenant_id, staff_user_id, role_id) VALUES ($1, $2, $3)",
+          [TENANT, userId, role.rows[0]!.id],
+        );
+        await q(
+          "INSERT INTO app.staff_sessions (id, tenant_id, staff_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')",
+          [sessionId, TENANT, userId],
+        );
+      }
       await q(
         "INSERT INTO app.sales_channels (id, tenant_id, code, name) VALUES ($1, $2, 'presencial', 'Mostrador'), ($3, $4, 'presencial', 'Mostrador')",
         [CHANNEL, TENANT, OTHER_CHANNEL, OTHER_TENANT],
@@ -541,7 +576,7 @@ describe(
         await expectBooksBalanceAfterRefund(orderId);
       });
 
-      it("un reloj serializado: la unidad vuelve a available y se suelta de la línea, el lote recupera su unidad y se puede vender de nuevo", async () => {
+      it("un reloj serializado vuelve en estado returned (caso borde 14: lo decide la inspección) y suelto de la línea; el lote recupera su saldo y la unidad no se puede vender hasta liberarla", async () => {
         const variant = await seedVariant({
           kind: "watch",
           serialized: true,
@@ -563,14 +598,24 @@ describe(
           "SELECT status::text, sold_order_line_id FROM app.serialized_units WHERE id = $1",
           [unit],
         );
-        expect(back.rows[0]).toEqual({ status: "available", sold_order_line_id: null });
+        expect(back.rows[0]).toEqual({ status: "returned", sold_order_line_id: null });
         const returned = await movementsOf(orderId, "return_in");
         expect(returned.map((m) => m.serial_unit_id)).toEqual([unit]);
         expect(await onHand(lot)).toBe("3.000");
         await expectBooksBalanceAfterRefund(orderId);
-        // Vuelve a estar a la venta.
-        const again = await paid([{ variantId: variant, qty: "1", serialUnitId: unit }]);
-        expect((await orderRow(again)).status).toBe("paid");
+        // Mientras no la libere la inspección (WP-C21d), no se puede elegir para otra venta.
+        const again = await rejection(
+          sales.createOrder(
+            db,
+            ownerCtx,
+            {
+              channelId: CHANNEL,
+              lines: [{ variantId: variant, qty: "1", serialUnitId: unit }],
+            },
+            deps,
+          ),
+        );
+        expect(again.httpStatus).toBeGreaterThanOrEqual(400);
       });
 
       it("desde un estado posterior al cobro también se anula (RN-EST-02: shipped → refunded)", async () => {
@@ -758,6 +803,30 @@ describe(
         expect(await onHand(sealedLot)).toBe("4.000");
       });
 
+      it.each(["in_progress", "done"] as const)(
+        "una orden de fraccionamiento %s también traba la anulación (409, caso borde 13): nada cambia",
+        async (status) => {
+          const { orderId, sealedLot } = await decantOrder();
+          await q(
+            status === "done"
+              ? "UPDATE app.decant_work_orders SET status = 'done', waste_actual = 0, executed_at = now(), executed_by = $2 WHERE sale_order_id = $1"
+              : "UPDATE app.decant_work_orders SET status = 'in_progress' WHERE sale_order_id = $1",
+            status === "done" ? [orderId, OWNER] : [orderId],
+          );
+          const before = await totalMovements();
+
+          const rejected = await rejection(refund(orderId));
+
+          expect(rejected).toMatchObject({
+            code: "CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS",
+            httpStatus: 409,
+          });
+          expect(await totalMovements()).toBe(before);
+          expect((await orderRow(orderId)).status).toBe("paid");
+          expect(await onHand(sealedLot)).toBe("4.000");
+        },
+      );
+
       it("con la orden de fraccionamiento cancelada, la parte con movimientos se anula y el costo pendiente del decant sigue en cero", async () => {
         const { orderId, sealedLot } = await decantOrder();
         await q("UPDATE app.decant_work_orders SET status = 'cancelled' WHERE sale_order_id = $1", [
@@ -794,6 +863,131 @@ describe(
 
         expect(rejected).toMatchObject({
           code: "CONFLICT_REFUND_HAS_ACCOUNTING_EFFECTS",
+          httpStatus: 409,
+        });
+        expect(await totalMovements()).toBe(before);
+        expect((await orderRow(orderId)).status).toBe("paid");
+      });
+
+      it("un cobro del pedido (pending, captured…) traba la anulación; uno fallido no", async () => {
+        const variant = await seedVariant();
+        await seedLot(variant, 5, 1_000);
+        const orderId = await paid([{ variantId: variant, qty: "1" }]);
+        await q(
+          "INSERT INTO app.payments (tenant_id, sale_order_id, method, status, amount_pyg) VALUES ($1, $2, 'transfer_sipap', 'failed', 100000)",
+          [TENANT, orderId],
+        );
+        await q(
+          "INSERT INTO app.payments (tenant_id, sale_order_id, method, status, amount_pyg) VALUES ($1, $2, 'transfer_sipap', 'captured', 100000)",
+          [TENANT, orderId],
+        );
+        const before = await totalMovements();
+
+        const rejected = await rejection(refund(orderId));
+
+        expect(rejected).toMatchObject({
+          code: "CONFLICT_REFUND_HAS_ACCOUNTING_EFFECTS",
+          httpStatus: 409,
+        });
+        expect(await totalMovements()).toBe(before);
+        // Con solo el fallido (el cobro que no ocurrió) la anulación pasa.
+        await q("DELETE FROM app.payments WHERE sale_order_id = $1 AND status = 'captured'", [
+          orderId,
+        ]);
+        expect((await refund(orderId)).status).toBe("refunded");
+      });
+
+      it("un documento fiscal emitido traba la anulación (hace falta una nota de crédito); un borrador no", async () => {
+        const variant = await seedVariant();
+        await seedLot(variant, 5, 1_000);
+        const orderId = await paid([{ variantId: variant, qty: "1" }]);
+        await q(
+          "INSERT INTO app.fiscal_documents (tenant_id, sale_order_id, doc_type, status, exempt_pyg, total_pyg) VALUES ($1, $2, 'factura', 'draft', 100000, 100000)",
+          [TENANT, orderId],
+        );
+        await q(
+          "INSERT INTO app.fiscal_documents (tenant_id, sale_order_id, doc_type, status, exempt_pyg, total_pyg) VALUES ($1, $2, 'factura', 'sent', 100000, 100000)",
+          [TENANT, orderId],
+        );
+        const before = await totalMovements();
+
+        const rejected = await rejection(refund(orderId));
+
+        expect(rejected).toMatchObject({
+          code: "CONFLICT_REFUND_HAS_ACCOUNTING_EFFECTS",
+          httpStatus: 409,
+        });
+        expect(await totalMovements()).toBe(before);
+        await q("DELETE FROM app.fiscal_documents WHERE sale_order_id = $1 AND status = 'sent'", [
+          orderId,
+        ]);
+        expect((await refund(orderId)).status).toBe("refunded");
+      });
+
+      it("una salida del pedido que ya tiene su devolución (revertida por otro camino): 409 y no se revierte el resto", async () => {
+        const variant = await seedVariant();
+        const lot = await seedLot(variant, 5, 1_000);
+        const orderId = await paid([{ variantId: variant, qty: "2" }]);
+        const sale = (await movementsOf(orderId, "sale"))[0]!;
+        await q("BEGIN");
+        await q(
+          `INSERT INTO app.inventory_movements
+             (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reference_type,
+              reference_id, sale_order_line_id, reverses_movement_id)
+           VALUES ($1, $2, $3, 2, 'unit', 'return_in', 2000, 'sale_order', $4, $5, $6)`,
+          [TENANT, sale.lot_id, sale.variant_id, orderId, sale.sale_order_line_id, sale.id],
+        );
+        await q(
+          `INSERT INTO app.movement_cost_allocations (tenant_id, movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg)
+           SELECT $1, currval(pg_get_serial_sequence('app.inventory_movements', 'id')), lot_id, qty, unit_cost_pyg, total_cost_pyg
+             FROM app.movement_cost_allocations WHERE movement_id = $2`,
+          [TENANT, sale.id],
+        );
+        await q("COMMIT");
+        const before = await totalMovements();
+
+        const rejected = await rejection(refund(orderId));
+
+        expect(rejected).toMatchObject({
+          code: "CONFLICT_SALE_ORDER_ALREADY_REVERSED",
+          httpStatus: 409,
+        });
+        expect(await totalMovements()).toBe(before);
+        expect(await onHand(lot)).toBe("5.000");
+        expect((await orderRow(orderId)).status).toBe("paid");
+      });
+
+      it("una salida sin línea (datos viejos o ETL) no se puede atribuir a ninguna: 409 y nada cambia", async () => {
+        const variant = await seedVariant();
+        const lot = await seedLot(variant, 5, 1_000);
+        const orderId = await paid([{ variantId: variant, qty: "1" }]);
+        await q(
+          "INSERT INTO app.inventory_movements (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reference_type, reference_id) VALUES ($1, $2, $3, -1, 'unit', 'sale', 0, 'sale_order', $4)",
+          [TENANT, lot, variant, orderId],
+        );
+        const before = await totalMovements();
+
+        const rejected = await rejection(refund(orderId));
+
+        expect(rejected).toMatchObject({
+          code: "CONFLICT_REFUND_MOVEMENT_WITHOUT_LINE",
+          httpStatus: 409,
+        });
+        expect(await totalMovements()).toBe(before);
+        expect((await orderRow(orderId)).status).toBe("paid");
+      });
+
+      it("un pedido cuyo costo no cierra contra sus líneas (datos viejos o ETL) no se anula: 409 y nada cambia", async () => {
+        const variant = await seedVariant();
+        await seedLot(variant, 5, 1_000);
+        const orderId = await paid([{ variantId: variant, qty: "1" }]);
+        await q("UPDATE app.sale_orders SET cogs_pyg = cogs_pyg + 777 WHERE id = $1", [orderId]);
+        const before = await totalMovements();
+
+        const rejected = await rejection(refund(orderId));
+
+        expect(rejected).toMatchObject({
+          code: "CONFLICT_REFUND_COGS_MISMATCH",
           httpStatus: 409,
         });
         expect(await totalMovements()).toBe(before);
@@ -899,7 +1093,35 @@ describe(
         }
       });
 
-      it("el servicio no se fía del router: el vendedor, que no lee el ledger, no anula aunque llegue (403 antes de escribir)", async () => {
+      it("quien reembolsa pero lee solo UNA de las dos cosas que la anulación necesita (el ledger o los asientos) recibe 403 y no se escribe nada", async () => {
+        const variant = await seedVariant();
+        await seedLot(variant, 5, 1_000);
+        const orderId = await paid([{ variantId: variant, qty: "1" }]);
+        // Un asiento del pedido: si la guarda de asientos se saltara en silencio por falta de
+        // lectura, quien solo lee el ledger anularía igual y se llevaría puesta la contabilidad.
+        const period = await q<{ id: string }>(
+          "INSERT INTO app.accounting_periods (tenant_id, code, starts_on, ends_on) VALUES ($1, '2099-07', '2099-07-01', '2099-07-31') RETURNING id",
+          [TENANT],
+        );
+        await q(
+          "INSERT INTO app.journal_entries (tenant_id, period_id, entry_no, entry_date, memo, source_type, source_id) VALUES ($1, $2, 2, '2099-07-15', 'Venta', 'sale_order', $3)",
+          [TENANT, period.rows[0]!.id, orderId],
+        );
+        const before = await totalMovements();
+
+        for (const who of [ledgerOnlyCtx, journalOnlyCtx]) {
+          const rejected = await rejection(refund(orderId, who));
+          expect(rejected).toMatchObject({
+            code: "FORBIDDEN_INSUFFICIENT_PERMISSION",
+            httpStatus: 403,
+          });
+        }
+
+        expect(await totalMovements()).toBe(before);
+        expect((await orderRow(orderId)).status).toBe("paid");
+      });
+
+      it("el servicio no se fía del router: quien no lee ni el ledger ni los asientos (el vendedor) no anula aunque llegue (403 antes de escribir)", async () => {
         const variant = await seedVariant();
         await seedLot(variant, 5, 1_000);
         const orderId = await paid([{ variantId: variant, qty: "1" }]);

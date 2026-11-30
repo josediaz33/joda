@@ -418,7 +418,7 @@ export async function transitionOrder(
     }
     if (
       result.value === "cancelled" &&
-      (await repo.countOpenDecantOrders(tx, ctx.tenantId, input.id)) > 0
+      (await repo.countNonCancelledDecantOrders(tx, ctx.tenantId, input.id)) > 0
     ) {
       throw toTRPCError(
         appError(
@@ -932,12 +932,14 @@ const refundBlocked = (code: string, message: string, details?: Record<string, u
  *   · **COGS:** `cogs_pyg` de cada línea y del pedido baja lo que cuestan las capas revertidas
  *     (una venta anulada no costó), y el pedido tiene que seguir cerrando contra la suma de sus
  *     líneas.
- *   · **Unidades serializadas:** la unidad vendida vuelve a `available` y se suelta de la línea
- *     (decisión provisional, `docs/decisiones-provisionales.md`).
+ *   · **Unidades serializadas:** la unidad vendida vuelve en estado `returned` y se suelta de la
+ *     línea: el caso borde 14 de `docs/domain-rules.md` deja el destino a la inspección (WP-C21d la
+ *     libera a `available`).
  *   · **Lo que se rechaza (409), sin escribir nada:** una orden de fraccionamiento sin cancelar
- *     (el líquido ya salió del frasco o está comprometido: no vuelve a granel, decisión
- *     provisional), asientos contables o aplicaciones de seña del pedido (esta operación no los
- *     revierte), un sellado ya abierto para decantar, una unidad que ya no está vendida.
+ *     (pendiente, en curso o ejecutada: el líquido fraccionado no vuelve a granel, caso borde 13;
+ *     decisión provisional, WP-C21b), asientos, aplicaciones de seña, cobros o documentos fiscales
+ *     del pedido (esta operación no los revierte, WP-C21c), un sellado ya abierto para decantar,
+ *     una unidad que ya no está vendida.
  *   · **Permisos:** `sales.order:refund` (router; el que tiene `sales.order:write` y no este recibe
  *     403, el mismo módulo, `docs/api-conventions.md` §9.2) y, para leer el ledger que revierte,
  *     `inventory.stock:read` y `accounting.journal:read` (el dueño y el encargado los tienen; sin
@@ -995,18 +997,28 @@ async function refundInTransaction(
   }
 
   // 2. Lo que esta anulación no sabe deshacer se rechaza antes de tocar nada.
-  if ((await repo.countOpenDecantOrders(tx, tenantId, input.id)) > 0) {
+  if ((await repo.countNonCancelledDecantOrders(tx, tenantId, input.id)) > 0) {
     throw refundBlocked(
       "CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS",
       "No se puede anular el pedido porque tiene órdenes de fraccionamiento sin cancelar: el líquido fraccionado no vuelve a granel.",
     );
   }
   const effects = await repo.countUnrevertableEffects(tx, tenantId, input.id);
-  if (effects.journalEntries > 0 || effects.depositApplications > 0) {
+  if (
+    effects.journalEntries > 0 ||
+    effects.depositApplications > 0 ||
+    effects.payments > 0 ||
+    effects.fiscalDocuments > 0
+  ) {
     throw refundBlocked(
       "CONFLICT_REFUND_HAS_ACCOUNTING_EFFECTS",
-      "No se puede anular el pedido porque tiene asientos contables o señas aplicadas que esta operación no revierte.",
-      { journalEntries: effects.journalEntries, depositApplications: effects.depositApplications },
+      "No se puede anular el pedido porque tiene asientos, señas aplicadas, cobros o documentos fiscales que esta operación no revierte.",
+      {
+        journalEntries: effects.journalEntries,
+        depositApplications: effects.depositApplications,
+        payments: effects.payments,
+        fiscalDocuments: effects.fiscalDocuments,
+      },
     );
   }
 
@@ -1019,7 +1031,12 @@ async function refundInTransaction(
     );
   }
   if (movements.some((movement) => movement.sale_order_line_id === null)) {
-    throw new Error(`una salida del pedido ${input.id} no declara su línea: no se puede atribuir`);
+    // Una salida sin línea no viene de la confirmación de C19 (datos viejos o ETL): no se puede
+    // descontar su costo de ninguna línea, y adivinar descuadraría el COGS.
+    throw refundBlocked(
+      "CONFLICT_REFUND_MOVEMENT_WITHOUT_LINE",
+      "No se puede anular el pedido: una de sus salidas no declara a qué línea pertenece.",
+    );
   }
   const variantIds = [...new Set(movements.map((movement) => movement.variant_id))];
   const lotIds = [...new Set(movements.map((movement) => movement.lot_id))];
@@ -1079,9 +1096,12 @@ async function refundInTransaction(
     createdBy: ctx.userId,
     note: `Anulación ${before.code}`,
   });
+  // Defensiva: las salidas se leyeron bajo bloqueo y la base impone el espejo, así que solo un
+  // ledger que cambió por fuera de la API puede llegar acá. Se rechaza y se revierte todo.
   if (reversed.movements !== movements.length || reversed.layers < reversed.movements) {
-    throw new Error(
-      `la anulación de ${input.id} escribió ${reversed.movements} devoluciones y ${reversed.layers} capas para ${movements.length} salidas`,
+    throw refundBlocked(
+      "CONFLICT_REFUND_LEDGER_CHANGED",
+      "No se puede anular el pedido: el ledger cambió mientras se anulaba. Reintentá.",
     );
   }
   const unitsReturned = await repo.markSerialUnitsReturned(
@@ -1092,6 +1112,7 @@ async function refundInTransaction(
       lineId: movement.sale_order_line_id!,
     })),
   );
+  // Defensiva: la unidad se leyó bajo el bloqueo del pedido; solo cambia por fuera de la API.
   if (unitsReturned !== serialMovements.length) {
     throw refundBlocked(
       "CONFLICT_SERIAL_UNIT_NOT_RETURNABLE",
@@ -1111,7 +1132,10 @@ async function refundInTransaction(
   );
   if (!balanced) {
     // Un costo del pedido que no cierra contra sus líneas no se deja a medias.
-    throw new Error(`el COGS del pedido ${input.id} no cierra contra sus líneas tras la anulación`);
+    throw refundBlocked(
+      "CONFLICT_REFUND_COGS_MISMATCH",
+      "No se puede anular el pedido: su costo de lo vendido no cierra contra el de sus líneas.",
+    );
   }
 
   const updated = await repo.updateOrderStatus(tx, tenantId, input.id, before.status, {

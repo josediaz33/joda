@@ -178,7 +178,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 189: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 201: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -369,9 +369,13 @@ Los estados de los que la base impone que no se vuelva (ADR-026). El ADR guarda 
 
 - **Espejo exacto** (`trg_movement_reversal_mirrors`, BEFORE INSERT, `SECURITY DEFINER`): quien declara `reverses_movement_id` es un `return_in` de una salida `sale` del mismo tenant, con lote, variante, unidad serializada, unidad de medida, pedido y línea iguales, la cantidad opuesta y el mismo costo total. Los mensajes no traen importes (0037).
 - **Mismas capas** (`trg_movement_reversal_layers_mirror`, disparador de constraint diferido): al cierre de la transacción las capas de la devolución son las de la salida, capa por capa (lote, cantidad, costo unitario y total). Va sobre el movimiento y no sobre las capas para que una devolución sin capas tampoco pase; el cuadre de totales sigue siendo `trg_cost_allocation_matches`.
-- **Una sola vez** (`inventory_movements_single_reversal`): índice único parcial sobre `reverses_movement_id`. Es la defensa de la base contra la doble anulación.
+- **Una sola vez** (`inventory_movements_single_reversal`): índice único parcial sobre `reverses_movement_id`. Es la defensa de la base contra la doble anulación. **«Una vez» vale solo para las devoluciones que declaran `reverses_movement_id`:** un `return_in` sin ese vínculo (una devolución parcial futura, un ajuste a mano) no lo limita el índice ni el espejo.
 
-Quién puede insertar la devolución y sus capas no cambia: `sales.order:refund` (0034, 0039). Invariantes 180 a 189.
+Quién puede insertar la devolución y sus capas no cambia: `sales.order:refund` (0034, 0039). Invariantes 180 a 201 (uno por cada campo del espejo y por cada forma de capa distinta).
+
+**Las capas de una devolución tienen `qty` positiva**, igual que las de la salida (`movement_cost_allocations.qty > 0`): sumar capas sin mirar el `movement_type` del movimiento al que pertenecen DUPLICA el costo de una venta anulada. Los reportes de costo y de margen (WP-B11g y los que lean el ledger) tienen que netear por `movement_type` (`sale` suma, `return_in` resta), como hace `expectBooksBalanceAfterRefund` en la prueba de integración.
+
+**Pendiente, con su WP:** una devolución a un lote en `quarantine`, `damaged` o `depleted` (la base solo rechaza el sellado abierto; la mercadería repone el saldo de un lote que no se vende) y la liberación de una unidad `returned` tras inspección: WP-C21d.
 
 ---
 
