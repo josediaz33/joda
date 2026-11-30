@@ -2156,7 +2156,7 @@ describe(
 
       /** Dice si OTRA conexión tiene la fila tomada: `FOR UPDATE NOWAIT` desde una sonda propia. */
       async function isHeldByAnother(
-        table: "product_variants" | "inventory_lots",
+        table: "product_variants" | "inventory_lots" | "decant_work_orders",
         id: string,
       ): Promise<boolean> {
         const probe = new Client({ connectionString: testDb.connectionUri });
@@ -2289,6 +2289,422 @@ describe(
           reserved: 0,
           available: 114.65,
         });
+      });
+
+      // ---------------------------------------------------------------
+      // WP-C13c · cancelar una orden de fraccionamiento (RN-EST-03, RN-FRA-03).
+      // ---------------------------------------------------------------
+      function cancelOrder(
+        workOrderId: string,
+        reason = "El granel no alcanza",
+        headers: Record<string, string> = {},
+      ) {
+        return mutate("inventory.decant.cancel", { workOrderId, reason }, headers);
+      }
+
+      async function statusOf(orderId: string): Promise<string> {
+        const result = await testDb.superuserClient.query(
+          `SELECT status::text AS status FROM app.decant_work_orders WHERE id = $1`,
+          [orderId],
+        );
+        return result.rows[0].status;
+      }
+
+      async function movementCount(): Promise<number> {
+        const result = await testDb.superuserClient.query(
+          `SELECT count(*)::int AS n FROM app.inventory_movements WHERE tenant_id = $1`,
+          [TENANT_ID],
+        );
+        return result.rows[0].n;
+      }
+
+      /** Una orden planificada (y, si se pide, iniciada) con su granel y sus insumos sembrados. */
+      async function plannedOrder(started: boolean) {
+        const scenario = await createScenario();
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 114.65,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const planned = await planOk(scenario);
+        if (started) await startOk(planned.order.id);
+        return {
+          scenario,
+          bulkLotId,
+          orderId: planned.order.id,
+          lineId: planned.order.saleOrderLineId,
+        };
+      }
+
+      it.each([
+        ["pendiente", false],
+        ["en curso", true],
+      ])(
+        "una orden %s se cancela: suelta todo lo que reservó, no escribe un movimiento y deja el saldo y el costo intactos",
+        async (_label, started) => {
+          const { scenario, bulkLotId, orderId } = await plannedOrder(started);
+          const movementsBefore = await movementCount();
+          expect(
+            (await reservationsOf(orderId)).filter((row) => row.released_at === null),
+          ).toHaveLength(4);
+
+          const response = await cancelOrder(orderId);
+
+          expect(response.statusCode).toBe(200);
+          const data = response.json().result.data;
+          expect(data.order).toMatchObject({ id: orderId, status: "cancelled", wasteActual: null });
+          expect(data.reservationsReleased).toBe(4);
+          expect(JSON.stringify(data)).not.toMatch(/cogs|cost|landed|supplier|margin/i);
+          // Las cuatro reservas (granel e insumos) se soltaron con el reloj; las filas siguen.
+          const reservations = await reservationsOf(orderId);
+          expect(reservations).toHaveLength(4);
+          expect(reservations.every((row) => row.released_at?.toISOString() === EXECUTED_AT)).toBe(
+            true,
+          );
+          // Cancelar no consume: ni un movimiento nuevo, el saldo del granel y el de los insumos igual.
+          expect(await movementCount()).toBe(movementsBefore);
+          expect(await onHand(bulkLotId)).toBe("114.650");
+          expect(await stockOf(scenario.bulkVariantId)).toEqual({
+            on_hand: 114.65,
+            reserved: 0,
+            available: 114.65,
+          });
+          expect(await stockOf(scenario.vialVariantId)).toEqual({
+            on_hand: 100,
+            reserved: 0,
+            available: 100,
+          });
+          expect(await driftRows()).toBe(0);
+          // Sale de la cola y el rastro dice quién, por qué y qué soltó.
+          const queue = await call<{ groups: unknown[] }>("inventory.decant.list", {});
+          expect(JSON.stringify(queue)).not.toContain(orderId);
+          const audit = await testDb.superuserClient.query(
+            `SELECT actor_id, before, after FROM app.audit_log
+              WHERE action = 'inventory.decant.cancel' AND entity_id = $1`,
+            [orderId],
+          );
+          expect(audit.rows).toHaveLength(1);
+          expect(audit.rows[0].actor_id).toBe(STAFF_OWNER_ID);
+          expect(audit.rows[0].before).toEqual({ status: started ? "in_progress" : "pending" });
+          expect(audit.rows[0].after).toMatchObject({
+            status: "cancelled",
+            reason: "El granel no alcanza",
+            cause: "manual",
+            reservationsReleased: 4,
+          });
+        },
+      );
+
+      it("cancelar permite replanificar la línea (una orden activa por línea) y lo que se soltó vuelve a estar disponible para la nueva", async () => {
+        const { scenario, orderId, lineId } = await plannedOrder(true);
+        expect(lineId).not.toBeNull();
+
+        expect((await cancelOrder(orderId)).statusCode).toBe(200);
+        const replanned = await planOk(scenario, { saleOrderLineId: lineId as string });
+
+        expect(replanned.order.id).not.toBe(orderId);
+        expect(replanned.order.status).toBe("pending");
+        expect(await stockOf(scenario.bulkVariantId)).toEqual({
+          on_hand: 114.65,
+          reserved: 10.2,
+          available: 104.45,
+        });
+      });
+
+      it("RN-EST-03 · una orden ejecutada (done) no se cancela: 409, y sus movimientos, su costo y su estado siguen como estaban", async () => {
+        const { scenario, bulkLotId, orderId } = await plannedOrder(true);
+        expect((await execute(orderId, 0.35)).statusCode).toBe(200);
+        const movementsBefore = await movementCount();
+        const lineCogs = await testDb.superuserClient.query(
+          `SELECT cogs_pyg::text FROM app.sale_orders WHERE id = $1`,
+          [scenario.saleOrderId],
+        );
+
+        const response = await cancelOrder(orderId);
+
+        expect(response.statusCode).toBe(409);
+        expect(errorCode(response)).toBe("CONFLICT_INVALID_TRANSITION");
+        expect(response.json().error.message).toContain("no se cancela");
+        expect(await statusOf(orderId)).toBe("done");
+        expect(await movementCount()).toBe(movementsBefore);
+        expect(await onHand(bulkLotId)).toBe("104.300");
+        expect(await driftRows()).toBe(0);
+        expect(
+          (
+            await testDb.superuserClient.query(
+              `SELECT cogs_pyg::text FROM app.sale_orders WHERE id = $1`,
+              [scenario.saleOrderId],
+            )
+          ).rows,
+        ).toEqual(lineCogs.rows);
+        expect(
+          (
+            await testDb.superuserClient.query(
+              `SELECT count(*)::int AS n FROM app.audit_log WHERE action = 'inventory.decant.cancel' AND entity_id = $1`,
+              [orderId],
+            )
+          ).rows[0].n,
+        ).toBe(0);
+      });
+
+      it("una orden ya cancelada no se cancela otra vez (409) y no suelta nada de más", async () => {
+        const { orderId } = await plannedOrder(false);
+        expect((await cancelOrder(orderId)).statusCode).toBe(200);
+
+        const second = await cancelOrder(orderId);
+
+        expect(second.statusCode).toBe(409);
+        expect(errorCode(second)).toBe("CONFLICT_INVALID_TRANSITION");
+        expect(
+          (
+            await testDb.superuserClient.query(
+              `SELECT count(*)::int AS n FROM app.audit_log WHERE action = 'inventory.decant.cancel' AND entity_id = $1`,
+              [orderId],
+            )
+          ).rows[0].n,
+        ).toBe(1);
+      });
+
+      it("con la misma Idempotency-Key devuelve la misma respuesta y cancela una sola vez", async () => {
+        const { orderId } = await plannedOrder(false);
+
+        const first = await cancelOrder(orderId, "Se cayó el frasco", {
+          "idempotency-key": "cancel-1",
+        });
+        const second = await cancelOrder(orderId, "Se cayó el frasco", {
+          "idempotency-key": "cancel-1",
+        });
+
+        expect(first.statusCode).toBe(200);
+        expect(second.statusCode).toBe(200);
+        expect(second.json().result.data).toEqual(first.json().result.data);
+        expect(
+          (
+            await testDb.superuserClient.query(
+              `SELECT count(*)::int AS n FROM app.audit_log WHERE action = 'inventory.decant.cancel' AND entity_id = $1`,
+              [orderId],
+            )
+          ).rows[0].n,
+        ).toBe(1);
+      });
+
+      it("el motivo es obligatorio: sin él, 400 y la orden sigue como estaba", async () => {
+        const { orderId } = await plannedOrder(false);
+
+        const response = await mutate("inventory.decant.cancel", { workOrderId: orderId });
+
+        expect(response.statusCode).toBe(400);
+        expect(await statusOf(orderId)).toBe("pending");
+        expect((await reservationsOf(orderId)).every((row) => row.released_at === null)).toBe(true);
+      });
+
+      it("sin inventory.decant:plan, con un permiso del módulo, 403 y nada cambia; el vendedor (que planifica) sí cancela; el dueño de otro tenant recibe 404", async () => {
+        const { orderId } = await plannedOrder(false);
+        const onlyExecute = await loginAs(STAFF_SOLO_DECANT_EMAIL);
+        const foreignOwner = await loginAs(STAFF_OTHER_OWNER_EMAIL);
+        const vendedor = await loginAs(STAFF_VENDEDOR_EMAIL);
+        const payload = { workOrderId: orderId, reason: "Prueba" };
+
+        const forbidden = await mutateAs(onlyExecute, "inventory.decant.cancel", payload);
+        const foreign = await mutateAs(foreignOwner, "inventory.decant.cancel", payload);
+
+        expect(forbidden.statusCode).toBe(403);
+        expect(foreign.statusCode).toBe(404);
+        expect(await statusOf(orderId)).toBe("pending");
+        expect((await reservationsOf(orderId)).every((row) => row.released_at === null)).toBe(true);
+
+        // El vendedor tiene `plan` y NO tiene `inventory.stock:read`: cancela sin leer lotes.
+        const cancelled = await mutateAs(vendedor, "inventory.decant.cancel", payload);
+        expect(cancelled.statusCode).toBe(200);
+        expect(cancelled.json().result.data.reservationsReleased).toBe(4);
+        expect(await statusOf(orderId)).toBe("cancelled");
+      });
+
+      it("una orden que no existe responde 404", async () => {
+        const response = await cancelOrder("00000000-0000-4000-8000-000000000999");
+
+        expect(response.statusCode).toBe(404);
+      });
+
+      it("RN-EST-03 · cancelar la VENTA cancela sus órdenes abiertas y suelta lo que reservaron: el granel y los insumos vuelven al disponible", async () => {
+        const { scenario, orderId } = await plannedOrder(true);
+
+        const response = await mutate("sales.order.transition", {
+          id: scenario.saleOrderId,
+          toStatus: "cancelled",
+          reason: "El cliente no pagó",
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(await statusOf(orderId)).toBe("cancelled");
+        expect((await reservationsOf(orderId)).every((row) => row.released_at !== null)).toBe(true);
+        expect(await stockOf(scenario.bulkVariantId)).toEqual({
+          on_hand: 114.65,
+          reserved: 0,
+          available: 114.65,
+        });
+        expect(await stockOf(scenario.labelVariantId)).toEqual({
+          on_hand: 100,
+          reserved: 0,
+          available: 100,
+        });
+      });
+
+      it("RN-EST-03 · cancelar la venta con DOS órdenes (dos líneas) las cancela a las dos con un solo bloqueo ordenado y suelta las ocho reservas", async () => {
+        const { scenario, orderId } = await plannedOrder(false);
+        const second = await planOk(scenario);
+
+        const response = await mutate("sales.order.transition", {
+          id: scenario.saleOrderId,
+          toStatus: "cancelled",
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect([await statusOf(orderId), await statusOf(second.order.id)]).toEqual([
+          "cancelled",
+          "cancelled",
+        ]);
+        expect(
+          (await reservationsOf(orderId)).concat(await reservationsOf(second.order.id)),
+        ).toHaveLength(8);
+        expect(
+          (await reservationsOf(orderId))
+            .concat(await reservationsOf(second.order.id))
+            .every((row) => row.released_at !== null),
+        ).toBe(true);
+        expect(await stockOf(scenario.bulkVariantId)).toEqual({
+          on_hand: 114.65,
+          reserved: 0,
+          available: 114.65,
+        });
+      });
+
+      it("cancelar la venta con una orden ya ejecutada (done) sigue en 409: no se destraba cancelando (WP-C19g) y la orden abierta de al lado tampoco se toca", async () => {
+        const { scenario, orderId } = await plannedOrder(true);
+        expect((await execute(orderId, 0.35)).statusCode).toBe(200);
+        const open = await planOk(scenario);
+
+        const response = await mutate("sales.order.transition", {
+          id: scenario.saleOrderId,
+          toStatus: "cancelled",
+        });
+
+        expect(response.statusCode).toBe(409);
+        expect(errorCode(response)).toBe("CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS");
+        expect(await statusOf(orderId)).toBe("done");
+        expect(await statusOf(open.order.id)).toBe("pending");
+        expect((await reservationsOf(open.order.id)).every((row) => row.released_at === null)).toBe(
+          true,
+        );
+      });
+
+      it("RN-RES-07 · el orden de bloqueo es el pedido, después la orden, después las variantes: esperando el pedido, la cancelación no tiene tomada la orden ni ninguna variante", async () => {
+        const { scenario, orderId } = await plannedOrder(true);
+        let status = 0;
+
+        await testDb.superuserClient.query("BEGIN");
+        let released = false;
+        let pending: Promise<{ statusCode: number }> | undefined;
+        try {
+          // Otra transacción tiene el pedido (confirmarlo, cancelarlo o anularlo arrancan por esa fila)...
+          await testDb.superuserClient.query(
+            "SELECT id FROM app.sale_orders WHERE id = $1 FOR UPDATE",
+            [scenario.saleOrderId],
+          );
+          pending = cancelOrder(orderId);
+          await waitUntilABackendIsBlockedOnALock();
+          // ...y la cancelación, que lo espera, todavía no tiene la orden ni las variantes del granel
+          // y los insumos. Con otro orden, quien tiene el pedido y pide la orden se interbloquea con ella.
+          expect(await isHeldByAnother("decant_work_orders", orderId)).toBe(false);
+          expect(await isHeldByAnother("product_variants", scenario.bulkVariantId)).toBe(false);
+          expect(await isHeldByAnother("product_variants", scenario.vialVariantId)).toBe(false);
+          await testDb.superuserClient.query("COMMIT");
+          released = true;
+          status = (await pending).statusCode;
+        } finally {
+          if (!released) {
+            await testDb.superuserClient.query("ROLLBACK");
+            await pending?.catch(() => undefined);
+          }
+        }
+
+        expect(status).toBe(200);
+        expect(await statusOf(orderId)).toBe("cancelled");
+      });
+
+      it("cancelar y ejecutar la MISMA orden a la vez: gana una sola y la otra recibe 409; el ledger y el estado quedan coherentes", async () => {
+        const { orderId, bulkLotId } = await plannedOrder(true);
+
+        const [executed, cancelled] = await Promise.all([
+          execute(orderId, 0.35),
+          cancelOrder(orderId),
+        ]);
+
+        expect([executed.statusCode, cancelled.statusCode].sort()).toEqual([200, 409]);
+        const finalStatus = await statusOf(orderId);
+        if (executed.statusCode === 200) {
+          expect(finalStatus).toBe("done");
+          expect((await movementsOfOrder(orderId)).length).toBeGreaterThan(0);
+          expect(await onHand(bulkLotId)).toBe("104.300");
+        } else {
+          expect(finalStatus).toBe("cancelled");
+          expect(await movementsOfOrder(orderId)).toEqual([]);
+          expect(await onHand(bulkLotId)).toBe("114.650");
+        }
+        expect((await reservationsOf(orderId)).every((row) => row.released_at !== null)).toBe(true);
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("si la orden ya tiene movimientos en el ledger (por un camino que no es la ejecución) no se cancela: 409, la base lo impide, y nada se suelta", async () => {
+        const { scenario, bulkLotId, orderId } = await plannedOrder(true);
+        await testDb.superuserClient.query(
+          `INSERT INTO app.inventory_movements
+             (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, reference_type, reference_id, created_by)
+           VALUES ($1, $2, $3, 1, 'ml', 'adjustment', 0, 'decant_work_order', $4, $5)`,
+          [TENANT_ID, bulkLotId, scenario.bulkVariantId, orderId, STAFF_OWNER_ID],
+        );
+
+        const response = await cancelOrder(orderId);
+
+        expect(response.statusCode).toBe(409);
+        expect(errorCode(response)).toBe("CONFLICT_DECANT_ORDER_HAS_MOVEMENTS");
+        expect(await statusOf(orderId)).toBe("in_progress");
+        // Todo o nada: la liberación de las reservas se revirtió con la transacción.
+        expect((await reservationsOf(orderId)).every((row) => row.released_at === null)).toBe(true);
+      });
+
+      it("B-9 de C19b · una orden con línea de venta cuyo pedido no se puede leer no se ejecuta ni se cancela en silencio: error, y nada cambia (la guarda de M-1)", async () => {
+        const { scenario, orderId } = await plannedOrder(true);
+        const movementsBefore = await movementCount();
+        // Una política RESTRICTIVE de lectura que oculta las líneas a `joda_api`: lo que un dato roto
+        // o una política mal puesta haría. La lectura del pedido de la orden da `null`.
+        await testDb.superuserClient.query(
+          `CREATE POLICY c13c_hide_lines ON app.sale_order_lines AS RESTRICTIVE FOR SELECT TO joda_api USING (false)`,
+        );
+        try {
+          const executed = await execute(orderId, 0.35);
+          const cancelled = await cancelOrder(orderId);
+
+          expect(executed.statusCode).toBe(500);
+          expect(cancelled.statusCode).toBe(500);
+        } finally {
+          await testDb.superuserClient.query(`DROP POLICY c13c_hide_lines ON app.sale_order_lines`);
+        }
+
+        expect(await statusOf(orderId)).toBe("in_progress");
+        expect(await movementCount()).toBe(movementsBefore);
+        expect((await reservationsOf(orderId)).every((row) => row.released_at === null)).toBe(true);
+        // Sin la política, la misma orden se ejecuta normalmente y le suma su costo a la venta:
+        // la guarda no es un rechazo general, es solo la del pedido ilegible.
+        expect((await execute(orderId, 0.35)).statusCode).toBe(200);
+        expect(
+          (
+            await testDb.superuserClient.query(
+              `SELECT cogs_pyg::text AS cogs FROM app.sale_orders WHERE id = $1`,
+              [scenario.saleOrderId],
+            )
+          ).rows[0].cogs,
+        ).toBe("131210");
       });
     });
 

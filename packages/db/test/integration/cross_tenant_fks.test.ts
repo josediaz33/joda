@@ -237,6 +237,11 @@ const ROW_FILTER: Record<string, string> = {
   // Una reserva de una unidad serializada es de qty = 1 (0041): el UPDATE de `serial_unit_id`
   // sobre la del smoke (10,2 ml) lo frenaría el CHECK antes que la FK. Ver la reserva de beforeAll.
   stock_reservations: "qty = 1",
+  // Una línea que una orden de fraccionamiento referencia no cambia de pedido (0045: la FK
+  // `decant_wo_line_of_order_fkey` la ata a su pedido): el UPDATE de `sale_order_id` sobre la
+  // línea de la orden del smoke lo frenaría esa FK antes que la propia de la línea.
+  sale_order_lines:
+    "NOT EXISTS (SELECT 1 FROM app.decant_work_orders w WHERE w.sale_order_line_id = sale_order_lines.id)",
 };
 
 // Blanco propio para algunas FKs, clonado de una fila real que cumpla el
@@ -341,6 +346,15 @@ describe("toda FK entre tablas con tenant_id rechaza apuntar a otro tenant, como
       INSERT INTO app.stock_reservations (tenant_id, variant_id, qty, reason, expires_at)
       VALUES ('${REAL_TENANT_ID}', '55555555-0000-0000-0000-000000000002', 1, 'checkout',
               now() + interval '1 hour');
+    `);
+
+    // WP-C13c: una línea de venta que ninguna orden de fraccionamiento referencia (ver ROW_FILTER:
+    // las del smoke tienen su orden, y 0045 ata esa línea a su pedido).
+    await db.client.query(`
+      INSERT INTO app.sale_order_lines (tenant_id, sale_order_id, variant_id, qty, uom,
+                                        unit_price_pyg, line_total_pyg, vat_rate, vat_pyg)
+      VALUES ('${REAL_TENANT_ID}', 'cccccccc-0000-0000-0000-000000000001',
+              '55555555-0000-0000-0000-000000000003', 1, 'ml', 245000, 245000, 'iva_10', 22273);
     `);
 
     // WP-B11c: un rol personalizado con un permiso en el tenant real, para el

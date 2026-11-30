@@ -402,3 +402,55 @@ export async function insertDecantMovement(
   });
   return row.id;
 }
+
+// ---------------------------------------------------------------------
+// Cancelación — WP-C13c.
+// ---------------------------------------------------------------------
+/**
+ * Bloquea, por `id` ascendente, TODAS las órdenes no canceladas de un pedido y las
+ * lee. Las toma quien cancela el pedido (que ya tiene la fila del pedido): con más de
+ * una, el orden ascendente es el que evita interbloquear contra otra cancelación del
+ * mismo pedido (RN-RES-07). Las `done` vienen también: quien llama decide qué hace con
+ * ellas (una ejecutada no se cancela y traba el pedido). Bajo RLS: las de otro tenant no
+ * aparecen.
+ */
+export async function lockNonCancelledOrdersOfSale(
+  tx: TenantTx,
+  tenantId: string,
+  saleOrderId: string,
+): Promise<DecantWorkOrderRow[]> {
+  const locked = await tx.$queryRaw<{ id: string }[]>`
+    SELECT w.id FROM app.decant_work_orders w
+     WHERE w.sale_order_id = ${saleOrderId}::uuid
+       AND w.tenant_id = ${tenantId}::uuid
+       AND w.status <> 'cancelled'
+     ORDER BY w.id
+       FOR UPDATE OF w`;
+  if (locked.length === 0) return [];
+  return tx.decant_work_orders.findMany({
+    where: { id: { in: locked.map((row) => row.id) } },
+    orderBy: { id: "asc" },
+  });
+}
+
+/**
+ * `pending`/`in_progress` → `cancelled`, con la orden ya bloqueada. SQL crudo y no
+ * `update()`: el disparador de la base (0045) que rechaza cancelar una orden con
+ * movimientos en el ledger levanta un SQLSTATE 23514 que con el cliente tipado Prisma
+ * no deja leer, y con `$executeRaw` sí (P2010 con el código en `meta`).
+ */
+export async function markWorkOrderCancelled(
+  tx: TenantTx,
+  workOrderId: string,
+): Promise<DecantWorkOrderRow> {
+  const updated = await tx.$executeRaw`
+    UPDATE app.decant_work_orders SET status = 'cancelled'
+     WHERE id = ${workOrderId}::uuid AND status IN ('pending', 'in_progress')`;
+  if (updated !== 1) {
+    // La fila está bloqueada y su estado verificado: no se puede perder, salvo un bug.
+    throw new Error(`la orden ${workOrderId} no se pudo cancelar (filas afectadas: ${updated})`);
+  }
+  const row = await tx.decant_work_orders.findFirst({ where: { id: workOrderId } });
+  if (!row) throw new Error(`la orden ${workOrderId} cancelada no se pudo releer`);
+  return row;
+}

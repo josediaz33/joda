@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   executeDecantInput,
   adminDecantWorkOrderSchema,
+  cancelDecantInput,
+  cancelDecantOutput,
   decantBomLineSchema,
   executeDecantOutput,
   listDecantOrdersInput,
@@ -157,6 +159,7 @@ describe("RN-FRA-02 · la respuesta de plan no trae costos (WP-C19, decisión de
 
   it.each([
     ["planDecantOutput", planDecantOutput.shape],
+    ["cancelDecantOutput", cancelDecantOutput.shape],
     ["adminDecantWorkOrderSchema", adminDecantWorkOrderSchema.shape],
     ["decantBomLineSchema", decantBomLineSchema.shape],
   ])("%s no tiene ninguna clave prohibida", (_name, shape) => {
@@ -190,5 +193,56 @@ describe("RN-FRA-02 · la respuesta de plan no trae costos (WP-C19, decisión de
     expect(() =>
       planDecantOutput.parse({ ...output, order: { ...output.order, cogsPyg: "1" } }),
     ).toThrow();
+  });
+});
+
+describe("RN-EST-03 · cancelDecantInput y cancelDecantOutput — cancelar una orden de fraccionamiento (WP-C13c)", () => {
+  const order = {
+    id: ORDER_ID,
+    saleOrderId: SALE_ID,
+    saleOrderLineId: SALE_LINE_ID,
+    sourceLotId: LOT_ID,
+    targetVariantId: VARIANT_ID,
+    qtyUnits: 1,
+    mlPerUnit: 10,
+    mlExpected: 10,
+    wasteExpected: 0.2,
+    wasteActual: null,
+    status: "cancelled",
+    executedBy: null,
+    executedAt: null,
+    createdAt: "2099-01-01T11:00:00.000Z",
+    createdBy: null,
+  };
+
+  it("acepta el id de la orden con su motivo", () => {
+    expect(() =>
+      cancelDecantInput.parse({ workOrderId: ORDER_ID, reason: "El granel no alcanza" }),
+    ).not.toThrow();
+  });
+
+  it("el motivo es obligatorio y no puede estar en blanco: una cancelación sin motivo no se audita", () => {
+    expect(() => cancelDecantInput.parse({ workOrderId: ORDER_ID })).toThrow();
+    expect(() => cancelDecantInput.parse({ workOrderId: ORDER_ID, reason: "   " })).toThrow();
+  });
+
+  it("el motivo tiene tope de 500 caracteres", () => {
+    expect(() =>
+      cancelDecantInput.parse({ workOrderId: ORDER_ID, reason: "x".repeat(501) }),
+    ).toThrow();
+  });
+
+  it("rechaza un campo no declarado (.strict()): el estado no lo elige el cliente", () => {
+    expect(() =>
+      cancelDecantInput.parse({ workOrderId: ORDER_ID, reason: "x", status: "cancelled" }),
+    ).toThrow();
+  });
+
+  it("la respuesta es la orden y cuántas reservas soltó, sin claves de costo", () => {
+    expect(() => cancelDecantOutput.parse({ order, reservationsReleased: 4 })).not.toThrow();
+    expect(() =>
+      cancelDecantOutput.parse({ order, reservationsReleased: 4, cogsPyg: "1" }),
+    ).toThrow();
+    expect(() => cancelDecantOutput.parse({ order, reservationsReleased: -1 })).toThrow();
   });
 });

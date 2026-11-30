@@ -30,7 +30,11 @@ import {
   type ApiError,
 } from "../../middleware/errorMapper.js";
 import { lockVariantsThenLots, shareLockVariantsAscending } from "../../db/stockLocks.js";
-import { createPlannedWorkOrder, listDecantVariantIds } from "../decant/service.js";
+import {
+  cancelOpenWorkOrdersOfSale,
+  createPlannedWorkOrder,
+  listDecantVariantIds,
+} from "../decant/service.js";
 import * as inventoryRepo from "../inventory/repository.js";
 import * as depositRepo from "./depositRepository.js";
 import * as reservationsRepo from "../reservations/repository.js";
@@ -391,11 +395,11 @@ export async function removeOrder(db: PrismaClient, ctx: SalesContext, id: strin
  * compromete el plan del fraccionamiento). Si algo no alcanza, 409 y no cambia
  * nada. **Cancelar suelta las reservas del pedido** (`released_at`).
  *
- * Cancelar no se hace con órdenes de fraccionamiento sin cancelar: quedarían
- * colgadas de un pedido que no va a ocurrir, y hoy `inventory.decant.plan`
- * acepta una venta en cualquier estado (solo verifica que exista; C19 lo
- * restringe a `awaiting_payment` o `paid`). Cancelar las órdenes —y soltar
- * sus reservas de granel e insumos— es de WP-C13c.
+ * **Cancelar el pedido cancela sus órdenes de fraccionamiento abiertas** (WP-C13c,
+ * `pending` e `in_progress`) y suelta sus reservas de granel e insumos: quedarían
+ * colgadas de un pedido que no va a ocurrir. Pide además `inventory.decant:plan`
+ * (403 sin él, y no cambia nada). Una orden ya ejecutada (`done`) no se cancela y
+ * traba el pedido con 409 (`CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS`; WP-C19g).
  */
 export async function transitionOrder(
   db: PrismaClient,
@@ -415,18 +419,6 @@ export async function transitionOrder(
           409,
           `El pedido no puede pasar de ${result.error.from} a ${result.error.to}.`,
           { from: result.error.from, to: result.error.to },
-        ),
-      );
-    }
-    if (
-      result.value === "cancelled" &&
-      (await repo.countNonCancelledDecantOrders(tx, ctx.tenantId, input.id)) > 0
-    ) {
-      throw toTRPCError(
-        appError(
-          "CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS",
-          409,
-          "No se puede cancelar el pedido porque tiene órdenes de fraccionamiento sin cancelar.",
         ),
       );
     }
@@ -451,6 +443,7 @@ export async function transitionOrder(
     // variantes las bloquea el servicio de reservas, antes de leer el disponible.
     let reservationsCreated = 0;
     let reservationsReleased = 0;
+    let decantOrdersCancelled = 0;
     if (result.value === "awaiting_payment") {
       reservationsCreated = await reserveOrderLines(
         tx,
@@ -460,6 +453,20 @@ export async function transitionOrder(
         deps,
       );
     } else if (result.value === "cancelled") {
+      // RN-RES-07: el pedido (ya bloqueado), después sus órdenes de fraccionamiento, después
+      // las variantes de lo que sueltan. Las variantes de las reservas del propio pedido
+      // entran en el MISMO bloqueo que las de las órdenes: en dos llamadas, con las de las
+      // órdenes ya tomadas, se rompe el orden ascendente y dos cancelaciones se interbloquean.
+      decantOrdersCancelled = await cancelOpenWorkOrdersOfSale(tx, ctx, input.id, deps, {
+        meta: ctx.auditMeta,
+        canCancelOrders: await repo.sessionHasPermission(tx, "inventory.decant:plan"),
+        alsoLockVariantIds: await reservationsRepo.listOpenReservationVariantIds(
+          tx,
+          ctx.tenantId,
+          SALE_ORDER_REFERENCE,
+          input.id,
+        ),
+      });
       reservationsReleased = await releaseReservationsOf(
         tx,
         ctx,
@@ -511,6 +518,7 @@ export async function transitionOrder(
         status: result.value,
         ...(result.value === "awaiting_payment" && { reservationsCreated }),
         ...(result.value === "cancelled" && { reservationsReleased }),
+        ...(decantOrdersCancelled > 0 && { decantOrdersCancelled }),
       },
     );
     const row = await repo.findOrder(tx, ctx.tenantId, input.id);

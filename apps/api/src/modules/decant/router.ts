@@ -1,5 +1,7 @@
 import {
   adminDecantWorkOrderSchema,
+  cancelDecantInput,
+  cancelDecantOutput,
   executeDecantInput,
   executeDecantOutput,
   listDecantOrdersInput,
@@ -75,6 +77,18 @@ export function createDecantRouter(db: PrismaClient | null, deps: DecantServiceD
       .output(executeDecantOutput)
       .mutation(({ ctx, input }) =>
         decantService.executeWorkOrder(requireDb(db), requireDeps(deps), ctx, input),
+      ),
+    // Cancelar es deshacer el compromiso de `plan` (RN-EST-03, WP-C13c): lleva el MISMO
+    // permiso que lo creó, `inventory.decant:plan`, y no el de ejecutar. Lo tienen el
+    // dueño, el encargado, el vendedor y el depósito; el depósito, que ejecuta, también
+    // planifica. Soltar las reservas `decant_hold` pide `plan` o `execute` (0041): quien
+    // pasa este permiso siempre puede soltarlas. Una `done` no se cancela, con cualquier permiso.
+    cancel: staffProcedure
+      .meta(PLAN)
+      .input(cancelDecantInput)
+      .output(cancelDecantOutput)
+      .mutation(({ ctx, input }) =>
+        decantService.cancelWorkOrder(requireDb(db), requireDeps(deps), ctx, input),
       ),
     list: staffProcedure
       .meta(READ)
