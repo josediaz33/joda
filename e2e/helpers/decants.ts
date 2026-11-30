@@ -18,21 +18,63 @@ export function orderRef(orderId: string): string {
   return `#${orderId.slice(0, 8)}`;
 }
 
-/** El pedido borrador que `pnpm dev:setup` siembra para colgarle órdenes del humo (scripts/dev/lib/database.mjs). */
-async function fixtureSaleId(owner: Api): Promise<string> {
+/** Marca de los pedidos que arma el humo: `drainSmokeDecantOrders` los reconoce por ella. */
+const SMOKE_SALE_NOTE = "Humo e2e: pedido de fraccionamiento";
+
+interface SaleOrderPage {
+  items: Array<{ id: string; code: string; channelId: string; notes: string | null }>;
+  nextCursor: string | null;
+}
+
+async function listSales(owner: Api, status?: string): Promise<SaleOrderPage["items"]> {
+  const items: SaleOrderPage["items"] = [];
   let cursor: string | undefined;
   do {
-    const page: {
-      items: Array<{ id: string; code: string }>;
-      nextCursor: string | null;
-    } = await owner.query("sales.order.list", { limit: 100, ...(cursor ? { cursor } : {}) });
-    const sale = page.items.find((item) => item.code === DECANT_FIXTURE_SALE_CODE);
-    if (sale) return sale.id;
+    const page: SaleOrderPage = await owner.query("sales.order.list", {
+      limit: 100,
+      ...(status ? { status } : {}),
+      ...(cursor ? { cursor } : {}),
+    });
+    items.push(...page.items);
     cursor = page.nextCursor ?? undefined;
   } while (cursor);
-  throw new Error(
-    `No existe el pedido ${DECANT_FIXTURE_SALE_CODE}: corré \`pnpm dev:setup\` (o \`pnpm dev:seed\`).`,
+  return items;
+}
+
+/**
+ * El canal del pedido borrador que `pnpm dev:setup` siembra (scripts/dev/lib/database.mjs):
+ * todavía no hay API de canales (WP-C17b), y crear un pedido pide uno.
+ */
+async function fixtureChannelId(owner: Api): Promise<string> {
+  const sale = (await listSales(owner, "draft")).find(
+    (item) => item.code === DECANT_FIXTURE_SALE_CODE,
   );
+  if (!sale) {
+    throw new Error(
+      `No existe el pedido ${DECANT_FIXTURE_SALE_CODE}: corré \`pnpm dev:setup\` (o \`pnpm dev:seed\`).`,
+    );
+  }
+  return sale.channelId;
+}
+
+/**
+ * Un pedido NUEVO en `awaiting_payment` con una línea del decant, y el id de esa línea. `plan`
+ * cuelga la orden de una línea de venta y el índice de B18 deja una orden activa por línea (una
+ * ejecutada la ocupa para siempre): cada corrida necesita su propia línea.
+ */
+async function createSmokeSaleLine(owner: Api, variantId: string): Promise<string> {
+  const draft: { id: string } = await owner.mutation("sales.order.create", {
+    channelId: await fixtureChannelId(owner),
+    notes: SMOKE_SALE_NOTE,
+    lines: [{ variantId, qty: "1" }],
+  });
+  const placed: { lines: Array<{ id: string }> } = await owner.mutation("sales.order.transition", {
+    id: draft.id,
+    toStatus: "awaiting_payment",
+  });
+  const line = placed.lines[0];
+  if (!line) throw new Error("El pedido del humo no tiene su línea.");
+  return line.id;
 }
 
 async function decantVariantId(owner: Api): Promise<string> {
@@ -70,19 +112,17 @@ function appCodeOf(error: unknown): string | null {
  * Planifica por la API una orden de fraccionamiento de 1 decant de 5 ml de Layton, colgada
  * del pedido del humo, y devuelve su id y el lote de granel de origen.
  *
- * ACOPLAMIENTO CON WP-C19 (#118, Bloque 1): es el ÚNICO lugar del humo que llama a
- * `inventory.decant.plan`, con `saleOrderId`. C19 lo cambia a `saleOrderLineId` (.strict():
- * 400), exige la venta en `awaiting_payment` o `paid` (el borrador sin líneas `DEV-FRACC-01`
- * deja de servir: también cambia la SIEMBRA de scripts/dev) y su índice por línea hace que una
- * orden ejecutada ocupe la línea (cada corrida necesitará una línea nueva). Ver WP-E07c.
+ * `inventory.decant.plan` recibe la línea de una venta en `awaiting_payment` o `paid` (WP-C19):
+ * el humo arma un pedido nuevo por corrida (`createSmokeSaleLine`).
  */
 export async function planSmokeDecantOrder(): Promise<{ orderId: string; sourceLotId: string }> {
   const owner = await apiAs("owner");
   let planned: { order: { id: string; sourceLotId: string } };
   try {
+    const targetVariantId = await decantVariantId(owner);
     planned = await owner.mutation("inventory.decant.plan", {
-      saleOrderId: await fixtureSaleId(owner),
-      targetVariantId: await decantVariantId(owner),
+      saleOrderLineId: await createSmokeSaleLine(owner, targetVariantId),
+      targetVariantId,
       qtyUnits: 1,
     });
   } catch (error) {
@@ -110,7 +150,12 @@ export async function planSmokeDecantOrder(): Promise<{ orderId: string; sourceL
  */
 export async function drainSmokeDecantOrders(): Promise<number> {
   const owner = await apiAs("owner");
-  const saleId = await fixtureSaleId(owner);
+  // Los pedidos del humo (también los de una corrida cortada), por su marca.
+  const smokeSaleIds = new Set(
+    (await listSales(owner, "awaiting_payment"))
+      .filter((sale) => sale.notes === SMOKE_SALE_NOTE)
+      .map((sale) => sale.id),
+  );
   const queue: { groups: Array<{ orders: QueueOrder[] }> } = await owner.query(
     "inventory.decant.list",
     {},
@@ -119,7 +164,7 @@ export async function drainSmokeDecantOrders(): Promise<number> {
   const failures: string[] = [];
   for (const group of queue.groups) {
     for (const order of group.orders) {
-      if (order.saleOrderId !== saleId) continue;
+      if (order.saleOrderId === null || !smokeSaleIds.has(order.saleOrderId)) continue;
       try {
         if (order.status === "pending") {
           await owner.mutation("inventory.decant.start", { workOrderId: order.id });
