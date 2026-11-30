@@ -149,11 +149,13 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C18d](wp/WP-C18d.md)          | v_stock_available cuenta el saldo de lotes que no se…    | C18b                     |
 | ☐      | [WP-C18e](wp/WP-C18e.md)          | Configurar el TTL de reservas por tenant desde la API y… | C18b, B21                |
 | ☑      | [WP-C19](wp/cerrados/WP-C19.md)   | Módulo ventas: confirmación con consumo, COGS y bloqueo… | C18b, C13, B11d, B18     |
-| ☐      | [WP-C19b](wp/WP-C19b.md)          | Ejecutar un decant completa el costo de su línea de…     | C19, C13                 |
+| ☑      | [WP-C19b](wp/cerrados/WP-C19b.md) | Ejecutar un decant completa el costo de su línea de…     | C19, C13                 |
 | ☐      | [WP-C19c](wp/WP-C19c.md)          | Venta de una variante con política manual                | C19                      |
 | ☐      | [WP-C19d](wp/WP-C19d.md)          | Confirmación: un solo lugar para el modo de bloqueo y…   | C19                      |
 | ☐      | [WP-C19e](wp/WP-C19e.md)          | Venta: integridad de la línea del movimiento y…          | C19                      |
 | ☐      | [WP-C19f](wp/WP-C19f.md)          | Confirmación: consultas en bucle, timeouts y humo…       | C19, E07c                |
+| ☐      | [WP-C19g](wp/WP-C19g.md)          | Ejecutar un decant antes del cobro: política y pedido…   | C19b, C13c               |
+| ☐      | [WP-C19h](wp/WP-C19h.md)          | Invariante de base: COGS del pedido = Σ de sus líneas    | C19b                     |
 | ☐      | [WP-C20](wp/WP-C20.md)            | Módulo ventas: señas y aplicación                        | C17, A09                 |
 | ☐      | [WP-C21](wp/WP-C21.md)            | Módulo ventas: anulación por reversión                   | C19                      |
 | ☐      | [WP-C22](wp/WP-C22.md)            | Módulo contabilidad: plan de cuentas, caja, arqueo       | C02                      |

@@ -136,8 +136,11 @@ export async function updateOrderStatus(
     placedAt?: Date;
     cancelledAt?: Date;
     confirmedAt?: Date;
-    /** El COGS del pedido: la suma del de sus líneas (WP-C19). */
-    cogsPyg?: bigint;
+    /**
+     * El COGS de lo que consume la confirmación: SE SUMA al del pedido (WP-C19b). Un decant
+     * bajo pedido planificado antes del cobro pudo ejecutarse ya y haber sumado su costo.
+     */
+    cogsPygToAdd?: bigint;
   },
 ): Promise<boolean> {
   const result = await tx.sale_orders.updateMany({
@@ -147,7 +150,7 @@ export async function updateOrderStatus(
       ...(data.placedAt && { placed_at: data.placedAt }),
       ...(data.cancelledAt && { cancelled_at: data.cancelledAt }),
       ...(data.confirmedAt && { confirmed_at: data.confirmedAt }),
-      ...(data.cogsPyg !== undefined && { cogs_pyg: data.cogsPyg }),
+      ...(data.cogsPygToAdd !== undefined && { cogs_pyg: { increment: data.cogsPygToAdd } }),
     },
   });
   return result.count === 1;

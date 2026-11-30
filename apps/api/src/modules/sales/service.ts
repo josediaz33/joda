@@ -850,7 +850,7 @@ async function confirmInTransaction(
   const updated = await repo.updateOrderStatus(tx, tenantId, input.id, before.status, {
     status: "paid",
     confirmedAt: now,
-    cogsPyg: orderCogs,
+    cogsPygToAdd: orderCogs,
   });
   if (!updated) throw toTRPCError(FORBIDDEN_ACTION);
   await repo.insertTransition(tx, {

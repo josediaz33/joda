@@ -220,6 +220,73 @@ export async function findWorkOrderForUpdate(
   return tx.decant_work_orders.findFirst({ where: { id: workOrderId } });
 }
 
+/**
+ * El pedido de la línea de venta de una orden, leído SIN bloquear (RN-RES-07: la fila
+ * del pedido se toma antes que la orden y que el stock, y para tomarla hay que saber
+ * cuál es). La línea de una orden no cambia después de planificarla, así que la
+ * lectura sin bloqueo es estable. `null` si la orden no existe, no se ve bajo RLS o
+ * no nació de una línea de venta (una orden sin línea no tiene costo que completar).
+ */
+export async function peekSaleOrderIdOfWorkOrder(
+  tx: TenantTx,
+  tenantId: string,
+  workOrderId: string,
+): Promise<string | null> {
+  const rows = await tx.$queryRaw<{ sale_order_id: string }[]>`
+    SELECT l.sale_order_id
+      FROM app.decant_work_orders w
+      JOIN app.sale_order_lines l ON l.id = w.sale_order_line_id AND l.tenant_id = w.tenant_id
+     WHERE w.id = ${workOrderId}::uuid AND w.tenant_id = ${tenantId}::uuid`;
+  return rows[0]?.sale_order_id ?? null;
+}
+
+/**
+ * Bloquea la fila del pedido (`FOR UPDATE`). Serializa la ejecución contra confirmar
+ * o cancelar el mismo pedido, que arrancan por esa fila (RN-RES-07), y es lo primero
+ * que toma la ejecución: antes que la orden de fraccionamiento y que el stock.
+ */
+export async function lockSaleOrder(
+  tx: TenantTx,
+  tenantId: string,
+  saleOrderId: string,
+): Promise<void> {
+  await tx.$queryRaw`
+    SELECT o.id FROM app.sale_orders o
+     WHERE o.id = ${saleOrderId}::uuid AND o.tenant_id = ${tenantId}::uuid
+       FOR UPDATE OF o`;
+}
+
+/**
+ * Suma el COGS de una ejecución al de su línea de venta y al de su pedido (RN-FRA-04,
+ * RN-COS-05). Se SUMA y no se pisa: la línea de un decant queda en cero al confirmar y
+ * el pedido ya trae el costo de sus otras líneas. Una fila que no se actualiza
+ * (línea ajena al pedido, otro tenant) es un error de integridad, no un caso de negocio.
+ * El monto no sale de acá: quien lo lee es quien ejecuta (`inventory.stock:read`).
+ */
+export async function addCogsToSaleLineAndOrder(
+  tx: TenantTx,
+  tenantId: string,
+  saleOrderId: string,
+  saleOrderLineId: string,
+  cogsPyg: bigint,
+): Promise<void> {
+  const lines = await tx.$executeRaw`
+    UPDATE app.sale_order_lines
+       SET cogs_pyg = cogs_pyg + ${cogsPyg}::bigint
+     WHERE id = ${saleOrderLineId}::uuid
+       AND sale_order_id = ${saleOrderId}::uuid
+       AND tenant_id = ${tenantId}::uuid`;
+  const orders = await tx.$executeRaw`
+    UPDATE app.sale_orders
+       SET cogs_pyg = cogs_pyg + ${cogsPyg}::bigint
+     WHERE id = ${saleOrderId}::uuid AND tenant_id = ${tenantId}::uuid`;
+  if (lines !== 1 || orders !== 1) {
+    throw new Error(
+      `no se pudo sumar el COGS de la ejecución a la línea ${saleOrderLineId} del pedido ${saleOrderId}`,
+    );
+  }
+}
+
 export interface InsertWorkOrderInput {
   readonly tenantId: string;
   readonly saleOrderId: string;
