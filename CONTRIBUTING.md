@@ -97,6 +97,8 @@ Ejemplos: `feat/inventory-lot-opening`, `fix/vat-rounding-last-line`, `db/add-ca
 
 Ramas cortas. Una rama que vive más de una semana genera conflictos que cuestan más que el trabajo.
 
+**Dónde se crea la rama.** La carpeta principal del repo queda siempre en `main` (ver §9): la rama se crea en un worktree propio, `git worktree add ../joda-wt/<bloque>-<wp> -b <rama> origin/main`, y el trabajo, la verificación y el push salen de ahí.
+
 ---
 
 ## 3. Commits
@@ -182,6 +184,10 @@ Todo PR necesita aprobación. La revisión mira, en este orden:
 
 Prettier decide el formato. **No se discute formato en revisiones.**
 
+**Quién revisa.** Un subagente revisor independiente (agente `revisor`, skill `revisar-pr`) en contexto limpio, sin el de quien escribió el código; aplica las siete preguntas de `docs/runbooks/prompts-playbook.md` §4.2 y solo reporta. Clasifica cada hallazgo como bloqueante, media o baja. Las correcciones las hace el mismo subagente de desarrollo que escribió el PR, y el revisor hace una ronda acotada a los commits nuevos. Máximo 3 rondas: si tras la tercera persiste un bloqueante, el WP queda BLOQUEADO y se reporta. Las bajas triviales se corrigen en el PR; el resto va al backlog como WP con ID propio. Qué rigor lleva cada paquete lo fija §6 del playbook.
+
+**Merge.** Lo hace quien orquesta, desde la carpeta principal y con `gh` (`gh pr merge <n> --merge`, sin `--delete-branch`), una vez que el CI está en verde y la revisión cerrada. Después se borran la rama remota, el worktree y los contenedores del PR, y se actualiza la carpeta principal con `git pull --ff-only`. `main` exige una aprobación y la única cuenta es la autora del PR: `--admin` solo si José lo autorizó de forma explícita para ese trabajo.
+
 ---
 
 ## 5. Definition of Done
@@ -260,10 +266,12 @@ La documentación vive con el código y se actualiza en el mismo PR. No hay "PR 
 
 ## 9. Trabajo con agentes
 
-Este repositorio está preparado para desarrollo asistido. Reglas específicas:
+Este repositorio se desarrolla solo con Claude: una carpeta principal en `main` y los worktrees de los subagentes. Las reglas de esa organización —carpeta principal compartida y modo bloque autónomo— están en `AGENTS.md` (§Cómo trabajar); el paso a paso y la plantilla de encargo, en `docs/runbooks/prompts-playbook.md` §8. Reglas específicas:
+
+- **La carpeta principal no se toca.** Queda en `main`; solo `git fetch` y `git pull --ff-only` entre un WP y el siguiente. Cada WP vive en su worktree `../joda-wt/<bloque>-<wp>`, con sus contenedores de nombre único, y quien lo crea es quien lo borra.
 
 - **Leé `CLAUDE.md` primero, y el documento que corresponda al área antes de tocarla.** La tabla de `CLAUDE.md` §Documentación dice cuál.
-- **Preguntá antes de inventar una regla de negocio.** Este dominio tiene reglas contraintuitivas: la merma tiene tres componentes, la seña es pasivo, el frasco abierto no se vende sellado, el IVA se extrae y no se agrega. Si `domain-rules.md` no la cubre, **preguntá**. Una regla inventada que parece razonable es peor que una pregunta.
+- **Preguntá antes de inventar una regla de negocio.** Este dominio tiene reglas contraintuitivas: la merma tiene tres componentes, la seña es pasivo, el frasco abierto no se vende sellado, el IVA se extrae y no se agrega. Si `domain-rules.md` no la cubre, **preguntá**. Una regla inventada que parece razonable es peor que una pregunta. En un bloque autónomo no se pregunta ni se frena: se elige la opción más restrictiva y fácil de revertir y se registra en `docs/decisiones-provisionales.md`.
 - **No refactorices lo que no pediste tocar.**
 - **No reabras un ADR en una sesión de trabajo.** Si una decisión parece equivocada, decilo y argumentá; se reemplaza con un ADR nuevo, no se ignora en silencio.
 - **Verificá antes de declarar terminado**, con la lista de `CLAUDE.md` §"Cómo verificar tu trabajo".
