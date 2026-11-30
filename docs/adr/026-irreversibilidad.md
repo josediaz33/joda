@@ -61,9 +61,9 @@ La de `inventory_balances` la mantiene un trigger. No es lógica de negocio ni u
 
 ADR-017 queda intacto, así que las citas a sus excepciones siguen siendo ciertas. Esta tabla las traduce al vocabulario de esta decisión.
 
-| En ADR-017 (y donde se cita)                                          | Acá                                                     |
-| --------------------------------------------------------------------- | ------------------------------------------------------- |
-| "Excepción anotada" — proyección de saldos (`0018`)                   | Proyección de saldos (más arriba)                       |
-| "Segunda excepción anotada" — WP-B14 (`docs/backlog.md`)              | Guarda del asiento contable (`data-model.md` §4.6)      |
-| "Tercera excepción anotada" — WP-B08c (`0023`, `docs/backlog.md`)     | Guarda del lote sellado terminal (`data-model.md` §4.6) |
-| Regla: "transiciones de máquinas de estado" no van a la base (`0020`) | Irreversibilidad en la base, matriz en el dominio       |
+| En ADR-017 (y donde se cita)                                                  | Acá                                                     |
+| ----------------------------------------------------------------------------- | ------------------------------------------------------- |
+| "Excepción anotada" — proyección de saldos (`0018`)                           | Proyección de saldos (más arriba)                       |
+| "Segunda excepción anotada" — WP-B14 (`docs/wp/cerrados/WP-B14.md`)           | Guarda del asiento contable (`data-model.md` §4.6)      |
+| "Tercera excepción anotada" — WP-B08c (`0023`, `docs/wp/cerrados/WP-B08c.md`) | Guarda del lote sellado terminal (`data-model.md` §4.6) |
+| Regla: "transiciones de máquinas de estado" no van a la base (`0020`)         | Irreversibilidad en la base, matriz en el dominio       |

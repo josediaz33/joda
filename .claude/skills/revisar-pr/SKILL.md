@@ -10,7 +10,7 @@ description: Usar cuando el usuario pide revisar un PR, revisar la rama de algui
 ## Cómo revisar
 
 1. Abrí `docs/runbooks/prompts-playbook.md` y leé §4.2 completo, tal como está escrito ahí.
-2. Identificá la rama a revisar (la que el usuario nombró, o preguntá si no la nombró).
+2. Identificá la rama a revisar (la que el usuario nombró, o preguntá si no la nombró). Del WP leé su fila (`grep "WP-<id>" docs/backlog.md`) y `docs/wp/WP-<id>.md`, y de los demás documentos solo las secciones que ese archivo o el PR citen (`grep -n`).
 3. Aplicá el prompt de §4.2 contra esa rama, palabra por palabra: las siete preguntas en el orden en que están, y la línea del circuito al final.
 
 **Importa que sea una mirada nueva y limpia, sin el sesgo de quien escribió el código:** un agente que acaba de escribir el código está sesgado a validarlo. Si esta sesión ya trabajó en la rama que va a revisar, decilo antes de arrancar — el sesgo no desaparece porque se lo nombre, pero al menos queda declarado.
@@ -19,4 +19,4 @@ description: Usar cuando el usuario pide revisar un PR, revisar la rama de algui
 
 ## El circuito, en la práctica
 
-Si esta skill corre dentro del subagente `revisor` (ver `.claude/agents/revisor.md`), el circuito de §4.2 además es mecánico, no solo una instrucción: el subagente no tiene `Edit` ni `Write` entre sus herramientas, así que no podría aplicar un arreglo aunque quisiera. Los hallazgos vuelven a la sesión de desarrollo, que es la que tiene la rama y el contexto de por qué cada cosa quedó como quedó.
+Si esta skill corre dentro del subagente `revisor` o `revisor-critico` (ver `.claude/agents/`), el circuito de §4.2 además es mecánico, no solo una instrucción: el subagente no tiene `Edit` ni `Write` entre sus herramientas, así que no podría aplicar un arreglo aunque quisiera. Los hallazgos vuelven a la sesión de desarrollo, que es la que tiene la rama y el contexto de por qué cada cosa quedó como quedó.
