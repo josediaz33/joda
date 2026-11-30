@@ -45,13 +45,13 @@ export const findSerialUnits = (tx: TenantTx, tenantId: string, ids: string[]) =
 
 /**
  * Órdenes de fraccionamiento del pedido que no están canceladas: pendientes, en
- * curso o ejecutadas. Cancelar el pedido las dejaría colgadas de una venta que
- * ya no va a ocurrir (RN-EST-03; WP-C13c es quien las cancela).
+ * curso o ejecutadas. Anular el pedido (`sales.order.refund`) las rechaza mientras
+ * existan (caso borde 13; lo implementa WP-C21b). Cancelar el pedido ya no usa este
+ * conteo: cancela las abiertas y rechaza solo las ejecutadas (WP-C13c).
  *
  * Se lee bajo RLS: hoy `decant_work_orders` solo tiene la política de tenant y el
  * vendedor la ve. Si una política futura la restringe por permiso, este conteo
- * daría 0 para él y la cancelación pasaría en silencio; la prueba de
- * `sales.integration.test.ts` que cancela como vendedor es la red.
+ * daría 0 para él y la anulación pasaría en silencio.
  */
 export const countNonCancelledDecantOrders = (
   tx: TenantTx,

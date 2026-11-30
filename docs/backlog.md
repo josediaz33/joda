@@ -128,7 +128,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-C12](wp/cerrados/WP-C12.md)   | Módulo inventario: unidades serializadas                 | C10                      |
 | ☑      | [WP-C13](wp/cerrados/WP-C13.md)   | Módulo fraccionamiento: planificación, órdenes,…         | C11, A07, B11d           |
 | ☐      | [WP-C13b](wp/WP-C13b.md)          | Fraccionamiento para stock                               | C13                      |
-| ☐      | [WP-C13c](wp/WP-C13c.md)          | Cancelar una orden de fraccionamiento                    | C13                      |
+| ☑      | [WP-C13c](wp/cerrados/WP-C13c.md) | Cancelar una orden de fraccionamiento                    | C13                      |
 | ☐      | [WP-C13d](wp/WP-C13d.md)          | Disponibilidad de una variante bajo pedido por API       | C13, A07                 |
 | ☐      | [WP-C13e](wp/WP-C13e.md)          | Residuo no recuperable al agotar un frasco               | C13, A07                 |
 | ☐      | [WP-C13f](wp/WP-C13f.md)          | Fraccionamiento: consumir un insumo de varios lotes      | C13, A06                 |
