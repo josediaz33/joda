@@ -871,6 +871,15 @@ export async function executeWorkOrder(
     const order = await repo.findWorkOrderForUpdate(tx, input.workOrderId);
     if (!order) throw toTRPCError(NOT_FOUND_ERROR);
 
+    // Guarda DEFENSIVA (no hay camino conocido que la dispare): una orden con línea de venta
+    // cuyo pedido no se pudo leer jamás se ejecuta sin sumar su costo a la venta. Ejecutar
+    // en silencio dejaría el COGS del pedido corto y sin rastro.
+    if (order.sale_order_line_id !== null && saleOrderId === null) {
+      throw new Error(
+        `la orden ${order.id} tiene la línea de venta ${order.sale_order_line_id} y no se pudo leer su pedido`,
+      );
+    }
+
     const transition = transitionDecantWorkOrder(order.status, "done");
     if (!transition.ok) throw toTRPCError(invalidTransitionError(order.status, "done"));
 
@@ -1019,7 +1028,8 @@ export async function executeWorkOrder(
 
     // RN-FRA-04 · el costo de un decant bajo pedido se asienta ahora (la confirmación
     // dejó su línea en cero, RN-VTA-07): se suma al de la línea y al del pedido en la
-    // misma transacción. Una orden sin línea de venta no tiene a quién sumárselo.
+    // misma transacción. Una orden sin línea de venta no tiene a quién sumárselo (la guarda
+    // de arriba ya rechazó la que tiene línea y no pedido: `saleOrderId` no es null acá si hay línea).
     if (saleOrderId !== null && order.sale_order_line_id !== null) {
       await repo.addCogsToSaleLineAndOrder(
         tx,

@@ -154,6 +154,8 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C19d](wp/WP-C19d.md)          | Confirmación: un solo lugar para el modo de bloqueo y…   | C19                      |
 | ☐      | [WP-C19e](wp/WP-C19e.md)          | Venta: integridad de la línea del movimiento y…          | C19                      |
 | ☐      | [WP-C19f](wp/WP-C19f.md)          | Confirmación: consultas en bucle, timeouts y humo…       | C19, E07c                |
+| ☐      | [WP-C19g](wp/WP-C19g.md)          | Ejecutar un decant antes del cobro: política y pedido…   | C19b, C13c               |
+| ☐      | [WP-C19h](wp/WP-C19h.md)          | Invariante de base: COGS del pedido = Σ de sus líneas    | C19b                     |
 | ☐      | [WP-C20](wp/WP-C20.md)            | Módulo ventas: señas y aplicación                        | C17, A09                 |
 | ☐      | [WP-C21](wp/WP-C21.md)            | Módulo ventas: anulación por reversión                   | C19                      |
 | ☐      | [WP-C22](wp/WP-C22.md)            | Módulo contabilidad: plan de cuentas, caja, arqueo       | C02                      |

@@ -16,8 +16,8 @@ C19 deja la línea de un decant bajo pedido con `cogs_pyg` en cero (costo pendie
 
 - **Orden de bloqueo (RN-RES-07):** la ejecución toma primero el pedido de la línea (lo lee sin bloquear, luego `FOR UPDATE`), después la orden y después variantes y lotes: el mismo arranque que confirmar y planificar. Sin eso, ejecutar y confirmar el mismo pedido se interbloquean (mutación probada).
 - **Se suma, no se pisa:** `updateOrderStatus` de la confirmación ahora hace `cogs_pyg = cogs_pyg + …`, para que un decant ejecutado antes del cobro no pierda su costo.
-- **Sin costos hacia quien no los lee:** el vendedor no ejecuta (sin `inventory.stock:read`: 404, sin escribir nada ni nombrar montos); la respuesta de la ejecución no cambia; la auditoría suma solo `saleOrderId`/`saleOrderLineId`.
-- **Decisiones provisionales** (`docs/decisiones-provisionales.md`): ejecutar con la venta sin cobrar sigue permitido; una orden sin línea ejecuta y no toca ventas.
-- **Pruebas:** pedido mixto (Σ líneas = pedido = Σ capas, `v_balance_drift` en cero), doble ejecución, reintento con `Idempotency-Key`, ejecutar antes de cobrar, rechazo del vendedor, orden sin línea, y ejecutar/confirmar a la vez en los dos órdenes de llegada.
+- **Sin costos hacia quien no los lee:** el vendedor no ejecuta (el router le da 403, tiene `decant:plan`; si llegara al servicio, 404 por la RLS de lotes, sin escribir nada ni nombrar montos); la respuesta de la ejecución no cambia; la auditoría suma solo `saleOrderId`/`saleOrderLineId`.
+- **Decisiones provisionales** (`docs/decisiones-provisionales.md`): ejecutar con la venta sin cobrar es conducta de C13 y sigue igual (política y pedido trabado: WP-C19g); una orden sin línea ejecuta y su costo no llega a ninguna venta. Invariante de base: WP-C19h.
+- **Pruebas:** pedido mixto (Σ líneas = pedido = Σ capas, `v_balance_drift` en cero), doble ejecución, reintento con `Idempotency-Key`, ejecutar antes de cobrar, rechazo del vendedor, orden sin línea, ejecución como depósito (rol real) y ejecutar/confirmar a la vez en los dos órdenes de llegada. Guarda defensiva: una orden con línea y sin pedido legible no se ejecuta.
 
 **PRs:** #124

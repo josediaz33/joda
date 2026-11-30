@@ -1335,6 +1335,10 @@ describe(
           await expectEverythingAdds(scenario.order.id);
         });
 
+        // Las dos variantes corren sin interbloqueo y con el costo cerrado, pero SOLO la de
+        // «la confirmación llega primero» discrimina la guarda de `lockSaleOrder`: sin ella,
+        // la confirmación retiene el pedido y espera las variantes que la ejecución ya tomó
+        // (mutación comprobada). La otra variante es la contraprueba del orden inverso.
         for (const [title, executeFirst] of [
           ["la ejecución llega primero y la confirmación después", true],
           ["la confirmación llega primero y la ejecución después", false],
