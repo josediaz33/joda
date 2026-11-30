@@ -31,10 +31,12 @@ const OWNER = "c1900000-0000-4000-a000-0000000000a1";
 const SELLER = "c1900000-0000-4000-a000-0000000000a2";
 const READER = "c1900000-0000-4000-a000-0000000000a3";
 const OTHER_OWNER = "c1900000-0000-4000-a000-0000000000a4";
+const WRITER = "c1900000-0000-4000-a000-0000000000a5";
 const OWNER_SESSION = "c1900000-0000-4000-a000-0000000000b1";
 const SELLER_SESSION = "c1900000-0000-4000-a000-0000000000b2";
 const READER_SESSION = "c1900000-0000-4000-a000-0000000000b3";
 const OTHER_SESSION = "c1900000-0000-4000-a000-0000000000b4";
+const WRITER_SESSION = "c1900000-0000-4000-a000-0000000000b5";
 const CHANNEL = "c1900000-0000-4000-a000-0000000000c1";
 const OTHER_CHANNEL = "c1900000-0000-4000-a000-0000000000c2";
 
@@ -58,6 +60,7 @@ const ctxOf = (userId: string, sessionId: string, tenantId = TENANT): sales.Sale
 });
 const ownerCtx = ctxOf(OWNER, OWNER_SESSION);
 const sellerCtx = ctxOf(SELLER, SELLER_SESSION);
+const writerCtx = ctxOf(WRITER, WRITER_SESSION);
 const otherCtx = ctxOf(OTHER_OWNER, OTHER_SESSION, OTHER_TENANT);
 
 interface Rejection {
@@ -532,6 +535,27 @@ describe(
       await q(
         "INSERT INTO app.staff_sessions (id, tenant_id, staff_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')",
         [READER_SESSION, TENANT, READER],
+      );
+      // Un rol con SOLO sales.order:write: vende, pero no planifica decants (inventory.decant:plan).
+      const writer = await q<{ id: string }>(
+        "INSERT INTO app.roles (tenant_id, code, name) VALUES ($1, 'c19_writer', 'Solo escribe ventas') RETURNING id",
+        [TENANT],
+      );
+      await q(
+        "INSERT INTO app.role_permissions (tenant_id, role_id, permission_code) VALUES ($1, $2, 'sales.order:write')",
+        [TENANT, writer.rows[0]!.id],
+      );
+      await q(
+        "INSERT INTO app.staff_users (id, tenant_id, auth_subject, email, full_name) VALUES ($1, $2, 'c19-writer', 'c19-writer@test.local', 'Escribe ventas')",
+        [WRITER, TENANT],
+      );
+      await q(
+        "INSERT INTO app.staff_user_roles (tenant_id, staff_user_id, role_id) VALUES ($1, $2, $3)",
+        [TENANT, WRITER, writer.rows[0]!.id],
+      );
+      await q(
+        "INSERT INTO app.staff_sessions (id, tenant_id, staff_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')",
+        [WRITER_SESSION, TENANT, WRITER],
       );
       await q(
         "INSERT INTO app.sales_channels (id, tenant_id, code, name) VALUES ($1, $2, 'presencial', 'Mostrador'), ($3, $4, 'presencial', 'Mostrador')",
@@ -1087,6 +1111,35 @@ describe(
           [order.id],
         );
         expect(orders.rows[0]!.n).toBe(0);
+      });
+
+      it("confirmar un pedido con un decant exige además inventory.decant:plan: con solo sales.order:write falla cerrado y no deja efectos parciales", async () => {
+        const scenario = await decantScenario(100);
+        const sealed = await seedVariant();
+        const sealedLot = await seedLot(sealed, 5, 2_000);
+        const order = await awaiting([
+          { variantId: sealed, qty: "1" },
+          { variantId: scenario.target, qty: "1" },
+        ]);
+        const before = await totalMovements();
+        const reservations = await openReservations(order.id);
+
+        const rejected = await rejection(confirm(order.id, writerCtx));
+
+        expect(rejected.httpStatus).toBe(403);
+        expect(await totalMovements()).toBe(before);
+        expect(await onHand(sealedLot)).toBe("5.000");
+        expect((await orderRow(order.id)).status).toBe("awaiting_payment");
+        expect(await openReservations(order.id)).toBe(reservations);
+        const orders = await q<{ n: number }>(
+          "SELECT count(*)::int AS n FROM app.decant_work_orders WHERE sale_order_id = $1",
+          [order.id],
+        );
+        expect(orders.rows[0]!.n).toBe(0);
+        expect(await lineCogs(order.id)).toEqual(["0", "0"]);
+        // Sin el decant, el mismo rol sí confirma: el rechazo es del permiso de planificar.
+        const plain = await awaiting([{ variantId: sealed, qty: "1" }]);
+        expect((await confirm(plain.id, writerCtx)).status).toBe("paid");
       });
 
       it("una línea que ya tiene su orden (la planificó `plan` antes) no se duplica al confirmar", async () => {

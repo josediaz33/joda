@@ -291,3 +291,14 @@ export async function listLinesWithActiveDecantOrder(
     rows.flatMap((row) => (row.sale_order_line_id === null ? [] : [row.sale_order_line_id])),
   );
 }
+
+/**
+ * Si la sesión tiene el permiso, con la misma función que usan las políticas y las funciones
+ * `SECURITY DEFINER` (`app.has_permission`: exige además una sesión de personal viva). Sirve para
+ * fallar ANTES de escribir cuando un paso posterior de la transacción pide otro permiso.
+ */
+export async function sessionHasPermission(tx: TenantTx, code: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ allowed: boolean }[]>`
+    SELECT app.has_permission(${code}) AS allowed`;
+  return rows[0]?.allowed === true;
+}

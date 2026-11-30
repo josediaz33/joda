@@ -301,7 +301,7 @@ Confirmar el pago elige de qué lotes sale la mercadería (RN-LOT-05) y a qué c
 
 - **El costo no sale de la API.** Ni en la respuesta de `sales.order.confirm`, ni en un mensaje de error, ni en `audit_log.after`, ni en `idempotency_keys.response`: el vendedor lee las dos últimas (WP-B11g). Hay una prueba de cada una.
 - **El movimiento `sale` y su capa se escriben sin `RETURNING`** y con `currval(pg_get_serial_sequence('app.inventory_movements', 'id'))` (0037), y **fuera de todo `SAVEPOINT`** (0039): `insertSaleMovementWithLayer`.
-- **`sales.order:write` basta:** es el permiso del movimiento `sale` (0034), de las reservas `order_pending_payment` (0041) y de la función. No se suma ninguno.
+- **`sales.order:write` basta para vender; un pedido con un decant bajo pedido exige además `inventory.decant:plan`.** `sales.order:write` es el permiso del movimiento `sale` (0034), de las reservas `order_pending_payment` (0041) y de `list_sale_allocation_lots`. La línea de un decant crea su orden de fraccionamiento en la misma transacción (`createPlannedWorkOrder`), y eso pide `inventory.decant:plan` (`list_decant_plan_lots`, 0039; las reservas `decant_hold`, 0041). Quien tiene solo `sales.order:write` confirma los pedidos sin decants; con un decant en el pedido, `sales.order.confirm` responde 403 antes de escribir nada (comprueba `app.has_permission('inventory.decant:plan')` al empezar) y el pedido no cambia. El `vendedor` tiene los dos por seed. No se suma ningún permiso ni se debilita ninguno.
 - **Lo que no cierra:** `sale_orders.cogs_pyg` y `sale_order_lines.cogs_pyg` siguen legibles por tenant (WP-B11g); la API no los devuelve.
 
 #### Planificar un decant sin leer lotes (H1 de WP-C13; decisión de José, 2026-10-07; implementado por WP-B18, `0039`)

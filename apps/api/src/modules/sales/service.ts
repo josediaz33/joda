@@ -636,6 +636,13 @@ async function confirmInTransaction(
   const decantLines = lines.filter(isDecantOnDemand);
   const consumeLines = lines.filter((line) => !isDecantOnDemand(line));
 
+  // Un decant bajo pedido planifica su orden en esta transacción y eso pide `inventory.decant:plan`
+  // además de `sales.order:write` (0039, 0041). Se comprueba ANTES de escribir nada: sin el permiso,
+  // 403 limpio y el pedido no cambia, en vez de un error de la base a mitad de la transacción.
+  if (decantLines.length > 0 && !(await repo.sessionHasPermission(tx, "inventory.decant:plan"))) {
+    throw toTRPCError(FORBIDDEN_ACTION);
+  }
+
   for (const line of consumeLines) {
     const variant = variantOf(line);
     if (variant.variant_type === "decant") {
@@ -785,8 +792,9 @@ async function confirmInTransaction(
     }
 
     // Escritura: leer, decidir, escribir. Una salida y una capa por capa de costo.
-    for (const [index, consumed] of plan.value.lines.entries()) {
-      const line = consumeLines[index]!;
+    const lineById = new Map(consumeLines.map((line) => [line.id, line]));
+    for (const consumed of plan.value.lines) {
+      const line = lineById.get(consumed.lineId)!;
       const variant = variantOf(line);
       for (const layer of consumed.layers) {
         await inventoryRepo.insertSaleMovementWithLayer(tx, {

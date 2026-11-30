@@ -4386,7 +4386,7 @@ SELECT pg_temp.expect_true(170,
 -- (0037). 173 mira la forma de la función; 174 a 176 la ejercen como
 -- `joda_api`. Que la función toma el bloqueo de los lotes no se puede probar
 -- acá (los bloques corren en subtransacciones y un solo hilo): lo prueba
--- `sales.integration.test.ts` con dos conexiones.
+-- `apps/api/src/modules/sales/confirm.integration.test.ts` con dos conexiones.
 -- ─────────────────────────────────────────────────────────────────────
 
 -- 171 ─ Un movimiento no puede llevar la unidad serializada de OTRA variante.
