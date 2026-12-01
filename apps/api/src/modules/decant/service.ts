@@ -1134,13 +1134,21 @@ async function closeBulkLotIfAtResidue(
   workOrderId: string,
 ): Promise<DepletionResult> {
   const unusableResidue = await repo.findUnusableResidueMl(tx, bulk.product_variants.product_id);
-  // Un granel que no es de un perfume no tiene fondo (la base lo impide: el origen es de un
-  // perfume): sin dato no se inventa uno.
+  // Sin `perfume_details` no hay umbral. `plan` ya rechaza un producto que no es perfume
+  // (PRODUCT_NOT_PERFUME), así que es un dato roto y no un caso de negocio: sin dato no se
+  // inventa uno y el frasco queda como estaba.
   if (unusableResidue === null) return { depleted: false, writeOffMovementId: null };
 
   // El saldo de DESPUÉS de los movimientos de esta ejecución, leído de la proyección del ledger.
   const [fresh] = await repo.findLotsWithVariant(tx, [bulk.id]);
-  const remaining = Quantity.ml(fresh?.inventory_balances?.on_hand.toNumber() ?? 0);
+  if (!fresh?.inventory_balances) {
+    // El lote se bloqueó y se movió en esta misma transacción: sin saldo no hay con qué decidir, y
+    // tomarlo por 0 cerraría el frasco sin movimiento. Se revierte todo.
+    throw new Error(
+      `no se pudo releer el saldo del granel ${bulk.id} al ejecutar la orden ${workOrderId}`,
+    );
+  }
+  const remaining = Quantity.ml(fresh.inventory_balances.on_hand.toNumber());
   const decision = evaluateBulkLotDepletion({
     lotId: bulk.id,
     remaining,

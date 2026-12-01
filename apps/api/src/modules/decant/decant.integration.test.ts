@@ -3246,7 +3246,8 @@ describe(
              FROM app.movement_cost_allocations a WHERE a.lot_id = $1`,
           [bulkLotId],
         );
-        expect(layers.rows[0]).toEqual({ total: String(119_720 + 2_394 + 27_536), ml: "12.500" });
+        // 119.720 (líquido) + 2.394 (merma real) + 27.536 (fondo) = 149.650.
+        expect(layers.rows[0]).toEqual({ total: "149650", ml: "12.500" });
       });
 
       it("deja el rastro: la ejecución lo dice y el cierre del lote tiene su propia entrada de auditoría", async () => {
@@ -3348,9 +3349,13 @@ describe(
       it("un frasco agotado ya no se ofrece: planificar otro decant no lo encuentra", async () => {
         const scenario = await createScenario();
         await setUnusableResidue(scenario, 2.5);
-        await seedBulkLot(scenario.bulkVariantId, { qty: 12.5, unitCostPyg: 11_972 });
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
         await seedSupplies(scenario);
         await executeOk(await plannedAndStarted(scenario), 0.2);
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
 
         const response = await plan(scenario);
 
@@ -3434,6 +3439,28 @@ describe(
         );
         expect(await residueWriteOffsOf(bulkLotId)).toHaveLength(1);
         expect(await onHand(bulkLotId)).toBe("0.000");
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
+      });
+
+      it("un producto sin perfume_details no tiene umbral: la ejecución sigue y el frasco no se cierra ni se da de baja nada", async () => {
+        const scenario = await createScenario();
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+        await testDb.superuserClient.query(
+          `DELETE FROM app.perfume_details WHERE product_id = $1`,
+          [scenario.productId],
+        );
+
+        const executed = await executeOk(orderId, 0.2);
+
+        expect(executed.bulkLotDepleted).toBe(false);
+        expect(executed.residueWriteOff).toBeNull();
+        expect(await lotStatus(bulkLotId)).toBe("open_for_decant");
+        expect(await residueWriteOffsOf(bulkLotId)).toEqual([]);
       });
 
       it("el depósito (decant:execute + stock:read, sin permisos de ajuste ni de venta) ejecuta y cierra el frasco: la base le permite el waste, su capa y el estado del lote", async () => {
