@@ -454,3 +454,68 @@ export async function markWorkOrderCancelled(
   if (!row) throw new Error(`la orden ${workOrderId} cancelada no se pudo releer`);
   return row;
 }
+
+// ---------------------------------------------------------------------
+// Fondo no recuperable al agotar un frasco — WP-C13e, RN-LOT-04.
+// ---------------------------------------------------------------------
+/** `perfume_details.unusable_residue_ml` del producto, o `null` si no es un perfume. */
+export async function findUnusableResidueMl(
+  tx: TenantTx,
+  productId: string,
+): Promise<number | null> {
+  const details = await tx.perfume_details.findFirst({
+    where: { product_id: productId },
+    select: { unusable_residue_ml: true },
+  });
+  return details ? details.unusable_residue_ml.toNumber() : null;
+}
+
+/** `reference_type` de la merma del fondo: el lote, no la orden (RN-FRA-04: la orden solo referencia lo que es su COGS). */
+export const LOT_DEPLETION_REFERENCE = "lot_depletion";
+
+export interface InsertResidueWriteOffInput {
+  readonly tenantId: string;
+  readonly lotId: string;
+  readonly variantId: string;
+  /** Negativo (una salida), en ml. */
+  readonly qty: number;
+  readonly totalCostPyg: bigint;
+  readonly createdBy: string;
+  readonly note: string;
+}
+
+/** El movimiento `waste` del fondo del frasco: append-only, atado al lote (no a la orden que lo agotó). */
+export async function insertResidueWriteOff(
+  tx: TenantTx,
+  input: InsertResidueWriteOffInput,
+): Promise<bigint> {
+  const row = await tx.inventory_movements.create({
+    data: {
+      tenant_id: input.tenantId,
+      lot_id: input.lotId,
+      variant_id: input.variantId,
+      qty: input.qty,
+      uom: "ml",
+      movement_type: "waste",
+      total_cost_pyg: input.totalCostPyg,
+      reference_type: LOT_DEPLETION_REFERENCE,
+      reference_id: input.lotId,
+      created_by: input.createdBy,
+      note: input.note,
+    },
+    select: { id: true },
+  });
+  return row.id;
+}
+
+/**
+ * Cierra el frasco: `open_for_decant` → `depleted`. Condicionado al estado, no solo al id:
+ * si alguien ya lo cambió (no hay camino conocido), no se pisa en silencio.
+ */
+export async function markBulkLotDepleted(tx: TenantTx, lotId: string): Promise<boolean> {
+  const updated = await tx.inventory_lots.updateMany({
+    where: { id: lotId, status: "open_for_decant" },
+    data: { status: "depleted" },
+  });
+  return updated.count === 1;
+}

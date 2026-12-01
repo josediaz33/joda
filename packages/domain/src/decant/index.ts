@@ -6,5 +6,6 @@
 export * from "./planning.js";
 export * from "./execution.js";
 export * from "./waste.js";
+export * from "./depletion.js";
 export * from "./availability.js";
 export * from "./workOrder.js";

@@ -130,11 +130,12 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C13b](wp/WP-C13b.md)          | Fraccionamiento para stock                               | C13                      |
 | ☑      | [WP-C13c](wp/cerrados/WP-C13c.md) | Cancelar una orden de fraccionamiento                    | C13                      |
 | ☑      | [WP-C13d](wp/cerrados/WP-C13d.md) | Disponibilidad de una variante bajo pedido por API       | C13, A07                 |
-| ☐      | [WP-C13e](wp/WP-C13e.md)          | Residuo no recuperable al agotar un frasco               | C13, A07                 |
+| ☑      | [WP-C13e](wp/cerrados/WP-C13e.md) | Residuo no recuperable al agotar un frasco               | C13, A07                 |
 | ☐      | [WP-C13f](wp/WP-C13f.md)          | Fraccionamiento: consumir un insumo de varios lotes      | C13, A06                 |
 | ☐      | [WP-C13g](wp/WP-C13g.md)          | Seguimiento de la 3.ª revisión cruzada de C13            | C13                      |
 | ☐      | [WP-C13h](wp/WP-C13h.md)          | inventory.decant.list: producto, variante y venta de…    | C13                      |
 | ☐      | [WP-C13i](wp/WP-C13i.md)          | Venta cobrada cuya orden de fraccionamiento se cancela   | C13c                     |
+| ☐      | [WP-C13j](wp/WP-C13j.md)          | Residuo del frasco: evaluarlo al ajustar y al cancelar   | C13e                     |
 | ☑      | [WP-C14](wp/cerrados/WP-C14.md)   | Módulo compras: proveedores, órdenes, máquina de estados | C02, A08                 |
 | ☐      | [WP-C15](wp/WP-C15.md)            | Módulo compras: recepciones con prorrateo y generación…  | C14, A05, B11d           |
 | ☑      | [WP-C16](wp/cerrados/WP-C16.md)   | Módulo sourcing: escenarios y comparación                | C14, A05                 |
@@ -249,8 +250,9 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-E07](wp/cerrados/WP-E07.md)   | Módulo fraccionamiento en el admin                       | C13, E04      |
 | ☐      | [WP-E07b](wp/WP-E07b.md)          | Cola de fraccionamiento: acción «Cancelar» y filtro por… | E07, C13c     |
 | ☑      | [WP-E07c](wp/cerrados/WP-E07c.md) | Humo de fraccionamiento sobre el contrato de C19         | C19           |
-| ☐      | [WP-E07e](wp/WP-E07e.md)          | Humo de fraccionamiento repetible: el drenaje cancela    | E07c, C13c    |
 | ☐      | [WP-E07d](wp/WP-E07d.md)          | Confirmación o tope ante merma real alta                 | E07           |
+| ☐      | [WP-E07e](wp/WP-E07e.md)          | Humo de fraccionamiento repetible: el drenaje cancela    | E07c, C13c    |
+| ☐      | [WP-E07f](wp/WP-E07f.md)          | Mostrar en el admin que la ejecución cerró el frasco     | E07, C13e     |
 | ☐      | [WP-E08](wp/WP-E08.md)            | Módulo ventas en el admin                                | C17–C21, E04  |
 | ☐      | [WP-E09](wp/WP-E09.md)            | Módulo compras y sourcing en el admin                    | C14–C16, E04  |
 | ☐      | [WP-E10](wp/WP-E10.md)            | Módulo contabilidad y caja en el admin                   | C22, E04      |
