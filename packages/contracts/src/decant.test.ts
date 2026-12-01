@@ -1,14 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
   executeDecantInput,
+  adminDecantAvailabilitySchema,
   adminDecantWorkOrderSchema,
   cancelDecantInput,
   cancelDecantOutput,
+  decantAvailabilityInput,
   decantBomLineSchema,
   executeDecantOutput,
   listDecantOrdersInput,
   planDecantInput,
   planDecantOutput,
+  publicDecantAvailabilitySchema,
   startDecantInput,
 } from "./decant.js";
 
@@ -244,5 +247,60 @@ describe("RN-EST-03 · cancelDecantInput y cancelDecantOutput — cancelar una o
       cancelDecantOutput.parse({ order, reservationsReleased: 4, cogsPyg: "1" }),
     ).toThrow();
     expect(() => cancelDecantOutput.parse({ order, reservationsReleased: -1 })).toThrow();
+  });
+});
+
+describe("RN-FRA-06 · disponibilidad bajo pedido: el esquema público es solo el estado (WP-C13d)", () => {
+  const FORBIDDEN = ["cogs", "cost", "landed", "supplier", "margin", "fxrate"];
+  const normalized = (shape: Record<string, unknown>) =>
+    Object.keys(shape).map((key) => key.toLowerCase().replaceAll("_", ""));
+
+  it("decantAvailabilityInput pide solo la variante y es estricto", () => {
+    expect(() => decantAvailabilityInput.parse({ variantId: VARIANT_ID })).not.toThrow();
+    expect(() => decantAvailabilityInput.parse({})).toThrow();
+    expect(() => decantAvailabilityInput.parse({ variantId: VARIANT_ID, lotId: LOT_ID })).toThrow();
+  });
+
+  it.each([
+    ["publicDecantAvailabilitySchema", publicDecantAvailabilitySchema.shape],
+    ["adminDecantAvailabilitySchema", adminDecantAvailabilitySchema.shape],
+  ])("%s no tiene ninguna clave prohibida", (_name, shape) => {
+    expect(normalized(shape).filter((key) => FORBIDDEN.some((word) => key.includes(word)))).toEqual(
+      [],
+    );
+  });
+
+  it("el esquema público tiene SOLO variantId y state: ninguna cantidad, ni ml, ni qué insumo limita", () => {
+    expect(Object.keys(publicDecantAvailabilitySchema.shape).sort()).toEqual([
+      "state",
+      "variantId",
+    ]);
+  });
+
+  it("el público rechaza la cantidad exacta aunque venga junto al estado (.strict())", () => {
+    const publicOutput = { variantId: VARIANT_ID, state: "last_units" };
+    expect(() => publicDecantAvailabilitySchema.parse(publicOutput)).not.toThrow();
+    expect(() =>
+      publicDecantAvailabilitySchema.parse({ ...publicOutput, availableUnits: 2 }),
+    ).toThrow();
+    expect(() => publicDecantAvailabilitySchema.parse({ ...publicOutput, state: "2" })).toThrow();
+  });
+
+  it("el del personal acepta la cuenta completa y rechaza un campo de costo", () => {
+    const output = {
+      variantId: VARIANT_ID,
+      availableUnits: 11,
+      state: "available",
+      byLiquid: 11,
+      bySupplies: 99,
+      limitedBy: "liquid",
+      bulkAvailableMl: 114.65,
+    };
+    expect(() => adminDecantAvailabilitySchema.parse(output)).not.toThrow();
+    expect(() =>
+      adminDecantAvailabilitySchema.parse({ ...output, bySupplies: null }),
+    ).not.toThrow();
+    expect(() => adminDecantAvailabilitySchema.parse({ ...output, unitCostPyg: "1" })).toThrow();
+    expect(() => adminDecantAvailabilitySchema.parse({ ...output, availableUnits: 1.5 })).toThrow();
   });
 });

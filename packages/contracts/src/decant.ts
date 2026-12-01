@@ -201,3 +201,41 @@ export const listDecantOrdersOutput = z
   .object({ groups: z.array(decantQueueGroupSchema) })
   .strict();
 export type ListDecantOrdersOutput = z.infer<typeof listDecantOrdersOutput>;
+
+// ---------------------------------------------------------------------
+// Disponibilidad bajo pedido — RF-FRA-08, RN-FRA-06 (WP-C13d). Dos esquemas
+// distintos, no uno con campos opcionales (.claude/rules/contracts.md):
+// el del personal trae la cuenta y qué la limita; el público, solo el estado.
+// ---------------------------------------------------------------------
+export const decantAvailabilityStateSchema = z.enum(["available", "last_units", "out_of_stock"]);
+export type DecantAvailabilityState = z.infer<typeof decantAvailabilityStateSchema>;
+
+export const decantAvailabilityInput = z.object({ variantId: idSchema }).strict();
+export type DecantAvailabilityQuery = z.infer<typeof decantAvailabilityInput>;
+
+// Para quien vende y fracciona (`inventory.decant:plan`): cuántos decants se pueden
+// prometer y por qué no más. Sin costos ni proveedores: lo lee el vendedor, que no
+// tiene `inventory.stock:read`.
+export const adminDecantAvailabilitySchema = z
+  .object({
+    variantId: idSchema,
+    // `mín(byLiquid, bySupplies)` (RN-FRA-06): lo que una sola orden puede pedir hoy.
+    availableUnits: z.number().int().nonnegative(),
+    state: decantAvailabilityStateSchema,
+    // Lo que da el líquido del frasco abierto con más libre, y lo que dan los insumos
+    // del BOM (`null` si la variante no tiene BOM).
+    byLiquid: z.number().int().nonnegative(),
+    bySupplies: z.number().int().nonnegative().nullable(),
+    limitedBy: z.enum(["liquid", "supplies"]),
+    // Granel que se contó: el del frasco con más libre (no la suma de los abiertos).
+    bulkAvailableMl: z.number().nonnegative(),
+  })
+  .strict();
+export type AdminDecantAvailability = z.infer<typeof adminDecantAvailabilitySchema>;
+
+// Lo que puede ver el público: el estado y nada más. Nunca la cantidad (AGENTS.md, «el
+// stock se muestra como estado»), ni los ml de granel, ni qué insumo limita.
+export const publicDecantAvailabilitySchema = z
+  .object({ variantId: idSchema, state: decantAvailabilityStateSchema })
+  .strict();
+export type PublicDecantAvailability = z.infer<typeof publicDecantAvailabilitySchema>;

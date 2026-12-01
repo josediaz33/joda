@@ -98,6 +98,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "example.ping.list",
       "example.ping.requiresPermission",
       "inventory.adjustment.create",
+      "inventory.decant.availability",
       "inventory.decant.cancel",
       "inventory.decant.execute",
       "inventory.decant.list",
@@ -155,10 +156,13 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
   // la política, la ejecución deja de coincidir con la base y falla a mitad de la
   // transacción. `plan` exige `inventory.decant:plan` y solo ese (WP-C19, decisión de
   // José del 2026-10-07): el vendedor planifica sin `inventory.stock:read`.
-  it("inventory.decant.* exige inventory.decant:plan para planificar y cancelar (WP-C13c), inventory.decant:execute para iniciar y ejecutar, e inventory.stock:read para la cola (RF-FRA-01…06)", () => {
+  it("inventory.decant.* exige inventory.decant:plan para planificar, cancelar (WP-C13c) y ver la disponibilidad (WP-C13d), inventory.decant:execute para iniciar y ejecutar, e inventory.stock:read para la cola (RF-FRA-01…06)", () => {
     const procedures = flattenProcedures(createAppRouter(null));
 
     expect(procedures["inventory.decant.plan"]?._def.meta?.permission).toBe(
+      "inventory.decant:plan",
+    );
+    expect(procedures["inventory.decant.availability"]?._def.meta?.permission).toBe(
       "inventory.decant:plan",
     );
     expect(procedures["inventory.decant.cancel"]?._def.meta?.permission).toBe(

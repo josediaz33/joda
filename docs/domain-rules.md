@@ -591,6 +591,13 @@ por_insumos = mín(99, 99, 199)    = 99
 disponible  = 11
 ```
 
+**Qué cumple hoy el código** (WP-C13d): `inventory.decant.availability` (`inventory.decant:plan`) calcula el desglose con `decantAvailabilityBreakdown` y devuelve la cuenta al personal: `availableUnits`, `byLiquid`, `bySupplies`, qué limita y el granel contado. Solo lee: no bloquea ni reserva, así que es una estimación; `plan` revalida con todo bloqueado y puede rechazar lo que acá se vio disponible si otra orden se adelantó.
+
+- **«Granel disponible» es el frasco abierto con más libre, no la suma de los abiertos.** `plan` exige que UN frasco alcance solo para la orden completa (RN-FRA-07; nunca abre uno ni reparte la orden), así que dos frascos de 6 ml no dan un decant de 10 ml. Lo libre de un frasco es su saldo menos lo reservado atado a él (RN-RES-06), y nunca más que el disponible de la variante (decisión provisional, `docs/decisiones-provisionales.md`).
+- **Los insumos cuentan solo los lotes `available`** con saldo, de a uno por componente, y nunca más que el disponible de la variante (que descuenta las reservas sin lote): el mismo criterio que `plan`. Un componente que el BOM define en cero no limita.
+- **Hacia el público solo el estado** (`publicDecantAvailabilitySchema`, `availabilityState`): más de 3 es disponible, de 1 a 3 «últimas unidades», 0 agotado (`docs/frontend-spec.md` §8.1). No hay procedimiento público todavía: el storefront lo consumirá cuando exista (el esquema ya prohíbe la cantidad).
+- Una variante que no es un decant bajo pedido responde 409, como `plan`.
+
 ### RN-FRA-07 · Origen del granel
 
 El lote de origen de un decant debe ser granel real (`variantType = 'bulk'`, `uom = 'ml'`) en estado `open_for_decant`. No alcanza con el `status`: tras la apertura de un frasco (RN-LOT-02, ADR-009), el lote sellado padre comparte ese mismo `open_for_decant` con el granel hijo que recién nace — un `LotSnapshot` del sellado padre se rechaza igual, aunque su `status` sea idéntico al del granel válido.

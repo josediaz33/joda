@@ -1,7 +1,9 @@
 import {
+  adminDecantAvailabilitySchema,
   adminDecantWorkOrderSchema,
   cancelDecantInput,
   cancelDecantOutput,
+  decantAvailabilityInput,
   executeDecantInput,
   executeDecantOutput,
   listDecantOrdersInput,
@@ -90,6 +92,14 @@ export function createDecantRouter(db: PrismaClient | null, deps: DecantServiceD
       .mutation(({ ctx, input }) =>
         decantService.cancelWorkOrder(requireDb(db), requireDeps(deps), ctx, input),
       ),
+    // Cuántos decants de una variante bajo pedido se pueden prometer hoy (RN-FRA-06, WP-C13d).
+    // Es de quien vende un decant: el mismo permiso que planificar, sin `inventory.stock:read`
+    // (la respuesta no trae costos). Solo lee: no bloquea ni reserva.
+    availability: staffProcedure
+      .meta(PLAN)
+      .input(decantAvailabilityInput)
+      .output(adminDecantAvailabilitySchema)
+      .query(({ ctx, input }) => decantService.getDecantAvailability(requireDb(db), ctx, input)),
     list: staffProcedure
       .meta(READ)
       .input(listDecantOrdersInput)
