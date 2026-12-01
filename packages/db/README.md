@@ -93,15 +93,16 @@ igual en Windows sin cliente de Postgres y en CI (`.github/workflows/ci.yml`,
 job `db`, con un servicio `postgres:16`). `db:test` no se conforma con que no
 haya un error de SQL: `invariants.sql` atrapa sus propias excepciones y las
 registra en una tabla en vez de relanzarlas, así que el runner falla si el
-conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 221), y en
+conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 222), y en
 `smoke_business_flow.sql` verifica en código que `v_balance_drift` da cero
 filas y que el asiento de la venta cuadra.
 
 **`pnpm db:seed` por sí solo no crea filas en `roles` ni en
 `chart_of_accounts` para ningún tenant.** `seed/0001_seed_base.sql` carga el
-catálogo global de `permissions` (no es por tenant) y define tres funciones
+catálogo global de `permissions` (no es por tenant) y define cuatro funciones
 reutilizables — `app.seed_chart_of_accounts(tenant)`,
-`app.seed_roles(tenant)`, `app.seed_posting_rules(tenant)` — pero no las
+`app.seed_roles(tenant)`, `app.seed_posting_rules(tenant)`,
+`app.seed_sales_channels(tenant)` — pero no las
 invoca: no hay un tenant todavía. Instanciarlas para un tenant es parte del
 onboarding (Bloque C), y hoy la única llamada existente vive en
 `tests/smoke_business_flow.sql`, con el tenant fijo

@@ -25,6 +25,16 @@ export const findChannel = (tx: TenantTx, tenantId: string, id: string) =>
     select: { id: true, is_active: true },
   });
 
+/** Todos los canales del tenant, activos o no: el admin decide qué muestra. Orden estable por código. */
+export const listChannels = (tx: TenantTx, tenantId: string) =>
+  tx.sales_channels.findMany({
+    where: { tenant_id: tenantId },
+    select: { id: true, code: true, name: true, stock_policy: true, is_active: true },
+    orderBy: { code: "asc" },
+  });
+
+export type SalesChannelRow = Awaited<ReturnType<typeof listChannels>>[number];
+
 export const findCustomer = (tx: TenantTx, tenantId: string, id: string) =>
   tx.customers.findFirst({
     where: { id, tenant_id: tenantId },

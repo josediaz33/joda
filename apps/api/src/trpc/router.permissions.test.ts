@@ -120,6 +120,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "market.supplier.create",
       "market.supplier.list",
       "market.supplier.update",
+      "sales.channel.list",
       "sales.deposit.applyToOrder",
       "sales.deposit.byId",
       "sales.deposit.create",
@@ -205,6 +206,11 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
     expect(procedures["sales.deposit.list"]?._def.meta?.permission).toBe("accounting.deposit:read");
     expect(procedures["sales.deposit.byId"]?._def.meta?.permission).toBe("accounting.deposit:read");
     expect(procedures["sales.deposit.refund"]?._def.meta?.permission).toBe("sales.order:refund");
+  });
+
+  it("WP-C17b · sales.channel.list exige sales.order:read: el channelId de sales.order.create sale de ahí", () => {
+    const procedures = flattenProcedures(createAppRouter(null));
+    expect(procedures["sales.channel.list"]?._def.meta?.permission).toBe("sales.order:read");
   });
 
   it("RF-VTA-01…03 · sales.order.* exige sales.order:write para escribir y sales.order:read para consultar", () => {

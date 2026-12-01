@@ -121,6 +121,7 @@ export async function seedTenantAndStaff(databaseUrl, staff) {
       await client.query("SELECT app.seed_chart_of_accounts($1)", [tenantId]);
       await client.query("SELECT app.seed_roles($1)", [tenantId]);
       await client.query("SELECT app.seed_posting_rules($1)", [tenantId]);
+      await client.query("SELECT app.seed_sales_channels($1)", [tenantId]);
 
       /** @type {Record<string, string>} */
       const staffIds = {};
@@ -234,22 +235,18 @@ export async function seedReceivedLots(databaseUrl, { tenantId, createdBy, lots 
 }
 
 /**
- * El canal `presencial` y UN pedido borrador sin líneas, para colgarle órdenes de
- * fraccionamiento (WP-E07). `inventory.decant.plan` exige una venta (RN-FRA-01) y todavía
- * no hay API que cree canales (WP-C17b), así que el humo no puede armar un pedido por la
- * API: esto es SQL, como el stock recibido. Idempotente; devuelve el id del pedido.
+ * UN pedido borrador sin líneas en el canal `presencial`, para colgarle órdenes de
+ * fraccionamiento (WP-E07). `inventory.decant.plan` exige una venta (RN-FRA-01) y el humo
+ * no arma el pedido por la API: esto es SQL, como el stock recibido. El canal lo siembra
+ * `app.seed_sales_channels` (WP-C17b); se vuelve a invocar por si el tenant es anterior.
+ * Idempotente; devuelve el id del pedido.
  *
  * @param {string} databaseUrl
  * @param {{ tenantId: string; createdBy: string; code: string }} fixture
  */
 export async function seedDecantFixtureSale(databaseUrl, { tenantId, createdBy, code }) {
   return withSuperuser(databaseUrl, async (client) => {
-    await client.query(
-      `INSERT INTO app.sales_channels (tenant_id, code, name)
-       VALUES ($1, 'presencial', 'Presencial')
-       ON CONFLICT (tenant_id, code) DO NOTHING`,
-      [tenantId],
-    );
+    await client.query("SELECT app.seed_sales_channels($1)", [tenantId]);
     const existing = await client.query(
       "SELECT id FROM app.sale_orders WHERE tenant_id = $1 AND code = $2",
       [tenantId, code],

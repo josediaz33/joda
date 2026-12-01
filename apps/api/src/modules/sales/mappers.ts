@@ -1,7 +1,17 @@
-import type { SaleOrderDto } from "@joda/contracts";
+import type { SaleOrderDto, SalesChannelDto } from "@joda/contracts";
 import { toSaleOrderReservation } from "../reservations/mappers.js";
 import type { ReservationRow } from "../reservations/repository.js";
-import type { SaleOrderRow } from "./repository.js";
+import type { SaleOrderRow, SalesChannelRow } from "./repository.js";
+
+export function toSalesChannel(row: SalesChannelRow): SalesChannelDto {
+  return {
+    id: row.id,
+    code: row.code,
+    name: row.name,
+    stockPolicy: row.stock_policy,
+    isActive: row.is_active,
+  };
+}
 
 export function toSaleOrder(
   row: SaleOrderRow,

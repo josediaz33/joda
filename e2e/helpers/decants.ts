@@ -43,7 +43,7 @@ async function listSales(owner: Api, status?: string): Promise<SaleOrderPage["it
 
 /**
  * El canal del pedido borrador que `pnpm dev:setup` siembra (scripts/dev/lib/database.mjs):
- * todavía no hay API de canales (WP-C17b), y crear un pedido pide uno.
+ * crear un pedido pide un `channelId`, y el del borrador es el de `presencial`.
  */
 async function fixtureChannelId(owner: Api): Promise<string> {
   const sale = (await listSales(owner, "draft")).find(

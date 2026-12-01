@@ -142,8 +142,9 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C16b](wp/WP-C16b.md)          | Módulo sourcing: persistencia y conversión a orden de…   | C16, C14                 |
 | ☐      | [WP-C16c](wp/WP-C16c.md)          | Pulido de la vista previa de sourcing                    | C16                      |
 | ☑      | [WP-C17](wp/cerrados/WP-C17.md)   | Módulo ventas: pedidos, líneas, totales, IVA             | C02, A09                 |
-| ☐      | [WP-C17b](wp/WP-C17b.md)          | Canales de venta del tenant                              | C17                      |
+| ☑      | [WP-C17b](wp/cerrados/WP-C17b.md) | Canales de venta del tenant                              | C17                      |
 | ☐      | [WP-C17c](wp/WP-C17c.md)          | Pulido de ventas: bajas no bloqueantes de la revisión…   | C17                      |
+| ☐      | [WP-C17d](wp/WP-C17d.md)          | Canales de venta: escritura con permiso (RF-MKT-08)      | C17b                     |
 | ☑      | [WP-C18](wp/cerrados/WP-C18.md)   | Módulo ventas: reservas con TTL y job de liberación      | C17, A09                 |
 | ☑      | [WP-C18a](wp/cerrados/WP-C18a.md) | Reservas: la variante de una reserva es la de su lote y… | C12, B08c                |
 | ☑      | [WP-C18b](wp/cerrados/WP-C18b.md) | Módulo ventas: reservas, TTL, job de liberación,…        | C18a, C17, A09, C13, B18 |

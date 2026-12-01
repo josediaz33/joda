@@ -203,3 +203,24 @@ export const refundSaleOrderInput = z
   })
   .strict();
 export type RefundSaleOrderInput = z.infer<typeof refundSaleOrderInput>;
+
+/**
+ * Un canal de venta del tenant (WP-C17b): de dónde sale el `channelId` de
+ * `sales.order.create`. Un solo DTO, el administrativo. No lleva `price_policy`
+ * (la política de precios por canal es RF-MKT-08, P2): hoy ningún cálculo la lee.
+ */
+export const salesChannelSchema = z
+  .object({
+    id: uuid,
+    /** `presencial`, `web`…: el identificador estable del canal dentro del tenant. */
+    code: z.string(),
+    name: z.string(),
+    stockPolicy: z.enum(["shared", "allocated"]),
+    /** Un canal inactivo existe pero no admite pedidos nuevos (`sales.order.create` lo rechaza). */
+    isActive: z.boolean(),
+  })
+  .strict();
+export type SalesChannelDto = z.infer<typeof salesChannelSchema>;
+
+/** Sin paginar: un tenant tiene un puñado de canales (presencial, web, redes). Sin entrada: lista los del tenant de la sesión. */
+export const listSalesChannelsOutput = z.object({ items: z.array(salesChannelSchema) }).strict();

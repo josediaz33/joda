@@ -180,7 +180,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 221: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 222: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -396,6 +396,10 @@ Políticas: ver `docs/security-spec.md`, «Señas». Invariantes 202 a 216. La A
 - **`trg_decant_wo_status_guard`** (BEFORE UPDATE OF status, `SECURITY DEFINER`): `done` y `cancelled` son terminales (RN-EST-03), y una orden con movimientos en el ledger (`reference_type = 'decant_work_order'`) no se cancela. Es `SECURITY DEFINER` para ver el ledger entero aunque quien cancela no lo lea (RLS le ocultaría las filas y la guarda no vería nada). No decide cuándo cancelar: eso es de la API.
 
 Invariantes 217 a 221.
+
+### Canales de venta sembrados (WP-C17b)
+
+`sales_channels` no se escribe por la API (RF-MKT-08 es P2): los siembra `app.seed_sales_channels(tenant)` (en `seed/0001_seed_base.sql`, junto con `seed_roles`), que el alta del tenant invoca. Deja `presencial` (activo) y `web` (**inactivo** hasta que el storefront venda; decisión provisional) y no pisa un canal existente (`ON CONFLICT DO NOTHING`). `sales.channel.list` los lee con `sales.order:read`. Invariante 222. Una política de escritura con permiso es de WP-C17d.
 
 ---
 
