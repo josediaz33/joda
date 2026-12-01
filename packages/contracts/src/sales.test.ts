@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   confirmSaleOrderInput,
+  listSalesChannelsOutput,
   createSaleOrderInput,
   refundSaleOrderInput,
   saleOrderLineSchema,
   saleOrderReservationSchema,
   saleOrderSchema,
   saleOrderTransitionSchema,
+  salesChannelSchema,
   transitionSaleOrderInput,
 } from "./sales.js";
 
@@ -224,5 +226,31 @@ describe("RF-VTA-09 · refundSaleOrderInput — anular una venta cobrada es un p
   it("exige un uuid y limita el largo del motivo", () => {
     expect(refundSaleOrderInput.safeParse({ id: "no-es-uuid", reason: "x" }).success).toBe(false);
     expect(refundSaleOrderInput.safeParse({ id, reason: "x".repeat(501) }).success).toBe(false);
+  });
+});
+
+describe("WP-C17b · el canal de venta que lee el admin", () => {
+  const channel = {
+    id: CHANNEL,
+    code: "presencial",
+    name: "Presencial",
+    stockPolicy: "shared",
+    isActive: true,
+  };
+
+  it("acepta un canal y la lista, sin paginar", () => {
+    expect(salesChannelSchema.safeParse(channel).success).toBe(true);
+    expect(listSalesChannelsOutput.safeParse({ items: [channel] }).success).toBe(true);
+    expect(listSalesChannelsOutput.safeParse({ items: [] }).success).toBe(true);
+  });
+
+  it("rechaza atributos ajenos: ni la política de precios ni el tenant salen en el DTO", () => {
+    expect(salesChannelSchema.safeParse({ ...channel, pricePolicy: {} }).success).toBe(false);
+    expect(salesChannelSchema.safeParse({ ...channel, tenantId: CHANNEL }).success).toBe(false);
+    expect(listSalesChannelsOutput.safeParse({ items: [], nextCursor: null }).success).toBe(false);
+  });
+
+  it("rechaza una política de stock desconocida", () => {
+    expect(salesChannelSchema.safeParse({ ...channel, stockPolicy: "other" }).success).toBe(false);
   });
 });

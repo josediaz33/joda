@@ -123,7 +123,7 @@ Sembrados **por SQL** (no hay API todavía; el mecanismo más fiel disponible), 
 - **El tenant `joda` y su personal** (`staff_users` + roles): para llamar a la API hace falta ya una sesión, así que el primer usuario no puede crearse por ella. Usa las mismas funciones de siembra que la base (`seed_roles`, plan de cuentas, reglas de posteo).
 - **El stock recibido**: un lote por producto con su movimiento `purchase_receipt` (el saldo lo proyecta el trigger), como lo hace la suite de integración de la API. La recepción de compras (WP-C15) todavía no existe; cuando exista, este tramo pasa a ser una llamada a la API. Además, un lote de granel de Aventus (`DEV-E2E-AVENTUS-GRANEL-01`, 50 ml) que solo usa el humo de inventario.
 
-No hay canales de venta por la API (`sales_channels`): ningún WP los crea todavía (WP-C17b), así que no se pueden armar pedidos de mostrador desde el admin. La única excepción es el humo de fraccionamiento: `pnpm dev:setup` siembra por SQL el canal `presencial` y un pedido borrador `DEV-FRACC-01` para colgarle órdenes.
+`pnpm dev:setup` siembra los canales de venta del tenant (`app.seed_sales_channels`, WP-C17b): `presencial` activo y `web` inactivo; `sales.channel.list` (con `sales.order:read`) los devuelve, y de ahí sale el `channelId` de `sales.order.create`. No hay alta ni edición de canales por la API (WP-C17d). Para el humo de fraccionamiento también se siembra por SQL un pedido borrador `DEV-FRACC-01` en el canal `presencial`, para colgarle órdenes.
 
 ## 7. Humo de punta a punta (`pnpm e2e:smoke`)
 

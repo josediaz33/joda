@@ -44,7 +44,7 @@ import {
   reserveOrderLines,
   SALE_ORDER_REFERENCE,
 } from "../reservations/service.js";
-import { toSaleOrder } from "./mappers.js";
+import { toSaleOrder, toSalesChannel } from "./mappers.js";
 import * as repo from "./repository.js";
 
 export interface SalesContext extends TenantTxContext {
@@ -163,6 +163,13 @@ export async function listOrders(
     );
     return page(rows, limit, (row) => toSaleOrder(row, reservations.get(row.id)));
   });
+}
+
+/** Los canales de venta del tenant (WP-C17b). Solo lectura: no hay alta por la API (RF-MKT-08 es P2). */
+export async function listChannels(db: PrismaClient, ctx: TenantTxContext) {
+  return withTenantTx(db, ctx, async (tx) => ({
+    items: (await repo.listChannels(tx, ctx.tenantId)).map(toSalesChannel),
+  }));
 }
 
 export async function getOrder(

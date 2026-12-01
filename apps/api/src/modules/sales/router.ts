@@ -9,6 +9,7 @@ import {
   listCustomerDepositsOutput,
   listSaleOrdersInput,
   listSaleOrdersOutput,
+  listSalesChannelsOutput,
   refundCustomerDepositInput,
   refundSaleOrderInput,
   removeSaleOrderOutput,
@@ -73,6 +74,14 @@ const DEPOSIT_WRITE = { permission: "accounting.deposit:write" } as const;
 
 export function createSalesRouter(db: PrismaClient | null, deps: service.SalesServiceDeps | null) {
   return router({
+    // Los canales son de solo lectura y los ve quien ve pedidos: el `channelId` de
+    // `sales.order.create` sale de acá. Sin entrada (los del tenant de la sesión).
+    channel: router({
+      list: staffProcedure
+        .meta(READ)
+        .output(listSalesChannelsOutput)
+        .query(({ ctx }) => service.listChannels(requireDb(db), staff(ctx))),
+    }),
     order: router({
       list: staffProcedure
         .meta(READ)

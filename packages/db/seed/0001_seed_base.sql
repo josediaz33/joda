@@ -1,5 +1,5 @@
 -- =====================================================================
--- seed/0001_seed_base.sql — permisos, roles, plan de cuentas, posting rules
+-- seed/0001_seed_base.sql — permisos, roles, plan de cuentas, posting rules, canales
 -- =====================================================================
 SET search_path = app, public;
 
@@ -209,5 +209,25 @@ BEGIN
       {"leg":"debit",  "account":"2.1.02.001", "source":"amount_pyg"},
       {"leg":"credit", "account":"1.1.02.001", "source":"amount_pyg"}
     ]'::jsonb, false)
+  ON CONFLICT (tenant_id, code) DO NOTHING;
+END $$;
+
+-- ---------------------------------------------------------------------
+-- Canales de venta (WP-C17b)
+--
+-- Sin un canal `sales.order.create` no puede crear un pedido y el admin no
+-- tiene de dónde sacar el `channelId`; ningún WP escribe `sales_channels`
+-- (RF-MKT-08 es P2). `presencial` nace activo: es el mostrador. `web` nace
+-- INACTIVO: el storefront todavía no vende (bloque G) y un canal inactivo lo
+-- rechaza `sales.order.create`; activarlo es un UPDATE de `is_active` cuando
+-- haya checkout (WP-C17b, docs/decisiones-provisionales.md). Idempotente: no
+-- pisa un canal existente (si alguien ya lo renombró o lo desactivó, queda).
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION app.seed_sales_channels(p_tenant uuid) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO app.sales_channels (tenant_id, code, name, is_active) VALUES
+    (p_tenant, 'presencial', 'Presencial',   true),
+    (p_tenant, 'web',        'Tienda online', false)
   ON CONFLICT (tenant_id, code) DO NOTHING;
 END $$;

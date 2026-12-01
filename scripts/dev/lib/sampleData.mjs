@@ -386,7 +386,7 @@ export async function seedSampleData({ apiUrl, databaseUrl }) {
     ],
   });
 
-  // --- Pedido para las órdenes de fraccionamiento del humo (SQL: no hay API de canales, WP-C17b) ---
+  // --- Pedido para las órdenes de fraccionamiento del humo (SQL: el humo no arma el pedido por la API) ---
   await seedDecantFixtureSale(databaseUrl, {
     tenantId,
     createdBy: ownerStaffId,

@@ -5731,6 +5731,29 @@ SELECT pg_temp.expect_fail_like(221, 'Cancelar una orden en curso que ya tiene m
   $$,
   '%ya tiene movimientos en el ledger y no se cancela%');
 
+-- 222 ─ (WP-C17b) El alta de un tenant deja un canal `presencial` activo y uno `web`
+-- inactivo, y sembrar de nuevo no duplica ni pisa. Sin un canal `sales.order.create` no
+-- puede crear un pedido (ningún WP escribe `sales_channels`, RF-MKT-08 es P2).
+DO $x$
+BEGIN
+  INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+  VALUES ('c17b0000-0000-0000-0000-000000000222', 'inv-222', 'Inv 222', 'Inv 222');
+  PERFORM app.seed_sales_channels('c17b0000-0000-0000-0000-000000000222');
+  UPDATE app.sales_channels SET name = 'Mostrador'
+   WHERE tenant_id = 'c17b0000-0000-0000-0000-000000000222' AND code = 'presencial';
+  PERFORM app.seed_sales_channels('c17b0000-0000-0000-0000-000000000222');
+END $x$;
+SELECT pg_temp.expect_true(222,
+  'seed_sales_channels: presencial activo, web inactivo, idempotente y sin pisar lo editado',
+  (SELECT count(*) FROM app.sales_channels
+    WHERE tenant_id = 'c17b0000-0000-0000-0000-000000000222') = 2
+  AND EXISTS (SELECT 1 FROM app.sales_channels
+               WHERE tenant_id = 'c17b0000-0000-0000-0000-000000000222'
+                 AND code = 'presencial' AND is_active AND name = 'Mostrador')
+  AND EXISTS (SELECT 1 FROM app.sales_channels
+               WHERE tenant_id = 'c17b0000-0000-0000-0000-000000000222'
+                 AND code = 'web' AND NOT is_active));
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'
