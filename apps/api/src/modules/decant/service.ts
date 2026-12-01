@@ -1,7 +1,9 @@
 import type {
+  AdminDecantAvailability,
   AdminDecantWorkOrder,
   CancelDecantInput,
   CancelDecantOutput,
+  DecantAvailabilityQuery,
   DecantBomLine,
   ExecuteDecantInput,
   ExecuteDecantOutput,
@@ -15,10 +17,13 @@ import {
   Money,
   Percentage,
   Quantity,
+  availabilityState,
   computeTransferWaste,
+  decantAvailabilityBreakdown,
   executeDecant,
   planDecant,
   computeDecantHoldExpiresAt,
+  largestBulkAvailable,
   selectLotsByPolicy,
   transitionDecantWorkOrder,
   type BomAvailability,
@@ -383,6 +388,39 @@ function supplySnapshotsOf(line: BomLine, lots: readonly repo.LotWithVariantRow[
     .map((lot) => toLotSnapshot(lot));
 }
 
+/**
+ * Lo disponible de cada insumo del BOM, SIN leer la tabla de lotes (una llamada a
+ * `app.list_decant_plan_lots` por componente, como fijó WP-B18): la suma de sus lotes
+ * `available` con saldo, y nunca más que el disponible de la variante (que además
+ * descuenta las reservas sin lote, que son las de un insumo). Un insumo medido en otra
+ * unidad que la del BOM no aporta nada. La usan `plan` (RN-FRA-02) y la disponibilidad
+ * bajo pedido (RN-FRA-06): las dos tienen que mirar los insumos con el mismo criterio.
+ */
+async function loadBomAvailability(
+  tx: TenantTx,
+  lines: readonly BomLine[],
+  variantAvailable: (variantId: string, uom: "unit" | "ml") => Quantity,
+): Promise<BomAvailability[]> {
+  const bomAvailability: BomAvailability[] = [];
+  for (const line of lines) {
+    const supplyLots =
+      line.variantUom === line.perUnit.uom
+        ? await repo.listPlanLots(tx, line.componentVariantId)
+        : [];
+    const inLots = supplyLots.reduce(
+      (sum, lot) => sum.plus(toQuantity(lot.available.toNumber(), line.perUnit.uom)),
+      Quantity.zero(line.perUnit.uom),
+    );
+    const inVariant = variantAvailable(line.componentVariantId, line.perUnit.uom);
+    bomAvailability.push({
+      componentId: line.componentVariantId,
+      available: inLots.compare(inVariant) <= 0 ? inLots : inVariant,
+      perUnit: line.perUnit,
+    });
+  }
+  return bomAvailability;
+}
+
 // ---------------------------------------------------------------------
 // Planificación — RF-FRA-01, RN-FRA-02. El compromiso: crea la orden
 // `pending` con la merma ESPERADA y no consume nada (RN-FRA-01).
@@ -517,26 +555,8 @@ export async function createPlannedWorkOrder(
     toQuantity(stock.get(variantId)?.available ?? 0, uom);
   const smaller = (a: Quantity, b: Quantity): Quantity => (a.compare(b) <= 0 ? a : b);
 
-  // Los insumos: lo que hay en sus lotes disponibles, sin leer la tabla de lotes (una
-  // llamada por componente, como fijó WP-B18), nunca más que el disponible de la variante.
-  const bomAvailability: BomAvailability[] = [];
-  for (const line of lines) {
-    const supplyLots =
-      line.variantUom === line.perUnit.uom
-        ? await repo.listPlanLots(tx, line.componentVariantId)
-        : [];
-    bomAvailability.push({
-      componentId: line.componentVariantId,
-      available: smaller(
-        supplyLots.reduce(
-          (sum, lot) => sum.plus(toQuantity(lot.available.toNumber(), line.perUnit.uom)),
-          Quantity.zero(line.perUnit.uom),
-        ),
-        variantAvailable(line.componentVariantId, line.perUnit.uom),
-      ),
-      perUnit: line.perUnit,
-    });
-  }
+  // Los insumos: lo que hay en sus lotes disponibles, sin leer la tabla de lotes.
+  const bomAvailability = await loadBomAvailability(tx, lines, variantAvailable);
 
   // El granel lo elige el servidor salvo que el admin pida uno: el abierto de
   // apertura más antigua que alcance para la orden COMPLETA. Si ninguno
@@ -1354,4 +1374,84 @@ export async function listDecantOrders(
   return withTenantTx(db, session, async (tx) => ({
     groups: toDecantQueueGroups(await repo.listQueueOrders(tx, input.status)),
   }));
+}
+
+// ---------------------------------------------------------------------
+// Disponibilidad bajo pedido — RF-FRA-08, RN-FRA-06 (WP-C13d).
+// ---------------------------------------------------------------------
+/**
+ * Cuántos decants de esta variante se pueden prometer HOY en UNA orden (RN-FRA-06):
+ * `mín(por_líquido, por_insumos)`. Solo lee y no bloquea nada: es una estimación para
+ * decidir qué ofrecer, no un compromiso. Lo que compromete es `plan`, que vuelve a
+ * mirar con las variantes y los lotes bloqueados (RN-RES-07) y puede rechazar lo que acá
+ * se vio disponible si otra orden se adelantó.
+ *
+ * **«Granel disponible»** (decisión de WP-C13d, `docs/decisiones-provisionales.md`): el
+ * frasco abierto con más libre, no la suma de los abiertos, porque `plan` exige que UN
+ * frasco alcance solo (`largestBulkAvailable`). Lo libre de un frasco es su saldo menos
+ * lo que otras órdenes reservaron atado a él (`app.list_decant_plan_lots`, que no
+ * devuelve costos), y nunca más que el disponible de la variante. Los insumos cuentan solo
+ * los lotes `available`, con el mismo criterio que `plan` (`loadBomAvailability`).
+ *
+ * Lo lee quien vende y fracciona (`inventory.decant:plan`): la respuesta no trae costos.
+ */
+export async function getDecantAvailability(
+  db: PrismaClient,
+  ctx: RequestContext,
+  input: DecantAvailabilityQuery,
+): Promise<AdminDecantAvailability> {
+  const session = requireStaffContext(ctx);
+  return withTenantTx(db, session, async (tx) => {
+    const variant = await repo.findTargetVariant(tx, input.variantId);
+    if (!variant) throw toTRPCError(NOT_FOUND_ERROR);
+    if (variant.variant_type !== "decant") throw toTRPCError(VARIANT_NOT_DECANT_ERROR);
+    const sourceVariantId = variant.source_variant_id;
+    if (variant.production_mode !== "made_to_order" || sourceVariantId === null) {
+      throw toTRPCError(VARIANT_NOT_MADE_TO_ORDER_ERROR);
+    }
+    if (variant.size_ml === null) {
+      // El CHECK de product_variants lo impide: un decant siempre lleva volumen.
+      throw new Error(`la variante decant ${variant.id} no tiene size_ml`);
+    }
+    const wasteFactor = await repo.findWasteFactor(tx, variant.product_id);
+    if (wasteFactor === null) throw toTRPCError(PRODUCT_NOT_PERFUME_ERROR);
+
+    const lines = await loadBomLines(tx, variant.id);
+    const stock = await reservationsRepo.findVariantsStock(tx, [
+      sourceVariantId,
+      ...lines.map((line) => line.componentVariantId),
+    ]);
+    const variantAvailable = (variantId: string, uom: "unit" | "ml"): Quantity =>
+      toQuantity(stock.get(variantId)?.available ?? 0, uom);
+
+    const [sourceKind] = await repo.listVariantLabels(tx, [sourceVariantId]);
+    if (!sourceKind) throw toTRPCError(NOT_FOUND_ERROR);
+    // Un origen que no es granel en ml no tiene frascos que fraccionar (RN-FRA-07: `plan`
+    // lo rechazaría): no hay líquido que prometer, y no se mezclan unidades.
+    const freePerLot =
+      sourceKind.variant_type === "bulk" && sourceKind.uom === "ml"
+        ? (await repo.listPlanLots(tx, sourceVariantId)).map((lot) =>
+            Quantity.ml(lot.available.toNumber()),
+          )
+        : [];
+    const bulkAvailable = largestBulkAvailable(freePerLot, variantAvailable(sourceVariantId, "ml"));
+
+    const bomAvailability = await loadBomAvailability(tx, lines, variantAvailable);
+    const breakdown = decantAvailabilityBreakdown({
+      bulkAvailable,
+      mlPerUnit: variant.size_ml.toNumber(),
+      wasteFactor: Percentage.of(wasteFactor),
+      // Un componente que el BOM define en cero (un opcional) no consume nada: no limita.
+      bom: bomAvailability.filter((component) => component.perUnit.value > 0),
+    });
+    return {
+      variantId: variant.id,
+      availableUnits: breakdown.available,
+      state: availabilityState(breakdown.available),
+      byLiquid: breakdown.byLiquid,
+      bySupplies: breakdown.bySupplies,
+      limitedBy: breakdown.limitedBy,
+      bulkAvailableMl: bulkAvailable.value,
+    };
+  });
 }
