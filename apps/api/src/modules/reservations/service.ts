@@ -195,8 +195,8 @@ export async function reserveOrderLines(
  * bloqueo las variantes de estas reservas** (`listOpenReservationVariantIds`,
  * leídas antes): esta función las pide de nuevo, y una que no tenía se tomaría
  * acá, tarde, con variantes y lotes de id mayor ya en la mano. Es lo que hace
- * la ejecución de un fraccionamiento; el gancho de cancelar una orden
- * (WP-C13c) tiene que hacer lo mismo. Cancelar un pedido no lo necesita: antes
+ * la ejecución de un fraccionamiento y lo que hace cancelar una orden
+ * (`cancelLockedWorkOrders`, WP-C13c). Cancelar un pedido no lo necesita: antes
  * de soltar solo tomó la fila del pedido.
  *
  * **Quien no puede liberarlas recibe 403, no un 0 en silencio.** La política de

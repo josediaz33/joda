@@ -178,7 +178,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 216: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 221: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -387,6 +387,13 @@ Quién puede insertar la devolución y sus capas no cambia: `sales.order:refund`
 - **`trg_so_no_exit_with_deposits`** (BEFORE UPDATE OF status de `sale_orders`): un pedido con señas aplicadas no pasa a `cancelled` ni a `refunded` (decisión provisional puesta en un disparador: hasta WP-C20c y WP-C21c; revertirla es una migración nueva, y el ETL, WP-D07, carga los pedidos viejos ya en su estado final).
 
 Políticas: ver `docs/security-spec.md`, «Señas». Invariantes 202 a 216. La API solo aplica a un pedido en `awaiting_payment` y engancha una seña a un pedido `draft` o `awaiting_payment` del mismo cliente.
+
+### 4.14 La orden de fraccionamiento: su línea y su estado (WP-C13c, `0045`)
+
+- **La línea es del pedido de la orden** (B-5 de la revisión de #124). La FK de `decant_work_orders.sale_order_line_id` pasa a ser `decant_wo_line_of_order_fkey (sale_order_line_id, sale_order_id, tenant_id) → sale_order_lines (id, sale_order_id, tenant_id)`, `ON DELETE RESTRICT`, sobre el `UNIQUE (id, sale_order_id, tenant_id)` que la referencia pide (`id` ya era único: el UNIQUE solo habilita la FK). Reemplaza a la de `0039` `(sale_order_line_id, tenant_id)`, que solo ataba el tenant: ejecutar suma el costo al pedido DE LA LÍNEA y nada garantizaba que fuera el de la orden. Un `CHECK` (`decant_wo_line_requires_order`) impide una línea sin pedido: una FK compuesta con una columna `NULL` no se evalúa. Una orden sin línea (decants para stock, C13b) no cambia: las dos columnas pueden ser `NULL`. Una línea que una orden referencia no cambia de pedido.
+- **`trg_decant_wo_status_guard`** (BEFORE UPDATE OF status, `SECURITY DEFINER`): `done` y `cancelled` son terminales (RN-EST-03), y una orden con movimientos en el ledger (`reference_type = 'decant_work_order'`) no se cancela. Es `SECURITY DEFINER` para ver el ledger entero aunque quien cancela no lo lea (RLS le ocultaría las filas y la guarda no vería nada). No decide cuándo cancelar: eso es de la API.
+
+Invariantes 217 a 221.
 
 ---
 

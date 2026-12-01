@@ -3217,14 +3217,29 @@ SELECT pg_temp.expect_fail_like(146, 'Segunda orden activa para la misma línea 
 SELECT pg_temp.expect_fail_like(147, 'Replanificar una línea tras cancelar su orden, y órdenes sin línea',
   $$DO $x$
     BEGIN
-      UPDATE app.decant_work_orders SET status = 'cancelled'
-       WHERE sale_order_line_id = 'cccccccc-0000-0000-0000-00000000000a';
+      -- Una línea propia con su orden pendiente: la `done` de la línea `…0a` ya no se cancela
+      -- (WP-C13c, 0045: una orden ejecutada es terminal), así que el control positivo cancela
+      -- una orden que sí se puede cancelar.
+      INSERT INTO app.sale_order_lines (id, tenant_id, sale_order_id, variant_id, qty, uom,
+                                        unit_price_pyg, line_total_pyg, vat_rate, vat_pyg)
+      VALUES ('cccccccc-0000-0000-0000-000000000147',
+              '11111111-1111-1111-1111-111111111111',
+              'cccccccc-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000003',
+              1, 'ml', 245000, 245000, 'iva_10', app.vat_from_gross(245000, 'iva_10'));
       INSERT INTO app.decant_work_orders
         (tenant_id, source_lot_id, target_variant_id, sale_order_id, sale_order_line_id,
          qty_units, ml_per_unit, ml_expected, waste_expected)
       VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
               '55555555-0000-0000-0000-000000000003', 'cccccccc-0000-0000-0000-000000000001',
-              'cccccccc-0000-0000-0000-00000000000a', 1, 10.000, 10.000, 0.200);
+              'cccccccc-0000-0000-0000-000000000147', 1, 10.000, 10.000, 0.200);
+      UPDATE app.decant_work_orders SET status = 'cancelled'
+       WHERE sale_order_line_id = 'cccccccc-0000-0000-0000-000000000147';
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, sale_order_id, sale_order_line_id,
+         qty_units, ml_per_unit, ml_expected, waste_expected)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 'cccccccc-0000-0000-0000-000000000001',
+              'cccccccc-0000-0000-0000-000000000147', 1, 10.000, 10.000, 0.200);
       INSERT INTO app.decant_work_orders
         (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
          waste_expected)
@@ -5619,6 +5634,102 @@ SELECT pg_temp.expect_fail_like(216, 'Aplicar una seña a un pedido cancelado',
     END $x$
   $$,
   '%está cancelado y no recibe señas%');
+
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-C13c (0045): la línea de una orden de fraccionamiento es del pedido de
+-- la orden (B-5 de la revisión de #124), y el estado de una orden no se
+-- contradice con el ledger. El control positivo de los tres primeros es el
+-- 147 (pendiente → cancelada → replanificar sobre la misma línea y su pedido).
+-- ─────────────────────────────────────────────────────────────────────
+
+-- 217 ─ Una orden no apunta a la línea de OTRO pedido. Antes de 0045 la FK solo
+-- verificaba el tenant y el costo de la ejecución se sumaba al pedido de la línea,
+-- no al de la orden.
+SELECT pg_temp.expect_fail_like(217, 'Una orden con la línea de otro pedido',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.sale_orders (id, tenant_id, channel_id, customer_id, code, status,
+                                   subtotal_pyg, total_pyg)
+      VALUES ('21721721-0000-0000-0000-000000000217', '11111111-1111-1111-1111-111111111111',
+              'bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001',
+              'VTA-INV-217', 'awaiting_payment', 0, 0);
+      INSERT INTO app.sale_order_lines (id, tenant_id, sale_order_id, variant_id, qty, uom,
+                                        unit_price_pyg, line_total_pyg, vat_rate, vat_pyg)
+      VALUES ('cccccccc-0000-0000-0000-000000000217',
+              '11111111-1111-1111-1111-111111111111',
+              'cccccccc-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000003',
+              1, 'ml', 245000, 245000, 'iva_10', app.vat_from_gross(245000, 'iva_10'));
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, sale_order_id, sale_order_line_id,
+         qty_units, ml_per_unit, ml_expected, waste_expected)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', '21721721-0000-0000-0000-000000000217',
+              'cccccccc-0000-0000-0000-000000000217', 1, 10.000, 10.000, 0.200);
+    END $x$
+  $$,
+  '%decant_wo_line_of_order_fkey%');
+
+-- 218 ─ Ni una línea sin pedido: una FK compuesta con una columna NULL no se evalúa,
+-- y la línea quedaba atada a nada.
+SELECT pg_temp.expect_fail_like(218, 'Una orden con línea de venta y sin pedido',
+  $$INSERT INTO app.decant_work_orders
+      (tenant_id, source_lot_id, target_variant_id, sale_order_line_id,
+       qty_units, ml_per_unit, ml_expected, waste_expected)
+    VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+            '55555555-0000-0000-0000-000000000003',
+            'cccccccc-0000-0000-0000-00000000000a', 1, 10.000, 10.000, 0.200)$$,
+  '%decant_wo_line_requires_order%');
+
+-- 219 ─ Una orden ejecutada no se cancela: sus movimientos ya están en el ledger y
+-- el líquido fraccionado no vuelve a granel (RN-EST-03, caso borde 13). Es la `done` del smoke.
+SELECT pg_temp.expect_fail_like(219, 'Cancelar una orden de fraccionamiento ejecutada',
+  $$UPDATE app.decant_work_orders SET status = 'cancelled'
+     WHERE id = 'dddddddd-0000-0000-0000-000000000001'$$,
+  '%está done y su estado no cambia%');
+
+-- 220 ─ Una orden cancelada no se reactiva: replanificar es una orden nueva (el
+-- índice de 0039 lo permite); reabrir la vieja le devolvería una reserva que ya se soltó.
+SELECT pg_temp.expect_fail_like(220, 'Reactivar una orden de fraccionamiento cancelada',
+  $$DO $x$
+    DECLARE
+      v_order uuid;
+    BEGIN
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
+         waste_expected, status)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 'cancelled')
+      RETURNING id INTO v_order;
+      UPDATE app.decant_work_orders SET status = 'in_progress' WHERE id = v_order;
+    END $x$
+  $$,
+  '%está cancelled y su estado no cambia%');
+
+-- 221 ─ Una orden con movimientos en el ledger no se cancela, aunque no esté `done`:
+-- cancelarla dejaría consumo sin orden que lo respalde. La ejecución es atómica
+-- (RN-FRA-03), así que ninguna orden pendiente o en curso los tiene; si alguno aparece
+-- por otro camino, la base se niega.
+SELECT pg_temp.expect_fail_like(221, 'Cancelar una orden en curso que ya tiene movimientos',
+  $$DO $x$
+    DECLARE
+      v_order uuid;
+    BEGIN
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
+         waste_expected, status)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 'in_progress')
+      RETURNING id INTO v_order;
+      INSERT INTO app.inventory_movements (tenant_id, lot_id, variant_id, qty, uom,
+                                           movement_type, total_cost_pyg, reference_type,
+                                           reference_id, created_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000002', 1.000, 'ml', 'adjustment', 0,
+              'decant_work_order', v_order, '22222222-2222-2222-2222-222222222222');
+      UPDATE app.decant_work_orders SET status = 'cancelled' WHERE id = v_order;
+    END $x$
+  $$,
+  '%ya tiene movimientos en el ledger y no se cancela%');
 
 \echo ''
 \echo '=============================================================='

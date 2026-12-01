@@ -1,5 +1,7 @@
 import type {
   AdminDecantWorkOrder,
+  CancelDecantInput,
+  CancelDecantOutput,
   DecantBomLine,
   ExecuteDecantInput,
   ExecuteDecantOutput,
@@ -35,6 +37,7 @@ import { withIdempotentTx } from "../../db/withIdempotentTx.js";
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
 import {
   appError,
+  hasSqlState,
   isPrismaKnownError,
   toTRPCError,
   type ApiError,
@@ -150,6 +153,15 @@ function invalidTransitionError(from: DecantWoStatus, to: DecantWoStatus): ApiEr
       409,
       "La orden todavía no fue iniciada: iniciala antes de ejecutarla.",
       { status: from },
+    );
+  }
+  if (from === "done" && to === "cancelled") {
+    // RN-EST-03 y caso borde 13: lo ejecutado queda en el ledger y el líquido fraccionado no vuelve a granel.
+    return appError(
+      "CONFLICT_INVALID_TRANSITION",
+      409,
+      "La orden ya se ejecutó y no se cancela: sus movimientos están en el ledger y el líquido fraccionado no vuelve a granel.",
+      { from, to },
     );
   }
   return appError(
@@ -768,6 +780,242 @@ export async function startWorkOrder(
 }
 
 // ---------------------------------------------------------------------
+// Cancelación — RN-EST-03, RN-FRA-03 (WP-C13c). La salida de una orden que no se
+// puede ejecutar (caso borde 2: el granel no alcanza) y el efecto de cancelar su
+// venta. Desde `pending` e `in_progress`; una `done` NO se cancela: sus movimientos
+// ya están en el ledger (append-only) y el líquido fraccionado no vuelve a granel
+// (caso borde 13). Cancelar suelta TODO lo que la orden reservó al planificar
+// (granel e insumos) y no escribe un solo movimiento: una orden que no se ejecutó
+// no consumió nada (la ejecución es atómica), y una que tuviera movimientos la
+// rechaza la base (0045), que acá es un 409.
+// ---------------------------------------------------------------------
+const ORDER_HAS_MOVEMENTS_ERROR = appError(
+  "CONFLICT_DECANT_ORDER_HAS_MOVEMENTS",
+  409,
+  "La orden ya tiene movimientos en el ledger y no se cancela: el consumo ya ocurrió.",
+);
+
+/** Lo que el registro de auditoría necesita saber de la petición que originó la cancelación. */
+export interface DecantAuditMeta {
+  readonly ip: string | null;
+  readonly userAgent: string | null;
+  readonly requestId: string | null;
+}
+
+export interface CancelledWorkOrder {
+  readonly order: repo.DecantWorkOrderRow;
+  readonly reservationsReleased: number;
+}
+
+/**
+ * Cancela órdenes que el llamador YA bloqueó (`FOR UPDATE`, por `id` ascendente) y,
+ * si nacieron de una venta, después de bloquear el pedido de esa venta (RN-RES-07:
+ * el pedido, la orden, las variantes). Valida cada transición con el dominio ANTES de
+ * escribir nada. Después, las variantes de TODAS las reservas que van a soltarse se
+ * bloquean en UNA llamada, ascendentes: soltar las de cada orden por separado
+ * tomaría las variantes de la segunda con las de id mayor de la primera ya en la mano
+ * (`releaseReservationsOf` las vuelve a pedir: inocuo si ya las tiene). No toma lotes:
+ * cancelar no escribe movimientos ni toca saldos.
+ *
+ * Quien no puede liberar las reservas recibe 403 (`releaseReservationsOf`) y nada
+ * cambia: la política de la tabla pide `inventory.decant:plan` o `:execute` para las
+ * `decant_hold`.
+ */
+export async function cancelLockedWorkOrders(
+  tx: TenantTx,
+  session: TenantTxContext,
+  orders: readonly repo.DecantWorkOrderRow[],
+  deps: DecantServiceDeps,
+  options: {
+    readonly reason: string;
+    /** `manual` (`inventory.decant.cancel`) o `sale_cancelled` (el pedido de la orden se cancela). */
+    readonly cause: "manual" | "sale_cancelled";
+    readonly meta: DecantAuditMeta;
+    /**
+     * Variantes que quien llama va a bloquear después de esto (las reservas de su propio
+     * pedido): entran en el MISMO bloqueo ascendente. Tomarlas en una segunda llamada, con las
+     * de las órdenes ya en la mano, rompe el orden y se interbloquea contra otra cancelación.
+     */
+    readonly alsoLockVariantIds?: readonly string[];
+  },
+): Promise<CancelledWorkOrder[]> {
+  for (const order of orders) {
+    const transition = transitionDecantWorkOrder(order.status, "cancelled");
+    if (!transition.ok) throw toTRPCError(invalidTransitionError(order.status, "cancelled"));
+  }
+
+  // Consultas en un bucle (una por orden): son pocas (una orden por línea de venta) y entran en la
+  // medición de timeouts de WP-C19f.
+  const reservedVariantIds: string[] = [...(options.alsoLockVariantIds ?? [])];
+  for (const order of orders) {
+    reservedVariantIds.push(
+      ...(await reservationsRepo.listOpenReservationVariantIds(
+        tx,
+        session.tenantId,
+        DECANT_WORK_ORDER_REFERENCE,
+        order.id,
+      )),
+    );
+  }
+  if (reservedVariantIds.length > 0) {
+    await lockVariantsThenLots(tx, session.tenantId, { variantIds: reservedVariantIds });
+  }
+
+  const cancelled: CancelledWorkOrder[] = [];
+  for (const order of orders) {
+    const reservationsReleased = await releaseReservationsOf(
+      tx,
+      session,
+      DECANT_WORK_ORDER_REFERENCE,
+      order.id,
+      deps,
+    );
+    let updated: repo.DecantWorkOrderRow;
+    try {
+      updated = await repo.markWorkOrderCancelled(tx, order.id);
+    } catch (error) {
+      if (hasSqlState(error, "23514")) throw toTRPCError(ORDER_HAS_MOVEMENTS_ERROR);
+      throw error;
+    }
+
+    await recordAuditEntry(tx, {
+      tenantId: session.tenantId,
+      actorId: session.userId,
+      audience: session.audience,
+      action: "inventory.decant.cancel",
+      entity: "decant_work_orders",
+      entityId: order.id,
+      before: { status: order.status },
+      after: {
+        status: updated.status,
+        reason: options.reason,
+        cause: options.cause,
+        saleOrderId: order.sale_order_id,
+        saleOrderLineId: order.sale_order_line_id,
+        reservationsReleased,
+      },
+      ip: options.meta.ip,
+      userAgent: options.meta.userAgent,
+      requestId: options.meta.requestId,
+    });
+    cancelled.push({ order: updated, reservationsReleased });
+  }
+  return cancelled;
+}
+
+/**
+ * Una orden que nació de una línea de venta tiene que poder leer su pedido: si no
+ * (una política lo oculta, un dato roto), seguir sería actuar sobre la orden sin el
+ * bloqueo del pedido y sin ver a quién se le suma el costo. Guarda DEFENSIVA, sin
+ * camino conocido que la dispare; falla cerrado en vez de seguir en silencio.
+ */
+function assertSaleOrderReadable(order: repo.DecantWorkOrderRow, saleOrderId: string | null): void {
+  if (order.sale_order_line_id !== null && saleOrderId === null) {
+    throw new Error(
+      `la orden ${order.id} tiene la línea de venta ${order.sale_order_line_id} y no se pudo leer su pedido`,
+    );
+  }
+}
+
+export async function cancelWorkOrder(
+  db: PrismaClient,
+  deps: DecantServiceDeps,
+  ctx: RequestContext,
+  input: CancelDecantInput,
+): Promise<CancelDecantOutput> {
+  const session = requireStaffContext(ctx);
+  const idempotency = buildIdempotencyRequest(ctx.req, input);
+
+  const { result } = await withIdempotentTx(db, session, idempotency, async (tx) => {
+    // RN-RES-07 · el pedido de la línea (si la orden nació de una venta) va ANTES que la
+    // orden: confirmar, cancelar o anular ese pedido arrancan por su fila. Se lee a qué
+    // pedido pertenece sin bloquear (no cambia después de planificar) y se bloquea.
+    const saleOrderId = await repo.peekSaleOrderIdOfWorkOrder(
+      tx,
+      session.tenantId,
+      input.workOrderId,
+    );
+    if (saleOrderId !== null) await repo.lockSaleOrder(tx, session.tenantId, saleOrderId);
+
+    const order = await repo.findWorkOrderForUpdate(tx, input.workOrderId);
+    if (!order) throw toTRPCError(NOT_FOUND_ERROR);
+    assertSaleOrderReadable(order, saleOrderId);
+
+    const [cancelled] = await cancelLockedWorkOrders(tx, session, [order], deps, {
+      reason: input.reason,
+      cause: "manual",
+      meta: {
+        ip: ctx.req.ip,
+        userAgent: ctx.req.headers["user-agent"] ?? null,
+        requestId: ctx.requestId,
+      },
+    });
+    if (!cancelled) throw new Error(`la orden ${order.id} no se canceló`);
+
+    return {
+      result: {
+        order: toAdminDecantWorkOrder(cancelled.order),
+        reservationsReleased: cancelled.reservationsReleased,
+      },
+      statusCode: 200,
+    };
+  });
+
+  return result;
+}
+
+/**
+ * Cancelar una VENTA cancela sus órdenes de fraccionamiento abiertas (WP-C13c; antes la
+ * cancelación se rechazaba mientras hubiera una). El llamador ya tiene la fila del pedido
+ * bloqueada. Una orden ejecutada (`done`) NO se cancela y traba el pedido: 409
+ * `CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS`, igual que antes (WP-C19g decide cómo se destraba).
+ * Devuelve cuántas órdenes canceló.
+ */
+export async function cancelOpenWorkOrdersOfSale(
+  tx: TenantTx,
+  session: TenantTxContext,
+  saleOrderId: string,
+  deps: DecantServiceDeps,
+  options: {
+    readonly meta: DecantAuditMeta;
+    /** El motivo con el que se canceló la venta (queda en la auditoría de cada orden). */
+    readonly reason: string;
+    /** Si la sesión tiene `inventory.decant:plan`: sin él, con órdenes por cancelar, 403 y nada cambia. */
+    readonly canCancelOrders: boolean;
+    /** Las variantes de las reservas del propio pedido, para el mismo bloqueo (ver `cancelLockedWorkOrders`). */
+    readonly alsoLockVariantIds: readonly string[];
+  },
+): Promise<number> {
+  const orders = await repo.lockNonCancelledOrdersOfSale(tx, session.tenantId, saleOrderId);
+  if (orders.some((order) => order.status === "done")) {
+    throw toTRPCError(
+      appError(
+        "CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS",
+        409,
+        "No se puede cancelar el pedido porque tiene órdenes de fraccionamiento ya ejecutadas.",
+      ),
+    );
+  }
+  if (orders.length === 0) return 0;
+  if (!options.canCancelOrders) {
+    throw toTRPCError(
+      appError(
+        "FORBIDDEN_INSUFFICIENT_PERMISSION",
+        403,
+        "No tenés permiso para cancelar las órdenes de fraccionamiento de este pedido.",
+      ),
+    );
+  }
+  const cancelled = await cancelLockedWorkOrders(tx, session, orders, deps, {
+    reason: options.reason,
+    cause: "sale_cancelled",
+    meta: options.meta,
+    alsoLockVariantIds: options.alsoLockVariantIds,
+  });
+  return cancelled.length;
+}
+
+// ---------------------------------------------------------------------
 // Ejecución — RF-FRA-02/03/04/05, RN-FRA-03/04. Alguien llena el vial: con la
 // merma REAL se consume, en UNA transacción, el líquido del granel, la merma y
 // cada insumo del BOM. Todo o nada: ante cualquier rechazo del dominio se
@@ -874,11 +1122,7 @@ export async function executeWorkOrder(
     // Guarda DEFENSIVA (no hay camino conocido que la dispare): una orden con línea de venta
     // cuyo pedido no se pudo leer jamás se ejecuta sin sumar su costo a la venta. Ejecutar
     // en silencio dejaría el COGS del pedido corto y sin rastro.
-    if (order.sale_order_line_id !== null && saleOrderId === null) {
-      throw new Error(
-        `la orden ${order.id} tiene la línea de venta ${order.sale_order_line_id} y no se pudo leer su pedido`,
-      );
-    }
+    assertSaleOrderReadable(order, saleOrderId);
 
     const transition = transitionDecantWorkOrder(order.status, "done");
     if (!transition.ok) throw toTRPCError(invalidTransitionError(order.status, "done"));

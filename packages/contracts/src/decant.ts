@@ -105,6 +105,32 @@ export const startDecantInput = z.object({ workOrderId: idSchema }).strict();
 export type StartDecantInput = z.infer<typeof startDecantInput>;
 
 // ---------------------------------------------------------------------
+// Cancelación — RN-EST-03, WP-C13c. Desde `pending` e `in_progress`; una `done`
+// no se cancela (sus movimientos ya están en el ledger y el líquido fraccionado
+// no vuelve a granel, caso borde 13). Suelta todo lo que la orden reservó
+// (RN-FRA-03). El motivo es OBLIGATORIO (decisión provisional): cancelar una
+// orden en curso es la salida de un fraccionamiento que no se puede ejecutar y
+// sin motivo no se puede auditar. La respuesta no trae costos: la lee quien
+// tiene `inventory.decant:plan`, que puede no leer el ledger.
+// ---------------------------------------------------------------------
+export const cancelDecantInput = z
+  .object({
+    workOrderId: idSchema,
+    reason: z.string().trim().min(1).max(500),
+  })
+  .strict();
+export type CancelDecantInput = z.infer<typeof cancelDecantInput>;
+
+export const cancelDecantOutput = z
+  .object({
+    order: adminDecantWorkOrderSchema,
+    // Cuántas reservas (granel e insumos) se soltaron; 0 si ya habían vencido o se habían liberado.
+    reservationsReleased: z.number().int().nonnegative(),
+  })
+  .strict();
+export type CancelDecantOutput = z.infer<typeof cancelDecantOutput>;
+
+// ---------------------------------------------------------------------
 // Ejecución — RF-FRA-02, RF-FRA-05, RN-FRA-03. `wasteActual` es OBLIGATORIO:
 // sin la merma real la orden no pasa a `done`. Cero es una declaración válida
 // (el `CHECK` de la base admite `waste_actual >= 0`); lo que no se admite es

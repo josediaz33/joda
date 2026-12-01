@@ -107,6 +107,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "customer_deposits.trg_deposit_guard":
     "apps/api deposits.integration.test.ts (WP-C20: devolver como joda_api) e invariantes 208 y 209",
   "customers.trg_customers_updated": "este archivo: set_updated_at",
+  "decant_work_orders.trg_decant_wo_status_guard":
+    "apps/api decant.integration.test.ts (WP-C13c: cancelar como joda_api) e invariantes 219 a 221",
   "fiscal_documents.trg_fiscal_updated": "este archivo: set_updated_at",
   "fiscal_events.trg_fiscal_events_immutable": "este archivo: REVOKE de 0010 frena antes (42501)",
   "inventory_lots.trg_init_lot_balance": "rls_isolation.test.ts (WP-B09)",

@@ -667,7 +667,7 @@ describe("planificar un decant sin leer lotes y sin duplicar la orden (WP-B18, R
         api.query(`DELETE FROM app.sale_order_lines WHERE id = '${LINE_B_ID}'`),
       ).rejects.toMatchObject({
         code: "23503",
-        constraint: "decant_work_orders_sale_order_line_id_fkey",
+        constraint: "decant_wo_line_of_order_fkey",
       });
     });
 

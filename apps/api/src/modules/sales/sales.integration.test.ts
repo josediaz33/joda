@@ -936,40 +936,146 @@ describe(
       ]);
     });
 
-    it("RN-EST-03 · un pedido con órdenes de fraccionamiento sin cancelar no se cancela, tampoco para el vendedor; sin ellas, sí", async () => {
+    it("WP-C13c · RN-EST-03 · cancelar un pedido cancela sus órdenes de fraccionamiento abiertas (pendiente y en curso), con rastro en la auditoría; el vendedor también", async () => {
       const draft = await sales.createOrder(
         db,
         ctx,
         { channelId: CHANNEL, lines: [oneLine(V_TEN)] },
         deps,
       );
-      const workOrderId = await seedDecantOrder(draft.id);
-      const blocked =
-        "No se puede cancelar el pedido porque tiene órdenes de fraccionamiento sin cancelar.";
-
-      await expect(
-        sales.transitionOrder(db, ctx, { id: draft.id, toStatus: "cancelled" }, deps),
-      ).rejects.toThrow(blocked);
+      const pending = await seedDecantOrder(draft.id);
+      const inProgress = await seedDecantOrder(draft.id);
+      await q("UPDATE app.decant_work_orders SET status = 'in_progress' WHERE id = $1", [
+        inProgress,
+      ]);
       await sales.transitionOrder(db, ctx, { id: draft.id, toStatus: "awaiting_payment" }, deps);
+
+      const cancelled = await sales.transitionOrder(
+        db,
+        sellerCtx,
+        { id: draft.id, toStatus: "cancelled", reason: "No pagó" },
+        deps,
+      );
+
+      expect(cancelled.status).toBe("cancelled");
+      const orders = await q<{ id: string; status: string }>(
+        "SELECT id, status::text FROM app.decant_work_orders WHERE sale_order_id = $1 ORDER BY id",
+        [draft.id],
+      );
+      expect(orders.rows.map((row) => [row.id, row.status]).sort()).toEqual(
+        [
+          [pending, "cancelled"],
+          [inProgress, "cancelled"],
+        ].sort(),
+      );
+      const audit = await q<{ action: string; entity_id: string; after: Record<string, unknown> }>(
+        "SELECT action, entity_id, after FROM app.audit_log WHERE entity = 'decant_work_orders' AND entity_id = ANY($1::uuid[]) ORDER BY entity_id",
+        [[pending, inProgress]],
+      );
+      expect(audit.rows).toHaveLength(2);
+      expect(audit.rows.every((row) => row.action === "inventory.decant.cancel")).toBe(true);
+      expect(audit.rows.every((row) => row.after.cause === "sale_cancelled")).toBe(true);
+      const saleAudit = await q<{ after: Record<string, unknown> }>(
+        "SELECT after FROM app.audit_log WHERE entity = 'sale_orders' AND entity_id = $1 AND action = 'sales.order.transition' ORDER BY id DESC LIMIT 1",
+        [draft.id],
+      );
+      expect(saleAudit.rows[0]!.after).toMatchObject({
+        status: "cancelled",
+        decantOrdersCancelled: 2,
+      });
+    });
+
+    it("WP-C13c · RN-EST-03 · una orden de fraccionamiento ejecutada (done) no se cancela y traba el pedido: 409 y nada cambia (WP-C19g decide cómo se destraba)", async () => {
+      const draft = await sales.createOrder(
+        db,
+        ctx,
+        { channelId: CHANNEL, lines: [oneLine(V_TEN)] },
+        deps,
+      );
+      const open = await seedDecantOrder(draft.id);
+      const executed = await seedDecantOrder(draft.id);
+      await q(
+        "UPDATE app.decant_work_orders SET status = 'done', waste_actual = 0, executed_at = now(), executed_by = $2 WHERE id = $1",
+        [executed, STAFF],
+      );
+      await sales.transitionOrder(db, ctx, { id: draft.id, toStatus: "awaiting_payment" }, deps);
+
       await expect(
         sales.transitionOrder(db, ctx, { id: draft.id, toStatus: "cancelled" }, deps),
-      ).rejects.toThrow(blocked);
-      await expect(
-        sales.transitionOrder(db, sellerCtx, { id: draft.id, toStatus: "cancelled" }, deps),
-      ).rejects.toThrow(blocked);
-      expect((await sales.getOrder(db, ctx, draft.id)).status).toBe("awaiting_payment");
+      ).rejects.toThrow(
+        "No se puede cancelar el pedido porque tiene órdenes de fraccionamiento ya ejecutadas.",
+      );
 
-      // La orden cancelada ya no cuelga de nada: el pedido se puede cancelar.
+      expect((await sales.getOrder(db, ctx, draft.id)).status).toBe("awaiting_payment");
+      const orders = await q<{ id: string; status: string }>(
+        "SELECT id, status::text FROM app.decant_work_orders WHERE sale_order_id = $1",
+        [draft.id],
+      );
+      expect(orders.rows.map((row) => [row.id, row.status]).sort()).toEqual(
+        [
+          [open, "pending"],
+          [executed, "done"],
+        ].sort(),
+      );
+    });
+
+    it("WP-C13c · cancelar un pedido con órdenes de fraccionamiento abiertas exige inventory.decant:plan: sin él, 403 y ni el pedido ni las órdenes cambian", async () => {
+      const writer = await q<{ id: string }>(
+        "INSERT INTO app.staff_users (tenant_id, auth_subject, email, full_name) VALUES ($1, 'sales-writer-nodecant', 'sales-writer-nodecant@test.local', 'Escribe pedidos') RETURNING id",
+        [TENANT],
+      );
+      const role = await q<{ id: string }>(
+        "INSERT INTO app.roles (tenant_id, code, name) VALUES ($1, 'sales_writer_nodecant', 'Pedidos sin fraccionamiento') RETURNING id",
+        [TENANT],
+      );
+      await q(
+        "INSERT INTO app.role_permissions (tenant_id, role_id, permission_code) VALUES ($1, $2, 'sales.order:read'), ($1, $2, 'sales.order:write')",
+        [TENANT, role.rows[0]!.id],
+      );
+      await q(
+        "INSERT INTO app.staff_user_roles (tenant_id, staff_user_id, role_id) VALUES ($1, $2, $3)",
+        [TENANT, writer.rows[0]!.id, role.rows[0]!.id],
+      );
+      const session = await q<{ id: string }>(
+        "INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at) VALUES ($1, $2, now() + interval '1 day') RETURNING id",
+        [TENANT, writer.rows[0]!.id],
+      );
+      const writerCtx: sales.SalesContext = {
+        tenantId: TENANT,
+        userId: writer.rows[0]!.id,
+        audience: "staff",
+        sessionId: session.rows[0]!.id,
+        auditMeta,
+      };
+      const draft = await sales.createOrder(
+        db,
+        writerCtx,
+        { channelId: CHANNEL, lines: [oneLine(V_TEN)] },
+        deps,
+      );
+      const workOrderId = await seedDecantOrder(draft.id);
+
+      await expect(
+        sales.transitionOrder(db, writerCtx, { id: draft.id, toStatus: "cancelled" }, deps),
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+
+      expect((await sales.getOrder(db, ctx, draft.id)).status).toBe("draft");
+      expect(
+        (
+          await q<{ status: string }>(
+            "SELECT status::text FROM app.decant_work_orders WHERE id = $1",
+            [workOrderId],
+          )
+        ).rows[0]!.status,
+      ).toBe("pending");
+      // Sin órdenes por cancelar el mismo usuario cancela sin problema: el permiso solo cuenta cuando hay a quién cancelar.
       await q("UPDATE app.decant_work_orders SET status = 'cancelled' WHERE id = $1", [
         workOrderId,
       ]);
-      const cancelled = await sales.transitionOrder(
-        db,
-        ctx,
-        { id: draft.id, toStatus: "cancelled" },
-        deps,
-      );
-      expect(cancelled.status).toBe("cancelled");
+      expect(
+        (await sales.transitionOrder(db, writerCtx, { id: draft.id, toStatus: "cancelled" }, deps))
+          .status,
+      ).toBe("cancelled");
     });
 
     it("RN-EST-03 · un borrador con una orden de fraccionamiento no se borra: responde 409 y el pedido queda", async () => {

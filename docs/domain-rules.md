@@ -537,7 +537,7 @@ bom_consumption     −qty_per_unit     por cada componente del BOM
 liberar la reserva
 ```
 
-**Qué se libera.** TODO lo que la orden reservó al planificar (el granel y cada insumo), con el reloj de la ejecución, y no solo lo que se consume: la ejecución consume el BOM de hoy (decisión de José, 2026-10-07), así que si el BOM cambió la diferencia —un insumo que ya no se consume, uno nuevo que nadie reservó— no queda colgada. Los movimientos son el consumo de verdad y se validan contra el saldo; la reserva era la promesa que los respaldaba. Una ejecución que se rechaza no libera nada. Cancelar una orden (WP-C13c) llama a `releaseReservationsOf` con el origen `decant_work_order`.
+**Qué se libera.** TODO lo que la orden reservó al planificar (el granel y cada insumo), con el reloj de la ejecución, y no solo lo que se consume: la ejecución consume el BOM de hoy (decisión de José, 2026-10-07), así que si el BOM cambió la diferencia —un insumo que ya no se consume, uno nuevo que nadie reservó— no queda colgada. Los movimientos son el consumo de verdad y se validan contra el saldo; la reserva era la promesa que los respaldaba. Una ejecución que se rechaza no libera nada. Cancelar una orden (WP-C13c) llama a `releaseReservationsOf` con el origen `decant_work_order` (RN-EST-03, más abajo).
 
 `waste_actual` es obligatorio. Sin él la orden no puede pasar a `done`.
 
@@ -799,6 +799,15 @@ pending → in_progress → done
 ```
 
 Cancelable desde `pending` e `in_progress`. **No** desde `done`: los movimientos de la ejecución (RN-FRA-03) ya están en el ledger y son inmutables (`inventory_movements` es append-only).
+
+**Qué cumple hoy el código** (WP-C13c, `0045_decant_order_integrity.sql`):
+
+- **`inventory.decant.cancel`** (`inventory.decant:plan`, el permiso que crea la orden; motivo obligatorio de 1 a 500 caracteres; `Idempotency-Key` opcional). Cancela una orden `pending` o `in_progress` y suelta TODO lo que reservó al planificar (el granel y cada insumo, `releaseReservationsOf`), con el reloj del servidor; **no escribe un solo movimiento ni toca un saldo**. Una `done` o una ya cancelada responde 409 `CONFLICT_INVALID_TRANSITION`; sin `inventory.decant:plan`, 403 si tiene otro permiso del módulo y 404 si no tiene ninguno (api-conventions §9.2); la orden de otro tenant, 404. La respuesta es la orden y cuántas reservas soltó, sin costos. Queda en `audit_log` con el motivo.
+- **Una orden `in_progress` no tiene consumo parcial.** La ejecución es una sola transacción (RN-FRA-03): o escribe todos los movimientos o ninguno, así que ninguna orden `pending` o `in_progress` los tiene. Por eso cancelar una en curso no devuelve nada a granel: no consumió. Si por otro camino apareciera un movimiento que la referencia, la base rechaza cancelarla (`trg_decant_wo_status_guard`) y la API responde 409 `CONFLICT_DECANT_ORDER_HAS_MOVEMENTS`: no hay regla escrita de qué hacer con un consumo parcial (decisión provisional).
+- **Cancelar una VENTA cancela sus órdenes abiertas** (`sales.order.transition` a `cancelled`, desde `draft` o `awaiting_payment`): las cancela con el mismo código y suelta sus reservas. Exige además `inventory.decant:plan` cuando hay órdenes por cancelar (403 sin él, y no cambia nada). Una orden ya ejecutada NO se cancela y traba el pedido (409 `CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS`; cómo se destraba lo decide WP-C19g). Anular una venta cobrada (`sales.order.refund`) sigue rechazando con ese 409 cualquier orden no cancelada hasta WP-C21b.
+- **Orden de bloqueo** (RN-RES-07): el pedido de la línea de la orden, la orden, y después las variantes de lo que se suelta, ascendentes y en UNA llamada (con las reservas del propio pedido cuando se cancela una venta). No toma lotes: cancelar no consume. Es el mismo prefijo que ejecutar, confirmar y anular, así que no se interbloquea con ellos; contra ejecutar la misma orden gana uno y el otro lee `done` o `cancelled` y recibe 409.
+- **Replanificar:** cancelada la orden, su línea de venta admite otra (el índice único parcial de `0039` solo cuenta las no canceladas), y lo que se soltó vuelve al disponible.
+- **La línea de una orden es del pedido de la orden** y los estados `done` y `cancelled` son terminales: los impone la base (`0045`, `docs/data-model.md` §4.14).
 
 ---
 
