@@ -429,6 +429,15 @@ Cuando el saldo del granel llega o baja del `unusable_residue_ml` del producto, 
 
 **Ejemplo.** Producto con `unusable_residue_ml = 2,5`. El granel queda en 2,3 ml → se genera `waste −2,3` y el lote pasa a `depleted`.
 
+**Qué cumple hoy el código** (WP-C13e; sin migración, sobre `evaluateBulkLotDepletion` y `evaluateUnusableResidue` de `packages/domain/src/decant`):
+
+- **Cuándo se evalúa: al ejecutar un fraccionamiento** (`inventory.decant.execute`), en la misma transacción, con el saldo que dejan los movimientos de la ejecución y DESPUÉS de soltar las reservas de la orden. Solo ese camino mueve un granel en producción hoy; un ajuste manual, una cancelación o una devolución sobre el granel NO lo evalúan (WP-C13j).
+- **Qué escribe.** Un `waste` por el residuo COMPLETO (no una fracción), valuado a `unit_landed_cost_pyg` del lote con el redondeo de `money.ts` (`Money.times`), con su capa en `movement_cost_allocations`; y el lote pasa de `open_for_decant` a `depleted` (condicionado al estado). Un frasco que queda exactamente en cero se cierra sin movimiento (el ledger no admite `qty = 0`). Todo o nada con la ejecución: si el cierre falla, no queda ni el consumo. Un frasco `depleted` ya no se ofrece al planificar. Nada se actualiza: es un asiento nuevo del ledger.
+- **No es parte del COGS del decant ni de la venta.** RN-FRA-04 define el COGS como líquido + merma real + insumos; el fondo es una pérdida del frasco. Por eso el movimiento lleva `reference_type = 'lot_depletion'` y `reference_id` = el lote (no la orden: el COGS de una orden es la suma de los movimientos que la referencian) y no suma a `sale_order_lines.cogs_pyg` ni a `sale_orders.cogs_pyg`. La respuesta de `execute` lo informa aparte (`bulkLotDepleted`, `residueWriteOff`; no está en `movements`).
+- **Con una reserva viva de otra orden atada al frasco no se cierra** (RN-RES-06): darla de baja le quitaría el granel que se le prometió. Se vuelve a evaluar cuando esa orden se ejecute. Una reserva vencida no cuenta.
+- **Permisos y rastro.** Corre con quien ejecuta (`inventory.decant:execute`, que ya permite el `waste`, su capa y el cambio de estado del lote; sin migración). Audita `inventory.decant.execute` (con `bulkLotDepleted` y el movimiento) y `inventory.lot.deplete` sobre el lote. No toma bloqueos nuevos: el lote ya está tomado (RN-RES-07).
+- **Contabilidad.** Todavía no hay motor de asientos para mermas (WP-H01): la merma queda en el ledger y en sus capas, que es de donde saldrá el asiento.
+
 ### RN-LOT-05 · Selección de lote
 
 Según `allocation_policy` de la variante:

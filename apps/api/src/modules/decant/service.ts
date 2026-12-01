@@ -20,6 +20,7 @@ import {
   availabilityState,
   computeTransferWaste,
   decantAvailabilityBreakdown,
+  evaluateBulkLotDepletion,
   executeDecant,
   planDecant,
   computeDecantHoldExpiresAt,
@@ -1113,6 +1114,82 @@ function chooseSupplyLot(
   };
 }
 
+/**
+ * RN-LOT-04 · WP-C13e · al terminar de ejecutar, si lo que queda del granel llegó al fondo no
+ * recuperable del producto, el residuo se da de baja COMPLETO como `waste` con su capa de costo
+ * (el costo real del lote, no una aproximación) y el lote se cierra (`depleted`). El dominio decide
+ * (`evaluateBulkLotDepletion`); acá solo se escribe, en la misma transacción y sobre el lote que
+ * la ejecución ya bloqueó: no toma ningún bloqueo nuevo, así que no cambia el orden de RN-RES-07.
+ *
+ * Va DESPUÉS de soltar las reservas de la orden: la suya ya no cuenta, y una reserva viva de OTRA
+ * orden atada a este frasco lo deja abierto (se le prometió ese granel). El costo de la merma NO se
+ * suma al COGS de la venta: RN-FRA-04 lo define como líquido + merma real + insumos, y el fondo es
+ * una pérdida del frasco, no del decant. Sin referencia a la orden, por lo mismo: el COGS de una
+ * orden es la suma de los movimientos que la referencian.
+ */
+async function closeBulkLotIfAtResidue(
+  tx: TenantTx,
+  session: TenantTxContext,
+  bulk: repo.LotWithVariantRow,
+  workOrderId: string,
+): Promise<DepletionResult> {
+  const unusableResidue = await repo.findUnusableResidueMl(tx, bulk.product_variants.product_id);
+  // Un granel que no es de un perfume no tiene fondo (la base lo impide: el origen es de un
+  // perfume): sin dato no se inventa uno.
+  if (unusableResidue === null) return { depleted: false, writeOffMovementId: null };
+
+  // El saldo de DESPUÉS de los movimientos de esta ejecución, leído de la proyección del ledger.
+  const [fresh] = await repo.findLotsWithVariant(tx, [bulk.id]);
+  const remaining = Quantity.ml(fresh?.inventory_balances?.on_hand.toNumber() ?? 0);
+  const decision = evaluateBulkLotDepletion({
+    lotId: bulk.id,
+    remaining,
+    unusableResidueMl: Quantity.ml(unusableResidue),
+    unitCost: Money.pyg(bulk.unit_landed_cost_pyg),
+    hasLiveReservation: await reservationsRepo.hasLiveReservationOnLot(
+      tx,
+      session.tenantId,
+      bulk.id,
+    ),
+  });
+  if (decision.kind === "open") return { depleted: false, writeOffMovementId: null };
+
+  let writeOffMovementId: bigint | null = null;
+  if (decision.writeOff !== null) {
+    const writeOff = decision.writeOff;
+    writeOffMovementId = await repo.insertResidueWriteOff(tx, {
+      tenantId: session.tenantId,
+      lotId: bulk.id,
+      variantId: bulk.variant_id,
+      qty: writeOff.qty.value,
+      totalCostPyg: writeOff.totalCost.minor,
+      createdBy: session.userId,
+      note: `Fondo no recuperable (RN-LOT-04): frasco agotado al ejecutar la orden ${workOrderId}.`,
+    });
+    // RN-COS: toda salida registra su capa de costo, también la merma del fondo.
+    await inventoryRepo.insertCostAllocation(tx, {
+      tenantId: session.tenantId,
+      movementId: writeOffMovementId,
+      lotId: bulk.id,
+      qty: Math.abs(writeOff.qty.value),
+      unitCostPyg: bulk.unit_landed_cost_pyg,
+      totalCostPyg: writeOff.totalCost.minor,
+    });
+  }
+  if (!(await repo.markBulkLotDepleted(tx, bulk.id))) {
+    throw new Error(
+      `el granel ${bulk.id} dejó de estar abierto en medio de la ejecución de la orden ${workOrderId}`,
+    );
+  }
+  return { depleted: true, writeOffMovementId };
+}
+
+interface DepletionResult {
+  readonly depleted: boolean;
+  /** El `waste` del fondo; `null` si el frasco no se cerró o quedó en cero (sin nada que dar de baja). */
+  readonly writeOffMovementId: bigint | null;
+}
+
 export async function executeWorkOrder(
   db: PrismaClient,
   deps: DecantServiceDeps,
@@ -1319,6 +1396,8 @@ export async function executeWorkOrder(
       deps,
     );
 
+    const depletion = await closeBulkLotIfAtResidue(tx, session, bulkRow, order.id);
+
     await recordAuditEntry(tx, {
       tenantId: session.tenantId,
       actorId: session.userId,
@@ -1336,13 +1415,40 @@ export async function executeWorkOrder(
         movementIds: movementIds.map((id) => id.toString()),
         reservationsReleased,
         skippedOptionalComponentIds: [...execution.skippedOptionalComponents],
+        bulkLotDepleted: depletion.depleted,
+        residueWriteOffMovementId: depletion.writeOffMovementId?.toString() ?? null,
       },
       ip: ctx.req.ip,
       userAgent: ctx.req.headers["user-agent"] ?? null,
       requestId: ctx.requestId,
     });
+    if (depletion.depleted) {
+      // El cierre de un frasco es un cambio de estado de un lote: se audita aparte, sobre el lote.
+      await recordAuditEntry(tx, {
+        tenantId: session.tenantId,
+        actorId: session.userId,
+        audience: session.audience,
+        action: "inventory.lot.deplete",
+        entity: "inventory_lots",
+        entityId: bulkRow.id,
+        before: { status: bulkRow.status },
+        after: {
+          status: "depleted",
+          cause: "unusable_residue",
+          workOrderId: order.id,
+          residueWriteOffMovementId: depletion.writeOffMovementId?.toString() ?? null,
+        },
+        ip: ctx.req.ip,
+        userAgent: ctx.req.headers["user-agent"] ?? null,
+        requestId: ctx.requestId,
+      });
+    }
 
     const movementRows = await inventoryRepo.findMovementsByIds(tx, movementIds);
+    const residueRows =
+      depletion.writeOffMovementId === null
+        ? []
+        : await inventoryRepo.findMovementsByIds(tx, [depletion.writeOffMovementId]);
     return {
       result: {
         order: toAdminDecantWorkOrder(done),
@@ -1354,6 +1460,8 @@ export async function executeWorkOrder(
           supplies: execution.costBreakdown.supplies.minor.toString(),
         },
         skippedOptionalComponentIds: [...execution.skippedOptionalComponents],
+        bulkLotDepleted: depletion.depleted,
+        residueWriteOff: residueRows[0] ? toAdminMovement(residueRows[0]) : null,
       },
       statusCode: 200,
     };

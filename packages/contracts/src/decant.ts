@@ -168,6 +168,11 @@ export const executeDecantOutput = z
       .strict(),
     // Insumos opcionales que faltaron y se ejecutó sin ellos (caso borde 4).
     skippedOptionalComponentIds: z.array(idSchema),
+    // RN-LOT-04: la ejecución dejó el granel en el fondo no recuperable y el frasco se cerró
+    // (`depleted`). `residueWriteOff` es la merma del fondo; es `null` si el frasco no se cerró o
+    // quedó en cero. NO está en `movements` (son los de la orden: su COGS) ni suma al COGS.
+    bulkLotDepleted: z.boolean(),
+    residueWriteOff: adminMovementSchema.nullable(),
   })
   .strict();
 export type ExecuteDecantOutput = z.infer<typeof executeDecantOutput>;

@@ -140,6 +140,8 @@ describe("RN-FRA-04 · executeDecantOutput — el COGS viaja como string (docs/a
     cogs: "131210",
     costBreakdown: { liquid: "119720", waste: "4190", supplies: "7300" },
     skippedOptionalComponentIds: [],
+    bulkLotDepleted: false,
+    residueWriteOff: null,
   };
 
   it("acepta el COGS en guaraníes como string", () => {
@@ -148,6 +150,44 @@ describe("RN-FRA-04 · executeDecantOutput — el COGS viaja como string (docs/a
 
   it("rechaza el COGS como number — un número pierde precisión con importes grandes", () => {
     expect(() => executeDecantOutput.parse({ ...output, cogs: 131210 })).toThrow();
+  });
+
+  // RN-LOT-04 (WP-C13e): la merma del fondo viaja aparte de los movimientos de la orden.
+  const residueWriteOff = {
+    id: "9",
+    lotId: LOT_ID,
+    variantId: VARIANT_ID,
+    serialUnitId: null,
+    qty: -2.3,
+    uom: "ml",
+    movementType: "waste",
+    totalCostPyg: "27536",
+    referenceType: "lot_depletion",
+    referenceId: LOT_ID,
+    occurredAt: "2099-01-01T12:00:00.000Z",
+    createdBy: SALE_ID,
+    note: "Fondo no recuperable (RN-LOT-04)",
+  };
+
+  it("RN-LOT-04 · acepta el frasco agotado con su merma del fondo, costo como string", () => {
+    expect(() =>
+      executeDecantOutput.parse({ ...output, bulkLotDepleted: true, residueWriteOff }),
+    ).not.toThrow();
+    expect(() =>
+      executeDecantOutput.parse({
+        ...output,
+        bulkLotDepleted: true,
+        residueWriteOff: { ...residueWriteOff, totalCostPyg: 27536 },
+      }),
+    ).toThrow();
+  });
+
+  it("RN-LOT-04 · el frasco cerrado en cero no trae merma, y no se omiten los campos", () => {
+    expect(() =>
+      executeDecantOutput.parse({ ...output, bulkLotDepleted: true, residueWriteOff: null }),
+    ).not.toThrow();
+    expect(() => executeDecantOutput.parse({ ...output, bulkLotDepleted: undefined })).toThrow();
+    expect(() => executeDecantOutput.parse({ ...output, residueWriteOff: undefined })).toThrow();
   });
 });
 

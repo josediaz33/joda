@@ -123,6 +123,8 @@ function executeResult(): ExecuteDecantOutput {
     cogs: "131210",
     costBreakdown: { liquid: "119720", waste: "4190", supplies: "7300" },
     skippedOptionalComponentIds: [],
+    bulkLotDepleted: false,
+    residueWriteOff: null,
   };
 }
 

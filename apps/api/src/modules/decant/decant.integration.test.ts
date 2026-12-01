@@ -3134,5 +3134,389 @@ describe(
         expect(await countWorkOrders()).toBe(before);
       });
     });
+
+    // -------------------------------------------------------------------
+    describe("RN-LOT-04 / RF-FRA-09 · al agotar un frasco el fondo no recuperable se da de baja con su costo real (WP-C13e)", () => {
+      /** El umbral de ml del producto del escenario (el escenario trae 2 ml). */
+      async function setUnusableResidue(scenario: Scenario, ml: number): Promise<void> {
+        await testDb.superuserClient.query(
+          `UPDATE app.perfume_details SET unusable_residue_ml = $2 WHERE product_id = $1`,
+          [scenario.productId, ml],
+        );
+      }
+
+      async function lotStatus(lotId: string): Promise<string> {
+        const result = await testDb.superuserClient.query(
+          `SELECT status::text AS status FROM app.inventory_lots WHERE id = $1`,
+          [lotId],
+        );
+        return result.rows[0].status;
+      }
+
+      /** Las mermas del fondo de un lote, con su capa de costo. */
+      async function residueWriteOffsOf(lotId: string) {
+        const result = await testDb.superuserClient.query(
+          `SELECT m.id::text AS id, m.movement_type::text AS movement_type, m.qty::text AS qty,
+                  m.total_cost_pyg::text AS total_cost_pyg, m.reference_type, m.reference_id,
+                  (SELECT json_agg(json_build_object(
+                            'qty', a.qty::text, 'unit', a.unit_cost_pyg::text,
+                            'total', a.total_cost_pyg::text, 'lot', a.lot_id))
+                     FROM app.movement_cost_allocations a WHERE a.movement_id = m.id) AS layers
+             FROM app.inventory_movements m
+            WHERE m.lot_id = $1 AND m.reference_type = 'lot_depletion'
+            ORDER BY m.id`,
+          [lotId],
+        );
+        return result.rows;
+      }
+
+      async function saleOrderCogs(saleOrderId: string): Promise<string> {
+        const result = await testDb.superuserClient.query(
+          `SELECT cogs_pyg::text AS cogs FROM app.sale_orders WHERE id = $1`,
+          [saleOrderId],
+        );
+        return result.rows[0].cogs;
+      }
+
+      async function executeOk(orderId: string, wasteActual: number): Promise<ExecuteDecantOutput> {
+        return mutateOk<ExecuteDecantOutput>("inventory.decant.execute", {
+          workOrderId: orderId,
+          wasteActual,
+        });
+      }
+
+      it("el ejemplo de RN-LOT-04: con umbral 2,5 el granel queda en 2,3 → waste −2,3 a 11.972 Gs./ml, capa de costo y el lote pasa a depleted", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 2.5);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+
+        const executed = await executeOk(orderId, 0.2);
+
+        // 2,3 × 11.972 = 27.535,6 → 27.536 (el redondeo es el de money.ts).
+        expect(executed.bulkLotDepleted).toBe(true);
+        expect(executed.residueWriteOff).toMatchObject({
+          lotId: bulkLotId,
+          variantId: scenario.bulkVariantId,
+          movementType: "waste",
+          qty: -2.3,
+          uom: "ml",
+          totalCostPyg: "27536",
+          referenceType: "lot_depletion",
+          referenceId: bulkLotId,
+        });
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
+        expect(await onHand(bulkLotId)).toBe("0.000");
+        const writeOffs = await residueWriteOffsOf(bulkLotId);
+        expect(writeOffs).toHaveLength(1);
+        expect(writeOffs[0]).toMatchObject({
+          movement_type: "waste",
+          qty: "-2.300",
+          total_cost_pyg: "27536",
+          layers: [{ qty: "2.300", unit: "11972", total: "27536", lot: bulkLotId }],
+        });
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("la merma del fondo NO es del decant: el COGS de la orden y de la venta quedan en líquido + merma real + insumos, y la orden no la referencia", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 2.5);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+
+        const executed = await executeOk(orderId, 0.2);
+
+        // 119.720 + (0,2 × 11.972 = 2.394) + 7.300 = 129.414. Sin los 27.536 del fondo.
+        expect(executed.cogs).toBe("129414");
+        expect(executed.movements).toHaveLength(5);
+        expect(executed.movements.map((m) => m.id)).not.toContain(executed.residueWriteOff?.id);
+        expect(await saleOrderCogs(scenario.saleOrderId)).toBe("129414");
+        expect(await movementsOfOrder(orderId)).toHaveLength(5);
+        // Todo lo que salió del granel (líquido + merma real + fondo = lo recibido): sus capas lo suman.
+        const layers = await testDb.superuserClient.query(
+          `SELECT sum(a.total_cost_pyg)::text AS total, sum(a.qty)::text AS ml
+             FROM app.movement_cost_allocations a WHERE a.lot_id = $1`,
+          [bulkLotId],
+        );
+        expect(layers.rows[0]).toEqual({ total: String(119_720 + 2_394 + 27_536), ml: "12.500" });
+      });
+
+      it("deja el rastro: la ejecución lo dice y el cierre del lote tiene su propia entrada de auditoría", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 2.5);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+
+        const executed = await executeOk(orderId, 0.2);
+
+        const executeAudit = await testDb.superuserClient.query(
+          `SELECT after FROM app.audit_log WHERE action = 'inventory.decant.execute' AND entity_id = $1`,
+          [orderId],
+        );
+        expect(executeAudit.rows[0].after).toMatchObject({
+          bulkLotDepleted: true,
+          residueWriteOffMovementId: executed.residueWriteOff?.id,
+        });
+        const depleteAudit = await testDb.superuserClient.query(
+          `SELECT actor_id, before, after FROM app.audit_log
+            WHERE action = 'inventory.lot.deplete' AND entity_id = $1`,
+          [bulkLotId],
+        );
+        expect(depleteAudit.rows).toEqual([
+          {
+            actor_id: STAFF_OWNER_ID,
+            before: { status: "open_for_decant" },
+            after: {
+              status: "depleted",
+              cause: "unusable_residue",
+              workOrderId: orderId,
+              residueWriteOffMovementId: executed.residueWriteOff?.id,
+            },
+          },
+        ]);
+      });
+
+      it("con más saldo que el umbral el frasco sigue abierto: ni merma del fondo ni cambio de estado", async () => {
+        const scenario = await createScenario();
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 114.65,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+
+        const executed = await executeOk(orderId, 0.35);
+
+        expect(executed.bulkLotDepleted).toBe(false);
+        expect(executed.residueWriteOff).toBeNull();
+        expect(await lotStatus(bulkLotId)).toBe("open_for_decant");
+        expect(await residueWriteOffsOf(bulkLotId)).toEqual([]);
+        const audits = await testDb.superuserClient.query(
+          `SELECT count(*)::int AS n FROM app.audit_log WHERE action = 'inventory.lot.deplete' AND entity_id = $1`,
+          [bulkLotId],
+        );
+        expect(audits.rows[0].n).toBe(0);
+      });
+
+      it("un saldo justo en el umbral también cierra el frasco (llega o baja)", async () => {
+        const scenario = await createScenario();
+        // El escenario trae umbral 2 ml: 12,2 − 10 − 0,2 = 2,0.
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.2,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+
+        const executed = await executeOk(orderId, 0.2);
+
+        expect(executed.bulkLotDepleted).toBe(true);
+        expect(executed.residueWriteOff).toMatchObject({ qty: -2, totalCostPyg: "23944" });
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
+      });
+
+      it("un frasco que queda en cero se cierra sin movimiento: el ledger no admite qty = 0", async () => {
+        const scenario = await createScenario();
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 10.2,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+
+        const executed = await executeOk(orderId, 0.2);
+
+        expect(executed.bulkLotDepleted).toBe(true);
+        expect(executed.residueWriteOff).toBeNull();
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
+        expect(await residueWriteOffsOf(bulkLotId)).toEqual([]);
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("un frasco agotado ya no se ofrece: planificar otro decant no lo encuentra", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 2.5);
+        await seedBulkLot(scenario.bulkVariantId, { qty: 12.5, unitCostPyg: 11_972 });
+        await seedSupplies(scenario);
+        await executeOk(await plannedAndStarted(scenario), 0.2);
+
+        const response = await plan(scenario);
+
+        expect(response.statusCode).toBe(409);
+        expect(errorCode(response)).toBe("CONFLICT_NO_BULK_AVAILABLE");
+      });
+
+      it("con una reserva viva de OTRA orden atada al frasco no se cierra; al ejecutarse esa orden, sí, con el residuo completo", async () => {
+        const scenario = await createScenario();
+        // Umbral alto a propósito: solo así el granel de la primera ejecución ya está en el fondo
+        // mientras la segunda orden mantiene su reserva (10,2 ml) sobre el mismo frasco.
+        await setUnusableResidue(scenario, 20);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 25,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const first = await plannedAndStarted(scenario);
+        const second = await plannedAndStarted(scenario);
+
+        const executedFirst = await executeOk(first, 0.2);
+
+        expect(executedFirst.bulkLotDepleted).toBe(false);
+        expect(executedFirst.residueWriteOff).toBeNull();
+        expect(await lotStatus(bulkLotId)).toBe("open_for_decant");
+        expect(await onHand(bulkLotId)).toBe("14.800");
+
+        const executedSecond = await executeOk(second, 0.2);
+
+        // 25 − 10,2 − 10,2 = 4,6 ml, todos al fondo: 4,6 × 11.972 = 55.071,2 → 55.071.
+        expect(executedSecond.bulkLotDepleted).toBe(true);
+        expect(executedSecond.residueWriteOff).toMatchObject({ qty: -4.6, totalCostPyg: "55071" });
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
+        expect(await onHand(bulkLotId)).toBe("0.000");
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("una reserva ya vencida no es una promesa: no impide cerrar el frasco", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 20);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 25,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const first = await plannedAndStarted(scenario);
+        const second = await plannedAndStarted(scenario);
+        await testDb.superuserClient.query(
+          `UPDATE app.stock_reservations SET expires_at = now() - interval '1 hour'
+            WHERE reference_id = $1 AND lot_id = $2`,
+          [second, bulkLotId],
+        );
+
+        const executed = await executeOk(first, 0.2);
+
+        expect(executed.bulkLotDepleted).toBe(true);
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
+      });
+
+      it("ejecutar con la misma Idempotency-Key no vuelve a dar de baja el fondo: una merma, la misma respuesta", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 2.5);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+        const payload = { workOrderId: orderId, wasteActual: 0.2 };
+
+        const first = await mutate("inventory.decant.execute", payload, {
+          "idempotency-key": "residuo-1",
+        });
+        const second = await mutate("inventory.decant.execute", payload, {
+          "idempotency-key": "residuo-1",
+        });
+
+        expect([first.statusCode, second.statusCode]).toEqual([200, 200]);
+        expect(second.json().result.data.residueWriteOff).toEqual(
+          first.json().result.data.residueWriteOff,
+        );
+        expect(await residueWriteOffsOf(bulkLotId)).toHaveLength(1);
+        expect(await onHand(bulkLotId)).toBe("0.000");
+      });
+
+      it("el depósito (decant:execute + stock:read, sin permisos de ajuste ni de venta) ejecuta y cierra el frasco: la base le permite el waste, su capa y el estado del lote", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 2.5);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+        const deposito = await loginAs(STAFF_DEPOSITO_EMAIL);
+
+        const response = await mutateAs(deposito, "inventory.decant.execute", {
+          workOrderId: orderId,
+          wasteActual: 0.2,
+        });
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json().result.data.residueWriteOff).toMatchObject({
+          totalCostPyg: "27536",
+        });
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
+        const audit = await testDb.superuserClient.query(
+          `SELECT actor_id FROM app.audit_log WHERE action = 'inventory.lot.deplete' AND entity_id = $1`,
+          [bulkLotId],
+        );
+        expect(audit.rows).toEqual([{ actor_id: STAFF_DEPOSITO_ID }]);
+      });
+
+      it("sin inventory.stock:read el lote es invisible (404) y el cierre no cambia eso: ni merma ni estado", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 2.5);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+        const onlyDecant = await loginAs(STAFF_SOLO_DECANT_EMAIL);
+
+        const response = await mutateAs(onlyDecant, "inventory.decant.execute", {
+          workOrderId: orderId,
+          wasteActual: 0.2,
+        });
+
+        expect(response.statusCode).toBe(404);
+        expect(await lotStatus(bulkLotId)).toBe("open_for_decant");
+        expect(await residueWriteOffsOf(bulkLotId)).toEqual([]);
+      });
+
+      it("todo o nada: si no se puede cerrar el lote, la ejecución entera se revierte (ni consumo, ni merma del fondo, ni estado)", async () => {
+        const scenario = await createScenario();
+        await setUnusableResidue(scenario, 2.5);
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 12.5,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+        // Una política RESTRICTIVE que impide dejar un lote en `depleted`, como lo haría una
+        // política mal puesta: el cierre falla DESPUÉS de escribir los movimientos.
+        await testDb.superuserClient.query(
+          `CREATE POLICY c13e_no_depleted ON app.inventory_lots AS RESTRICTIVE FOR UPDATE
+             TO joda_api USING (true) WITH CHECK (status <> 'depleted')`,
+        );
+        try {
+          const response = await execute(orderId, 0.2);
+
+          expect(response.statusCode).toBe(500);
+        } finally {
+          await testDb.superuserClient.query(`DROP POLICY c13e_no_depleted ON app.inventory_lots`);
+        }
+
+        expect(await lotStatus(bulkLotId)).toBe("open_for_decant");
+        expect(await onHand(bulkLotId)).toBe("12.500");
+        expect(await movementsOfOrder(orderId)).toEqual([]);
+        expect(await residueWriteOffsOf(bulkLotId)).toEqual([]);
+        expect(await saleOrderCogs(scenario.saleOrderId)).toBe("0");
+        // Sin la política, la misma orden se ejecuta y cierra el frasco: el rechazo era solo la política.
+        expect((await execute(orderId, 0.2)).statusCode).toBe(200);
+        expect(await lotStatus(bulkLotId)).toBe("depleted");
+      });
+    });
   },
 );
