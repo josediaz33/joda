@@ -106,7 +106,7 @@ reutilizables — `app.seed_chart_of_accounts(tenant)`,
 invoca: no hay un tenant todavía. Instanciarlas para un tenant es parte del
 onboarding (Bloque C), y hoy la única llamada existente vive en
 `tests/smoke_business_flow.sql`, con el tenant fijo
-`11111111-1111-1111-1111-111111111111`. Por eso la matriz de roles
+`11111111-1111-1111-1111-111111111111`. Un tenant que ya existe recibe los canales de venta (`presencial` y `web`) con `SELECT app.seed_sales_channels('<tenant>')`, idempotente. Por eso la matriz de roles
 (`owner`/`manager`/`vendedor`/`deposito`) de `docs/security-spec.md` §2.1 se
 verifica corriendo `pnpm db:test` (que ejecuta ese smoke test), no apareciendo
 sola después de `pnpm db:reset && pnpm db:seed`.
