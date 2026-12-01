@@ -5754,6 +5754,364 @@ SELECT pg_temp.expect_true(222,
                WHERE tenant_id = 'c17b0000-0000-0000-0000-000000000222'
                  AND code = 'web' AND NOT is_active));
 
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-B18c (0046): `decant_work_orders` exige permiso para crear y para ejecutar.
+--
+-- Hasta 0046 la tabla solo tenía `tenant_access` (`true`) y cualquier staff del
+-- tenant creaba o ejecutaba una orden por SQL; la API lo cerraba en la capa 2 y la
+-- base no. Los intentos corren conectados como `joda_api` (`SET LOCAL ROLE`, la
+-- credencial del runtime: el superusuario elude RLS y haría pasar una política que
+-- no hace nada) con un actor real de cada rol sembrado (`b18_actor`, creado ANTES del
+-- `SET LOCAL ROLE`). Cada bloque termina en una excepción (`aceptado` si la
+-- condición se cumplió) para revertir todo, incluido el `SET LOCAL ROLE`.
+-- El comportamiento con la forma de Prisma (`INSERT ... RETURNING`, `UPDATE ... WHERE`)
+-- y la matriz de los cuatro roles la prueba `decant_plan_lots.test.ts`.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- 223 ─ La tabla tiene una política permisiva por comando y ninguna `FOR ALL` ni de
+-- DELETE: SELECT (tenant), INSERT (plan o execute) y UPDATE (execute, o plan solo para
+-- cancelar). `tenant_isolation` sigue RESTRICTIVE. Con una `FOR ALL` o una de DELETE un
+-- rol sin permiso volvería a escribir y a borrar.
+WITH politicas AS (
+  SELECT p.polname, p.polcmd, p.polpermissive,
+         COALESCE(pg_get_expr(p.polqual, p.polrelid), '') AS usando,
+         COALESCE(pg_get_expr(p.polwithcheck, p.polrelid), '') AS con_check
+    FROM pg_policy p
+    JOIN pg_class c ON c.oid = p.polrelid
+    JOIN pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname = 'app' AND c.relname = 'decant_work_orders'
+)
+SELECT pg_temp.expect_true(223,
+  'decant_work_orders: una política por comando (SELECT por tenant, INSERT plan o execute, UPDATE execute o plan para cancelar), sin FOR ALL ni DELETE, y tenant_isolation restrictiva',
+  (SELECT count(*) FROM politicas WHERE polpermissive) = 3
+  AND EXISTS (SELECT 1 FROM politicas WHERE polpermissive AND polcmd = 'r' AND usando = 'true')
+  AND EXISTS (SELECT 1 FROM politicas WHERE polpermissive AND polcmd = 'a'
+                 AND con_check LIKE '%has_permission(''inventory.decant:execute''%'
+                 AND con_check LIKE '%has_permission(''inventory.decant:plan''%')
+  AND EXISTS (SELECT 1 FROM politicas WHERE polpermissive AND polcmd = 'w'
+                 AND usando LIKE '%has_permission(''inventory.decant:execute''%'
+                 AND con_check LIKE '%has_permission(''inventory.decant:execute''%'
+                 AND con_check LIKE '%has_permission(''inventory.decant:plan''%')
+  AND NOT EXISTS (SELECT 1 FROM politicas WHERE polpermissive AND polcmd IN ('*', 'd'))
+  AND EXISTS (SELECT 1 FROM politicas WHERE NOT polpermissive AND polname = 'tenant_isolation'));
+
+-- 224 ─ El vendedor (`plan` sin `execute`) planifica: crea la orden `pending` con la
+-- forma de la API (`INSERT ... RETURNING`: la política de lectura sigue siendo por tenant) y
+-- la cancela desde `pending` y desde `in_progress` (cancelar es deshacer su compromiso,
+-- C13c). Sin esto planificar y cancelar se rompen para el rol que más lo usa.
+SELECT pg_temp.expect_fail_like(224, 'El vendedor planifica una orden y la cancela, pendiente o en curso',
+  $$DO $x$
+    DECLARE
+      v_pendiente uuid;
+      v_en_curso uuid;
+      v_filas int;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 224);
+      PERFORM pg_temp.b18_actor('deposito', 2241);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000224', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000224', true);
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200)
+      RETURNING id INTO v_pendiente;
+      -- La orden en curso la crea quien ejecuta (el depósito).
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000002241', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000002241', true);
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected, status)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 'in_progress')
+      RETURNING id INTO v_en_curso;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000224', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000224', true);
+      UPDATE app.decant_work_orders SET status = 'cancelled' WHERE id IN (v_pendiente, v_en_curso);
+      GET DIAGNOSTICS v_filas = ROW_COUNT;
+      IF v_filas = 2 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO canceló % de 2', v_filas;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 225 ─ El vendedor NO crea una orden que ya nace en curso, ya ejecutada o con merma real:
+-- `plan` crea el compromiso (`pending`), no se lo salta. Sin la restricción de la política,
+-- `plan` bastaría para fabricar una orden `done` sin `inventory.decant:execute`.
+SELECT pg_temp.expect_fail_like(225, 'El vendedor no crea una orden en curso, ejecutada ni con merma real',
+  $$DO $x$
+    DECLARE
+      v_rechazos int := 0;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 225);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000225', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000225', true);
+      BEGIN
+        INSERT INTO app.decant_work_orders
+          (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
+           waste_expected, status)
+        VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+                '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 'in_progress');
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      BEGIN
+        INSERT INTO app.decant_work_orders
+          (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
+           waste_expected, status, waste_actual, executed_at, executed_by)
+        VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+                '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 'done',
+                0.200, now(), 'b1800000-0000-0000-0000-000000000225');
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      BEGIN
+        INSERT INTO app.decant_work_orders
+          (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
+           waste_expected, waste_actual)
+        VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+                '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 0.100);
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      IF v_rechazos = 3 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO solo % de 3 intentos se rechazaron', v_rechazos;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 226 ─ El vendedor NO inicia ni ejecuta una orden: pasar a `in_progress` (desde `pending`)
+-- o a `done` (desde `in_progress`) exige `inventory.decant:execute`, el permiso de la
+-- política de movimientos del consumo del granel; y no reabre una orden ya cancelada ni
+-- toca una ejecutada. Es el hueco de B7: antes el vendedor pasaba una orden a `done` por SQL.
+SELECT pg_temp.expect_fail_like(226, 'El vendedor no inicia, ejecuta ni reabre una orden',
+  $$DO $x$
+    DECLARE
+      v_pendiente uuid;
+      v_en_curso uuid;
+      v_hecha uuid;
+      v_cancelada uuid;
+      v_rechazos int := 0;
+      v_filas int;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 226);
+      PERFORM pg_temp.b18_actor('deposito', 2261);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000002261', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000002261', true);
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200)
+      RETURNING id INTO v_pendiente;
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected, status)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 'in_progress')
+      RETURNING id INTO v_en_curso;
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected,
+         status, waste_actual, executed_at, executed_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200,
+              'done', 0.200, now(), 'b1800000-0000-0000-0000-000000002261')
+      RETURNING id INTO v_hecha;
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected, status)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 'cancelled')
+      RETURNING id INTO v_cancelada;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000226', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000226', true);
+      BEGIN
+        UPDATE app.decant_work_orders SET status = 'in_progress' WHERE id = v_pendiente;
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      BEGIN
+        UPDATE app.decant_work_orders
+           SET status = 'done', waste_actual = 0.200, executed_at = now(),
+               executed_by = 'b1800000-0000-0000-0000-000000000226'
+         WHERE id = v_en_curso;
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      -- Una orden ejecutada o cancelada no es visible para escribir: cero filas, sin error.
+      UPDATE app.decant_work_orders SET status = 'cancelled' WHERE id = v_hecha;
+      GET DIAGNOSTICS v_filas = ROW_COUNT;
+      IF v_filas = 0 THEN v_rechazos := v_rechazos + 1; END IF;
+      UPDATE app.decant_work_orders SET status = 'pending' WHERE id = v_cancelada;
+      GET DIAGNOSTICS v_filas = ROW_COUNT;
+      IF v_filas = 0 THEN v_rechazos := v_rechazos + 1; END IF;
+      IF v_rechazos = 4 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO solo % de 4 intentos se rechazaron', v_rechazos;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 227 ─ Un rol que lee stock pero no tiene `plan` ni `execute` (el vecino plausible: un
+-- encargado de compras) no crea ni toca una orden: el INSERT es rechazado (42501) y el
+-- UPDATE, que no puede escribir la fila que ve, no afecta ninguna.
+SELECT pg_temp.expect_fail_like(227, 'Sin plan ni execute no se crea ni se toca una orden',
+  $$DO $x$
+    DECLARE
+      v_orden uuid;
+      v_rechazos int := 0;
+      v_filas int;
+    BEGIN
+      INSERT INTO app.roles (id, tenant_id, code, name)
+      VALUES ('b1860000-0000-0000-0000-000000000227', '11111111-1111-1111-1111-111111111111',
+              'b18c-sin-decant', 'Sin decant');
+      INSERT INTO app.role_permissions (tenant_id, role_id, permission_code)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'b1860000-0000-0000-0000-000000000227',
+              'inventory.stock:read');
+      PERFORM pg_temp.b18_actor('b18c-sin-decant', 227);
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200)
+      RETURNING id INTO v_orden;
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000227', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000227', true);
+      BEGIN
+        INSERT INTO app.decant_work_orders
+          (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected)
+        VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+                '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200);
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      UPDATE app.decant_work_orders SET status = 'in_progress' WHERE id = v_orden;
+      GET DIAGNOSTICS v_filas = ROW_COUNT;
+      IF v_filas = 0 THEN v_rechazos := v_rechazos + 1; END IF;
+      UPDATE app.decant_work_orders SET status = 'cancelled' WHERE id = v_orden;
+      GET DIAGNOSTICS v_filas = ROW_COUNT;
+      IF v_filas = 0 THEN v_rechazos := v_rechazos + 1; END IF;
+      IF v_rechazos = 3 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO solo % de 3 intentos se rechazaron', v_rechazos;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 228 ─ Quien ejecuta recorre la orden entera: el dueño, el encargado y el depósito crean,
+-- inician y ejecutan (`pending → in_progress → done`) con la forma de la API. Control positivo
+-- de 226: la política que rechaza al vendedor deja pasar a los tres roles que fraccionan.
+SELECT pg_temp.expect_fail_like(228, 'Dueño, encargado y depósito crean, inician y ejecutan una orden',
+  $$DO $x$
+    DECLARE
+      v_rol record;
+      v_orden uuid;
+      v_hechas int := 0;
+    BEGIN
+      PERFORM pg_temp.b18_actor('owner', 2281);
+      PERFORM pg_temp.b18_actor('manager', 2282);
+      PERFORM pg_temp.b18_actor('deposito', 2283);
+      SET LOCAL ROLE joda_api;
+      FOR v_rol IN SELECT * FROM (VALUES (2281), (2282), (2283)) AS t(n) LOOP
+        PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-' || lpad(v_rol.n::text, 12, '0'), true),
+                set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+                set_config('app.audience', 'staff', true),
+                set_config('app.session_id', 'b1850000-0000-0000-0000-' || lpad(v_rol.n::text, 12, '0'), true);
+        INSERT INTO app.decant_work_orders
+          (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected)
+        VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+                '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200)
+        RETURNING id INTO v_orden;
+        UPDATE app.decant_work_orders SET status = 'in_progress' WHERE id = v_orden;
+        UPDATE app.decant_work_orders
+           SET status = 'done', waste_actual = 0.200, executed_at = now(),
+               executed_by = ('b1800000-0000-0000-0000-' || lpad(v_rol.n::text, 12, '0'))::uuid
+         WHERE id = v_orden AND status = 'in_progress';
+        IF FOUND THEN v_hechas := v_hechas + 1; END IF;
+      END LOOP;
+      IF v_hechas = 3 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO solo % de 3 roles ejecutaron', v_hechas;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 229 ─ `execute` sin `plan` (un rol personalizado de fraccionamiento) crea, inicia y
+-- también cancela: quien ejecuta no queda sin salida para una orden que no puede
+-- ejecutar. El criterio de WP-B18c pide INSERT con plan o con execute.
+SELECT pg_temp.expect_fail_like(229, 'Con solo inventory.decant:execute se crea, inicia y cancela una orden',
+  $$DO $x$
+    DECLARE
+      v_orden uuid;
+      v_filas int;
+    BEGIN
+      INSERT INTO app.roles (id, tenant_id, code, name)
+      VALUES ('b1860000-0000-0000-0000-000000000229', '11111111-1111-1111-1111-111111111111',
+              'b18c-solo-execute', 'Solo ejecuta');
+      INSERT INTO app.role_permissions (tenant_id, role_id, permission_code)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'b1860000-0000-0000-0000-000000000229',
+              'inventory.decant:execute');
+      PERFORM pg_temp.b18_actor('b18c-solo-execute', 229);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000229', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000229', true);
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200)
+      RETURNING id INTO v_orden;
+      UPDATE app.decant_work_orders SET status = 'in_progress' WHERE id = v_orden;
+      UPDATE app.decant_work_orders SET status = 'cancelled' WHERE id = v_orden;
+      GET DIAGNOSTICS v_filas = ROW_COUNT;
+      IF v_filas = 1 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO filas=%', v_filas;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 230 ─ Nadie borra una orden, ni el dueño con todos los permisos: no hay política de
+-- DELETE, así que el DELETE afecta cero filas y la fila queda. Una orden se cancela, no se
+-- borra: es el rastro de por qué se reservó un granel.
+SELECT pg_temp.expect_fail_like(230, 'Ni el dueño borra una orden de fraccionamiento',
+  $$DO $x$
+    DECLARE
+      v_orden uuid;
+      v_filas int;
+      v_quedan int;
+    BEGIN
+      PERFORM pg_temp.b18_actor('owner', 230);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000230', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000230', true);
+      INSERT INTO app.decant_work_orders
+        (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected, waste_expected)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+              '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200)
+      RETURNING id INTO v_orden;
+      DELETE FROM app.decant_work_orders WHERE id = v_orden;
+      GET DIAGNOSTICS v_filas = ROW_COUNT;
+      SELECT count(*) INTO v_quedan FROM app.decant_work_orders WHERE id = v_orden;
+      IF v_filas = 0 AND v_quedan = 1 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO borradas=% quedan=%', v_filas, v_quedan;
+    END $x$
+  $$,
+  'aceptado');
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'

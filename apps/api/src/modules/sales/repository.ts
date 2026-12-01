@@ -59,9 +59,9 @@ export const findSerialUnits = (tx: TenantTx, tenantId: string, ids: string[]) =
  * existan (caso borde 13; lo implementa WP-C21b). Cancelar el pedido ya no usa este
  * conteo: cancela las abiertas y rechaza solo las ejecutadas (WP-C13c).
  *
- * Se lee bajo RLS: hoy `decant_work_orders` solo tiene la política de tenant y el
- * vendedor la ve. Si una política futura la restringe por permiso, este conteo
- * daría 0 para él y la anulación pasaría en silencio.
+ * Se lee bajo RLS: la política de SELECT de `decant_work_orders` es por tenant (0046, decisión
+ * provisional) y el vendedor la ve. Si una política futura la restringe por permiso, este
+ * conteo daría 0 para él y la anulación pasaría en silencio.
  */
 export const countNonCancelledDecantOrders = (
   tx: TenantTx,
