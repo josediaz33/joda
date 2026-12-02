@@ -73,8 +73,10 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-B18](wp/cerrados/WP-B18.md)   | Planificar un decant sin leer lotes y sin duplicar la…   | B11d       |
 | ☑      | [WP-B18b](wp/cerrados/WP-B18b.md) | Atar decant_work_orders.sale_order_line_id al…           | B18        |
 | ☑      | [WP-B18c](wp/cerrados/WP-B18c.md) | decant_work_orders exige permiso para crear y para…      | B18        |
+| ☐      | [WP-B18d](wp/WP-B18d.md)          | Prueba de decant_work_orders por audiencia y sesión      | B18c       |
 | ☐      | [WP-B19](wp/WP-B19.md)            | Invariante en la base: categories sin ciclos y con path… | E05b       |
 | ☑      | [WP-B20](wp/cerrados/WP-B20.md)   | Invariante en la base: una unidad serializada solo…      | C08d       |
+| ☐      | [WP-B20b](wp/WP-B20b.md)          | updateVariant, JSDoc y mensaje de check-serials          | B20        |
 | ☐      | [WP-B21](wp/WP-B21.md)            | Escritura de tenants y de las reservas sin permiso       | C18b       |
 | ☐      | [WP-B22](wp/WP-B22.md)            | Congelar columnas de decant_work_orders en su UPDATE     | B18c       |
 
@@ -137,6 +139,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C13h](wp/WP-C13h.md)          | inventory.decant.list: producto, variante y venta de…    | C13                      |
 | ☐      | [WP-C13i](wp/WP-C13i.md)          | Venta cobrada cuya orden de fraccionamiento se cancela   | C13c                     |
 | ☐      | [WP-C13j](wp/WP-C13j.md)          | Residuo del frasco: evaluarlo al ajustar y al cancelar   | C13e                     |
+| ☐      | [WP-C13k](wp/WP-C13k.md)          | Cascada de órdenes: segunda sonda NOWAIT                 | C13c                     |
 | ☑      | [WP-C14](wp/cerrados/WP-C14.md)   | Módulo compras: proveedores, órdenes, máquina de estados | C02, A08                 |
 | ☐      | [WP-C15](wp/WP-C15.md)            | Módulo compras: recepciones con prorrateo y generación…  | C14, A05, B11d           |
 | ☑      | [WP-C16](wp/cerrados/WP-C16.md)   | Módulo sourcing: escenarios y comparación                | C14, A05                 |
@@ -166,6 +169,9 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C20d](wp/WP-C20d.md)          | RLS de unposted_events y regla deposit.refunded          | C20                      |
 | ☐      | [WP-C20e](wp/WP-C20e.md)          | Retención de stock por seña (deposit_hold)               | C20, C18b                |
 | ☐      | [WP-C20f](wp/WP-C20f.md)          | Reporte de señas vencidas con saldo (RN-SEN-04)          | C20                      |
+| ☐      | [WP-C20g](wp/WP-C20g.md)          | Replay de deposit.refund y permiso del rol               | C20                      |
+| ☐      | [WP-C20h](wp/WP-C20h.md)          | Trigger de tenant con NULL y FK de señas                 | C20                      |
+| ☐      | [WP-C20i](wp/WP-C20i.md)          | Cancelar con señas: traducción 23514 y código            | C20                      |
 | ☑      | [WP-C21](wp/cerrados/WP-C21.md)   | Módulo ventas: anulación por reversión                   | C19                      |
 | ☐      | [WP-C21b](wp/WP-C21b.md)          | Anular un pedido con decants (caso borde 13)             | C21, C13c                |
 | ☐      | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas, cobro y fiscal               | C21, C20, C22, C23       |
