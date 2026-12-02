@@ -306,7 +306,7 @@ Confirmar el pago elige de qué lotes sale la mercadería (RN-LOT-05) y a qué c
 
 #### Órdenes de fraccionamiento (WP-B18c, `0046`)
 
-`decant_work_orders` ya no es de cualquier staff del tenant: la capa 1 (RLS) repite lo que la API pide en la capa 2. INSERT con `inventory.decant:execute`, o con `inventory.decant:plan` si la orden nace `pending` y sin ejecutor, fecha ni merma real; UPDATE con `execute`, o con `plan` solo para llevar una orden `pending`/`in_progress` a `cancelled` (la cancelación, manual o por la cascada de cancelar una venta, lleva `plan`: WP-C13c); sin DELETE; SELECT por tenant (decisión provisional: sin `inventory.stock:read`, porque el vendedor planifica y `INSERT ... RETURNING` evalúa la lectura). Los permisos y las rutas de la API no cambian. Detalle en `docs/data-model.md` 4.16; invariantes 223 a 230.
+`decant_work_orders` ya no es de cualquier staff del tenant: la capa 1 (RLS) repite lo que la API pide en la capa 2. INSERT con `inventory.decant:execute`, o con `inventory.decant:plan` si la orden nace `pending` y sin ejecutor, fecha ni merma real; UPDATE con `execute`, o con `plan` solo para llevar una orden `pending`/`in_progress` a `cancelled` (la cancelación, manual o por la cascada de cancelar una venta, lleva `plan`: WP-C13c); sin DELETE; SELECT por tenant y solo para la audiencia `staff` (decisión provisional: sin `inventory.stock:read`, porque el vendedor planifica y `INSERT ... RETURNING` evalúa la lectura; antes era `true` y un `customer` leía las órdenes). Los permisos y las rutas de la API no cambian. Una política no limita columnas: congelarlas es WP-B22. Detalle en `docs/data-model.md` 4.16; invariantes 223 a 231.
 
 #### Señas (WP-C20, `0044`)
 

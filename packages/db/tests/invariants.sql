@@ -1859,7 +1859,7 @@ WITH for_all AS (
    WHERE n.nspname = 'app'
      AND c.relname IN ('suppliers', 'purchase_orders', 'inventory_lots',
                        'chart_of_accounts', 'customer_deposits', 'sourcing_scenarios',
-                       'sourcing_scenario_lines', 'stock_reservations')
+                       'sourcing_scenario_lines', 'stock_reservations', 'decant_work_orders')
      AND p.polpermissive
      AND p.polcmd = '*'
 )
@@ -5769,7 +5769,7 @@ SELECT pg_temp.expect_true(222,
 -- ─────────────────────────────────────────────────────────────────────
 
 -- 223 ─ La tabla tiene una política permisiva por comando y ninguna `FOR ALL` ni de
--- DELETE: SELECT (tenant), INSERT (plan o execute) y UPDATE (execute, o plan solo para
+-- DELETE: SELECT (tenant y personal), INSERT (plan o execute) y UPDATE (execute, o plan solo para
 -- cancelar). `tenant_isolation` sigue RESTRICTIVE. Con una `FOR ALL` o una de DELETE un
 -- rol sin permiso volvería a escribir y a borrar.
 WITH politicas AS (
@@ -5782,9 +5782,10 @@ WITH politicas AS (
    WHERE n.nspname = 'app' AND c.relname = 'decant_work_orders'
 )
 SELECT pg_temp.expect_true(223,
-  'decant_work_orders: una política por comando (SELECT por tenant, INSERT plan o execute, UPDATE execute o plan para cancelar), sin FOR ALL ni DELETE, y tenant_isolation restrictiva',
+  'decant_work_orders: una política por comando (SELECT por tenant y personal, INSERT plan o execute, UPDATE execute o plan para cancelar), sin FOR ALL ni DELETE, y tenant_isolation restrictiva',
   (SELECT count(*) FROM politicas WHERE polpermissive) = 3
-  AND EXISTS (SELECT 1 FROM politicas WHERE polpermissive AND polcmd = 'r' AND usando = 'true')
+  AND EXISTS (SELECT 1 FROM politicas WHERE polpermissive AND polcmd = 'r'
+                 AND usando LIKE '%app.audience%' AND usando LIKE '%staff%')
   AND EXISTS (SELECT 1 FROM politicas WHERE polpermissive AND polcmd = 'a'
                  AND con_check LIKE '%has_permission(''inventory.decant:execute''%'
                  AND con_check LIKE '%has_permission(''inventory.decant:plan''%')
@@ -5841,7 +5842,7 @@ SELECT pg_temp.expect_fail_like(224, 'El vendedor planifica una orden y la cance
 -- 225 ─ El vendedor NO crea una orden que ya nace en curso, ya ejecutada o con merma real:
 -- `plan` crea el compromiso (`pending`), no se lo salta. Sin la restricción de la política,
 -- `plan` bastaría para fabricar una orden `done` sin `inventory.decant:execute`.
-SELECT pg_temp.expect_fail_like(225, 'El vendedor no crea una orden en curso, ejecutada ni con merma real',
+SELECT pg_temp.expect_fail_like(225, 'El vendedor no crea una orden en curso, ejecutada, con merma real, ejecutor ni fecha de ejecución',
   $$DO $x$
     DECLARE
       v_rechazos int := 0;
@@ -5877,10 +5878,28 @@ SELECT pg_temp.expect_fail_like(225, 'El vendedor no crea una orden en curso, ej
                 '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, 0.100);
       EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
       END;
-      IF v_rechazos = 3 THEN
+      -- Una orden pendiente que ya trae ejecutor, o fecha de ejecución, tampoco es un compromiso nuevo.
+      BEGIN
+        INSERT INTO app.decant_work_orders
+          (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
+           waste_expected, executed_by)
+        VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+                '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200,
+                'b1800000-0000-0000-0000-000000000225');
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      BEGIN
+        INSERT INTO app.decant_work_orders
+          (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
+           waste_expected, executed_at)
+        VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+                '55555555-0000-0000-0000-000000000003', 1, 10.000, 10.000, 0.200, now());
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      IF v_rechazos = 5 THEN
         RAISE EXCEPTION 'aceptado';
       END IF;
-      RAISE EXCEPTION 'FALLO solo % de 3 intentos se rechazaron', v_rechazos;
+      RAISE EXCEPTION 'FALLO solo % de 5 intentos se rechazaron', v_rechazos;
     END $x$
   $$,
   'aceptado');
@@ -5889,7 +5908,7 @@ SELECT pg_temp.expect_fail_like(225, 'El vendedor no crea una orden en curso, ej
 -- o a `done` (desde `in_progress`) exige `inventory.decant:execute`, el permiso de la
 -- política de movimientos del consumo del granel; y no reabre una orden ya cancelada ni
 -- toca una ejecutada. Es el hueco de B7: antes el vendedor pasaba una orden a `done` por SQL.
-SELECT pg_temp.expect_fail_like(226, 'El vendedor no inicia, ejecuta ni reabre una orden',
+SELECT pg_temp.expect_fail_like(226, 'El vendedor no inicia, ejecuta, reabre ni edita una orden pendiente',
   $$DO $x$
     DECLARE
       v_pendiente uuid;
@@ -5948,10 +5967,16 @@ SELECT pg_temp.expect_fail_like(226, 'El vendedor no inicia, ejecuta ni reabre u
       UPDATE app.decant_work_orders SET status = 'pending' WHERE id = v_cancelada;
       GET DIAGNOSTICS v_filas = ROW_COUNT;
       IF v_filas = 0 THEN v_rechazos := v_rechazos + 1; END IF;
-      IF v_rechazos = 4 THEN
+      -- `plan` solo cancela: un UPDATE que deja la orden pendiente (aquí, cambiando `qty_units`)
+      -- pide `execute`, no basta con que la fila sea visible.
+      BEGIN
+        UPDATE app.decant_work_orders SET qty_units = 2 WHERE id = v_pendiente;
+      EXCEPTION WHEN insufficient_privilege THEN v_rechazos := v_rechazos + 1;
+      END;
+      IF v_rechazos = 5 THEN
         RAISE EXCEPTION 'aceptado';
       END IF;
-      RAISE EXCEPTION 'FALLO solo % de 4 intentos se rechazaron', v_rechazos;
+      RAISE EXCEPTION 'FALLO solo % de 5 intentos se rechazaron', v_rechazos;
     END $x$
   $$,
   'aceptado');
@@ -6108,6 +6133,32 @@ SELECT pg_temp.expect_fail_like(230, 'Ni el dueño borra una orden de fraccionam
         RAISE EXCEPTION 'aceptado';
       END IF;
       RAISE EXCEPTION 'FALLO borradas=% quedan=%', v_filas, v_quedan;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 231 ─ Las órdenes de fraccionamiento solo las lee el personal: con la audiencia `customer`
+-- (o cualquier otra que no sea `staff`) la tabla aparece vacía aunque el tenant sea el mismo.
+-- Antes de la revisión de WP-B18c la política de SELECT era `true`.
+SELECT pg_temp.expect_fail_like(231, 'Un cliente (audiencia customer) no lee las órdenes de fraccionamiento del tenant',
+  $$DO $x$
+    DECLARE
+      v_staff int;
+      v_cliente int;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 231);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000231', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000231', true);
+      SELECT count(*) INTO v_staff FROM app.decant_work_orders;
+      PERFORM set_config('app.audience', 'customer', true);
+      SELECT count(*) INTO v_cliente FROM app.decant_work_orders;
+      IF v_staff > 0 AND v_cliente = 0 THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'FALLO staff=% cliente=%', v_staff, v_cliente;
     END $x$
   $$,
   'aceptado');

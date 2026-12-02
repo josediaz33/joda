@@ -76,6 +76,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-B19](wp/WP-B19.md)            | Invariante en la base: categories sin ciclos y con path… | E05b       |
 | ☐      | [WP-B20](wp/WP-B20.md)            | Invariante en la base: una unidad serializada solo…      | C08d       |
 | ☐      | [WP-B21](wp/WP-B21.md)            | Escritura de tenants y de las reservas sin permiso       | C18b       |
+| ☐      | [WP-B22](wp/WP-B22.md)            | Congelar columnas de decant_work_orders en su UPDATE     | B18c       |
 
 ## Bloque C — API
 

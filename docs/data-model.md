@@ -180,7 +180,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 230: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 231: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -395,9 +395,9 @@ Políticas: ver `docs/security-spec.md`, «Señas». Invariantes 202 a 216. La A
 - **La línea es del pedido de la orden** (B-5 de la revisión de #124). La FK de `decant_work_orders.sale_order_line_id` pasa a ser `decant_wo_line_of_order_fkey (sale_order_line_id, sale_order_id, tenant_id) → sale_order_lines (id, sale_order_id, tenant_id)`, `ON DELETE RESTRICT`, sobre el `UNIQUE (id, sale_order_id, tenant_id)` que la referencia pide (`id` ya era único: el UNIQUE solo habilita la FK). Reemplaza a la de `0039` `(sale_order_line_id, tenant_id)`, que solo ataba el tenant: ejecutar suma el costo al pedido DE LA LÍNEA y nada garantizaba que fuera el de la orden. Un `CHECK` (`decant_wo_line_requires_order`) impide una línea sin pedido: una FK compuesta con una columna `NULL` no se evalúa. Una orden sin línea (decants para stock, C13b) no cambia: las dos columnas pueden ser `NULL`. Una línea que una orden referencia no cambia de pedido.
 - **`trg_decant_wo_status_guard`** (BEFORE UPDATE OF status, `SECURITY DEFINER`): `done` y `cancelled` son terminales (RN-EST-03), y una orden con movimientos en el ledger (`reference_type = 'decant_work_order'`) no se cancela. Es `SECURITY DEFINER` para ver el ledger entero aunque quien cancela no lo lea (RLS le ocultaría las filas y la guarda no vería nada). No decide cuándo cancelar: eso es de la API.
 
-Invariantes 217 a 221 (el 222, de WP-C17b, está en la sección siguiente; los 223 a 230, de WP-B18c, en 4.16). Los invariantes 217 y 218 son los de WP-B18b: rechazan por nombre de constraint (`decant_wo_line_of_order_fkey`, `decant_wo_line_requires_order`) y se probaron quitando la FK y el CHECK de la migración.
+Invariantes 217 a 221 (el 222, de WP-C17b, está en la sección siguiente; los 223 a 231, de WP-B18c, en 4.16). Los invariantes 217 y 218 son los de WP-B18b: rechazan por nombre de constraint (`decant_wo_line_of_order_fkey`, `decant_wo_line_requires_order`) y se probaron quitando la FK y el CHECK de la migración.
 
-### Canales de venta sembrados (WP-C17b)
+### 4.15 Canales de venta sembrados (WP-C17b)
 
 `sales_channels` no se escribe por la API (RF-MKT-08 es P2): los siembra `app.seed_sales_channels(tenant)` (en `seed/0001_seed_base.sql`, junto con `seed_roles`), que el alta del tenant invoca. Deja `presencial` (activo) y `web` (**inactivo** hasta que el storefront venda; decisión provisional) y no pisa un canal existente (`ON CONFLICT DO NOTHING`). `sales.channel.list` los lee con `sales.order:read`. Invariante 222. Una política de escritura con permiso es de WP-C17d.
 
@@ -405,14 +405,14 @@ Invariantes 217 a 221 (el 222, de WP-C17b, está en la sección siguiente; los 2
 
 Hasta `0046` `decant_work_orders` solo tenía `tenant_access` (`FOR ALL`, `true`): cualquier staff del tenant creaba una orden o la pasaba a `done` por SQL, y la API era la única barrera (capa 2). Ahora una política por comando (nunca `FOR ALL`); `tenant_isolation` (RESTRICTIVE) sigue combinándose con AND:
 
-| Comando | Condición                                                                                                                                                                                             |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| SELECT  | tenant (`true`). Decisión provisional: sin `inventory.stock:read`, porque `INSERT ... RETURNING` y `UPDATE ... WHERE` evalúan esta política y el vendedor no lo tiene.                                |
-| INSERT  | `inventory.decant:execute`, o `inventory.decant:plan` si la orden nace `pending` y sin `executed_by`, `executed_at` ni `waste_actual` (con `plan` solo no se fabrica una orden en curso o ejecutada). |
-| UPDATE  | USING: `execute`, o `plan` sobre una orden `pending`/`in_progress`. WITH CHECK: `execute`, o `plan` si la orden queda `cancelled`. Iniciar y ejecutar exigen `execute`; cancelar, `plan` o `execute`. |
-| DELETE  | sin política: se deniega sin error (cero filas). Una orden se cancela, no se borra.                                                                                                                   |
+| Comando | Condición                                                                                                                                                                                                                                   |
+| ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| SELECT  | tenant y audiencia `staff` (antes `true`: un `customer` leía las órdenes del tenant). Decisión provisional: sin `inventory.stock:read`, porque `INSERT ... RETURNING` y `UPDATE ... WHERE` evalúan esta política y el vendedor no lo tiene. |
+| INSERT  | `inventory.decant:execute`, o `inventory.decant:plan` si la orden nace `pending` y sin `executed_by`, `executed_at` ni `waste_actual` (con `plan` solo no se fabrica una orden en curso o ejecutada).                                       |
+| UPDATE  | USING: `execute`, o `plan` sobre una orden `pending`/`in_progress`. WITH CHECK: `execute`, o `plan` si la orden queda `cancelled`. Iniciar y ejecutar exigen `execute`; cancelar, `plan` o `execute`.                                       |
+| DELETE  | sin política: se deniega sin error (cero filas). Una orden se cancela, no se borra.                                                                                                                                                         |
 
-Es lo que la API ya pedía (`plan`: `inventory.decant:plan`; `start` y `execute`: `inventory.decant:execute`; `cancel` y la cascada de cancelar una venta: `inventory.decant:plan`), así que ningún camino cambia. El UPDATE no limita qué otras columnas cambia (una política ve filas, no columnas; igual que `stock_reservations`, 0041): el estado imposible lo impide `trg_decant_wo_status_guard` (4.14). Invariantes 223 a 230.
+Es lo que la API ya pedía (`plan`: `inventory.decant:plan`; `start` y `execute`: `inventory.decant:execute`; `cancel` y la cascada de cancelar una venta: `inventory.decant:plan`), así que ningún permiso cambia. El UPDATE no limita qué otras columnas cambia (una política ve filas, no columnas): `plan` puede, en una `pending` que cancela, cambiar `qty_units`, `executed_by` o `waste_actual`, y `execute` puede cambiar `waste_actual` de una `done` sin tocar el estado (`trg_decant_wo_status_guard` es `BEFORE UPDATE OF status`), lo que mueve `v_decant_yield`. Congelar columnas es **WP-B22** (un disparador); mientras tanto lo cubre la API, y el estado imposible lo impide `trg_decant_wo_status_guard` (4.14). Invariantes 223 a 231. **Despliegue:** la API que lee por pedido las órdenes que no puede bloquear (`FOR UPDATE` solo toma lo que el UPDATE deja escribir) tiene que estar antes que la `0046` o salir con ella: ver `packages/db/README.md`.
 
 ---
 
