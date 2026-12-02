@@ -536,32 +536,31 @@ export interface InsertSerializedUnitInput {
 }
 
 /**
- * Inserta la unidad y dice si quedó creada. `skipDuplicates` es `INSERT ...
- * ON CONFLICT DO NOTHING`: un número de serie repetido en el tenant
- * (RN-SER-01, `UNIQUE (tenant_id, serial_number)`) no lanza, devuelve `false`.
- * La unicidad la sigue imponiendo la base; esto solo evita que el rechazo
- * llegue como un error interno, y sin la carrera de "leer si existe y después
- * insertar".
+ * Inserta la unidad y dice si quedó creada. `ON CONFLICT DO NOTHING`: un número de
+ * serie repetido en el tenant (RN-SER-01, `UNIQUE (tenant_id, serial_number)`) no
+ * lanza, devuelve `false`. La unicidad la sigue imponiendo la base; esto solo evita
+ * que el rechazo llegue como un error interno, y sin la carrera de "leer si existe y
+ * después insertar".
+ *
+ * **Va por SQL crudo a propósito** (WP-B20): el trigger `trg_serial_unit_variant_flag`
+ * (0047) rechaza una unidad en una variante que no es serializada con SQLSTATE 23514, y
+ * con el cliente tipado (`createMany`) ese rechazo llega como un error sin código que el
+ * mapeo convierte en 500. Con `$executeRaw` llega como P2010 con el SQLSTATE, que el
+ * servicio reconoce con `hasSqlState` (docs/api-conventions.md §4.4).
  */
 export async function insertSerializedUnit(
   tx: TenantTx,
   input: InsertSerializedUnitInput,
 ): Promise<boolean> {
-  const { count } = await tx.serialized_units.createMany({
-    data: [
-      {
-        id: input.id,
-        tenant_id: input.tenantId,
-        variant_id: input.variantId,
-        lot_id: input.lotId,
-        serial_number: input.serialNumber,
-        warranty_until: input.warrantyUntil,
-        notes: input.notes,
-      },
-    ],
-    skipDuplicates: true,
-  });
-  return count === 1;
+  const warrantyUntil = input.warrantyUntil ? input.warrantyUntil.toISOString().slice(0, 10) : null;
+  const inserted = await tx.$executeRaw`
+    INSERT INTO app.serialized_units
+      (id, tenant_id, variant_id, lot_id, serial_number, warranty_until, notes)
+    VALUES (${input.id}::uuid, ${input.tenantId}::uuid, ${input.variantId}::uuid,
+            ${input.lotId}::uuid, ${input.serialNumber}::text, ${warrantyUntil}::date,
+            ${input.notes}::text)
+    ON CONFLICT DO NOTHING`;
+  return inserted === 1;
 }
 
 export async function findSerializedUnitById(

@@ -15,6 +15,7 @@
     "db:seed": "node scripts/seed.mjs",
     "db:reset": "node scripts/reset.mjs",
     "db:test": "node scripts/test.mjs",
+    "db:check:serials": "node scripts/check-serials.mjs",
     "generate": "prisma generate --schema=prisma/schema.prisma",
     "postinstall": "pnpm run generate",
     "build": "tsc -p tsconfig.build.json",

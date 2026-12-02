@@ -47,6 +47,13 @@ import type { TenantTx } from "./withTenantTx.js";
 // Con `FOR NO KEY UPDATE` la exclusión entre quienes deciden sobre stock es la
 // misma y nada de esto ocurre: la decisión de José es `FOR UPDATE`; el cambio
 // a la otra es esta constante (y se propone en el PR de WP-C18b).
+// SALVO PARA LAS UNIDADES SERIALIZADAS (WP-B20, 0047): el trigger de `serialized_units`
+// toma `FOR SHARE` sobre la variante, y `FOR SHARE` SÍ choca con `FOR NO KEY UPDATE`
+// (no choca con el `KEY SHARE` de la FK). Con ese modo, quien inserta una unidad sin haber
+// tomado antes la variante espera a quien la tiene, y contra un camino con el orden
+// invertido se interbloquea: la trampa de arriba sobrevive para las unidades. Hoy no
+// importa (el modo es `FOR UPDATE` y los caminos toman la variante primero); si C18b
+// cambia el modo, hay que repasar los caminos que insertan unidades.
 
 export type RowLockMode = "FOR UPDATE" | "FOR NO KEY UPDATE";
 

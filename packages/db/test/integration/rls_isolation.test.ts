@@ -714,11 +714,16 @@ describe("RLS aísla por tenant con el rol de aplicación joda_api (docs/securit
     // asociado al costo y al saldo de un lote de otra.
     describe("RN-SER-04 (WP-C12): una unidad serializada es de la variante de su lote", () => {
       const SERIAL_LOT_ID = "99999999-0000-0000-0000-0000000000d3";
-      // Dos variantes sin serializar del tenant real, sembradas por el smoke.
+      // Dos variantes del tenant real, sembradas por el smoke. `insertLotOfVariantA` las marca
+      // serializadas: desde WP-B20 (0047) una unidad solo existe en una variante serializada.
       const VARIANT_A_ID = "55555555-0000-0000-0000-00000000a001";
       const VARIANT_B_ID = "55555555-0000-0000-0000-00000000a002";
 
       async function insertLotOfVariantA(): Promise<void> {
+        await api.query(
+          `UPDATE app.product_variants SET is_serialized = true WHERE id = ANY($1::uuid[])`,
+          [[VARIANT_A_ID, VARIANT_B_ID]],
+        );
         await api.query(
           `INSERT INTO app.inventory_lots
              (id, tenant_id, variant_id, qty_initial, uom, unit_cost_minor, currency,
@@ -780,7 +785,8 @@ describe("RLS aísla por tenant con el rol de aplicación joda_api (docs/securit
     describe("RN-RES-06 (WP-C18a): una reserva es de la variante de su lote y de su unidad serializada", () => {
       const RESERVATION_LOT_ID = "99999999-0000-0000-0000-0000000000d4";
       const RESERVATION_UNIT_ID = "99999999-0000-0000-0000-0000000000e4";
-      // Dos variantes sin serializar del tenant real, sembradas por el smoke.
+      // Dos variantes del tenant real, sembradas por el smoke; `seedLotAndUnitOfVariantA` las marca
+      // serializadas (desde WP-B20 una unidad solo existe en una variante serializada).
       const VARIANT_A_ID = "55555555-0000-0000-0000-00000000a001";
       const VARIANT_B_ID = "55555555-0000-0000-0000-00000000a002";
 
@@ -788,6 +794,10 @@ describe("RLS aísla por tenant con el rol de aplicación joda_api (docs/securit
       // escribe lotes, 0030) y después actúa el vendedor.
       async function seedLotAndUnitOfVariantA(): Promise<void> {
         await actAs(REAL_OWNER_ID, REAL_TENANT_ID);
+        await api.query(
+          `UPDATE app.product_variants SET is_serialized = true WHERE id = ANY($1::uuid[])`,
+          [[VARIANT_A_ID, VARIANT_B_ID]],
+        );
         await api.query(
           `INSERT INTO app.inventory_lots
              (id, tenant_id, variant_id, qty_initial, uom, unit_cost_minor, currency,

@@ -36,7 +36,7 @@ import { lockLotWithItsVariant, lockVariantsThenLots } from "../../db/stockLocks
 import { withIdempotentTx } from "../../db/withIdempotentTx.js";
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
 import { buildIdempotencyRequest } from "../../middleware/idempotency.js";
-import { appError, toTRPCError } from "../../middleware/errorMapper.js";
+import { appError, hasSqlState, toTRPCError } from "../../middleware/errorMapper.js";
 import type { RequestContext } from "../../trpc/context.js";
 import * as reservationsRepo from "../reservations/repository.js";
 import {
@@ -565,15 +565,25 @@ export async function createSerializedUnit(
     if (!plan.ok) throw toTRPCError(serialRegistrationError(plan.error));
 
     const id = deps.idGenerator.next();
-    const created = await repo.insertSerializedUnit(tx, {
-      id,
-      tenantId: session.tenantId,
-      variantId: lot.variant_id,
-      lotId: lot.id,
-      serialNumber: input.serialNumber,
-      warrantyUntil: input.warrantyUntil ? new Date(`${input.warrantyUntil}T00:00:00.000Z`) : null,
-      notes: input.notes ?? null,
-    });
+    let created: boolean;
+    try {
+      created = await repo.insertSerializedUnit(tx, {
+        id,
+        tenantId: session.tenantId,
+        variantId: lot.variant_id,
+        lotId: lot.id,
+        serialNumber: input.serialNumber,
+        warrantyUntil: input.warrantyUntil
+          ? new Date(`${input.warrantyUntil}T00:00:00.000Z`)
+          : null,
+        notes: input.notes ?? null,
+      });
+    } catch (error) {
+      // WP-B20: la variante dejó de ser serializada después de que el servicio la leyó. La
+      // última barrera es el trigger de 0047: mismo 409 que el rechazo del dominio.
+      if (hasSqlState(error, "23514")) throw toTRPCError(VARIANT_NOT_SERIALIZED_ERROR);
+      throw error;
+    }
     if (!created) throw toTRPCError(SERIAL_DUPLICATE_ERROR);
 
     await recordAuditEntry(tx, {

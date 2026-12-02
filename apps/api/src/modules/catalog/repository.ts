@@ -450,10 +450,11 @@ export async function setVariantsSerialized(
   variantIds: readonly string[],
   isSerialized: boolean,
 ): Promise<void> {
-  await tx.product_variants.updateMany({
-    where: { id: { in: [...variantIds] } },
-    data: { is_serialized: isSerialized },
-  });
+  // SQL crudo (WP-B20): al apagar, el trigger de 0047 puede rechazar con SQLSTATE 23514 y
+  // con el cliente tipado eso llegaría como un 500 (ver `setVariantIsSerialized`).
+  await tx.$executeRaw`
+    UPDATE app.product_variants SET is_serialized = ${isSerialized}
+    WHERE id = ANY(${[...variantIds]}::uuid[])`;
   await tx.product_variants.updateMany({
     where: isSerialized
       ? { id: { in: [...variantIds] } }
@@ -597,6 +598,24 @@ export async function setVariantOnlineVisible(
   return changed === 1;
 }
 
+/**
+ * WP-B20. `is_serialized` se escribe acá y no con `updateVariantRow`, por SQL crudo: el
+ * trigger `trg_variant_serialized_unregistered` (0047) rechaza apagarlo si la variante
+ * tiene unidades con SQLSTATE 23514, y con el cliente tipado ese rechazo llega como un
+ * error sin código que el mapeo convierte en 500; con `$executeRaw` llega como P2010 con
+ * el SQLSTATE, que el servicio reconoce con `hasSqlState`. Es la única escritura que
+ * puede dar 23514 acá (el CHECK de `unit` solo falla al encender, y ya se validó antes).
+ */
+export async function setVariantIsSerialized(
+  tx: TenantTx,
+  id: string,
+  isSerialized: boolean,
+): Promise<void> {
+  await tx.$executeRaw`
+    UPDATE app.product_variants SET is_serialized = ${isSerialized}
+    WHERE id = ${id}::uuid`;
+}
+
 export async function updateVariantRow(
   tx: TenantTx,
   id: string,
@@ -614,7 +633,6 @@ export async function updateVariantRow(
       production_mode: patch.productionMode as
         Prisma.product_variantsUpdateInput["production_mode"] | undefined,
       source_variant_id: patch.sourceVariantId,
-      is_serialized: patch.isSerialized,
       min_stock_alert: patch.minStockAlert,
       weight_g: patch.weightG,
       position: patch.position,

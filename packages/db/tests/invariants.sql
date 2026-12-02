@@ -1688,6 +1688,13 @@ SELECT pg_temp.expect_fail_like(85, 'Otro producto tiene su propia variante de g
 -- serializada es la de su lote, y el serial es único por tenant.
 -- ─────────────────────────────────────────────────────────────────────
 
+-- Desde WP-B20 (0047) una unidad solo existe en una variante con is_serialized = true.
+-- Las pruebas de acá en adelante cuelgan sus unidades de las variantes `a001` y `a002` (insumos del
+-- smoke, no serializados): las marcan serializadas una sola vez, acá, antes de la primera.
+-- Es válido: no tienen unidades todavía y su uom es `unit` (CHECK de 0003).
+UPDATE app.product_variants SET is_serialized = true
+ WHERE id IN ('55555555-0000-0000-0000-00000000a001', '55555555-0000-0000-0000-00000000a002');
+
 -- 86 ─ Una unidad serializada no puede declarar otra variante que la de su
 -- lote. Mismo defecto que el 68 para los movimientos: la variante la
 -- declaraba quien inserta, y la unidad quedaba asociada al costo y al
@@ -1759,10 +1766,10 @@ SELECT pg_temp.expect_fail_like(90, 'El mismo número de serie en dos tenants di
       INSERT INTO app.products (id, tenant_id, kind, slug, name, status)
       VALUES ('89898989-0000-0000-0000-0000000000a1',
               '89898989-0000-0000-0000-000000000089', 'accessory', 'inv-89', 'Inv 89', 'draft');
-      INSERT INTO app.product_variants (id, tenant_id, product_id, sku, variant_type, uom, price_pyg)
+      INSERT INTO app.product_variants (id, tenant_id, product_id, sku, variant_type, uom, price_pyg, is_serialized)
       VALUES ('89898989-0000-0000-0000-0000000000b1',
               '89898989-0000-0000-0000-000000000089',
-              '89898989-0000-0000-0000-0000000000a1', 'INV-89', 'unit', 'unit', 0);
+              '89898989-0000-0000-0000-0000000000a1', 'INV-89', 'unit', 'unit', 0, true);
       INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number)
       VALUES ('11111111-1111-1111-1111-111111111111',
               '55555555-0000-0000-0000-00000000a001', 'SN-INV-89'),
@@ -3388,9 +3395,10 @@ BEGIN
   INSERT INTO app.products (id, tenant_id, kind, slug, name, status)
   VALUES ('c18a0001-0000-0000-0000-0000000000a1', 'c18a0001-0000-0000-0000-000000000000',
           'accessory', 'c18a', 'C18a', 'draft');
-  INSERT INTO app.product_variants (id, tenant_id, product_id, sku, variant_type, uom, price_pyg)
+  INSERT INTO app.product_variants
+    (id, tenant_id, product_id, sku, variant_type, uom, price_pyg, is_serialized)
   VALUES ('c18a0001-0000-0000-0000-0000000000b1', 'c18a0001-0000-0000-0000-000000000000',
-          'c18a0001-0000-0000-0000-0000000000a1', 'C18A', 'unit', 'unit', 0);
+          'c18a0001-0000-0000-0000-0000000000a1', 'C18A', 'unit', 'unit', 0, true);
   INSERT INTO app.inventory_lots
     (id, tenant_id, variant_id, qty_initial, uom, unit_cost_minor, currency,
      fx_rate_to_pyg, landed_cost_pyg, unit_landed_cost_pyg)
@@ -6162,6 +6170,157 @@ SELECT pg_temp.expect_fail_like(231, 'Un cliente (audiencia customer) no lee las
     END $x$
   $$,
   'aceptado');
+
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-B20 (0047_serialized_unit_variant_flag.sql): una unidad serializada solo
+-- existe en una variante con is_serialized = true, y una variante con unidades
+-- no deja de serlo (RN-SER-02). Las dos mitades las impone la base, no la guarda
+-- del servicio de WP-C08d: esa corre con la visibilidad de quien llama.
+-- Las variantes `a001` y `a002` del smoke quedaron serializadas arriba (antes del
+-- 86); `a003` sigue sin serializar y es la variante de las pruebas negativas.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- 232 ─ Una unidad con número de serie no puede nacer en una variante que no es serializada,
+-- sea cual sea su estado (disponible, vendida o devuelta: el trigger no mira el estado).
+SELECT pg_temp.expect_fail_like(232, 'Unidad (disponible, vendida o devuelta) en una variante con is_serialized = false',
+  $$DO $x$
+    DECLARE
+      v_estado app.serial_status;
+    BEGIN
+      FOREACH v_estado IN ARRAY ARRAY['available', 'sold', 'returned']::app.serial_status[] LOOP
+        BEGIN
+          INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number, status)
+          VALUES ('11111111-1111-1111-1111-111111111111',
+                  '55555555-0000-0000-0000-00000000a003', 'SN-INV-232-' || v_estado, v_estado);
+          RAISE EXCEPTION 'FALLO: aceptada con estado %', v_estado;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%no es serializada%' THEN
+            RAISE EXCEPTION 'FALLO: rechazada por otro motivo con estado %: %', v_estado, SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 233 ─ Control positivo del 232: la misma inserción en una variante serializada se acepta.
+-- Sin él, el 232 pasaría igual si el trigger rechazara toda unidad.
+SELECT pg_temp.expect_fail_like(233, 'Unidad serializada en una variante con is_serialized = true',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number)
+      VALUES ('11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 'SN-INV-233');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 234 ─ Una variante con unidades no deja de ser serializada, sea cual sea el estado de la
+-- unidad: una vendida sigue siendo un número de serie con historia (RN-SER-03).
+SELECT pg_temp.expect_fail_like(234, 'Apagar is_serialized de una variante con una unidad vendida',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number, status)
+      VALUES ('11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 'SN-INV-234', 'sold');
+      UPDATE app.product_variants SET is_serialized = false
+       WHERE id = '55555555-0000-0000-0000-00000000a001';
+    END $x$
+  $$,
+  '%tiene unidades con número de serie registradas%');
+
+-- 235 ─ Control positivo del 234: sin unidades se apaga y se vuelve a encender; y con
+-- unidades, un UPDATE que no apaga el flag (el precio) no lo estorba.
+SELECT pg_temp.expect_fail_like(235, 'Apagar is_serialized sin unidades, encenderlo, y tocar el precio con unidades',
+  $$DO $x$
+    BEGIN
+      UPDATE app.product_variants SET is_serialized = false
+       WHERE id = '55555555-0000-0000-0000-00000000a002';
+      UPDATE app.product_variants SET is_serialized = true
+       WHERE id = '55555555-0000-0000-0000-00000000a002';
+      INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number)
+      VALUES ('11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a002', 'SN-INV-235');
+      UPDATE app.product_variants SET price_pyg = 1, is_serialized = true
+       WHERE id = '55555555-0000-0000-0000-00000000a002';
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 236 ─ Falla cerrado: si no encuentra la variante de la unidad EN EL TENANT DE LA UNIDAD,
+-- rechaza, en vez de dejar pasar. Una variante serializada de otro tenant no cuenta (una
+-- FK no evalúa RLS ni compara tenant): da el mismo rechazo que una inexistente.
+SELECT pg_temp.expect_fail_like(236, 'Unidad con la variante serializada de OTRO tenant',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+      VALUES ('23623623-0000-0000-0000-000000000236', 'tenant-inv-236', 'Inv 236 SA', 'Inv 236');
+      INSERT INTO app.products (id, tenant_id, kind, slug, name, status)
+      VALUES ('23623623-0000-0000-0000-0000000000a1',
+              '23623623-0000-0000-0000-000000000236', 'accessory', 'inv-236', 'Inv 236', 'draft');
+      INSERT INTO app.product_variants
+        (id, tenant_id, product_id, sku, variant_type, uom, price_pyg, is_serialized)
+      VALUES ('23623623-0000-0000-0000-0000000000b1',
+              '23623623-0000-0000-0000-000000000236',
+              '23623623-0000-0000-0000-0000000000a1', 'INV-236', 'unit', 'unit', 0, true);
+      INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number)
+      VALUES ('11111111-1111-1111-1111-111111111111',
+              '23623623-0000-0000-0000-0000000000b1', 'SN-INV-236');
+    END $x$
+  $$,
+  'Variante 23623623-0000-0000-0000-0000000000b1 no encontrada en el tenant de la unidad%');
+
+-- 237 ─ Mover una unidad que ya existe a una variante que no es serializada también se
+-- rechaza (el trigger dispara con `UPDATE OF variant_id`, no solo con el INSERT), sea cual
+-- sea su estado.
+SELECT pg_temp.expect_fail_like(237, 'UPDATE de variant_id de una unidad (disponible, vendida o devuelta) hacia una variante no serializada',
+  $$DO $x$
+    DECLARE
+      v_estado app.serial_status;
+    BEGIN
+      FOREACH v_estado IN ARRAY ARRAY['available', 'sold', 'returned']::app.serial_status[] LOOP
+        BEGIN
+          INSERT INTO app.serialized_units (id, tenant_id, variant_id, serial_number, status)
+          VALUES ('23700000-0000-0000-0000-000000000237', '11111111-1111-1111-1111-111111111111',
+                  '55555555-0000-0000-0000-00000000a001', 'SN-INV-237-' || v_estado, v_estado);
+          UPDATE app.serialized_units SET variant_id = '55555555-0000-0000-0000-00000000a003'
+           WHERE id = '23700000-0000-0000-0000-000000000237';
+          RAISE EXCEPTION 'FALLO: movida con estado %', v_estado;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%no es serializada%' THEN
+            RAISE EXCEPTION 'FALLO: rechazada por otro motivo con estado %: %', v_estado, SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 238 ─ La guarda no depende de lo que RLS le deje ver a quien apaga: el vendedor (sin
+-- `inventory.stock:read`, no ve los lotes ni, con ellos, las reservas de stock) apaga una
+-- variante con unidades, como joda_api, y la base lo rechaza igual. Era el hueco (a) de la
+-- guarda de C08d: su `FOR UPDATE` sobre los lotes no tomaba nada con esa visibilidad.
+SELECT pg_temp.expect_fail_like(238, 'Un rol sin permisos de inventario no apaga is_serialized de una variante con unidades, como joda_api',
+  $$DO $x$
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 238);
+      INSERT INTO app.serialized_units (id, tenant_id, variant_id, serial_number)
+      VALUES ('23800000-0000-0000-0000-000000000238', '11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 'SN-INV-238');
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000238', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000238', true);
+      UPDATE app.product_variants SET is_serialized = false
+       WHERE id = '55555555-0000-0000-0000-00000000a001';
+    END $x$
+  $$,
+  '%tiene unidades con número de serie registradas%');
 
 \echo ''
 \echo '=============================================================='
