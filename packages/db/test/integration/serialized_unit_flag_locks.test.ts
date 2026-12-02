@@ -1,4 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { Client } from "pg";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { startTestDb, type TestDb } from "../setup/db.js";
@@ -20,6 +22,7 @@ const TENANT_ID = "11111111-1111-1111-1111-111111111111";
 const PRODUCT_ID = "44444444-0000-0000-0000-00000000aaaa";
 
 const WAIT_MS = 10_000;
+const CHECK_SCRIPT = new URL("../../scripts/check-serials.mjs", import.meta.url);
 const COHERENCE_QUERY = readFileSync(
   new URL("../../checks/serialized_units_variant_coherence.sql", import.meta.url),
   "utf8",
@@ -291,5 +294,45 @@ describe("la consulta de coherencia encuentra lo ya incoherente (WP-B20, checks/
       "DELETE FROM app.serialized_units WHERE serial_number LIKE 'SN-B20-DRIFT-%'",
     );
     expect(await incoherences()).toEqual([]);
+  });
+
+  // El script falla CERRADO: con un rol que no elude RLS (joda_api) la consulta vería solo
+  // su tenant, o ninguno, y daría «OK» sin haber mirado nada.
+  function runCheckScript(connectionString: string) {
+    return spawnSync(process.execPath, [fileURLToPath(CHECK_SCRIPT)], {
+      env: { ...process.env, DATABASE_URL: connectionString },
+      encoding: "utf8",
+    });
+  }
+
+  it("el script db:check:serials sale en 0 con el dueño y aborta con joda_api, que no ve todo (falla cerrado)", () => {
+    const owner = new URL(db.container.getConnectionUri());
+    const asOwner = runCheckScript(owner.toString());
+    expect(asOwner.status).toBe(0);
+    expect(asOwner.stdout).toMatch(/OK/);
+
+    const api = new URL(owner.toString());
+    api.username = "joda_api";
+    api.password = "joda_api";
+    const asApi = runCheckScript(api.toString());
+    expect(asApi.status).not.toBe(0);
+    expect(asApi.stderr).toMatch(/no es superusuario ni tiene BYPASSRLS/);
+    expect(asApi.stdout).not.toMatch(/OK/);
+  });
+
+  it("las funciones de los triggers no son ejecutables por PUBLIC ni por joda_api (REVOKE de 0047)", async () => {
+    const { rows } = await db.client.query(
+      `SELECT p.proname,
+              has_function_privilege('joda_api', p.oid, 'EXECUTE') AS joda_api,
+              has_function_privilege('public', p.oid, 'EXECUTE')   AS public
+         FROM pg_proc p
+         JOIN pg_namespace n ON n.oid = p.pronamespace AND n.nspname = 'app'
+        WHERE p.proname IN ('assert_serial_unit_variant_serialized', 'guard_variant_serialized_unregistered')
+        ORDER BY p.proname`,
+    );
+    expect(rows).toEqual([
+      { proname: "assert_serial_unit_variant_serialized", joda_api: false, public: false },
+      { proname: "guard_variant_serialized_unregistered", joda_api: false, public: false },
+    ]);
   });
 });

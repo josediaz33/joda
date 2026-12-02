@@ -43,7 +43,15 @@
 -- Ningún bloqueo se toma sobre una fila que el llamador ya no tenga bloqueada por el
 -- orden de RN-RES-07 (variante antes que lotes: el camino de la API ya tiene la
 -- variante en `FOR UPDATE`, que contiene a `FOR SHARE`), así que no agrega aristas
--- al grafo de bloqueos. Las pruebas de concurrencia con dos conexiones están en
+-- al grafo de bloqueos. Eso vale con el modo actual de la API (`FOR UPDATE`, RN-RES-07): si
+-- WP-C18b lo cambiara a `FOR NO KEY UPDATE`, el `FOR SHARE` de este trigger SÍ choca con él
+-- (el `KEY SHARE` de la FK no chocaba), y un camino que inserte una unidad sin haber tomado
+-- antes la variante podría interbloquearse con otro de orden invertido: habría que repasarlos.
+-- Hoy un camino con el orden invertido se interbloquea con o sin este trigger (verificado).
+-- Una nota más: el apagado asume READ COMMITTED (el valor por omisión de Postgres, que
+-- `withTenantTx` no cambia): en REPEATABLE READ o SERIALIZABLE, la consulta de unidades usaría el
+-- snapshot de la transacción y podría no ver una unidad confirmada en el medio; quien escriba
+-- por fuera de la API (ETL, psql) no abre esas transacciones sobre estas tablas. Las pruebas de concurrencia con dos conexiones están en
 -- `packages/db/test/integration/serialized_unit_flag_locks.test.ts`.
 --
 -- Las dos funciones son SECURITY DEFINER con `search_path` fijo (como las de 0018):

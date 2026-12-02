@@ -3,11 +3,13 @@ import type { Clock } from "@joda/domain";
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
 import type { FastifyInstance } from "fastify";
 import { Redis } from "ioredis";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
 import { buildServer } from "../../index.js";
 import type { AuthServiceDeps } from "../auth/service.js";
+import * as catalogRepo from "../catalog/repository.js";
+import * as inventoryRepo from "./repository.js";
 
 // Integración real contra Postgres (.claude/rules/testing.md: "nunca
 // simulacros de Prisma"), mismo arnés que catalog.integration.test.ts
@@ -1496,5 +1498,82 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       [productId],
     );
     expect(details.rows[0].requires_serial).toBe(true);
+  });
+
+  // WP-B20 (0047). La guarda del servicio no es la última barrera: la base rechaza con SQLSTATE
+  // 23514 y el servicio lo traduce al MISMO 409 que su propia guarda (antes llegaba como 500). Para
+  // llegar a ella hay que hacer que la guarda del servicio no vea lo que la base sí: es el hueco
+  // que el invariante cierra (un rol sin permisos de inventario sobre los lotes, una variante que
+  // se enciende y carga una unidad entre la lectura y el bloqueo, una carga por fuera de la API).
+  // Se fuerza con un doble sobre la lectura de la que depende la guarda.
+  describe("WP-B20 · la base es la última barrera de RN-SER-02 y la API la traduce a su 409", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("apagar is_serialized cuando el conteo del servicio no ve la unidad: 409 CONFLICT_VARIANT_HAS_SERIAL_UNITS, no 500", async () => {
+      const variant = await createSerializedAccessoryVariant();
+      const lotId = await seedSealedLot(variant.id, { qtyInitial: 3, unitCostPyg: 100_000 });
+      expect((await createSerial(lotId, "SN-B20-CIEGA")).statusCode).toBe(200);
+      vi.spyOn(inventoryRepo, "countSerializedUnitsOfVariant").mockResolvedValueOnce(0);
+
+      const response = await mutate("catalog.variant.update", {
+        id: variant.id,
+        isSerialized: false,
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_VARIANT_HAS_SERIAL_UNITS");
+      expect(await variantIsSerialized(variant.id)).toBe(true);
+    });
+
+    it("pasar el reloj a «no» cuando el conteo del servicio no ve la unidad: 409 CONFLICT_REQUIRES_SERIAL_UNITS_REGISTERED, no 500", async () => {
+      const variantId = await createSerializedVariant();
+      const product = await testDb.superuserClient.query(
+        `SELECT product_id FROM app.product_variants WHERE id = $1`,
+        [variantId],
+      );
+      const productId: string = product.rows[0].product_id;
+      const lotId = await seedSealedLot(variantId, { qtyInitial: 3, unitCostPyg: 100_000 });
+      expect((await createSerial(lotId, "SN-B20-CIEGA-RELOJ")).statusCode).toBe(200);
+      vi.spyOn(catalogRepo, "countSerializedUnitsOfVariants").mockResolvedValueOnce(0);
+
+      const response = await mutate("catalog.product.update", {
+        id: productId,
+        watchDetails: { requiresSerial: false },
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_REQUIRES_SERIAL_UNITS_REGISTERED");
+      expect(await variantIsSerialized(variantId)).toBe(true);
+    });
+
+    it("dar de alta una unidad cuando la variante dejó de ser serializada después de leerla: 409 CONFLICT_VARIANT_NOT_SERIALIZED, no 500, y no queda la unidad", async () => {
+      const variant = await createSerializedAccessoryVariant();
+      const lotId = await seedSealedLot(variant.id, { qtyInitial: 3, unitCostPyg: 100_000 });
+      await testDb.superuserClient.query(
+        `UPDATE app.product_variants SET is_serialized = false WHERE id = $1`,
+        [variant.id],
+      );
+      // El servicio lee la variante como serializada (la lectura previa al apagado).
+      const original = inventoryRepo.findLotForSerialRegistration;
+      vi.spyOn(inventoryRepo, "findLotForSerialRegistration").mockImplementationOnce(
+        async (...args) => {
+          const lot = await original(...args);
+          return (
+            lot && { ...lot, product_variants: { ...lot.product_variants, is_serialized: true } }
+          );
+        },
+      );
+
+      const response = await createSerial(lotId, "SN-B20-OBSOLETA");
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_VARIANT_NOT_SERIALIZED");
+      const units = await testDb.superuserClient.query(
+        `SELECT count(*)::int AS n FROM app.serialized_units WHERE serial_number = 'SN-B20-OBSOLETA'`,
+      );
+      expect(units.rows[0].n).toBe(0);
+    });
   });
 });

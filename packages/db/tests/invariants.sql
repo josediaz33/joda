@@ -6171,12 +6171,6 @@ SELECT pg_temp.expect_fail_like(231, 'Un cliente (audiencia customer) no lee las
   $$,
   'aceptado');
 
-\echo ''
-\echo '=============================================================='
-\echo ' INVARIANTES'
-\echo '=============================================================='
-SELECT n, nombre, resultado FROM results ORDER BY n;
-
 -- ─────────────────────────────────────────────────────────────────────
 -- WP-B20 (0047_serialized_unit_variant_flag.sql): una unidad serializada solo
 -- existe en una variante con is_serialized = true, y una variante con unidades
@@ -6186,12 +6180,29 @@ SELECT n, nombre, resultado FROM results ORDER BY n;
 -- 86); `a003` sigue sin serializar y es la variante de las pruebas negativas.
 -- ─────────────────────────────────────────────────────────────────────
 
--- 232 ─ Una unidad con número de serie no puede nacer en una variante que no es serializada.
-SELECT pg_temp.expect_fail_like(232, 'Unidad serializada en una variante con is_serialized = false',
-  $$INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number)
-    VALUES ('11111111-1111-1111-1111-111111111111',
-            '55555555-0000-0000-0000-00000000a003', 'SN-INV-232')$$,
-  '%no es serializada%');
+-- 232 ─ Una unidad con número de serie no puede nacer en una variante que no es serializada,
+-- sea cual sea su estado (disponible, vendida o devuelta: el trigger no mira el estado).
+SELECT pg_temp.expect_fail_like(232, 'Unidad (disponible, vendida o devuelta) en una variante con is_serialized = false',
+  $$DO $x$
+    DECLARE
+      v_estado app.serial_status;
+    BEGIN
+      FOREACH v_estado IN ARRAY ARRAY['available', 'sold', 'returned']::app.serial_status[] LOOP
+        BEGIN
+          INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number, status)
+          VALUES ('11111111-1111-1111-1111-111111111111',
+                  '55555555-0000-0000-0000-00000000a003', 'SN-INV-232-' || v_estado, v_estado);
+          RAISE EXCEPTION 'FALLO: aceptada con estado %', v_estado;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%no es serializada%' THEN
+            RAISE EXCEPTION 'FALLO: rechazada por otro motivo con estado %: %', v_estado, SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
 
 -- 233 ─ Control positivo del 232: la misma inserción en una variante serializada se acepta.
 -- Sin él, el 232 pasaría igual si el trigger rechazara toda unidad.
@@ -6263,18 +6274,31 @@ SELECT pg_temp.expect_fail_like(236, 'Unidad con la variante serializada de OTRO
   'Variante 23623623-0000-0000-0000-0000000000b1 no encontrada en el tenant de la unidad%');
 
 -- 237 ─ Mover una unidad que ya existe a una variante que no es serializada también se
--- rechaza (el trigger dispara con `UPDATE OF variant_id`, no solo con el INSERT).
-SELECT pg_temp.expect_fail_like(237, 'UPDATE de variant_id de una unidad hacia una variante no serializada',
+-- rechaza (el trigger dispara con `UPDATE OF variant_id`, no solo con el INSERT), sea cual
+-- sea su estado.
+SELECT pg_temp.expect_fail_like(237, 'UPDATE de variant_id de una unidad (disponible, vendida o devuelta) hacia una variante no serializada',
   $$DO $x$
+    DECLARE
+      v_estado app.serial_status;
     BEGIN
-      INSERT INTO app.serialized_units (id, tenant_id, variant_id, serial_number)
-      VALUES ('23700000-0000-0000-0000-000000000237', '11111111-1111-1111-1111-111111111111',
-              '55555555-0000-0000-0000-00000000a001', 'SN-INV-237');
-      UPDATE app.serialized_units SET variant_id = '55555555-0000-0000-0000-00000000a003'
-       WHERE id = '23700000-0000-0000-0000-000000000237';
+      FOREACH v_estado IN ARRAY ARRAY['available', 'sold', 'returned']::app.serial_status[] LOOP
+        BEGIN
+          INSERT INTO app.serialized_units (id, tenant_id, variant_id, serial_number, status)
+          VALUES ('23700000-0000-0000-0000-000000000237', '11111111-1111-1111-1111-111111111111',
+                  '55555555-0000-0000-0000-00000000a001', 'SN-INV-237-' || v_estado, v_estado);
+          UPDATE app.serialized_units SET variant_id = '55555555-0000-0000-0000-00000000a003'
+           WHERE id = '23700000-0000-0000-0000-000000000237';
+          RAISE EXCEPTION 'FALLO: movida con estado %', v_estado;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%no es serializada%' THEN
+            RAISE EXCEPTION 'FALLO: rechazada por otro motivo con estado %: %', v_estado, SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
     END $x$
   $$,
-  '%no es serializada%');
+  'aceptado');
 
 -- 238 ─ La guarda no depende de lo que RLS le deje ver a quien apaga: el vendedor (sin
 -- `inventory.stock:read`, no ve los lotes ni, con ellos, las reservas de stock) apaga una

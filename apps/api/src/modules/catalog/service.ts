@@ -283,12 +283,14 @@ function assertDetailsMatchKind(kind: ProductKind, input: UpdateProductInput): v
   }
 }
 
-const requiresSerialUnitsRegisteredError = (registeredUnits: number) =>
+// `registeredUnits` falta cuando el rechazo lo dio la base (WP-B20) y no el conteo del
+// servicio: con la transacción abortada ya no se puede contar.
+const requiresSerialUnitsRegisteredError = (registeredUnits?: number) =>
   appError(
     "CONFLICT_REQUIRES_SERIAL_UNITS_REGISTERED",
     409,
     "Este reloj tiene unidades con número de serie registradas en sus variantes: requiresSerial no puede pasar a «no» mientras existan.",
-    { registeredUnits },
+    registeredUnits === undefined ? undefined : { registeredUnits },
   );
 
 /**
@@ -386,7 +388,18 @@ export async function updateProduct(
               input.watchDetails.requiresSerial,
             );
       await repo.updateWatchDetails(tx, input.id, input.watchDetails);
-      if (propagation) await repo.setVariantsSerialized(tx, propagation.variantIds, propagation.to);
+      if (propagation) {
+        try {
+          await repo.setVariantsSerialized(tx, propagation.variantIds, propagation.to);
+        } catch (error) {
+          // WP-B20: el servicio no vio unidades que la base sí (una carga por fuera de la API,
+          // un rol sin permisos de inventario): la última barrera es el trigger de 0047.
+          if (!propagation.to && hasSqlState(error, "23514")) {
+            throw toTRPCError(requiresSerialUnitsRegisteredError());
+          }
+          throw error;
+        }
+      }
     }
     if (input.accessoryDetails)
       await repo.updateAccessoryDetails(tx, input.id, input.accessoryDetails);
@@ -951,6 +964,15 @@ export async function createVariant(
  * nada) y no ve un lote que nace después con sus unidades. El invariante completo
  * vive en la base desde 0047 (WP-B20): esta guarda queda por el mensaje en español.
  */
+// `registered` falta cuando el rechazo lo dio la base (WP-B20) y no el conteo del servicio.
+const variantHasSerialUnitsError = (registered?: number) =>
+  appError(
+    "CONFLICT_VARIANT_HAS_SERIAL_UNITS",
+    409,
+    "Esta variante ya tiene unidades con número de serie registradas: no se puede dejar de serializar.",
+    registered === undefined ? undefined : { registered },
+  );
+
 async function lockLotsAndAssertNoSerialUnits(
   tx: TenantTx,
   tenantId: string,
@@ -958,16 +980,7 @@ async function lockLotsAndAssertNoSerialUnits(
 ): Promise<void> {
   await lockVariantsThenLots(tx, tenantId, { variantIds: [variantId], allLotsOfVariants: true });
   const registered = await inventoryRepo.countSerializedUnitsOfVariant(tx, variantId);
-  if (registered > 0) {
-    throw toTRPCError(
-      appError(
-        "CONFLICT_VARIANT_HAS_SERIAL_UNITS",
-        409,
-        "Esta variante ya tiene unidades con número de serie registradas: no se puede dejar de serializar.",
-        { registered },
-      ),
-    );
-  }
+  if (registered > 0) throw toTRPCError(variantHasSerialUnitsError(registered));
 }
 
 export async function updateVariant(
@@ -1022,11 +1035,21 @@ export async function updateVariant(
       allocationPolicy,
       productionMode: input.productionMode,
       sourceVariantId: input.sourceVariantId,
-      isSerialized,
       minStockAlert: input.minStockAlert,
       weightG: input.weightG,
       position: input.position,
     });
+    if (isSerialized !== undefined) {
+      try {
+        await repo.setVariantIsSerialized(tx, input.id, isSerialized);
+      } catch (error) {
+        // WP-B20: la guarda de arriba no vio unidades que la base sí (la variante se encendió y
+        // cargó una unidad después de leerla, un rol sin permisos sobre los lotes, una carga por
+        // fuera de la API). La última barrera es el trigger de 0047: mismo 409 que el servicio.
+        if (hasSqlState(error, "23514")) throw toTRPCError(variantHasSerialUnitsError());
+        throw error;
+      }
+    }
 
     const row = await repo.findVariantRow(tx, input.id);
     if (!row) throw new Error(`variante ${input.id} desapareció a mitad de la transacción`);

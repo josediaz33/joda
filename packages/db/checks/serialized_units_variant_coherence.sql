@@ -16,7 +16,8 @@
 -- 0023 en adelante: no hace falta mirarlo acá.)
 --
 -- Se corre con la conexión del dueño del esquema (la de migraciones), que
--- elude RLS: con `joda_api` vería solo su tenant y daría un cero falso.
+-- elude RLS: con `joda_api` vería solo su tenant y daría un cero falso (el script
+-- `db:check:serials` lo verifica y aborta si el rol no es superusuario ni tiene BYPASSRLS).
 --   pnpm --filter @joda/db db:check:serials
 -- (o `psql -v ON_ERROR_STOP=1 -f packages/db/checks/serialized_units_variant_coherence.sql`).
 -- Va en el guion de corte (WP-F02), antes de la carga masiva y otra vez
