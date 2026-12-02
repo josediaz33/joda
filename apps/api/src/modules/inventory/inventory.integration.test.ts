@@ -1020,9 +1020,10 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       [otherTenant],
     );
     await testDb.superuserClient.query(
-      `INSERT INTO app.product_variants (id, tenant_id, product_id, sku, variant_type, uom, price_pyg)
+      `INSERT INTO app.product_variants
+         (id, tenant_id, product_id, sku, variant_type, uom, price_pyg, is_serialized)
        VALUES ('88888888-8888-4888-a888-8888888888b1', $1, '88888888-8888-4888-a888-8888888888a1',
-               'OTRO-C12', 'unit', 'unit', 0) ON CONFLICT DO NOTHING`,
+               'OTRO-C12', 'unit', 'unit', 0, true) ON CONFLICT DO NOTHING`,
       [otherTenant],
     );
     await testDb.superuserClient.query(

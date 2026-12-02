@@ -85,6 +85,7 @@ pnpm db:pull      # prisma db pull + parche de schema + prisma generate
 pnpm db:seed      # aplica seed/*.sql (idempotente)
 pnpm db:reset     # DROP SCHEMA app, public + db:migrate + db:seed, desde cero
 pnpm db:test      # smoke_business_flow.sql + invariants.sql, con aserciones
+pnpm db:check:serials  # variantes apagadas con unidades serializadas (WP-B20); cero filas o sale con 1
 ```
 
 Estos scripts (`packages/db/scripts/`) corren el SQL con el driver `pg` de
@@ -93,7 +94,7 @@ igual en Windows sin cliente de Postgres y en CI (`.github/workflows/ci.yml`,
 job `db`, con un servicio `postgres:16`). `db:test` no se conforma con que no
 haya un error de SQL: `invariants.sql` atrapa sus propias excepciones y las
 registra en una tabla en vez de relanzarlas, así que el runner falla si el
-conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 231), y en
+conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 238), y en
 `smoke_business_flow.sql` verifica en código que `v_balance_drift` da cero
 filas y que el asiento de la venta cuadra.
 

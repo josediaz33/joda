@@ -215,6 +215,11 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     message: /^La línea .* no puede pasar a la orden/,
     why: "trg_po_line_no_reparent (BEFORE, 0036): una línea no cambia de orden, ni a la de otro tenant. Tampoco sirve un INSERT: la política de INSERT (0034) exige ver la orden padre en borrador y la del vecino es invisible, así que RLS rechaza antes que la FK",
   },
+  "serialized_units.variant_id": {
+    code: "23503",
+    message: /^Variante .* no encontrada en el tenant de la unidad/,
+    why: "trg_serial_unit_variant_flag (BEFORE, 0047) busca la variante en el tenant de la unidad",
+  },
 };
 
 // Para UPDATE: qué fila del tenant real usar, cuando no sirve cualquiera.

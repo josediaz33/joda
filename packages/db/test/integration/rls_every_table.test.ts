@@ -130,6 +130,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "este archivo: REVOKE de 0010 frena antes (42501)",
   "movement_cost_allocations.trg_cost_allocation_matches": "rls_isolation.test.ts (WP-B09)",
   "payments.trg_payments_updated": "este archivo: set_updated_at",
+  "product_variants.trg_variant_serialized_unregistered":
+    "invariantes 234, 235 y 238 (WP-B20) y serialized_unit_flag_locks.test.ts",
   "product_variants.trg_variants_updated": "este archivo: set_updated_at",
   "products.trg_products_updated": "este archivo: set_updated_at",
   "purchase_order_lines.trg_po_line_no_reparent":
@@ -143,6 +145,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "apps/api deposits.integration.test.ts (WP-C20: cancelar como joda_api) e invariantes 210 y 211",
   "sale_orders.trg_so_no_return_to_draft": "write_permissions.test.ts (WP-B11d)",
   "sale_orders.trg_so_updated": "este archivo: set_updated_at",
+  "serialized_units.trg_serial_unit_variant_flag":
+    "invariantes 232, 233, 236 y 237 (WP-B20), rls_isolation.test.ts y serialized_unit_flag_locks.test.ts",
   "serialized_units.trg_serials_updated": "este archivo: set_updated_at",
   "staff_users.trg_staff_users_updated": "este archivo: set_updated_at",
   "suppliers.trg_suppliers_updated": "este archivo: set_updated_at",

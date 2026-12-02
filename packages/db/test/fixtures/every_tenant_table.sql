@@ -113,6 +113,9 @@ INSERT INTO return_items (tenant_id, return_id, sale_order_line_id, qty)
 VALUES ('11111111-1111-1111-1111-111111111111', 'b08b0000-0000-0000-0000-000000000006',
         'cccccccc-0000-0000-0000-00000000000a', 1);
 
+-- Desde WP-B20 (0047) una unidad solo existe en una variante serializada.
+UPDATE product_variants SET is_serialized = true
+ WHERE id = '55555555-0000-0000-0000-000000000001';
 INSERT INTO serialized_units (tenant_id, variant_id, serial_number)
 VALUES ('11111111-1111-1111-1111-111111111111', '55555555-0000-0000-0000-000000000001',
         'SN-B08B');

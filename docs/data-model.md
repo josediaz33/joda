@@ -180,7 +180,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 231: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 238: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -413,6 +413,17 @@ Hasta `0046` `decant_work_orders` solo tenía `tenant_access` (`FOR ALL`, `true`
 | DELETE  | sin política: se deniega sin error (cero filas). Una orden se cancela, no se borra.                                                                                                                                                         |
 
 Es lo que la API ya pedía (`plan`: `inventory.decant:plan`; `start` y `execute`: `inventory.decant:execute`; `cancel` y la cascada de cancelar una venta: `inventory.decant:plan`), así que ningún permiso cambia. El UPDATE no limita qué otras columnas cambia (una política ve filas, no columnas): `plan` puede, en una `pending` que cancela, cambiar `qty_units`, `executed_by` o `waste_actual`, y `execute` puede cambiar `waste_actual` de una `done` sin tocar el estado (`trg_decant_wo_status_guard` es `BEFORE UPDATE OF status`), lo que mueve `v_decant_yield`. Congelar columnas es **WP-B22** (un disparador); mientras tanto lo cubre la API, y el estado imposible lo impide `trg_decant_wo_status_guard` (4.14). Invariantes 223 a 231. **Despliegue:** la API que lee por pedido las órdenes que no puede bloquear (`FOR UPDATE` solo toma lo que el UPDATE deja escribir) tiene que estar antes que la `0046` o salir con ella: ver `packages/db/README.md`.
+
+### 4.17 Una unidad serializada solo existe en una variante serializada (WP-B20, `0047_serialized_unit_variant_flag.sql`)
+
+RN-SER-02 la imponía el servicio (`updateVariant` y el alta de unidades, WP-C08d) y la guarda tenía huecos: corre con la visibilidad de quien llama, no ve un lote que nace después con sus unidades (recepción, ETL) y no cubre una carga directa. Ahora son dos triggers `SECURITY DEFINER`, `search_path` fijo, `REVOKE ALL FROM PUBLIC`, que fallan cerrado:
+
+- **`trg_serial_unit_variant_flag`** (`serialized_units`, BEFORE INSERT OR UPDATE OF `variant_id`, `tenant_id`): lee la variante de la unidad, **del tenant de la unidad, con `FOR SHARE`**, y rechaza si no existe (en ese tenant) o si `is_serialized` es falso (`foreign_key_violation` / `check_violation`). No dispara al cambiar estado, garantía o nota: la venta y la devolución de un reloj no toman ese bloqueo.
+- **`trg_variant_serialized_unregistered`** (`product_variants`, BEFORE UPDATE OF `is_serialized`, `WHEN` solo al apagarlo): rechaza si la variante tiene unidades **de cualquier estado** (RN-SER-03). Encender no se frena. Con esto la lectura de `is_serialized` de `updateVariant` antes de su bloqueo deja de ser un riesgo: si cambia en el medio, la base lo rechaza.
+
+**Por qué `FOR SHARE` y no `FOR KEY SHARE`.** La FK ya toma `KEY SHARE` sobre la variante, pero apagar `is_serialized` es un `UPDATE` que no toca la clave, con el que `KEY SHARE` no choca: no ordenaba nada. `FOR SHARE` sí choca con `FOR NO KEY UPDATE`/`FOR UPDATE`, y las dos mitades se serializan: quien llega primero gana y el segundo, en READ COMMITTED, relee la fila ya confirmada y la base lo rechaza (pruebas con dos conexiones: `packages/db/test/integration/serialized_unit_flag_locks.test.ts`). Orden de bloqueo (RN-RES-07, variante antes que lotes): el camino de la API ya tiene la variante en `FOR UPDATE`, que contiene a `FOR SHARE`, así que el trigger no agrega aristas; un camino que bloquee un lote antes que la variante se interbloquea con o sin el trigger (`40P01` en los dos casos, verificado).
+
+Invariantes 232 a 238. **Lo que ya estaba cargado no lo revisa ningún trigger:** `pnpm --filter @joda/db db:check:serials` (`packages/db/checks/serialized_units_variant_coherence.sql`) lista las variantes apagadas con unidades, tiene que dar cero filas y se corre antes del corte (WP-F02). Quien cargue unidades por fuera de la API (recepción C15, ETL) tiene que dejar la variante serializada **antes** de insertar la primera.
 
 ---
 

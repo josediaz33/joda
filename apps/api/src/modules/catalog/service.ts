@@ -949,7 +949,7 @@ export async function createVariant(
  * **Toma bloqueos, no solo cuenta.** Y tiene límites: el bloqueo corre con la
  * visibilidad de quien apaga (sin permisos de inventario sobre los lotes no bloquea
  * nada) y no ve un lote que nace después con sus unidades. El invariante completo
- * vive en la base: WP-B20.
+ * vive en la base desde 0047 (WP-B20): esta guarda queda por el mensaje en español.
  */
 async function lockLotsAndAssertNoSerialUnits(
   tx: TenantTx,
