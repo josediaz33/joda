@@ -209,6 +209,13 @@ export async function findLotsWithVariant(
  * Bloquea la orden y la lee. Dos personas que inician (o ejecutan) la misma
  * orden se serializan acá: la segunda espera, lee el estado nuevo y el
  * dominio rechaza la transición.
+ *
+ * `FOR UPDATE` toma solo las filas que la política de UPDATE deja escribir (0046,
+ * WP-B18c): con `inventory.decant:plan` y sin `execute`, una orden `done` o `cancelled`
+ * no se puede bloquear. Esas dos son terminales (0045) y no cambian más, así que no hay
+ * nada que serializar: se leen sin bloquear, para que cancelar una orden ya ejecutada
+ * siga siendo un 409 y no un 404. Cualquier otra orden que no se pueda bloquear es
+ * `null`: no existe, es de otro tenant o la sesión no la puede escribir.
  */
 export async function findWorkOrderForUpdate(
   tx: TenantTx,
@@ -216,8 +223,11 @@ export async function findWorkOrderForUpdate(
 ): Promise<DecantWorkOrderRow | null> {
   const locked = await tx.$queryRaw<{ id: string }[]>`
     SELECT w.id FROM app.decant_work_orders w WHERE w.id = ${workOrderId}::uuid FOR UPDATE OF w`;
-  if (locked.length === 0) return null;
-  return tx.decant_work_orders.findFirst({ where: { id: workOrderId } });
+  const row = await tx.decant_work_orders.findFirst({ where: { id: workOrderId } });
+  if (locked.length === 0) {
+    return row !== null && (row.status === "done" || row.status === "cancelled") ? row : null;
+  }
+  return row;
 }
 
 /**
@@ -407,28 +417,35 @@ export async function insertDecantMovement(
 // Cancelación — WP-C13c.
 // ---------------------------------------------------------------------
 /**
- * Bloquea, por `id` ascendente, TODAS las órdenes no canceladas de un pedido y las
- * lee. Las toma quien cancela el pedido (que ya tiene la fila del pedido): con más de
+ * Bloquea, por `id` ascendente, las órdenes no canceladas de un pedido y las lee TODAS.
+ * Las toma quien cancela el pedido (que ya tiene la fila del pedido): con más de
  * una, el orden ascendente es el que evita interbloquear contra otra cancelación del
  * mismo pedido (RN-RES-07). Las `done` vienen también: quien llama decide qué hace con
  * ellas (una ejecutada no se cancela y traba el pedido). Bajo RLS: las de otro tenant no
  * aparecen.
+ *
+ * `FOR UPDATE` solo bloquea las filas que la política de UPDATE deja escribir (0046,
+ * WP-B18c), que para quien no tiene `inventory.decant:plan` ni `execute` es ninguna, y para
+ * quien solo tiene `plan` excluye las `done`. La lectura de después NO se hace por los
+ * `id` bloqueados sino por el pedido: la política de SELECT es por tenant, y una
+ * ejecutada (que traba el pedido) o una abierta de alguien sin permiso (que da 403) tienen
+ * que verse aunque no se hayan podido bloquear. Si se leyera por los bloqueados, cancelar
+ * la venta pasaría de largo, en silencio, con órdenes colgadas.
  */
 export async function lockNonCancelledOrdersOfSale(
   tx: TenantTx,
   tenantId: string,
   saleOrderId: string,
 ): Promise<DecantWorkOrderRow[]> {
-  const locked = await tx.$queryRaw<{ id: string }[]>`
+  await tx.$queryRaw`
     SELECT w.id FROM app.decant_work_orders w
      WHERE w.sale_order_id = ${saleOrderId}::uuid
        AND w.tenant_id = ${tenantId}::uuid
        AND w.status <> 'cancelled'
      ORDER BY w.id
        FOR UPDATE OF w`;
-  if (locked.length === 0) return [];
   return tx.decant_work_orders.findMany({
-    where: { id: { in: locked.map((row) => row.id) } },
+    where: { tenant_id: tenantId, sale_order_id: saleOrderId, status: { not: "cancelled" } },
     orderBy: { id: "asc" },
   });
 }

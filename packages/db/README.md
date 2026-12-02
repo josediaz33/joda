@@ -93,7 +93,7 @@ igual en Windows sin cliente de Postgres y en CI (`.github/workflows/ci.yml`,
 job `db`, con un servicio `postgres:16`). `db:test` no se conforma con que no
 haya un error de SQL: `invariants.sql` atrapa sus propias excepciones y las
 registra en una tabla en vez de relanzarlas, así que el runner falla si el
-conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 222), y en
+conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 231), y en
 `smoke_business_flow.sql` verifica en código que `v_balance_drift` da cero
 filas y que el asiento de la venta cuadra.
 
@@ -289,6 +289,8 @@ Con una vista materializada el riesgo es de lectura, no de escritura: PostgreSQL
 ---
 
 ## Decisiones no obvias del esquema
+
+**Despliegue de `0046` (WP-B18c): la API primero, o las dos juntas.** La política de UPDATE de `decant_work_orders` deja a `FOR UPDATE` bloquear solo lo que quien escribe puede escribir. La API anterior a #131 leía por los `id` bloqueados, así que con la `0046` aplicada y esa API cancelar una venta con órdenes abiertas como un usuario sin permiso las ignoraba (sin 403) y, para el vendedor, una orden `done` dejaba de dar 409. La API nueva funciona con las dos versiones de la base. Si hubiera una ventana entre migrar y desplegar, esas dos rutas (`sales.order.transition` a `cancelled` e `inventory.decant.cancel` sobre una orden terminal) se vuelven inconsistentes: no se migra sin la API nueva.
 
 **El ledger es inmutable, y ni la API puede tocarlo.** `REVOKE UPDATE, DELETE ... FROM joda_api`, más triggers que rechazan la operación. La corrección de un error es un movimiento de ajuste, no una edición.
 

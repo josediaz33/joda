@@ -71,11 +71,12 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-B16](wp/cerrados/WP-B16.md)   | Revocar la escritura de joda_api sobre las vistas de…    | B09b       |
 | ☑      | [WP-B17](wp/cerrados/WP-B17.md)   | CHECK en product_variants                                | E05        |
 | ☑      | [WP-B18](wp/cerrados/WP-B18.md)   | Planificar un decant sin leer lotes y sin duplicar la…   | B11d       |
-| ☐      | [WP-B18b](wp/WP-B18b.md)          | Atar decant_work_orders.sale_order_line_id al…           | B18        |
-| ☐      | [WP-B18c](wp/WP-B18c.md)          | decant_work_orders exige permiso para crear y para…      | B18        |
+| ☑      | [WP-B18b](wp/cerrados/WP-B18b.md) | Atar decant_work_orders.sale_order_line_id al…           | B18        |
+| ☑      | [WP-B18c](wp/cerrados/WP-B18c.md) | decant_work_orders exige permiso para crear y para…      | B18        |
 | ☐      | [WP-B19](wp/WP-B19.md)            | Invariante en la base: categories sin ciclos y con path… | E05b       |
 | ☐      | [WP-B20](wp/WP-B20.md)            | Invariante en la base: una unidad serializada solo…      | C08d       |
 | ☐      | [WP-B21](wp/WP-B21.md)            | Escritura de tenants y de las reservas sin permiso       | C18b       |
+| ☐      | [WP-B22](wp/WP-B22.md)            | Congelar columnas de decant_work_orders en su UPDATE     | B18c       |
 
 ## Bloque C — API
 

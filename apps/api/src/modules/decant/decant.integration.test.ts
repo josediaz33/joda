@@ -2520,6 +2520,57 @@ describe(
         expect(await statusOf(orderId)).toBe("cancelled");
       });
 
+      // WP-B18c (0046): la política de UPDATE de `decant_work_orders` deja a `plan` escribir solo órdenes
+      // abiertas, y `FOR UPDATE` solo bloquea lo que se puede escribir. El vendedor (solo `plan`) no
+      // tiene que ver cambiar ninguna de las respuestas de arriba.
+      it("RN-EST-03 · el vendedor (solo plan) recibe 409, no 404, al cancelar una orden ya ejecutada o ya cancelada", async () => {
+        const done = await plannedOrder(true);
+        expect((await execute(done.orderId, 0.35)).statusCode).toBe(200);
+        const cancelled = await plannedOrder(false);
+        expect((await cancelOrder(cancelled.orderId)).statusCode).toBe(200);
+        const vendedor = await loginAs(STAFF_VENDEDOR_EMAIL);
+
+        const onDone = await mutateAs(vendedor, "inventory.decant.cancel", {
+          workOrderId: done.orderId,
+          reason: "Prueba",
+        });
+        const onCancelled = await mutateAs(vendedor, "inventory.decant.cancel", {
+          workOrderId: cancelled.orderId,
+          reason: "Prueba",
+        });
+
+        expect([onDone.statusCode, onCancelled.statusCode]).toEqual([409, 409]);
+        expect(errorCode(onDone)).toBe("CONFLICT_INVALID_TRANSITION");
+        expect(await statusOf(done.orderId)).toBe("done");
+      });
+
+      it("RN-EST-03 · el vendedor cancela la VENTA con órdenes abiertas (las cancela) y con una ejecutada recibe 409 sin tocar la abierta de al lado", async () => {
+        const open = await plannedOrder(true);
+        const vendedor = await loginAs(STAFF_VENDEDOR_EMAIL);
+
+        const cancelled = await mutateAs(vendedor, "sales.order.transition", {
+          id: open.scenario.saleOrderId,
+          toStatus: "cancelled",
+        });
+
+        expect(cancelled.statusCode).toBe(200);
+        expect(await statusOf(open.orderId)).toBe("cancelled");
+
+        const withDone = await plannedOrder(true);
+        expect((await execute(withDone.orderId, 0.35)).statusCode).toBe(200);
+        const alsoOpen = await planOk(withDone.scenario);
+
+        const blocked = await mutateAs(vendedor, "sales.order.transition", {
+          id: withDone.scenario.saleOrderId,
+          toStatus: "cancelled",
+        });
+
+        expect(blocked.statusCode).toBe(409);
+        expect(errorCode(blocked)).toBe("CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS");
+        expect(await statusOf(withDone.orderId)).toBe("done");
+        expect(await statusOf(alsoOpen.order.id)).toBe("pending");
+      });
+
       it("una orden que no existe responde 404", async () => {
         const response = await cancelOrder("00000000-0000-4000-8000-000000000999");
 

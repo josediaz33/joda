@@ -604,7 +604,8 @@ describe("planificar un decant sin leer lotes y sin duplicar la orden (WP-B18, R
     it.each([["pending"], ["in_progress"]])(
       "una segunda orden para la misma línea, con la primera %s, la rechaza el índice (23505)",
       async (status) => {
-        await as(seller, INSERT_ORDER(LINE(LINE_A_ID), status));
+        // Una orden `in_progress` ya no la crea el vendedor (WP-B18c): la crea quien ejecuta.
+        await as(status === "pending" ? seller : warehouse, INSERT_ORDER(LINE(LINE_A_ID), status));
 
         await expect(api.query(INSERT_ORDER(LINE(LINE_A_ID)))).rejects.toMatchObject({
           code: "23505",
@@ -615,6 +616,8 @@ describe("planificar un decant sin leer lotes y sin duplicar la orden (WP-B18, R
 
     it("también con la primera ya ejecutada (done): una línea ejecutada no se replanifica", async () => {
       await as(seller, INSERT_ORDER(LINE(LINE_A_ID)));
+      // Iniciar y ejecutar es de quien tiene `inventory.decant:execute` (WP-B18c): el depósito.
+      await actAs(warehouse);
       await api.query(
         `UPDATE app.decant_work_orders
             SET status = 'in_progress' WHERE sale_order_line_id = '${LINE_A_ID}'`,
@@ -622,7 +625,7 @@ describe("planificar un decant sin leer lotes y sin duplicar la orden (WP-B18, R
       await api.query(
         `UPDATE app.decant_work_orders
             SET status = 'done', waste_actual = 0.200, executed_at = now(),
-                executed_by = '${seller.userId}'
+                executed_by = '${warehouse.userId}'
           WHERE sale_order_line_id = '${LINE_A_ID}'`,
       );
 
@@ -756,6 +759,178 @@ describe("planificar un decant sin leer lotes y sin duplicar la orden (WP-B18, R
 
       expect(Object.keys(rows[0])).toEqual(["lot_id", "available", "opened_at"]);
       expect(JSON.stringify(rows)).not.toContain(String(OWN_LOT_UNIT_COST));
+    });
+  });
+
+  // WP-B18c (0046): `decant_work_orders` exige `inventory.decant:plan` o `:execute` para crear,
+  // `execute` para iniciar y ejecutar, y deja cancelar con `plan` o `execute`; no se borra. Con la
+  // forma de Prisma: `create` es `INSERT ... RETURNING` y `update` es `UPDATE ... WHERE ... RETURNING`,
+  // y los dos evalúan la política de SELECT. Esa sigue siendo por tenant (decisión provisional), así
+  // que el vendedor, que no tiene `inventory.stock:read`, planifica y cancela sin que la lectura
+  // se lo impida. Los invariantes 223 a 230 prueban lo mismo en SQL.
+  describe("RN-FRA-01, RN-EST-03, docs/security-spec.md §3.1 · quién crea, ejecuta y cancela una orden (WP-B18c)", () => {
+    const NEW_ORDER = INSERT_ORDER("NULL");
+    const NEW_IN_PROGRESS = INSERT_ORDER("NULL", "in_progress");
+    const START = (id: string) =>
+      `UPDATE app.decant_work_orders SET status = 'in_progress' WHERE id = '${id}' RETURNING id, status`;
+    const FINISH = (id: string, executedBy: string) =>
+      `UPDATE app.decant_work_orders
+          SET status = 'done', waste_actual = 0.200, executed_at = now(), executed_by = '${executedBy}'
+        WHERE id = '${id}' RETURNING id, status`;
+    const CANCEL = (id: string) =>
+      `UPDATE app.decant_work_orders SET status = 'cancelled' WHERE id = '${id}' RETURNING id, status`;
+
+    let readOnly: Actor;
+
+    beforeAll(async () => {
+      // El vecino plausible de un rol sin permisos de fraccionamiento: lee stock y nada más.
+      await db.client.query(`
+        INSERT INTO app.roles (id, tenant_id, code, name)
+        VALUES ('b1890000-0000-0000-0000-0000000000f1', '${REAL_TENANT_ID}', 'b18c-solo-lectura', 'Solo lectura');
+        INSERT INTO app.role_permissions (tenant_id, role_id, permission_code)
+        VALUES ('${REAL_TENANT_ID}', 'b1890000-0000-0000-0000-0000000000f1', 'inventory.stock:read');
+      `);
+      readOnly = await createActor("07", REAL_TENANT_ID, "b1890000-0000-0000-0000-0000000000f1");
+    });
+
+    it.each([
+      ["owner", () => owner],
+      ["manager", () => manager],
+      ["vendedor", () => seller],
+      ["deposito", () => warehouse],
+    ])(
+      "%s planifica (INSERT ... RETURNING) y cancela la orden pendiente (UPDATE ... RETURNING)",
+      async (_role, actor) => {
+        const created = await as(actor(), NEW_ORDER);
+        const id = created.rows[0].id as string;
+
+        const cancelled = await api.query(CANCEL(id));
+
+        expect(created.rowCount).toBe(1);
+        expect(cancelled.rows).toEqual([{ id, status: "cancelled" }]);
+      },
+    );
+
+    it.each([
+      ["owner", () => owner],
+      ["manager", () => manager],
+      ["deposito", () => warehouse],
+    ])("%s recorre la orden entera: pending, in_progress y done", async (_role, actor) => {
+      const created = await as(actor(), NEW_ORDER);
+      const id = created.rows[0].id as string;
+
+      const started = await api.query(START(id));
+      const finished = await api.query(FINISH(id, actor().userId));
+
+      expect([started.rows, finished.rows]).toEqual([
+        [{ id, status: "in_progress" }],
+        [{ id, status: "done" }],
+      ]);
+    });
+
+    it("el vendedor cancela una orden en curso que creó el depósito: cancelar es deshacer lo planificado", async () => {
+      const created = await as(warehouse, NEW_IN_PROGRESS);
+      const id = created.rows[0].id as string;
+      await actAs(seller);
+
+      const cancelled = await api.query(CANCEL(id));
+
+      expect(cancelled.rows).toEqual([{ id, status: "cancelled" }]);
+    });
+
+    it("el vendedor NO inicia una orden pendiente: pasar a in_progress exige inventory.decant:execute (42501)", async () => {
+      const created = await as(seller, NEW_ORDER);
+
+      await expect(api.query(START(created.rows[0].id as string))).rejects.toMatchObject({
+        code: "42501",
+      });
+    });
+
+    it("el vendedor NO ejecuta una orden en curso: pasar a done exige inventory.decant:execute (42501)", async () => {
+      const created = await as(warehouse, NEW_IN_PROGRESS);
+      await actAs(seller);
+
+      await expect(
+        api.query(FINISH(created.rows[0].id as string, seller.userId)),
+      ).rejects.toMatchObject({ code: "42501" });
+    });
+
+    it.each([
+      ["en curso", () => INSERT_ORDER("NULL", "in_progress")],
+      ["cancelada", () => INSERT_ORDER("NULL", "cancelled")],
+      [
+        "ya ejecutada",
+        () =>
+          `INSERT INTO app.decant_work_orders
+             (tenant_id, source_lot_id, target_variant_id, qty_units, ml_per_unit, ml_expected,
+              waste_expected, status, waste_actual, executed_at, executed_by)
+           VALUES ('${REAL_TENANT_ID}', '${SMOKE_BULK_LOT_ID}', '${DECANT_VARIANT_ID}', 1,
+                   10.000, 10.000, 0.200, 'done', 0.200, now(), '${seller.userId}')`,
+      ],
+    ])(
+      "el vendedor NO crea una orden que ya nace %s: plan crea el compromiso, no se lo salta (42501)",
+      async (_label, sql) => {
+        await expect(as(seller, sql())).rejects.toMatchObject({ code: "42501" });
+      },
+    );
+
+    it("el vendedor NO toca una orden ya ejecutada ni una ya cancelada: no son visibles para escribir (0 filas)", async () => {
+      const done = await as(warehouse, NEW_ORDER);
+      const doneId = done.rows[0].id as string;
+      await api.query(START(doneId));
+      await api.query(FINISH(doneId, warehouse.userId));
+      const cancelled = await api.query(NEW_ORDER);
+      const cancelledId = cancelled.rows[0].id as string;
+      await api.query(CANCEL(cancelledId));
+      await actAs(seller);
+
+      const onDone = await api.query(CANCEL(doneId));
+      const onCancelled = await api.query(START(cancelledId));
+
+      expect([onDone.rowCount, onCancelled.rowCount]).toEqual([0, 0]);
+    });
+
+    it("un rol que solo lee stock no crea una orden (42501) ni afecta una existente (0 filas)", async () => {
+      const created = await as(owner, NEW_ORDER);
+      const id = created.rows[0].id as string;
+      await actAs(readOnly);
+
+      const started = await api.query(START(id));
+      const cancelled = await api.query(CANCEL(id));
+
+      expect([started.rowCount, cancelled.rowCount]).toEqual([0, 0]);
+      await expect(api.query(NEW_ORDER)).rejects.toMatchObject({ code: "42501" });
+    });
+
+    it("un rol con solo inventory.decant:execute (sin plan) crea, inicia y cancela: el criterio pide plan o execute", async () => {
+      const created = await as(withoutPlan, NEW_ORDER);
+      const id = created.rows[0].id as string;
+
+      const started = await api.query(START(id));
+      const cancelled = await api.query(CANCEL(id));
+
+      expect([created.rowCount, started.rowCount, cancelled.rowCount]).toEqual([1, 1, 1]);
+    });
+
+    it("nadie borra una orden, ni el dueño: el DELETE afecta cero filas y la fila queda", async () => {
+      const created = await as(owner, NEW_ORDER);
+      const id = created.rows[0].id as string;
+
+      const deleted = await api.query(`DELETE FROM app.decant_work_orders WHERE id = '${id}'`);
+      const left = await api.query(`SELECT 1 FROM app.decant_work_orders WHERE id = '${id}'`);
+
+      expect([deleted.rowCount, left.rowCount]).toEqual([0, 1]);
+    });
+
+    it("el dueño de otro tenant no ve ni cambia la orden: tenant_isolation sigue restrictiva", async () => {
+      const created = await as(owner, NEW_ORDER);
+      const id = created.rows[0].id as string;
+      await actAs(peerOwner, PEER_TENANT_ID);
+
+      const seen = await api.query(`SELECT 1 FROM app.decant_work_orders WHERE id = '${id}'`);
+      const cancelled = await api.query(CANCEL(id));
+
+      expect([seen.rowCount, cancelled.rowCount]).toEqual([0, 0]);
     });
   });
 });
