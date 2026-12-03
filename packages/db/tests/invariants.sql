@@ -6666,12 +6666,21 @@ SELECT pg_temp.expect_fail_like(244,
       INSERT INTO app.inventory_movements (tenant_id, lot_id, variant_id, qty, uom, movement_type)
       VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000244',
               '55555555-0000-0000-0000-000000000001', 1, 'unit', 'purchase_receipt');
-      FOREACH v_destino IN ARRAY ARRAY['available', 'quarantine', 'damaged', 'refurbished']::app.serial_status[] LOOP
+      -- `sold` y `reserved` no se descuentan (control): la unidad vendida ya bajó el saldo con su
+      -- salida y la reservada vive en `stock_reservations`. No salen de `returned` (el disparador lo
+      -- impide), así que nacen con ese estado; en este lote no hay salida: el saldo sigue en 1.
+      FOREACH v_destino IN ARRAY ARRAY['available', 'quarantine', 'damaged', 'refurbished', 'sold', 'reserved']::app.serial_status[] LOOP
         DELETE FROM app.serialized_units WHERE serial_number = 'SN-INV-244';
-        INSERT INTO app.serialized_units (tenant_id, variant_id, lot_id, serial_number, status)
-        VALUES ('11111111-1111-1111-1111-111111111111', '55555555-0000-0000-0000-000000000001',
-                '99999999-0000-0000-0000-000000000244', 'SN-INV-244', 'returned');
-        UPDATE app.serialized_units SET status = v_destino WHERE serial_number = 'SN-INV-244';
+        IF v_destino IN ('sold', 'reserved') THEN
+          INSERT INTO app.serialized_units (tenant_id, variant_id, lot_id, serial_number, status)
+          VALUES ('11111111-1111-1111-1111-111111111111', '55555555-0000-0000-0000-000000000001',
+                  '99999999-0000-0000-0000-000000000244', 'SN-INV-244', v_destino);
+        ELSE
+          INSERT INTO app.serialized_units (tenant_id, variant_id, lot_id, serial_number, status)
+          VALUES ('11111111-1111-1111-1111-111111111111', '55555555-0000-0000-0000-000000000001',
+                  '99999999-0000-0000-0000-000000000244', 'SN-INV-244', 'returned');
+          UPDATE app.serialized_units SET status = v_destino WHERE serial_number = 'SN-INV-244';
+        END IF;
         SELECT available, held INTO v_avail, v_held FROM app.v_stock_available
          WHERE variant_id = '55555555-0000-0000-0000-000000000001';
         -- El catálogo público cuenta lo mismo: solo `available` deja la variante en stock, y las
@@ -6682,13 +6691,13 @@ SELECT pg_temp.expect_fail_like(244,
           FROM public.v_catalog_variants c
           LEFT JOIN app.v_stock_available s ON s.variant_id = c.id
          WHERE c.in_stock IS DISTINCT FROM (COALESCE(s.available, 0) > 0);
-        IF v_in_stock IS DISTINCT FROM (v_destino = 'available') OR v_disagree > 0 THEN
+        IF v_in_stock IS DISTINCT FROM (v_destino IN ('available', 'sold', 'reserved')) OR v_disagree > 0 THEN
           RAISE EXCEPTION 'FALLO: con la unidad en % in_stock=% desacuerdos=%', v_destino, v_in_stock, v_disagree;
         END IF;
-        IF v_destino = 'available' AND NOT (v_avail = 1 AND v_held = 0) THEN
-          RAISE EXCEPTION 'FALLO: liberada a available disponible=% retenidas=%', v_avail, v_held;
+        IF v_destino IN ('available', 'sold', 'reserved') AND NOT (v_avail = 1 AND v_held = 0) THEN
+          RAISE EXCEPTION 'FALLO: con la unidad en % disponible=% retenidas=%', v_destino, v_avail, v_held;
         END IF;
-        IF v_destino <> 'available' AND NOT (v_avail = 0 AND v_held = 1) THEN
+        IF v_destino NOT IN ('available', 'sold', 'reserved') AND NOT (v_avail = 0 AND v_held = 1) THEN
           RAISE EXCEPTION 'FALLO: liberada a % disponible=% retenidas=%', v_destino, v_avail, v_held;
         END IF;
       END LOOP;

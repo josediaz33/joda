@@ -1845,6 +1845,63 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       expect(await unitStatus(unitId)).toBe("available");
     });
 
+    describe("defensas del servicio ante lo que la API no hace pero la base o un SQL directo sí", () => {
+      it("la unidad cambió de lote mientras la liberación esperaba la variante: se rechaza sin tocarla (500, un bug o SQL directo, no un caso de negocio)", async () => {
+        const { variantId, lotId, unitId } = await returnedUnit();
+        const otherLot = await seedSealedLot(variantId, { qtyInitial: 1, unitCostPyg: 1_500_000 });
+
+        const statusCode = await releaseWaitingOn(
+          "product_variants",
+          variantId,
+          unitId,
+          async () => {
+            // Desde la misma transacción que retiene la variante: al soltarla, la unidad ya es de otro lote.
+            await testDb.superuserClient.query(
+              "UPDATE app.serialized_units SET lot_id = $2 WHERE id = $1",
+              [unitId, otherLot],
+            );
+          },
+        );
+
+        expect(statusCode).toBe(500);
+        expect(lotId).not.toBe(otherLot);
+        expect(await unitStatus(unitId)).toBe("returned");
+        expect(await releaseAudits(unitId)).toHaveLength(0);
+      });
+
+      it("el UPDATE no toma la fila (la unidad dejó de estar devuelta después de leerla): 409 y sin auditoría", async () => {
+        const { unitId } = await returnedUnit();
+        await setUnitStatus(unitId, "quarantine");
+        // El servicio lee la unidad como devuelta (la lectura bajo bloqueo); la fila ya no lo es.
+        const original = inventoryRepo.lockSerializedUnit;
+        vi.spyOn(inventoryRepo, "lockSerializedUnit").mockImplementationOnce(async (...args) => {
+          const row = await original(...args);
+          return row && { ...row, status: "returned" as const };
+        });
+
+        const response = await release(unitId, "available");
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json().error.data.appCode).toBe("CONFLICT_SERIAL_UNIT_NOT_RETURNED");
+        expect(await unitStatus(unitId)).toBe("quarantine");
+        expect(await releaseAudits(unitId)).toHaveLength(0);
+      });
+
+      it("la base rechaza el cambio de estado con 23514 (el disparador de 0049): 409, no 500", async () => {
+        const { unitId } = await returnedUnit();
+        vi.spyOn(inventoryRepo, "releaseReturnedSerializedUnit").mockRejectedValueOnce(
+          Object.assign(new Error("check_violation"), { code: "23514" }),
+        );
+
+        const response = await release(unitId, "available");
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json().error.data.appCode).toBe("CONFLICT_SERIAL_UNIT_NOT_RETURNED");
+        expect(await unitStatus(unitId)).toBe("returned");
+        expect(await releaseAudits(unitId)).toHaveLength(0);
+      });
+    });
+
     it("un lote que ya no se vende (cuarentena, dañado, agotado) no recibe la unidad de vuelta: a available, 409; a un destino que no la vende, sí", async () => {
       for (const lotStatus of ["quarantine", "damaged", "depleted"] as const) {
         const { lotId, unitId, variantId } = await returnedUnit();

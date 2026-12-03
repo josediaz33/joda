@@ -1234,7 +1234,7 @@ describe(
         expect(row.rows[0]!.status).toBe("returned");
       });
 
-      it("RN-RES-07 · anular una venta de otra unidad del mismo lote e inspeccionar esta a la vez: las dos terminan, sin interbloqueo ni 500", async () => {
+      it("humo de concurrencia · anular una venta de otra unidad del mismo lote e inspeccionar esta a la vez: las dos terminan, sin interbloqueo ni 500 (el ORDEN de bloqueo lo prueban las sondas NOWAIT de inventory.integration.test.ts)", async () => {
         const variant = await seedVariant({
           kind: "watch",
           serialized: true,
