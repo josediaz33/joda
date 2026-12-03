@@ -19,6 +19,6 @@ Decisión de José (2026-12-02), ahora en `docs/domain-rules.md` RN-FRA-03: un d
 - Pruebas (integración, Postgres real): pedido sin cobrar / cancelado / anulado → 409 sin rastro; cobrado → ejecuta; decant para stock → ejecuta; carreras con cobro, anulación y cancelación del pedido; `v_balance_drift` en cero. Mutaciones comprobadas: guarda ausente, `awaiting_payment` aceptado, guarda sin mirar la línea, estado leído sin bloquear.
 - Humo e2e (`e2e/helpers/decants.ts`): planifica, cobra con `sales.order.confirm` y recién ahí ejecuta; el barrido cancela los pedidos que quedaron sin cobrar. Las pruebas de C13c (cancelar la venta con una `done`) simulan la orden heredada.
 - Decisiones: `docs/decisiones-provisionales.md` (solo `paid`, no los estados siguientes; las `done` heredadas siguen trabando con 409). Se retira la fila C19b que preguntaba esto.
-- El `increment` del COGS en la confirmación queda como defensa (ya no hay costo previo de decant).
+- El `increment` del COGS en la confirmación queda como defensa (ya no hay costo previo de decant), con prueba de la orden heredada. Revisar la guarda cuando exista `paid → preparing`: WP-C19i. El humo deja un pedido `paid` por corrida: WP-E07e.
 
 **PRs:** #136

@@ -1242,14 +1242,6 @@ export async function executeWorkOrder(
     const transition = transitionDecantWorkOrder(order.status, "done");
     if (!transition.ok) throw toTRPCError(invalidTransitionError(order.status, "done"));
 
-    // RN-FRA-03 (decisión de José, 2026-12-02): un decant ligado a una venta solo se ejecuta
-    // con el pedido cobrado. El estado se leyó con la fila del pedido tomada (arriba), así que
-    // confirmar o cancelar a la vez no abre una carrera. Una orden sin línea (para stock) no
-    // mira ninguna venta. Nada se escribió todavía: el 409 no deja rastro.
-    if (saleOrderId !== null && saleStatus !== "paid") {
-      throw toTRPCError(saleOrderNotPaidError(saleStatus));
-    }
-
     const variant = await repo.findTargetVariant(tx, order.target_variant_id);
     if (!variant) {
       throw new Error(`la variante ${order.target_variant_id} de la orden ${order.id} no existe`);
@@ -1269,6 +1261,15 @@ export async function executeWorkOrder(
     // un permiso insuficiente: 404, no un 500.
     const sourceVariantId = await peekLotVariantId(tx, order.source_lot_id);
     if (sourceVariantId === null) throw toTRPCError(NOT_FOUND_ERROR);
+    // RN-FRA-03 (decisión de José, 2026-12-02): un decant ligado a una venta solo se ejecuta
+    // con el pedido cobrado. El estado se leyó con la fila del pedido tomada (arriba), así que
+    // confirmar o cancelar a la vez no abre una carrera. Una orden sin línea (para stock) no
+    // mira ninguna venta. VA DESPUÉS de la visibilidad del lote: quien no lee lotes
+    // (`inventory.stock:read`) recibe 404 como siempre y no se entera del estado de la venta.
+    // Todavía no se tomó ninguna variante ni lote: el 409 no deja rastro ni altera el orden de bloqueo.
+    if (saleOrderId !== null && saleStatus !== "paid") {
+      throw toTRPCError(saleOrderNotPaidError(saleStatus));
+    }
     // Las variantes de lo que la orden reservó al planificar se leen ANTES de bloquear y
     // entran en el mismo bloqueo: si el BOM cambió, una puede no estar en `lines`, y
     // `releaseReservationsOf` (más abajo) la tomaría tarde, rompiendo el orden ascendente.

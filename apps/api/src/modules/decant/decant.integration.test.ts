@@ -3329,6 +3329,24 @@ describe(
         expect(await driftRows()).toBe(0);
       });
 
+      it("quien puede ejecutar pero no leer lotes (sin inventory.stock:read) recibe 404 también con el pedido sin cobrar: el 409 no le revela el estado de la venta", async () => {
+        const { scenario, orderId } = await plannedScenario();
+        await setSaleStatus(scenario.saleOrderId, "awaiting_payment");
+        const onlyExecute = await loginAs(STAFF_SOLO_DECANT_EMAIL);
+
+        const response = await mutateAs(onlyExecute, "inventory.decant.execute", {
+          workOrderId: orderId,
+          wasteActual: 0.35,
+        });
+
+        expect(response.statusCode).toBe(404);
+        expect(response.body).not.toMatch(/saleStatus|awaiting_payment|NOT_PAID/);
+        expect(await workOrderState(orderId)).toMatchObject({
+          status: "in_progress",
+          movements: 0,
+        });
+      });
+
       it("carrera: el pedido se cobra mientras la ejecución espera su fila → la ejecución lee el estado nuevo (paid) y se ejecuta", async () => {
         const { scenario, bulkLotId, orderId } = await plannedScenario();
         await setSaleStatus(scenario.saleOrderId, "awaiting_payment");
