@@ -1319,16 +1319,27 @@ describe(
           expect(state.rows[0]!.status).toBe("in_progress");
         });
 
-        it("ejecutar ANTES de cobrar no se pierde: confirmar después suma lo suyo al costo que la ejecución ya dejó", async () => {
+        it("RN-FRA-03 · ejecutar ANTES de cobrar se rechaza (409 CONFLICT_SALE_ORDER_NOT_PAID) sin escribir nada; cobrado el pedido, la misma orden se ejecuta y el costo cierra (WP-C19g)", async () => {
           const scenario = await mixedOrder();
           const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
           const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
 
-          await execute(workOrderId);
-          expect(await lineCogs(scenario.order.id)).toEqual(["0", "256820"]);
-          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("256820");
+          const rejected = await rejection(execute(workOrderId));
+
+          expect(rejected).toMatchObject({ code: "CONFLICT_SALE_ORDER_NOT_PAID", httpStatus: 409 });
+          expect(await lineCogs(scenario.order.id)).toEqual(["0", "0"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("0");
+          const state = await q<{ status: string; movements: number }>(
+            `SELECT w.status::text, (SELECT count(*)::int FROM app.inventory_movements m
+                                      WHERE m.reference_id = w.id) AS movements
+               FROM app.decant_work_orders w WHERE w.id = $1`,
+            [workOrderId],
+          );
+          expect(state.rows[0]).toEqual({ status: "in_progress", movements: 0 });
+          expect(await driftRows()).toBe(0);
 
           await confirm(scenario.order.id);
+          await execute(workOrderId);
 
           expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
           expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("258820");
@@ -1338,12 +1349,17 @@ describe(
         // Las dos variantes corren sin interbloqueo y con el costo cerrado, pero SOLO la de
         // «la confirmación llega primero» discrimina la guarda de `lockSaleOrder`: sin ella,
         // la confirmación retiene el pedido y espera las variantes que la ejecución ya tomó
-        // (mutación comprobada). La otra variante es la contraprueba del orden inverso.
+        // (mutación comprobada). Desde WP-C19g la ejecución que llega primero lee el pedido SIN
+        // cobrar (con su fila tomada) y se rechaza: la carrera termina en 409, nunca en un decant
+        // ejecutado con la venta sin cobrar.
         for (const [title, executeFirst] of [
-          ["la ejecución llega primero y la confirmación después", true],
-          ["la confirmación llega primero y la ejecución después", false],
+          [
+            "la ejecución llega primero: se rechaza (pedido sin cobrar) y la confirmación cobra",
+            true,
+          ],
+          ["la confirmación llega primero: cobra y la ejecución corre", false],
         ] as const) {
-          it(`RN-RES-07 · ejecutar y confirmar el mismo pedido a la vez no se interbloquean y el costo cierra: ${title}`, async () => {
+          it(`RN-RES-07 · RN-FRA-03 · ejecutar y confirmar el mismo pedido a la vez no se interbloquean y el costo cierra: ${title}`, async () => {
             const scenario = await mixedOrder();
             const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
             const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
@@ -1358,8 +1374,22 @@ describe(
               executeFirst ? runConfirm : runExecute,
             );
 
-            expect(settled.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
-            expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
+            // `settled` va en orden de llegada: [primero, segundo].
+            const [executeOutcome, confirmOutcome] = executeFirst
+              ? settled
+              : [settled[1]!, settled[0]!];
+            expect(confirmOutcome!.status).toBe("fulfilled");
+            if (executeFirst) {
+              expect(executeOutcome!.status).toBe("rejected");
+              expect((executeOutcome as PromiseRejectedResult).reason.cause).toMatchObject({
+                code: "CONFLICT_SALE_ORDER_NOT_PAID",
+                httpStatus: 409,
+              });
+              expect(await lineCogs(scenario.order.id)).toEqual(["2000", "0"]);
+            } else {
+              expect(executeOutcome!.status).toBe("fulfilled");
+              expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
+            }
             expect((await orderRow(scenario.order.id)).status).toBe("paid");
             await expectEverythingAdds(scenario.order.id);
           });

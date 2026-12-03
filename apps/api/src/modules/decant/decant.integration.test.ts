@@ -418,11 +418,12 @@ describe(
       };
     }
 
-    // La venta en espera de pago: `plan` solo acepta `awaiting_payment` y `paid` (WP-C19).
+    // La venta cobrada: `plan` acepta `awaiting_payment` y `paid` (WP-C19), pero `execute` solo `paid`
+    // (RN-FRA-03, WP-C19g), así que el escenario nace cobrado salvo que el test pida otro estado.
     async function seedSaleOrder(
       tenantId: string,
       saleChannelId: string,
-      status = "awaiting_payment",
+      status = "paid",
     ): Promise<string> {
       const sale = await testDb.superuserClient.query(
         `INSERT INTO app.sale_orders (tenant_id, channel_id, code, status)
@@ -430,6 +431,14 @@ describe(
         [tenantId, saleChannelId, `VTA-C13-${++scenarioCounter}`, status],
       );
       return sale.rows[0].id;
+    }
+
+    /** Cambia el estado de una venta por SQL (el escenario de un test, no un camino de la API). */
+    async function setSaleStatus(saleOrderId: string, status: string): Promise<void> {
+      await testDb.superuserClient.query(
+        `UPDATE app.sale_orders SET status = $2::app.sale_order_status WHERE id = $1`,
+        [saleOrderId, status],
+      );
     }
 
     /** Una línea de decant de la venta: `plan` recibe la línea y su variante y cantidad tienen que ser las de la orden. */
@@ -2319,7 +2328,7 @@ describe(
       }
 
       /** Una orden planificada (y, si se pide, iniciada) con su granel y sus insumos sembrados. */
-      async function plannedOrder(started: boolean) {
+      async function plannedOrder(started: boolean, saleStatus = "paid") {
         const scenario = await createScenario();
         const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
           qty: 114.65,
@@ -2328,6 +2337,7 @@ describe(
         await seedSupplies(scenario);
         const planned = await planOk(scenario);
         if (started) await startOk(planned.order.id);
+        if (saleStatus !== "paid") await setSaleStatus(scenario.saleOrderId, saleStatus);
         return {
           scenario,
           bulkLotId,
@@ -2545,7 +2555,7 @@ describe(
       });
 
       it("RN-EST-03 · el vendedor cancela la VENTA con órdenes abiertas (las cancela) y con una ejecutada recibe 409 sin tocar la abierta de al lado", async () => {
-        const open = await plannedOrder(true);
+        const open = await plannedOrder(true, "awaiting_payment");
         const vendedor = await loginAs(STAFF_VENDEDOR_EMAIL);
 
         const cancelled = await mutateAs(vendedor, "sales.order.transition", {
@@ -2559,6 +2569,8 @@ describe(
         const withDone = await plannedOrder(true);
         expect((await execute(withDone.orderId, 0.35)).statusCode).toBe(200);
         const alsoOpen = await planOk(withDone.scenario);
+        // Una orden ejecutada con la venta sin cobrar solo puede venir de antes de la regla (WP-C19g).
+        await setSaleStatus(withDone.scenario.saleOrderId, "awaiting_payment");
 
         const blocked = await mutateAs(vendedor, "sales.order.transition", {
           id: withDone.scenario.saleOrderId,
@@ -2578,7 +2590,7 @@ describe(
       });
 
       it("RN-EST-03 · cancelar la VENTA cancela sus órdenes abiertas y suelta lo que reservaron: el granel y los insumos vuelven al disponible", async () => {
-        const { scenario, orderId } = await plannedOrder(true);
+        const { scenario, orderId } = await plannedOrder(true, "awaiting_payment");
 
         const response = await mutate("sales.order.transition", {
           id: scenario.saleOrderId,
@@ -2610,7 +2622,7 @@ describe(
       });
 
       it("RN-EST-03 · cancelar la venta con DOS órdenes (dos líneas) las cancela a las dos con un solo bloqueo ordenado y suelta las ocho reservas", async () => {
-        const { scenario, orderId } = await plannedOrder(false);
+        const { scenario, orderId } = await plannedOrder(false, "awaiting_payment");
         const second = await planOk(scenario);
 
         const response = await mutate("sales.order.transition", {
@@ -2638,10 +2650,11 @@ describe(
         });
       });
 
-      it("cancelar la venta con una orden ya ejecutada (done) sigue en 409: no se destraba cancelando (WP-C19g) y la orden abierta de al lado tampoco se toca", async () => {
+      it("cancelar la venta con una orden ya ejecutada (done, heredada de antes de WP-C19g) sigue en 409: no se destraba cancelando y la orden abierta de al lado tampoco se toca", async () => {
         const { scenario, orderId } = await plannedOrder(true);
         expect((await execute(orderId, 0.35)).statusCode).toBe(200);
         const open = await planOk(scenario);
+        await setSaleStatus(scenario.saleOrderId, "awaiting_payment");
 
         const response = await mutate("sales.order.transition", {
           id: scenario.saleOrderId,
@@ -2768,7 +2781,7 @@ describe(
       });
 
       it("RN-RES-07 · cancelar una venta bloquea en UNA llamada las variantes de sus órdenes y las de sus propias reservas: esperando la de id más bajo (la de la venta) no tiene tomada ninguna de las otras", async () => {
-        const { scenario, orderId } = await plannedOrder(true);
+        const { scenario, orderId } = await plannedOrder(true, "awaiting_payment");
         // Una variante con el id MÁS BAJO de todas, reservada por el propio pedido: es la primera del
         // orden ascendente. Si la cancelación tomara primero las de las órdenes y después esta (dos
         // llamadas), tendría tomado el granel y los insumos mientras la espera, y otra cancelación que
@@ -3183,6 +3196,187 @@ describe(
 
         expect(response.statusCode).toBe(403);
         expect(await countWorkOrders()).toBe(before);
+      });
+    });
+
+    // -------------------------------------------------------------------
+    // WP-C19g · decisión de José (2026-12-02): un decant ligado a una línea de venta solo se
+    // ejecuta con el pedido `paid`; el decant para stock (sin línea) no mira ninguna venta.
+    // -------------------------------------------------------------------
+    describe("RN-FRA-03 · un decant ligado a una venta solo se ejecuta con el pedido cobrado (WP-C19g)", () => {
+      async function plannedScenario() {
+        const scenario = await createScenario();
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 114.65,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const orderId = await plannedAndStarted(scenario);
+        return { scenario, bulkLotId, orderId };
+      }
+
+      async function workOrderState(orderId: string) {
+        const result = await testDb.superuserClient.query(
+          `SELECT w.status::text AS status,
+                  (SELECT count(*)::int FROM app.stock_reservations r
+                    WHERE r.reference_id = w.id AND r.released_at IS NULL) AS live_reservations,
+                  (SELECT count(*)::int FROM app.inventory_movements m WHERE m.reference_id = w.id) AS movements
+             FROM app.decant_work_orders w WHERE w.id = $1`,
+          [orderId],
+        );
+        return result.rows[0];
+      }
+
+      async function saleCogs(saleOrderId: string): Promise<string> {
+        const result = await testDb.superuserClient.query(
+          `SELECT cogs_pyg::text AS cogs FROM app.sale_orders WHERE id = $1`,
+          [saleOrderId],
+        );
+        return result.rows[0].cogs;
+      }
+
+      /**
+       * Ejecuta mientras OTRA transacción tiene el pedido tomado y, antes de soltarlo, le cambia el
+       * estado: lo que la ejecución decide tiene que ser lo que lee DESPUÉS de tomar la fila, no antes.
+       */
+      async function executeWhileSaleBecomes(
+        saleOrderId: string,
+        orderId: string,
+        newStatus: string,
+      ): Promise<Awaited<ReturnType<typeof execute>>> {
+        await testDb.superuserClient.query("BEGIN");
+        let released = false;
+        let pending: ReturnType<typeof execute> | undefined;
+        try {
+          await testDb.superuserClient.query(
+            "SELECT id FROM app.sale_orders WHERE id = $1 FOR UPDATE",
+            [saleOrderId],
+          );
+          pending = execute(orderId, 0.35);
+          await waitUntilABackendIsBlockedOnALock();
+          await setSaleStatus(saleOrderId, newStatus);
+          await testDb.superuserClient.query("COMMIT");
+          released = true;
+          return await pending;
+        } finally {
+          if (!released) {
+            await testDb.superuserClient.query("ROLLBACK");
+            await pending?.catch(() => undefined);
+          }
+        }
+      }
+
+      it.each(["awaiting_payment", "cancelled", "refunded"])(
+        "con el pedido en %s se rechaza con 409 CONFLICT_SALE_ORDER_NOT_PAID y no deja rastro: ni movimientos, ni costo, ni reservas soltadas, ni deriva",
+        async (saleStatus) => {
+          const { scenario, bulkLotId, orderId } = await plannedScenario();
+          await setSaleStatus(scenario.saleOrderId, saleStatus);
+
+          const response = await execute(orderId, 0.35);
+
+          expect(response.statusCode).toBe(409);
+          expect(errorCode(response)).toBe("CONFLICT_SALE_ORDER_NOT_PAID");
+          expect(response.json().error.data.details).toEqual({ saleStatus });
+          expect(await workOrderState(orderId)).toEqual({
+            status: "in_progress",
+            live_reservations: 4,
+            movements: 0,
+          });
+          expect(await onHand(bulkLotId)).toBe("114.650");
+          expect(await saleCogs(scenario.saleOrderId)).toBe("0");
+          expect(await driftRows()).toBe(0);
+        },
+      );
+
+      it("planificar e iniciar siguen funcionando con el pedido sin cobrar: lo único que espera al cobro es la ejecución, y cobrado el pedido la MISMA orden se ejecuta", async () => {
+        const scenario = await createScenario();
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 114.65,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        await setSaleStatus(scenario.saleOrderId, "awaiting_payment");
+        const orderId = await plannedAndStarted(scenario);
+
+        expect((await execute(orderId, 0.35)).statusCode).toBe(409);
+        await setSaleStatus(scenario.saleOrderId, "paid");
+        const executed = await execute(orderId, 0.35);
+
+        expect(executed.statusCode).toBe(200);
+        expect(await workOrderState(orderId)).toMatchObject({
+          status: "done",
+          live_reservations: 0,
+        });
+        expect(await onHand(bulkLotId)).toBe("104.300");
+        expect(await saleCogs(scenario.saleOrderId)).toBe("131210");
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("un decant para stock (sin línea de venta) se ejecuta sin pedido, aunque haya una venta sin cobrar de la que se desligó, y no toca ninguna venta", async () => {
+        const { scenario, bulkLotId, orderId } = await plannedScenario();
+        await setSaleStatus(scenario.saleOrderId, "awaiting_payment");
+        await testDb.superuserClient.query(
+          "UPDATE app.decant_work_orders SET sale_order_line_id = NULL, sale_order_id = NULL WHERE id = $1",
+          [orderId],
+        );
+
+        const executed = await execute(orderId, 0.35);
+
+        expect(executed.statusCode).toBe(200);
+        expect(await workOrderState(orderId)).toMatchObject({ status: "done" });
+        expect(await onHand(bulkLotId)).toBe("104.300");
+        expect(await saleCogs(scenario.saleOrderId)).toBe("0");
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("carrera: el pedido se cobra mientras la ejecución espera su fila → la ejecución lee el estado nuevo (paid) y se ejecuta", async () => {
+        const { scenario, bulkLotId, orderId } = await plannedScenario();
+        await setSaleStatus(scenario.saleOrderId, "awaiting_payment");
+
+        const response = await executeWhileSaleBecomes(scenario.saleOrderId, orderId, "paid");
+
+        expect(response.statusCode).toBe(200);
+        expect(await workOrderState(orderId)).toMatchObject({ status: "done" });
+        expect(await onHand(bulkLotId)).toBe("104.300");
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("carrera: el pedido deja de estar cobrado mientras la ejecución espera su fila → la ejecución lee el estado nuevo y se rechaza sin escribir", async () => {
+        const { scenario, bulkLotId, orderId } = await plannedScenario();
+
+        const response = await executeWhileSaleBecomes(scenario.saleOrderId, orderId, "refunded");
+
+        expect(response.statusCode).toBe(409);
+        expect(errorCode(response)).toBe("CONFLICT_SALE_ORDER_NOT_PAID");
+        expect(await workOrderState(orderId)).toMatchObject({
+          status: "in_progress",
+          movements: 0,
+        });
+        expect(await onHand(bulkLotId)).toBe("114.650");
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("carrera real: cancelar el pedido sin cobrar y ejecutar su decant a la vez → el pedido se cancela con su orden, la ejecución recibe 409 y el ledger no se mueve", async () => {
+        const { scenario, bulkLotId, orderId } = await plannedScenario();
+        await setSaleStatus(scenario.saleOrderId, "awaiting_payment");
+
+        const [executed, cancelled] = await Promise.all([
+          execute(orderId, 0.35),
+          mutate("sales.order.transition", { id: scenario.saleOrderId, toStatus: "cancelled" }),
+        ]);
+
+        expect(executed.statusCode).toBe(409);
+        expect(["CONFLICT_SALE_ORDER_NOT_PAID", "CONFLICT_INVALID_TRANSITION"]).toContain(
+          errorCode(executed),
+        );
+        expect(cancelled.statusCode).toBe(200);
+        expect(await workOrderState(orderId)).toEqual({
+          status: "cancelled",
+          live_reservations: 0,
+          movements: 0,
+        });
+        expect(await onHand(bulkLotId)).toBe("114.650");
+        expect(await driftRows()).toBe(0);
       });
     });
 

@@ -406,7 +406,7 @@ export async function removeOrder(db: PrismaClient, ctx: SalesContext, id: strin
  * `pending` e `in_progress`) y suelta sus reservas de granel e insumos: quedarían
  * colgadas de un pedido que no va a ocurrir. Pide además `inventory.decant:plan`
  * (403 sin él, y no cambia nada). Una orden ya ejecutada (`done`) no se cancela y
- * traba el pedido con 409 (`CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS`; WP-C19g).
+ * traba el pedido con 409 (`CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS`; desde WP-C19g solo una heredada de antes de la regla).
  */
 export async function transitionOrder(
   db: PrismaClient,

@@ -58,11 +58,14 @@ async function fixtureChannelId(owner: Api): Promise<string> {
 }
 
 /**
- * Un pedido NUEVO en `awaiting_payment` con una línea del decant, y el id de esa línea. `plan`
- * cuelga la orden de una línea de venta y el índice de B18 deja una orden activa por línea (una
- * ejecutada la ocupa para siempre): cada corrida necesita su propia línea.
+ * Un pedido NUEVO en `awaiting_payment` con una línea del decant: el id del pedido y el de esa
+ * línea. `plan` cuelga la orden de una línea de venta y el índice de B18 deja una orden activa
+ * por línea (una ejecutada la ocupa para siempre): cada corrida necesita su propia línea.
  */
-async function createSmokeSaleLine(owner: Api, variantId: string): Promise<string> {
+async function createSmokeSaleLine(
+  owner: Api,
+  variantId: string,
+): Promise<{ saleOrderId: string; lineId: string }> {
   const draft: { id: string } = await owner.mutation("sales.order.create", {
     channelId: await fixtureChannelId(owner),
     notes: SMOKE_SALE_NOTE,
@@ -74,7 +77,7 @@ async function createSmokeSaleLine(owner: Api, variantId: string): Promise<strin
   });
   const line = placed.lines[0];
   if (!line) throw new Error("El pedido del humo no tiene su línea.");
-  return line.id;
+  return { saleOrderId: draft.id, lineId: line.id };
 }
 
 async function decantVariantId(owner: Api): Promise<string> {
@@ -113,18 +116,22 @@ function appCodeOf(error: unknown): string | null {
  * del pedido del humo, y devuelve su id y el lote de granel de origen.
  *
  * `inventory.decant.plan` recibe la línea de una venta en `awaiting_payment` o `paid` (WP-C19):
- * el humo arma un pedido nuevo por corrida (`createSmokeSaleLine`).
+ * el humo arma un pedido nuevo por corrida (`createSmokeSaleLine`). **El pedido se cobra primero**
+ * (`sales.order.confirm`) porque un decant ligado a una venta solo se ejecuta con el pedido `paid`
+ * (RN-FRA-03, WP-C19g): al confirmar, la línea que ya tiene su orden no se duplica.
  */
 export async function planSmokeDecantOrder(): Promise<{ orderId: string; sourceLotId: string }> {
   const owner = await apiAs("owner");
   let planned: { order: { id: string; sourceLotId: string } };
   try {
     const targetVariantId = await decantVariantId(owner);
+    const sale = await createSmokeSaleLine(owner, targetVariantId);
     planned = await owner.mutation("inventory.decant.plan", {
-      saleOrderLineId: await createSmokeSaleLine(owner, targetVariantId),
+      saleOrderLineId: sale.lineId,
       targetVariantId,
       qtyUnits: 1,
     });
+    await owner.mutation("sales.order.confirm", { id: sale.saleOrderId });
   } catch (error) {
     // Por CÓDIGO: el texto lo escribe la API y puede cambiar.
     if (appCodeOf(error) === "CONFLICT_NO_BULK_AVAILABLE") {
@@ -144,15 +151,22 @@ export async function planSmokeDecantOrder(): Promise<{ orderId: string; sourceL
 
 /**
  * Deja la cola como estaba: ejecuta (merma real 0) las órdenes que el humo planificó y no
- * terminó, para que no queden reservando granel. No hay cancelación todavía (WP-C13c); cuando
- * exista, esto pasa a cancelar. Idempotente, y barre también lo que dejó una corrida cortada.
+ * terminó, para que no queden reservando granel, y cancela los pedidos que quedaron sin cobrar
+ * (no se pueden ejecutar). Idempotente, y barre también lo que dejó una corrida cortada.
  * Una orden que falla no corta el barrido: se juntan los errores y se lanza uno al final.
  */
 export async function drainSmokeDecantOrders(): Promise<number> {
   const owner = await apiAs("owner");
-  // Los pedidos del humo (también los de una corrida cortada), por su marca.
+  // Los pedidos del humo (también los de una corrida cortada), por su marca. Uno que quedó sin
+  // cobrar (la corrida se cortó entre crearlo y confirmarlo) no ejecuta nada: se cancela, y con él
+  // su orden (RN-EST-03). Los cobrados se vacían ejecutando sus órdenes.
+  for (const sale of (await listSales(owner, "awaiting_payment")).filter(
+    (item) => item.notes === SMOKE_SALE_NOTE,
+  )) {
+    await owner.mutation("sales.order.transition", { id: sale.id, toStatus: "cancelled" });
+  }
   const smokeSaleIds = new Set(
-    (await listSales(owner, "awaiting_payment"))
+    (await listSales(owner, "paid"))
       .filter((sale) => sale.notes === SMOKE_SALE_NOTE)
       .map((sale) => sale.id),
   );

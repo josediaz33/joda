@@ -214,6 +214,15 @@ const DECANT_ORDER_ALREADY_PLANNED_ERROR = appError(
   "Esa línea de la venta ya tiene una orden de fraccionamiento activa. Cancelala para planificar otra.",
 );
 
+function saleOrderNotPaidError(saleStatus: string | null): ApiError {
+  return appError(
+    "CONFLICT_SALE_ORDER_NOT_PAID",
+    409,
+    "La venta de esta orden todavía no está cobrada: el decant se ejecuta con el pedido pagado. Confirmá el pago del pedido y ejecutá de nuevo.",
+    { saleStatus },
+  );
+}
+
 const DECANT_LINE_MISMATCH_ERROR = appError(
   "VALIDATION_DECANT_LINE_MISMATCH",
   400,
@@ -989,7 +998,7 @@ export async function cancelWorkOrder(
  * Cancelar una VENTA cancela sus órdenes de fraccionamiento abiertas (WP-C13c; antes la
  * cancelación se rechazaba mientras hubiera una). El llamador ya tiene la fila del pedido
  * bloqueada. Una orden ejecutada (`done`) NO se cancela y traba el pedido: 409
- * `CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS`, igual que antes (WP-C19g decide cómo se destraba).
+ * `CONFLICT_SALE_ORDER_HAS_DECANT_ORDERS`. Desde WP-C19g solo puede venir de una orden ejecutada antes de la regla (ejecutar exige el pedido `paid`, que no se cancela).
  * Devuelve cuántas órdenes canceló.
  */
 export async function cancelOpenWorkOrdersOfSale(
@@ -1217,7 +1226,8 @@ export async function executeWorkOrder(
       session.tenantId,
       input.workOrderId,
     );
-    if (saleOrderId !== null) await repo.lockSaleOrder(tx, session.tenantId, saleOrderId);
+    const saleStatus =
+      saleOrderId !== null ? await repo.lockSaleOrder(tx, session.tenantId, saleOrderId) : null;
 
     // La orden se bloquea después: dos ejecuciones de la misma orden se
     // serializan acá, y la segunda lee `done` y el dominio la rechaza.
@@ -1231,6 +1241,14 @@ export async function executeWorkOrder(
 
     const transition = transitionDecantWorkOrder(order.status, "done");
     if (!transition.ok) throw toTRPCError(invalidTransitionError(order.status, "done"));
+
+    // RN-FRA-03 (decisión de José, 2026-12-02): un decant ligado a una venta solo se ejecuta
+    // con el pedido cobrado. El estado se leyó con la fila del pedido tomada (arriba), así que
+    // confirmar o cancelar a la vez no abre una carrera. Una orden sin línea (para stock) no
+    // mira ninguna venta. Nada se escribió todavía: el 409 no deja rastro.
+    if (saleOrderId !== null && saleStatus !== "paid") {
+      throw toTRPCError(saleOrderNotPaidError(saleStatus));
+    }
 
     const variant = await repo.findTargetVariant(tx, order.target_variant_id);
     if (!variant) {
