@@ -751,6 +751,56 @@ Lo que `sales.order.create` (WP-C17) hace con un pedido de mostrador. **Ninguno 
 - **Qué consume el pedido:** lo que reservó (RN-RES-06) más el disponible de la variante, nunca una reserva de otro origen: si la suya venció y otro reservó el saldo, 409. Al terminar se sueltan las reservas del pedido.
 - **Reintentar:** con la misma `Idempotency-Key` devuelve la respuesta guardada; sin clave, un pedido ya cobrado se rechaza (409 `CONFLICT_INVALID_TRANSITION`). No se consume dos veces.
 
+Las decisiones de José sobre esta confirmación, con la alternativa descartada de cada una, son RN-VTA-08 a RN-VTA-15.
+
+### RN-VTA-08 · Con qué sesión se elige el lote y se calcula el costo (WP-C19)
+
+_Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30)._
+
+El vendedor confirma ventas y no lee lotes (`lots_read`). La confirmación obtiene los lotes con una función `SECURITY DEFINER`, `app.list_sale_allocation_lots(variantes)` (`0042`): chequea `sales.order:write` adentro, **falla cerrado**, devuelve lote, saldo y costo unitario de los lotes `available` y los bloquea (`FOR UPDATE`, `id` ascendente, RN-RES-07). El costo llega a la API y no sale en ninguna respuesta, error, auditoría ni clave de idempotencia. No se le da `inventory.stock:read` al vendedor (abriría todos los costos) ni se elige el lote ni se calcula el costo en SQL (lógica de negocio en la base, ADR-017/026).
+
+### RN-VTA-09 · Política `manual`, o `serial` sin unidad
+
+_Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30)._
+
+Una línea común cuya variante tiene política `manual` (el operador elige el lote, RN-LOT-05), o `serial` sin unidad, **se rechaza** con 409 `CONFLICT_ALLOCATION_NEEDS_LOT_CHOICE` y no consume nada: la línea no lleva lote elegido, y resolverlo por `id` ascendente vendería un lote que nadie eligió. Tratar `manual` como `fifo` contradiría RN-LOT-05. Una variante serializada consume su unidad (RN-VTA-04) y no mira la política.
+
+### RN-VTA-10 · Un decant para stock no se vende desde un pedido
+
+_Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30)._
+
+Una línea de una variante decant producida para stock (`stocked`) se rechaza con 409 `CONFLICT_STOCKED_DECANT_NOT_SUPPORTED`. Esa variante mide en ml y la línea cuenta decants, así que consumiría los ml equivocados; multiplicar por `size_ml` y consumir ml decide una regla que define WP-C13b.
+
+### RN-VTA-11 · Si venció la reserva de un pedido, gana el que reservó
+
+_Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30)._
+
+Si la reserva del pedido venció y otro cliente reservó el saldo, la confirmación del pago **no** le gana: consume lo que el pedido reservó más el disponible de la variante, nunca una reserva ajena (RN-RES-06). Si no alcanza, 409 y no cambia nada; el pago ya ocurrió y se resuelve a mano. Pisar o liberar las reservas ajenas rompería la promesa hecha a otro cliente.
+
+### RN-VTA-12 · Costo de una línea de decant al confirmar
+
+_Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30)._
+
+Al confirmar no se asienta ningún costo para una línea de decant bajo pedido: la orden se crea con `createPlannedWorkOrder` y la línea queda con `cogs_pyg` en cero (costo pendiente) hasta ejecutar el fraccionamiento (RN-FRA-03/04). No se estima con la merma esperada: contradiría RN-FRA-03, porque el COGS lleva la merma real. `plan` exige que la variante y la cantidad sean las de la línea (400).
+
+### RN-VTA-13 · Quién lee el COGS de la venta
+
+_Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30)._
+
+Nadie por la API todavía. El DTO de la venta, la auditoría (`sales.order.confirm`) y la clave de idempotencia no llevan costos, porque el vendedor lee las tres (WP-B11g). El COGS queda en `cogs_pyg` del pedido y de la línea y en las capas. Un DTO con COGS para `inventory.stock:read` decide qué ve cada rol, algo que WP-B11g reserva a José.
+
+### RN-VTA-14 · Confirmar el pago no registra un cobro
+
+_Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30)._
+
+`sales.order.confirm` mueve el pedido a `paid` (`confirmed_at`) y consume; no escribe `payments`. El cobro y su medio son del módulo de pagos (ADR-020) y la entrada no lleva monto ni medio: pedirlos acá inventaría un contrato de pagos que no existe.
+
+### RN-VTA-15 · Una salida por capa y la línea en su propia columna
+
+_Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30; **con cambio**: la línea va en una columna, no en `note`)._
+
+Cada línea común genera una salida `sale` y una capa de costo por lote tocado (el saldo se proyecta por lote). Cada salida lleva `reference_type = 'sale_order'`, `reference_id` el pedido y **la línea en `inventory_movements.sale_order_line_id`** (`0042`, FK compuesta), no en `note`: texto libre sin FK ni consulta.
+
 ---
 
 ## RN-SEN — Señas
