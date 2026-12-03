@@ -787,7 +787,7 @@ Al confirmar no se asienta ningún costo para una línea de decant bajo pedido: 
 
 _Confirmado por José, 2026-12-02 (decisión de WP-C19, 2026-11-30)._
 
-Nadie por la API todavía. El DTO de la venta, la auditoría (`sales.order.confirm`) y la clave de idempotencia no llevan costos, porque el vendedor lee las tres (WP-B11g). El COGS queda en `cogs_pyg` del pedido y de la línea y en las capas. Un DTO con COGS para `inventory.stock:read` decide qué ve cada rol, algo que WP-B11g reserva a José.
+Nadie por la API todavía. El DTO de la venta, la auditoría (`sales.order.confirm`) y la clave de idempotencia no llevan costos, porque el vendedor lee las tres (WP-B11g). El COGS queda en `cogs_pyg` del pedido y de la línea y en las capas. Decisión de José (2026-12-02, WP-B11g, sin implementar): el COGS sale a una tabla propia con RLS y se lee con `sales.cogs:read` (solo `owner` y `manager`); es requisito previo de cualquier reporte de margen y de WP-F02.
 
 ### RN-VTA-14 · Confirmar el pago no registra un cobro
 
