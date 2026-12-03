@@ -458,20 +458,21 @@ Las vistas públicas son el contrato con el storefront. **El storefront nunca le
 
 Más allá de las claves primarias y foráneas:
 
-| Índice                           | Sobre                                                                                 | Para qué                        |
-| -------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------- |
-| `products_facets_gin`            | `products.facets` (GIN, `jsonb_path_ops`)                                             | Filtros del storefront          |
-| `products_search_gin`            | `products.search_vector` (GIN)                                                        | Búsqueda de texto               |
-| `lots_variant_fifo`              | `(tenant_id, variant_id, received_at)` parcial                                        | Selección FIFO                  |
-| `lots_variant_fefo`              | `(tenant_id, variant_id, expiry_at)` parcial                                          | Selección FEFO                  |
-| `mov_lot_time`                   | `(lot_id, occurred_at, id)`                                                           | Historial de lote               |
-| `reservations_live`              | `(tenant_id, variant_id)` parcial `WHERE released_at IS NULL`                         | Cálculo de disponible           |
-| `reservations_expiry`            | `(expires_at)` parcial                                                                | Job de liberación               |
-| `reservations_lot_live`          | `(lot_id)` parcial `WHERE released_at IS NULL`                                        | Apertura y plan (0041)          |
-| `reservations_reference_live`    | `(reference_type, reference_id)` parcial `WHERE released_at IS NULL`                  | Soltar las de un origen (0041)  |
-| `product_categories_one_primary` | `(product_id)` único parcial `WHERE is_primary`                                       | Invariante de breadcrumb        |
-| `decant_wo_one_active_per_line`  | `decant_work_orders (sale_order_line_id)` único parcial `WHERE status <> 'cancelled'` | Una orden activa por línea (H3) |
-| `unposted_open`                  | `(tenant_id, occurred_at)` parcial `WHERE resolved_at IS NULL`                        | Bandeja de eventos              |
+| Índice                           | Sobre                                                                                               | Para qué                        |
+| -------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `products_facets_gin`            | `products.facets` (GIN, `jsonb_path_ops`)                                                           | Filtros del storefront          |
+| `products_search_gin`            | `products.search_vector` (GIN)                                                                      | Búsqueda de texto               |
+| `lots_variant_fifo`              | `(tenant_id, variant_id, received_at)` parcial                                                      | Selección FIFO                  |
+| `lots_variant_fefo`              | `(tenant_id, variant_id, expiry_at)` parcial                                                        | Selección FEFO                  |
+| `mov_lot_time`                   | `(lot_id, occurred_at, id)`                                                                         | Historial de lote               |
+| `reservations_live`              | `(tenant_id, variant_id)` parcial `WHERE released_at IS NULL`                                       | Cálculo de disponible           |
+| `reservations_expiry`            | `(expires_at)` parcial                                                                              | Job de liberación               |
+| `reservations_lot_live`          | `(lot_id)` parcial `WHERE released_at IS NULL`                                                      | Apertura y plan (0041)          |
+| `reservations_reference_live`    | `(reference_type, reference_id)` parcial `WHERE released_at IS NULL`                                | Soltar las de un origen (0041)  |
+| `product_categories_one_primary` | `(product_id)` único parcial `WHERE is_primary`                                                     | Invariante de breadcrumb        |
+| `decant_wo_one_active_per_line`  | `decant_work_orders (sale_order_line_id)` único parcial `WHERE status <> 'cancelled'`               | Una orden activa por línea (H3) |
+| `decant_wo_by_line`              | `decant_work_orders (tenant_id, sale_order_line_id)` parcial `WHERE sale_order_line_id IS NOT NULL` | Canceladas de una línea (0048)  |
+| `unposted_open`                  | `(tenant_id, occurred_at)` parcial `WHERE resolved_at IS NULL`                                      | Bandeja de eventos              |
 
 Los índices parciales importan: `lots_variant_fifo` solo cubre lotes con estado utilizable, así que no crece con el histórico agotado.
 

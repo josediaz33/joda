@@ -563,7 +563,7 @@ export interface UndeliveredDecantSaleRow {
  * y exige `inventory.decant:plan` por dentro: sin él o sin contexto, cero filas. Sin costos.
  * La venta más antigua primero: el código (`VTA-AAAA-NNNN`) es correlativo (año, y número como
  * ENTERO: `10000` va después de `9999`), así que ordena por antigüedad sin exponer la fecha de la
- * venta, que el depósito no ve (revisión de #137). Un código de otro formato va al final.
+ * venta, que el depósito no ve (revisión de #137). Es el orden de CREACIÓN del borrador (el código se asigna al crear), no el de cobro. Un código de otro formato va al final.
  */
 export async function listUndeliveredDecantSales(
   tx: TenantTx,
@@ -576,6 +576,6 @@ export async function listUndeliveredDecantSales(
       FROM app.v_sales_paid_undelivered v
      WHERE v.tenant_id = ${tenantId}::uuid
      ORDER BY substring(v.sale_code from '^VTA-([0-9]{4})-') ASC NULLS LAST,
-              NULLIF(substring(v.sale_code from '-([0-9]+)$'), '')::bigint ASC NULLS LAST,
+              NULLIF(substring(v.sale_code from '-([0-9]{1,9})$'), '')::bigint ASC NULLS LAST,
               v.sale_code ASC, v.line_position ASC, v.sale_order_line_id ASC`;
 }

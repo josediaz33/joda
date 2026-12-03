@@ -6410,6 +6410,9 @@ SELECT pg_temp.expect_fail_like(239, 'Una venta paid con su orden cancelada apar
       v_two uuid;
       v_row record;
       v_newer uuid;
+      v_columns text[] := ARRAY['cancelled_orders', 'last_cancelled_work_order_id', 'line_position',
+                                'product_name', 'qty', 'sale_code', 'sale_order_id',
+                                'sale_order_line_id', 'sku', 'tenant_id', 'uom', 'variant_id'];
     BEGIN
       v_sale := pg_temp.c13i_sale(239, 'paid', ARRAY['cancelled']);
       PERFORM pg_temp.b18_actor('deposito', 239);
@@ -6427,12 +6430,15 @@ SELECT pg_temp.expect_fail_like(239, 'Una venta paid con su orden cancelada apar
          OR v_row.sale_order_line_id <> 'c13c0000-0000-0000-0000-000000000239' THEN
         RAISE EXCEPTION 'FALLO datos de la fila: %', v_row;
       END IF;
-      IF EXISTS (SELECT 1 FROM information_schema.columns
-                  WHERE table_schema = 'app' AND table_name = 'v_sales_paid_undelivered'
-                    AND (column_name LIKE '%cogs%' OR column_name LIKE '%cost%'
-                         OR column_name LIKE '%customer%' OR column_name LIKE '%total%'
-                         OR column_name LIKE '%price%' OR column_name LIKE '%confirmed%')) THEN
-        RAISE EXCEPTION 'FALLO la vista expone un dato de la venta o un costo';
+      -- Las columnas son EXACTAMENTE estas: agregar una (placed_at, notes, un importe) obliga a
+      -- decidir aquí, con la regla del deposito (sin sales.order:read) delante.
+      IF NOT (SELECT array_agg(column_name::text) @> v_columns AND array_agg(column_name::text) <@ v_columns
+                FROM information_schema.columns
+               WHERE table_schema = 'app' AND table_name = 'v_sales_paid_undelivered') THEN
+        RAISE EXCEPTION 'FALLO la vista cambió de columnas: %',
+          (SELECT string_agg(column_name::text, ', ' ORDER BY column_name)
+             FROM information_schema.columns
+            WHERE table_schema = 'app' AND table_name = 'v_sales_paid_undelivered');
       END IF;
       -- La última cancelada es la de fecha de creación más reciente aunque su id sea el MENOR.
       v_two := pg_temp.c13i_sale(2391, 'paid', ARRAY['cancelled', 'cancelled']);
