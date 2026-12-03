@@ -6580,6 +6580,245 @@ SELECT pg_temp.expect_fail_like(242, 'v_sales_paid_undelivered: sin escritura pa
   $$,
   'aceptado');
 
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-C21d (0049_serial_unit_returned_inspection.sql): una unidad serializada
+-- devuelta no es stock vendible hasta que la inspección la libera (caso borde
+-- 14; decisión de José, 2026-12-02). Tres piezas: el disponible descuenta las
+-- unidades retenidas, `returned` es una sala de espera (se entra desde `sold`, se
+-- sale a un destino de la inspección) y un lote que no se vende no recibe la
+-- mercadería de una anulación.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- 243 ─ El disponible descuenta las unidades retenidas, y las DOS fórmulas (la de
+-- `v_stock_available` y la de `v_catalog_variants`) coinciden: con una unidad
+-- devuelta de dos relojes recibidos todavía queda uno vendible (en stock); con
+-- dos devueltas, ninguno (agotado) en las dos vistas. `on_hand` sigue siendo el
+-- saldo físico del ledger. El RAISE final revierte todo.
+SELECT pg_temp.expect_fail_like(243,
+  'Las unidades retenidas (returned) no suman al disponible, en v_stock_available ni en v_catalog_variants',
+  $$DO $x$
+    DECLARE
+      v_disagree int; v_in_one boolean; v_in_two boolean;
+      v_avail_one numeric; v_avail_two numeric; v_held_two numeric; v_on_hand_two numeric;
+    BEGIN
+      UPDATE app.product_variants SET is_serialized = true
+       WHERE id = '55555555-0000-0000-0000-000000000001';
+      INSERT INTO app.inventory_lots
+        (id, tenant_id, variant_id, qty_initial, uom, unit_cost_minor, currency,
+         fx_rate_to_pyg, landed_cost_pyg, unit_landed_cost_pyg)
+      VALUES ('99999999-0000-0000-0000-000000000243', '11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-000000000001', 2, 'unit', 0, 'PYG', 1, 0, 0);
+      INSERT INTO app.inventory_movements (tenant_id, lot_id, variant_id, qty, uom, movement_type)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000243',
+              '55555555-0000-0000-0000-000000000001', 2, 'unit', 'purchase_receipt');
+      INSERT INTO app.serialized_units (tenant_id, variant_id, lot_id, serial_number, status)
+      VALUES ('11111111-1111-1111-1111-111111111111', '55555555-0000-0000-0000-000000000001',
+              '99999999-0000-0000-0000-000000000243', 'SN-INV-243-A', 'returned');
+      -- Una unidad devuelta SIN lote no está en ningún saldo: no hay nada que descontar.
+      INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number, status)
+      VALUES ('11111111-1111-1111-1111-111111111111', '55555555-0000-0000-0000-000000000001',
+              'SN-INV-243-N', 'returned');
+      SELECT available INTO v_avail_one FROM app.v_stock_available
+       WHERE variant_id = '55555555-0000-0000-0000-000000000001';
+      SELECT in_stock INTO v_in_one FROM public.v_catalog_variants
+       WHERE id = '55555555-0000-0000-0000-000000000001';
+      SELECT count(*) INTO v_disagree
+        FROM public.v_catalog_variants c
+        LEFT JOIN app.v_stock_available s ON s.variant_id = c.id
+       WHERE c.in_stock IS DISTINCT FROM (COALESCE(s.available, 0) > 0);
+      INSERT INTO app.serialized_units (tenant_id, variant_id, lot_id, serial_number, status)
+      VALUES ('11111111-1111-1111-1111-111111111111', '55555555-0000-0000-0000-000000000001',
+              '99999999-0000-0000-0000-000000000243', 'SN-INV-243-B', 'returned');
+      SELECT available, held, on_hand INTO v_avail_two, v_held_two, v_on_hand_two
+        FROM app.v_stock_available WHERE variant_id = '55555555-0000-0000-0000-000000000001';
+      SELECT in_stock INTO v_in_two FROM public.v_catalog_variants
+       WHERE id = '55555555-0000-0000-0000-000000000001';
+      SELECT v_disagree + count(*) INTO v_disagree
+        FROM public.v_catalog_variants c
+        LEFT JOIN app.v_stock_available s ON s.variant_id = c.id
+       WHERE c.in_stock IS DISTINCT FROM (COALESCE(s.available, 0) > 0);
+      IF v_disagree = 0 AND v_avail_one = 1 AND v_in_one
+         AND v_avail_two = 0 AND v_held_two = 2 AND v_on_hand_two = 2 AND NOT v_in_two THEN
+        RAISE EXCEPTION 'aceptado';
+      END IF;
+      RAISE EXCEPTION 'inesperado: desacuerdos=% disp1=% en_stock1=% disp2=% retenidas2=% saldo2=% en_stock2=%',
+        v_disagree, v_avail_one, v_in_one, v_avail_two, v_held_two, v_on_hand_two, v_in_two;
+    END $x$
+  $$,
+  'aceptado');
+
+-- 244 ─ Control positivo del 243: liberar la unidad la devuelve al disponible, y las
+-- que la inspección manda a quarantine, damaged o refurbished siguen retenidas.
+SELECT pg_temp.expect_fail_like(244,
+  'Solo la unidad liberada a available vuelve a sumar al disponible; quarantine, damaged y refurbished siguen retenidas',
+  $$DO $x$
+    DECLARE
+      v_destino app.serial_status; v_avail numeric; v_held numeric; v_in_stock boolean;
+      v_disagree int;
+    BEGIN
+      UPDATE app.product_variants SET is_serialized = true
+       WHERE id = '55555555-0000-0000-0000-000000000001';
+      INSERT INTO app.inventory_lots
+        (id, tenant_id, variant_id, qty_initial, uom, unit_cost_minor, currency,
+         fx_rate_to_pyg, landed_cost_pyg, unit_landed_cost_pyg)
+      VALUES ('99999999-0000-0000-0000-000000000244', '11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-000000000001', 1, 'unit', 0, 'PYG', 1, 0, 0);
+      INSERT INTO app.inventory_movements (tenant_id, lot_id, variant_id, qty, uom, movement_type)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000244',
+              '55555555-0000-0000-0000-000000000001', 1, 'unit', 'purchase_receipt');
+      FOREACH v_destino IN ARRAY ARRAY['available', 'quarantine', 'damaged', 'refurbished']::app.serial_status[] LOOP
+        DELETE FROM app.serialized_units WHERE serial_number = 'SN-INV-244';
+        INSERT INTO app.serialized_units (tenant_id, variant_id, lot_id, serial_number, status)
+        VALUES ('11111111-1111-1111-1111-111111111111', '55555555-0000-0000-0000-000000000001',
+                '99999999-0000-0000-0000-000000000244', 'SN-INV-244', 'returned');
+        UPDATE app.serialized_units SET status = v_destino WHERE serial_number = 'SN-INV-244';
+        SELECT available, held INTO v_avail, v_held FROM app.v_stock_available
+         WHERE variant_id = '55555555-0000-0000-0000-000000000001';
+        -- El catálogo público cuenta lo mismo: solo `available` deja la variante en stock, y las
+        -- dos vistas coinciden para toda variante publicada.
+        SELECT in_stock INTO v_in_stock FROM public.v_catalog_variants
+         WHERE id = '55555555-0000-0000-0000-000000000001';
+        SELECT count(*) INTO v_disagree
+          FROM public.v_catalog_variants c
+          LEFT JOIN app.v_stock_available s ON s.variant_id = c.id
+         WHERE c.in_stock IS DISTINCT FROM (COALESCE(s.available, 0) > 0);
+        IF v_in_stock IS DISTINCT FROM (v_destino = 'available') OR v_disagree > 0 THEN
+          RAISE EXCEPTION 'FALLO: con la unidad en % in_stock=% desacuerdos=%', v_destino, v_in_stock, v_disagree;
+        END IF;
+        IF v_destino = 'available' AND NOT (v_avail = 1 AND v_held = 0) THEN
+          RAISE EXCEPTION 'FALLO: liberada a available disponible=% retenidas=%', v_avail, v_held;
+        END IF;
+        IF v_destino <> 'available' AND NOT (v_avail = 0 AND v_held = 1) THEN
+          RAISE EXCEPTION 'FALLO: liberada a % disponible=% retenidas=%', v_destino, v_avail, v_held;
+        END IF;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 245 ─ `returned` solo se entra desde `sold`: una unidad disponible, en cuarentena o
+-- dañada no «se devuelve» sin haberse vendido.
+SELECT pg_temp.expect_fail_like(245, 'Una unidad solo pasa a returned desde sold',
+  $$DO $x$
+    DECLARE
+      v_desde app.serial_status; v_despues app.serial_status;
+    BEGIN
+      FOREACH v_desde IN ARRAY ARRAY['available', 'reserved', 'quarantine', 'damaged', 'refurbished']::app.serial_status[] LOOP
+        DELETE FROM app.serialized_units WHERE serial_number = 'SN-INV-245';
+        INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number, status)
+        VALUES ('11111111-1111-1111-1111-111111111111',
+                '55555555-0000-0000-0000-00000000a001', 'SN-INV-245', v_desde);
+        BEGIN
+          UPDATE app.serialized_units SET status = 'returned' WHERE serial_number = 'SN-INV-245';
+          RAISE EXCEPTION 'FALLO: % → returned aceptado', v_desde;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%solo pasa a returned desde sold%' THEN
+            RAISE EXCEPTION 'FALLO: rechazada por otro motivo desde %: %', v_desde, SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      -- `returned → returned` no cambia el estado: el disparador no corre y se acepta sin efecto.
+      DELETE FROM app.serialized_units WHERE serial_number = 'SN-INV-245';
+      INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number, status)
+      VALUES ('11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 'SN-INV-245', 'returned');
+      UPDATE app.serialized_units SET status = 'returned' WHERE serial_number = 'SN-INV-245';
+      SELECT status INTO v_despues FROM app.serialized_units WHERE serial_number = 'SN-INV-245';
+      IF v_despues <> 'returned' THEN
+        RAISE EXCEPTION 'FALLO: returned → returned dejó %', v_despues;
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 246 ─ Y de `returned` solo se sale a un destino de la inspección: ni de vuelta a
+-- `sold` (se vendería sin pasar por `available`) ni a `reserved`. Control positivo en el
+-- mismo bloque: sold → returned y los cuatro destinos sí se aceptan.
+SELECT pg_temp.expect_fail_like(246, 'Una unidad returned solo sale hacia available, quarantine, damaged o refurbished',
+  $$DO $x$
+    DECLARE
+      v_hacia app.serial_status;
+    BEGIN
+      INSERT INTO app.serialized_units (tenant_id, variant_id, serial_number, status)
+      VALUES ('11111111-1111-1111-1111-111111111111',
+              '55555555-0000-0000-0000-00000000a001', 'SN-INV-246', 'sold');
+      FOREACH v_hacia IN ARRAY ARRAY['available', 'quarantine', 'damaged', 'refurbished']::app.serial_status[] LOOP
+        UPDATE app.serialized_units SET status = 'returned' WHERE serial_number = 'SN-INV-246';
+        UPDATE app.serialized_units SET status = v_hacia WHERE serial_number = 'SN-INV-246';
+        UPDATE app.serialized_units SET status = 'sold' WHERE serial_number = 'SN-INV-246' AND status = 'available';
+        IF v_hacia <> 'available' THEN
+          UPDATE app.serialized_units SET status = 'available' WHERE serial_number = 'SN-INV-246';
+          UPDATE app.serialized_units SET status = 'sold' WHERE serial_number = 'SN-INV-246';
+        END IF;
+      END LOOP;
+      FOREACH v_hacia IN ARRAY ARRAY['sold', 'reserved']::app.serial_status[] LOOP
+        UPDATE app.serialized_units SET status = 'returned' WHERE serial_number = 'SN-INV-246';
+        BEGIN
+          UPDATE app.serialized_units SET status = v_hacia WHERE serial_number = 'SN-INV-246';
+          RAISE EXCEPTION 'FALLO: returned → % aceptado', v_hacia;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%solo sale de returned hacia%' THEN
+            RAISE EXCEPTION 'FALLO: rechazada por otro motivo hacia %: %', v_hacia, SQLERRM;
+          END IF;
+        END;
+        UPDATE app.serialized_units SET status = 'available' WHERE serial_number = 'SN-INV-246';
+        UPDATE app.serialized_units SET status = 'sold' WHERE serial_number = 'SN-INV-246';
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 247 ─ Un lote que no se vende (cuarentena, dañado, agotado) no recibe la devolución
+-- que revierte una salida: la base lo rechaza aunque la devolución sea el espejo exacto
+-- (el control positivo, con el lote disponible, es el 180). El estado del lote cambia
+-- DESPUÉS de la salida, que es cuando una anulación lo encuentra así.
+SELECT pg_temp.expect_fail_like(247, 'Devolución espejo a un lote en cuarentena, dañado o agotado',
+  $$DO $x$
+    DECLARE
+      v_estado app.lot_status; v_sale bigint;
+    BEGIN
+      FOREACH v_estado IN ARRAY ARRAY['quarantine', 'damaged', 'depleted']::app.lot_status[] LOOP
+        INSERT INTO app.inventory_movements
+          (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg,
+           reference_type, reference_id)
+        VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+                '55555555-0000-0000-0000-00000000a001', -1, 'unit', 'sale', 4500,
+                'sale_order', 'b1800000-0000-0000-0000-000000000247')
+        RETURNING id INTO v_sale;
+        UPDATE app.inventory_lots SET status = v_estado
+         WHERE id = '99999999-0000-0000-0000-0000000000a1';
+        BEGIN
+          INSERT INTO app.inventory_movements
+            (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg,
+             reference_type, reference_id, reverses_movement_id)
+          VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+                  '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500,
+                  'sale_order', 'b1800000-0000-0000-0000-000000000247', v_sale);
+          RAISE EXCEPTION 'FALLO: devolución aceptada en un lote %', v_estado;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%no recibe mercadería devuelta%' THEN
+            RAISE EXCEPTION 'FALLO: rechazada por otro motivo con el lote %: %', v_estado, SQLERRM;
+          END IF;
+        END;
+        UPDATE app.inventory_lots SET status = 'available'
+         WHERE id = '99999999-0000-0000-0000-0000000000a1';
+      END LOOP;
+      -- Límite documentado de 0049: solo vale para la devolución que declara
+      -- `reverses_movement_id`. Un `return_in` suelto (sin vínculo) a un lote dañado se acepta.
+      UPDATE app.inventory_lots SET status = 'damaged'
+       WHERE id = '99999999-0000-0000-0000-0000000000a1';
+      INSERT INTO app.inventory_movements
+        (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
+      VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
+              '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500);
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'

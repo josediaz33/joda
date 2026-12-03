@@ -20,21 +20,44 @@ FROM
     LEFT JOIN LATERAL (
       SELECT
         (
-          sum((b.on_hand) :: numeric) - COALESCE(
-            (
-              SELECT
-                sum((sr.qty) :: numeric) AS sum
-              FROM
-                stock_reservations sr
-              WHERE
-                (
-                  (sr.variant_id = v.id)
-                  AND (sr.released_at IS NULL)
-                  AND (sr.expires_at > NOW())
-                )
-            ),
-            (0) :: numeric
-          )
+          (
+            sum((b.on_hand) :: numeric) - COALESCE(
+              (
+                SELECT
+                  sum((sr.qty) :: numeric) AS sum
+                FROM
+                  stock_reservations sr
+                WHERE
+                  (
+                    (sr.variant_id = v.id)
+                    AND (sr.released_at IS NULL)
+                    AND (sr.expires_at > NOW())
+                  )
+              ),
+              (0) :: numeric
+            )
+          ) - (
+            COALESCE(
+              (
+                SELECT
+                  count(*) AS count
+                FROM
+                  serialized_units u
+                WHERE
+                  (
+                    (u.variant_id = v.id)
+                    AND (u.tenant_id = v.tenant_id)
+                    AND (u.lot_id IS NOT NULL)
+                    AND (
+                      u.status = ANY (
+                        ARRAY ['returned'::serial_status, 'quarantine'::serial_status, 'damaged'::serial_status, 'refurbished'::serial_status]
+                      )
+                    )
+                  )
+              ),
+              (0) :: bigint
+            )
+          ) :: numeric
         ) AS available
       FROM
         inventory_balances b

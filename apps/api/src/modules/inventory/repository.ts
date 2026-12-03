@@ -606,3 +606,74 @@ export async function listMovementsBySerialUnit(
     orderBy: [{ occurred_at: "asc" }, { id: "asc" }],
   });
 }
+
+// ---------------------------------------------------------------------
+// Inspección de una unidad devuelta — WP-C21d (caso borde 14, RN-SER-05).
+// ---------------------------------------------------------------------
+
+/**
+ * Lote y variante de una unidad, leídos SIN bloquear: es lo primero que necesita quien solo
+ * conoce la unidad para bloquear la variante y el lote ANTES que la fila de la unidad
+ * (RN-RES-07). `null` si la unidad no existe en el tenant.
+ */
+export async function peekSerializedUnit(
+  tx: TenantTx,
+  tenantId: string,
+  id: string,
+): Promise<{ variant_id: string; lot_id: string | null } | null> {
+  return tx.serialized_units.findFirst({
+    where: { id, tenant_id: tenantId },
+    select: { variant_id: true, lot_id: true },
+  });
+}
+
+/**
+ * Bloquea la fila de la unidad y devuelve su estado ACTUAL, ya con la variante y el lote
+ * tomados: la unidad va después de ellos en el orden de bloqueo, igual que en la venta y la
+ * anulación. `FOR UPDATE` espera a quien la tenga (otra liberación de la misma unidad): el
+ * segundo ve el estado que dejó el primero.
+ */
+export async function lockSerializedUnit(
+  tx: TenantTx,
+  tenantId: string,
+  id: string,
+): Promise<{ id: string; status: SerializedUnitRow["status"]; lot_id: string | null } | null> {
+  const rows = await tx.$queryRaw<
+    { id: string; status: SerializedUnitRow["status"]; lot_id: string | null }[]
+  >`
+    SELECT u.id, u.status, u.lot_id
+      FROM app.serialized_units u
+     WHERE u.id = ${id}::uuid AND u.tenant_id = ${tenantId}::uuid
+       FOR UPDATE OF u`;
+  return rows[0] ?? null;
+}
+
+/** Estado del lote de la unidad, leído con el lote ya bloqueado. */
+export async function findLotStatus(
+  tx: TenantTx,
+  tenantId: string,
+  lotId: string,
+): Promise<Prisma.inventory_lotsGetPayload<{ select: { status: true } }> | null> {
+  return tx.inventory_lots.findFirst({
+    where: { id: lotId, tenant_id: tenantId },
+    select: { status: true },
+  });
+}
+
+/**
+ * `returned` → el destino de la inspección, solo si sigue `returned`: la guarda va en el
+ * `WHERE`, no en una lectura previa. No toca el ledger: el saldo del lote ya incluye la
+ * unidad desde la anulación (el `return_in`), y lo que cambia es si cuenta como disponible
+ * (`v_stock_available`, 0049). Devuelve cuántas tomó.
+ */
+export async function releaseReturnedSerializedUnit(
+  tx: TenantTx,
+  tenantId: string,
+  id: string,
+  destination: "available" | "quarantine" | "damaged" | "refurbished",
+): Promise<number> {
+  return tx.$executeRaw`
+    UPDATE app.serialized_units
+       SET status = ${destination}::app.serial_status
+     WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND status = 'returned'`;
+}

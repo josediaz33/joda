@@ -6,7 +6,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { IdempotencyRequest } from "../../db/withIdempotentTx.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
 import { API_IDEMPOTENCY_SCOPE, hashIdempotencyRequestBody } from "../../middleware/idempotency.js";
+import type { RequestContext } from "../../trpc/context.js";
 import { router } from "../../trpc/trpc.js";
+import * as inventoryService from "../inventory/service.js";
 import { createSalesRouter } from "./router.js";
 import * as sales from "./service.js";
 
@@ -222,6 +224,26 @@ describe(
       return sales.refundOrder(db, who, { id, reason }, deps, idempotency);
     };
 
+    /** La inspección de WP-C21d por el servicio (el router solo agrega el permiso), con el `joda_api` de siempre. */
+    const releaseUnit = (
+      serialUnitId: string,
+      who: sales.SalesContext = ownerCtx,
+      destination: "available" | "quarantine" | "damaged" | "refurbished" = "available",
+    ) =>
+      inventoryService.releaseSerializedUnit(
+        db,
+        {} as inventoryService.InventoryServiceDeps,
+        {
+          audience: "staff",
+          userId: who.userId,
+          tenantId: who.tenantId,
+          sessionId: who.sessionId,
+          requestId: "req-release",
+          req: { ip: "127.0.0.1", headers: {} },
+        } as unknown as RequestContext,
+        { serialUnitId, destination, reason: "Inspección tras la anulación" },
+      );
+
     async function rejection(promise: Promise<unknown>): Promise<Rejection> {
       try {
         await promise;
@@ -309,6 +331,21 @@ describe(
           [lotId],
         )
       ).rows[0]!.on_hand;
+    }
+
+    /** El disponible por variante tal como lo ve `v_stock_available` (WP-C21d: descuenta lo retenido). */
+    async function stockOf(variantId: string) {
+      const row = await q<{ on_hand: string; reserved: string; held: string; available: string }>(
+        "SELECT on_hand::text, reserved::text, held::text, available::text FROM app.v_stock_available WHERE variant_id = $1",
+        [variantId],
+      );
+      const found = row.rows[0]!;
+      return {
+        onHand: Number(found.on_hand),
+        reserved: Number(found.reserved),
+        held: Number(found.held),
+        available: Number(found.available),
+      };
     }
 
     async function driftRows(): Promise<number> {
@@ -603,6 +640,9 @@ describe(
         expect(returned.map((m) => m.serial_unit_id)).toEqual([unit]);
         expect(await onHand(lot)).toBe("3.000");
         await expectBooksBalanceAfterRefund(orderId);
+        // B-4 (WP-C21d, decisión de José del 2026-12-02): el saldo del lote ya repuso el reloj, pero
+        // mientras no lo libere la inspección NO suma al disponible de la variante.
+        expect(await stockOf(variant)).toEqual({ onHand: 3, reserved: 0, held: 1, available: 2 });
         // Mientras no la libere la inspección (WP-C21d), no se puede elegir para otra venta.
         const again = await rejection(
           sales.createOrder(
@@ -1070,6 +1110,182 @@ describe(
         });
         expect(await totalMovements()).toBe(before);
         expect(await onHand(lot)).toBe("2.000");
+      });
+
+      // WP-C21d, pregunta 2: una devolución no repone el saldo de un lote que no se vende. Decisión
+      // provisional (docs/decisiones-provisionales.md): se rechaza, no vuelve a otro lote.
+      it.each(["quarantine", "damaged", "depleted"] as const)(
+        "un lote que pasó a %s después de la venta no recibe la devolución: 409, nada cambia y el saldo queda como estaba",
+        async (lotStatus) => {
+          const variant = await seedVariant();
+          const lot = await seedLot(variant, 5, 1_000);
+          const orderId = await paid([{ variantId: variant, qty: "2" }]);
+          await q("UPDATE app.inventory_lots SET status = $2::app.lot_status WHERE id = $1", [
+            lot,
+            lotStatus,
+          ]);
+          const before = await totalMovements();
+
+          const rejected = await rejection(refund(orderId));
+
+          expect(rejected).toMatchObject({
+            code: "CONFLICT_REFUND_LOT_NOT_RETURNABLE",
+            httpStatus: 409,
+          });
+          expect(await totalMovements()).toBe(before);
+          expect(await onHand(lot)).toBe("3.000");
+          expect((await orderRow(orderId)).status).toBe("paid");
+          expect(await driftRows()).toBe(0);
+        },
+      );
+    });
+
+    // -------------------------------------------------------------------
+    describe("RN-VTA-04 · WP-C21d · una unidad devuelta no se vende hasta que la inspección la libere", () => {
+      it("un pedido que eligió una unidad que mientras tanto quedó returned no se confirma: 409 y no se mueve nada", async () => {
+        const variant = await seedVariant({
+          kind: "watch",
+          serialized: true,
+          policy: "serial",
+          price: 1_500_000,
+        });
+        const lot = await seedLot(variant, 3, 800_000);
+        const unit = await seedUnit(variant, lot, "SN-C21D-1");
+        currentNow = CONFIRM_AT;
+        const order = await sales.createOrder(
+          db,
+          ownerCtx,
+          { channelId: CHANNEL, lines: [{ variantId: variant, qty: "1", serialUnitId: unit }] },
+          deps,
+        );
+        await sales.transitionOrder(
+          db,
+          ownerCtx,
+          { id: order.id, toStatus: "awaiting_payment" },
+          deps,
+        );
+        // La unidad se vendió por otro lado y volvió: por el camino legal, sold → returned.
+        await q("UPDATE app.serialized_units SET status = 'sold' WHERE id = $1", [unit]);
+        await q("UPDATE app.serialized_units SET status = 'returned' WHERE id = $1", [unit]);
+        const before = await totalMovements();
+
+        const rejected = await rejection(
+          sales.confirmOrder(db, sellerCtx, { id: order.id }, deps, null),
+        );
+
+        expect(rejected).toMatchObject({
+          code: "CONFLICT_SERIAL_UNIT_UNAVAILABLE",
+          httpStatus: 409,
+        });
+        expect(await totalMovements()).toBe(before);
+        expect(await onHand(lot)).toBe("3.000");
+        expect((await orderRow(order.id)).status).toBe("awaiting_payment");
+      });
+    });
+
+    // -------------------------------------------------------------------
+    describe("RN-SER-05 · WP-C21d · la inspección de un reloj anulado, con la venta y la anulación en el medio", () => {
+      async function watchSold(serial: string) {
+        const variant = await seedVariant({
+          kind: "watch",
+          serialized: true,
+          policy: "serial",
+          price: 1_500_000,
+        });
+        const lot = await seedLot(variant, 3, 800_000);
+        const unit = await seedUnit(variant, lot, serial);
+        const orderId = await paid([{ variantId: variant, qty: "1", serialUnitId: unit }]);
+        return { variant, lot, unit, orderId };
+      }
+
+      it("de punta a punta: se vende, se anula, se inspecciona a available y se vende otra vez; el disponible y el ledger cierran en cada paso", async () => {
+        const { variant, lot, unit, orderId } = await watchSold("SN-C21D-E2E");
+        await refund(orderId);
+        expect(await stockOf(variant)).toEqual({ onHand: 3, reserved: 0, held: 1, available: 2 });
+
+        const released = await releaseUnit(unit);
+
+        expect(released).toMatchObject({ id: unit, status: "available", soldOrderLineId: null });
+        expect(await stockOf(variant)).toEqual({ onHand: 3, reserved: 0, held: 0, available: 3 });
+        const second = await paid([{ variantId: variant, qty: "1", serialUnitId: unit }]);
+        const resold = await q<{ status: string; sold_order_line_id: string | null }>(
+          "SELECT status::text, sold_order_line_id FROM app.serialized_units WHERE id = $1",
+          [unit],
+        );
+        expect(resold.rows[0]!.status).toBe("sold");
+        expect(resold.rows[0]!.sold_order_line_id).not.toBeNull();
+        expect(await onHand(lot)).toBe("2.000");
+        expect(await stockOf(variant)).toEqual({ onHand: 2, reserved: 0, held: 0, available: 2 });
+        expect((await orderRow(second)).status).toBe("paid");
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("la unidad de otro tenant no se libera: 404 y no cambia (RLS y filtro por tenant)", async () => {
+        const { unit, orderId } = await watchSold("SN-C21D-TENANT");
+        await refund(orderId);
+
+        const rejected = await rejection(releaseUnit(unit, otherCtx));
+
+        expect(rejected).toMatchObject({ code: "NOT_FOUND", httpStatus: 404 });
+        const row = await q<{ status: string }>(
+          "SELECT status::text FROM app.serialized_units WHERE id = $1",
+          [unit],
+        );
+        expect(row.rows[0]!.status).toBe("returned");
+      });
+
+      it("RN-RES-07 · anular una venta de otra unidad del mismo lote e inspeccionar esta a la vez: las dos terminan, sin interbloqueo ni 500", async () => {
+        const variant = await seedVariant({
+          kind: "watch",
+          serialized: true,
+          policy: "serial",
+          price: 1_500_000,
+        });
+        const lot = await seedLot(variant, 4, 800_000);
+        const returnedUnit = await seedUnit(variant, lot, "SN-C21D-RACE-A");
+        const soldUnit = await seedUnit(variant, lot, "SN-C21D-RACE-B");
+        const firstOrder = await paid([
+          { variantId: variant, qty: "1", serialUnitId: returnedUnit },
+        ]);
+        await refund(firstOrder);
+        const secondOrder = await paid([{ variantId: variant, qty: "1", serialUnitId: soldUnit }]);
+
+        // Con la variante retenida, las dos operaciones llegan y esperan en el MISMO punto: al soltarla,
+        // se ordenan por el bloqueo (variante, lote, unidad) y no pueden cruzarse.
+        const settled = await pathWaitingOnVariant(
+          variant,
+          async () => {
+            currentNow = REFUND_AT;
+            return Promise.allSettled([
+              sales.refundOrder(
+                db,
+                ownerCtx,
+                { id: secondOrder, reason: "Error de carga" },
+                deps,
+                null,
+              ),
+              releaseUnit(returnedUnit),
+            ]);
+          },
+          async () => {
+            await waitForBlockedBackends(2);
+          },
+        );
+
+        expect(settled.status).toBe("fulfilled");
+        const results = (settled as PromiseFulfilledResult<PromiseSettledResult<unknown>[]>).value;
+        expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+        const states = await q<{ serial_number: string; status: string }>(
+          "SELECT serial_number, status::text FROM app.serialized_units WHERE lot_id = $1 ORDER BY serial_number",
+          [lot],
+        );
+        expect(states.rows.map((row) => [row.serial_number, row.status])).toEqual([
+          ["SN-C21D-RACE-A", "available"],
+          ["SN-C21D-RACE-B", "returned"],
+        ]);
+        expect(await onHand(lot)).toBe("4.000");
+        expect(await stockOf(variant)).toEqual({ onHand: 4, reserved: 0, held: 1, available: 3 });
+        expect(await driftRows()).toBe(0);
       });
     });
 

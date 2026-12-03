@@ -117,6 +117,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "inventory_lots.trg_sealed_open_single_unit": "rls_isolation.test.ts (WP-C11)",
   "inventory_movements.trg_movement_reversal_layers_mirror":
     "apps/api refund.integration.test.ts (WP-C21: la anulación como joda_api) e invariantes 186 y 187",
+  "inventory_movements.trg_movement_reversal_lot_returnable":
+    "invariante 247 (WP-C21d); la API rechaza antes, refund.integration.test.ts",
   "inventory_movements.trg_movement_reversal_mirrors":
     "apps/api refund.integration.test.ts (WP-C21: la anulación como joda_api) e invariantes 180 a 184 y 188",
   "inventory_movements.trg_movement_uom": "rls_isolation.test.ts (WP-B09)",
@@ -145,6 +147,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "apps/api deposits.integration.test.ts (WP-C20: cancelar como joda_api) e invariantes 210 y 211",
   "sale_orders.trg_so_no_return_to_draft": "write_permissions.test.ts (WP-B11d)",
   "sale_orders.trg_so_updated": "este archivo: set_updated_at",
+  "serialized_units.trg_serial_unit_status_transition":
+    "apps/api inventory.integration.test.ts (WP-C21d: la inspección como joda_api) e invariantes 245 y 246",
   "serialized_units.trg_serial_unit_variant_flag":
     "invariantes 232, 233, 236 y 237 (WP-B20), rls_isolation.test.ts y serialized_unit_flag_locks.test.ts",
   "serialized_units.trg_serials_updated": "este archivo: set_updated_at",

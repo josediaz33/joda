@@ -1504,6 +1504,7 @@ view v_stock_available {
   on_hand    Decimal? @db.Decimal
   reserved   Decimal? @db.Decimal
   available  Decimal? @db.Decimal
+  held       Decimal? @db.Decimal
 
   @@schema("app")
 }

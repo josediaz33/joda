@@ -377,7 +377,7 @@ Quién puede insertar la devolución y sus capas no cambia: `sales.order:refund`
 
 **Las capas de una devolución tienen `qty` positiva**, igual que las de la salida (`movement_cost_allocations.qty > 0`): sumar capas sin mirar el `movement_type` del movimiento al que pertenecen DUPLICA el costo de una venta anulada. Los reportes de costo y de margen (WP-B11g y los que lean el ledger) tienen que netear por `movement_type` (`sale` suma, `return_in` resta), como hace `expectBooksBalanceAfterRefund` en la prueba de integración.
 
-**Pendiente, con su WP:** una devolución a un lote en `quarantine`, `damaged` o `depleted` (la base solo rechaza el sellado abierto; la mercadería repone el saldo de un lote que no se vende) y la liberación de una unidad `returned` tras inspección: WP-C21d.
+**Una devolución no entra a un lote que no se vende** (WP-C21d, `0049`, `trg_movement_reversal_lot_returnable`, BEFORE INSERT, `SECURITY DEFINER`): una devolución que declara `reverses_movement_id` a un lote en `quarantine`, `damaged` o `depleted` se rechaza (`check_violation`); un `return_in` suelto no lo limita. Es el respaldo en la base de una decisión de negocio provisional (WP-C21d), no un invariante puro de la fila (`database.md`). La liberación de una unidad `returned` tras la inspección: §4.18.
 
 ### 4.13 La aplicación de una seña a un pedido (WP-C20, `0044`)
 
@@ -425,13 +425,23 @@ RN-SER-02 la imponía el servicio (`updateVariant` y el alta de unidades, WP-C08
 
 **La API traduce el rechazo de la base al mismo 409 que su propia guarda** (SQLSTATE 23514 por SQL crudo, `docs/api-conventions.md` §4.4): `CONFLICT_VARIANT_HAS_SERIAL_UNITS` al apagar una variante, `CONFLICT_REQUIRES_SERIAL_UNITS_REGISTERED` al propagar `requires_serial`, `CONFLICT_VARIANT_NOT_SERIALIZED` al registrar una unidad (sin el conteo en `details`, porque con la transacción abortada ya no se puede contar). **Asume READ COMMITTED** (el nivel por omisión de Postgres, que `withTenantTx` no cambia): el trigger de apagado cuenta las unidades con una sentencia nueva, y en REPEATABLE READ o SERIALIZABLE usaría el snapshot de la transacción y podría no ver una unidad confirmada en el medio. El ETL y quien escriba por psql no abren esas transacciones sobre estas tablas. Invariantes 232 a 238. **Lo que ya estaba cargado no lo revisa ningún trigger:** `pnpm --filter @joda/db db:check:serials` (`packages/db/checks/serialized_units_variant_coherence.sql`) lista las variantes apagadas con unidades, tiene que dar cero filas y se corre antes del corte (WP-F02); **aborta con error si el rol conectado no es superusuario ni tiene `BYPASSRLS`** (con `joda_api` RLS le ocultaría filas y daría un cero falso). Quien cargue unidades por fuera de la API (recepción C15, ETL) tiene que dejar la variante serializada **antes** de insertar la primera.
 
+### 4.18 Una unidad devuelta no suma al disponible hasta la inspección (WP-C21d, `0049_serial_unit_returned_inspection.sql`)
+
+Decisión de José, 2026-12-02 (RN-SER-05). Tres piezas, ninguna decide qué hacer con una unidad: eso es de quien inspecciona.
+
+- **Las dos vistas descuentan lo retenido.** `v_stock_available.available = saldo − reservas vivas − held` y `v_catalog_variants.in_stock` la misma cuenta. `held` es una columna nueva (al final de la vista) con las unidades de la variante que tienen lote y están en `returned`, `quarantine`, `damaged` o `refurbished`; `sold` no se descuenta (su salida ya bajó el saldo) ni `reserved` (ningún código lo escribe; la reserva de una unidad vive en `stock_reservations`). `on_hand` sigue siendo el saldo del ledger. La fórmula queda escrita dos veces, como desde 0022; los invariantes 66 y 243 las comparan.
+- **`trg_serial_unit_status_transition`** (`serialized_units`, BEFORE UPDATE OF `status`, `SECURITY DEFINER`, solo cuando el estado cambia): `returned` solo se entra desde `sold` y solo se sale hacia `available`, `quarantine`, `damaged` o `refurbished`. No mira las demás transiciones ni un INSERT directo (el ETL puede cargar una unidad ya devuelta).
+- **`trg_movement_reversal_lot_returnable`**: ver §4.12.
+
+No hay migración de datos: una unidad que ya esté `returned` queda retenida desde que corre la migración. Sin permisos nuevos: `serialized_units` sigue con la política `tenant_access` de siempre (la política por comando de la tabla es WP-C21h) y el permiso lo exige la capa 2 de la API.
+
 ---
 
 ## 5. Vistas
 
 | Vista                          | Propósito                                                                    | Consumidor                   |
 | ------------------------------ | ---------------------------------------------------------------------------- | ---------------------------- |
-| `app.v_stock_available`        | `saldo − reservas vivas` por variante                                        | API, backoffice              |
+| `app.v_stock_available`        | `saldo − reservas vivas − unidades retenidas` por variante                   | API, backoffice              |
 | `app.v_balance_drift`          | Proyección contra suma del libro. **Debe devolver cero filas.**              | Job nocturno, alertas        |
 | `app.v_decant_yield`           | Merma real contra esperada por producto                                      | Reportes                     |
 | `app.v_trial_balance`          | Balance de sumas y saldos por período                                        | Contabilidad                 |

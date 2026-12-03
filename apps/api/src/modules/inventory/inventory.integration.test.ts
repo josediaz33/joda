@@ -2,14 +2,19 @@ import { PrismaClient } from "@joda/db";
 import type { Clock } from "@joda/domain";
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
 import type { FastifyInstance } from "fastify";
+import { fastifyTRPCPlugin, type CreateFastifyContextOptions } from "@trpc/server/adapters/fastify";
+import Fastify from "fastify";
 import { Redis } from "ioredis";
+import { Client } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
 import { buildServer } from "../../index.js";
 import type { AuthServiceDeps } from "../auth/service.js";
+import { router } from "../../trpc/trpc.js";
 import * as catalogRepo from "../catalog/repository.js";
 import * as inventoryRepo from "./repository.js";
+import { createInventoryRouter } from "./router.js";
 
 // Integración real contra Postgres (.claude/rules/testing.md: "nunca
 // simulacros de Prisma"), mismo arnés que catalog.integration.test.ts
@@ -296,10 +301,11 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       variantId: string;
       onHand: number;
       reserved: number;
+      held: number;
       available: number;
     }>("inventory.stock.available", { variantId });
 
-    expect(availability).toEqual({ variantId, onHand: 0, reserved: 0, available: 0 });
+    expect(availability).toEqual({ variantId, onHand: 0, reserved: 0, held: 0, available: 0 });
   });
 
   it("RF-INV-03 · una variante inexistente (o de otro tenant) da 404, no un saldo cero (revisión cruzada)", async () => {
@@ -322,10 +328,17 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       variantId: string;
       onHand: number;
       reserved: number;
+      held: number;
       available: number;
     }>("inventory.stock.available", { variantId });
 
-    expect(availability).toEqual({ variantId, onHand: 100, reserved: 0, available: 100 });
+    expect(availability).toEqual({
+      variantId,
+      onHand: 100,
+      reserved: 0,
+      held: 0,
+      available: 100,
+    });
   });
 
   it("RF-INV-04 · un ajuste positivo (recuento halló más stock) no registra ninguna capa de costo", async () => {
@@ -1574,6 +1587,385 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
         `SELECT count(*)::int AS n FROM app.serialized_units WHERE serial_number = 'SN-B20-OBSOLETA'`,
       );
       expect(units.rows[0].n).toBe(0);
+    });
+  });
+
+  // -------------------------------------------------------------------
+  // WP-C21d · la inspección de una unidad devuelta (caso borde 14, RN-SER-05)
+  // -------------------------------------------------------------------
+  describe("WP-C21d · RN-SER-05 · inventory.serial.release: una unidad devuelta no es stock vendible hasta que la inspección la libera", () => {
+    function release(serialUnitId: string, destination: string, reason = "Revisada en el taller") {
+      return mutate("inventory.serial.release", { serialUnitId, destination, reason });
+    }
+
+    /** Un lote de tres relojes y UNA unidad devuelta (vendida y anulada: el saldo del lote sigue en 3). */
+    async function returnedUnit(): Promise<{
+      variantId: string;
+      lotId: string;
+      unitId: string;
+      serial: string;
+    }> {
+      const variantId = await createSerializedVariant();
+      const lotId = await seedSealedLot(variantId, { qtyInitial: 3, unitCostPyg: 1_500_000 });
+      const serial = `SN-C21D-${Date.now()}-${++watchCounter}`;
+      const created = await createSerial(lotId, serial);
+      const unitId = created.json().result.data.id as string;
+      await setUnitStatus(unitId, "sold");
+      await setUnitStatus(unitId, "returned");
+      return { variantId, lotId, unitId, serial };
+    }
+
+    async function setUnitStatus(unitId: string, status: string): Promise<void> {
+      await testDb.superuserClient.query(
+        "UPDATE app.serialized_units SET status = $2::app.serial_status WHERE id = $1",
+        [unitId, status],
+      );
+    }
+
+    async function unitStatus(unitId: string): Promise<string> {
+      const row = await testDb.superuserClient.query(
+        "SELECT status::text AS status FROM app.serialized_units WHERE id = $1",
+        [unitId],
+      );
+      return row.rows[0].status;
+    }
+
+    async function stockOf(variantId: string) {
+      const row = await testDb.superuserClient.query(
+        "SELECT on_hand::text, held::text, available::text FROM app.v_stock_available WHERE variant_id = $1",
+        [variantId],
+      );
+      return {
+        onHand: Number(row.rows[0].on_hand),
+        held: Number(row.rows[0].held),
+        available: Number(row.rows[0].available),
+      };
+    }
+
+    async function movementsOfLot(lotId: string): Promise<number> {
+      const row = await testDb.superuserClient.query(
+        "SELECT count(*)::int AS n FROM app.inventory_movements WHERE lot_id = $1",
+        [lotId],
+      );
+      return row.rows[0].n;
+    }
+
+    async function driftRows(): Promise<number> {
+      const row = await testDb.superuserClient.query(
+        "SELECT count(*)::int AS n FROM app.v_balance_drift WHERE tenant_id = $1",
+        [TENANT_ID],
+      );
+      return row.rows[0].n;
+    }
+
+    async function releaseAudits(unitId: string) {
+      const rows = await testDb.superuserClient.query(
+        "SELECT before, after, actor_id FROM app.audit_log WHERE action = 'inventory.serial.release' AND entity_id = $1",
+        [unitId],
+      );
+      return rows.rows;
+    }
+
+    it("una unidad devuelta no suma al disponible de su variante: el saldo del lote la cuenta, la vista no", async () => {
+      const { variantId } = await returnedUnit();
+
+      expect(await stockOf(variantId)).toEqual({ onHand: 3, held: 1, available: 2 });
+      // Y la API lo dice: el saldo físico, lo retenido y lo disponible.
+      expect(await call("inventory.stock.available", { variantId })).toEqual({
+        variantId,
+        onHand: 3,
+        reserved: 0,
+        held: 1,
+        available: 2,
+      });
+    });
+
+    it.each(["available", "quarantine", "damaged", "refurbished"] as const)(
+      "libera a %s con su motivo: cambia solo el estado de la unidad, el ledger y el costo no se tocan, y queda en la auditoría",
+      async (destination) => {
+        const { variantId, lotId, unitId, serial } = await returnedUnit();
+        const movementsBefore = await movementsOfLot(lotId);
+
+        const response = await release(unitId, destination, "  Cristal intacto, sin rayas  ");
+
+        expect(response.statusCode).toBe(200);
+        expect(response.json().result.data).toMatchObject({
+          id: unitId,
+          serialNumber: serial,
+          status: destination,
+          soldOrderLineId: null,
+        });
+        expect(await unitStatus(unitId)).toBe(destination);
+        // Ni un movimiento, ni una capa de costo: es un cambio de estado.
+        expect(await movementsOfLot(lotId)).toBe(movementsBefore);
+        expect(await driftRows()).toBe(0);
+        // Solo «available» vuelve a sumar al disponible; los otros tres siguen retenidos.
+        expect(await stockOf(variantId)).toEqual(
+          destination === "available"
+            ? { onHand: 3, held: 0, available: 3 }
+            : { onHand: 3, held: 1, available: 2 },
+        );
+        const audits = await releaseAudits(unitId);
+        expect(audits).toHaveLength(1);
+        expect(audits[0].actor_id).toBe(STAFF_OWNER_ID);
+        expect(audits[0].before).toEqual({ status: "returned" });
+        expect(audits[0].after).toMatchObject({
+          status: destination,
+          reason: "Cristal intacto, sin rayas",
+          lotId,
+          variantId,
+          sellable: destination === "available",
+        });
+      },
+    );
+
+    it.each(["available", "sold"] as const)(
+      "una unidad %s no está esperando la inspección: 409 y no cambia nada",
+      async (status) => {
+        const variantId = await createSerializedVariant();
+        const lotId = await seedSealedLot(variantId, { qtyInitial: 3, unitCostPyg: 1_500_000 });
+        const created = await createSerial(lotId, `SN-C21D-NR-${++watchCounter}`);
+        const unitId = created.json().result.data.id as string;
+        if (status === "sold") await setUnitStatus(unitId, "sold");
+        const stockBefore = await stockOf(variantId);
+
+        const response = await release(unitId, "quarantine");
+
+        expect(response.statusCode).toBe(409);
+        expect(response.json().error.data.appCode).toBe("CONFLICT_SERIAL_UNIT_NOT_RETURNED");
+        expect(await unitStatus(unitId)).toBe(status);
+        expect(await stockOf(variantId)).toEqual(stockBefore);
+        expect(await releaseAudits(unitId)).toHaveLength(0);
+      },
+    );
+
+    it("liberar dos veces la misma unidad: la segunda recibe 409 y la auditoría tiene una sola fila", async () => {
+      const { unitId } = await returnedUnit();
+      expect((await release(unitId, "damaged")).statusCode).toBe(200);
+
+      const again = await release(unitId, "available");
+
+      expect(again.statusCode).toBe(409);
+      expect(again.json().error.data.appCode).toBe("CONFLICT_SERIAL_UNIT_NOT_RETURNED");
+      expect(await unitStatus(unitId)).toBe("damaged");
+      expect(await releaseAudits(unitId)).toHaveLength(1);
+    });
+
+    it("dos inspectores a la vez sobre la misma unidad: gana uno, el otro recibe 409 y el destino es el del ganador", async () => {
+      const { unitId } = await returnedUnit();
+
+      const responses = await Promise.all([
+        release(unitId, "available", "Inspector A"),
+        release(unitId, "quarantine", "Inspector B"),
+      ]);
+
+      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 409]);
+      const winner = responses.find((r) => r.statusCode === 200)!;
+      expect(await unitStatus(unitId)).toBe(winner.json().result.data.status);
+      expect(await releaseAudits(unitId)).toHaveLength(1);
+    });
+
+    it("RN-RES-07 · la liberación toma la variante ANTES que el lote y la unidad: con el lote tomado por otra transacción, espera", async () => {
+      const { lotId, unitId } = await returnedUnit();
+
+      const statusCode = await requestWaitsForLotLock(lotId, () => release(unitId, "available"));
+
+      expect(statusCode).toBe(200);
+    });
+
+    /** ¿Está libre la fila? `FOR UPDATE NOWAIT` desde otra conexión: `false` si alguien la tiene tomada. */
+    async function rowIsFree(
+      table: "product_variants" | "inventory_lots" | "serialized_units",
+      id: string,
+    ): Promise<boolean> {
+      const probe = new Client({ connectionString: testDb.connectionUri });
+      await probe.connect();
+      try {
+        await probe.query("BEGIN");
+        await probe.query(`SELECT id FROM app.${table} WHERE id = $1 FOR UPDATE NOWAIT`, [id]);
+        return true;
+      } catch (error) {
+        if ((error as { code?: string }).code === "55P03") return false;
+        throw error;
+      } finally {
+        await probe.query("ROLLBACK").catch(() => undefined);
+        await probe.end();
+      }
+    }
+
+    /** Retiene `table`/`id` desde la conexión del superusuario, lanza la liberación y la deja esperando. */
+    async function releaseWaitingOn(
+      table: "product_variants" | "inventory_lots" | "serialized_units",
+      id: string,
+      unitId: string,
+      whileWaiting: () => Promise<void>,
+    ): Promise<number> {
+      await testDb.superuserClient.query("BEGIN");
+      let committed = false;
+      try {
+        await testDb.superuserClient.query(`SELECT id FROM app.${table} WHERE id = $1 FOR UPDATE`, [
+          id,
+        ]);
+        let settled = false;
+        const pending = release(unitId, "available").then((response) => {
+          settled = true;
+          return response;
+        });
+        await waitUntilABackendIsBlockedOnALock();
+        expect(settled).toBe(false);
+        await whileWaiting();
+        await testDb.superuserClient.query("COMMIT");
+        committed = true;
+        return (await pending).statusCode;
+      } finally {
+        if (!committed) await testDb.superuserClient.query("ROLLBACK");
+      }
+    }
+
+    it("RN-RES-07 · el orden de bloqueo es variante, lote, unidad: esperando la VARIANTE, la liberación todavía no tomó ni el lote ni la unidad", async () => {
+      const { variantId, lotId, unitId } = await returnedUnit();
+
+      const statusCode = await releaseWaitingOn("product_variants", variantId, unitId, async () => {
+        expect(await rowIsFree("inventory_lots", lotId)).toBe(true);
+        expect(await rowIsFree("serialized_units", unitId)).toBe(true);
+      });
+
+      expect(statusCode).toBe(200);
+    });
+
+    it("RN-RES-07 · esperando la UNIDAD, la liberación ya tiene tomadas la variante y el lote: la unidad va al final", async () => {
+      const { variantId, lotId, unitId } = await returnedUnit();
+
+      const statusCode = await releaseWaitingOn("serialized_units", unitId, unitId, async () => {
+        expect(await rowIsFree("product_variants", variantId)).toBe(false);
+        expect(await rowIsFree("inventory_lots", lotId)).toBe(false);
+      });
+
+      expect(statusCode).toBe(200);
+      expect(await unitStatus(unitId)).toBe("available");
+    });
+
+    it("un lote que ya no se vende (cuarentena, dañado, agotado) no recibe la unidad de vuelta: a available, 409; a un destino que no la vende, sí", async () => {
+      for (const lotStatus of ["quarantine", "damaged", "depleted"] as const) {
+        const { lotId, unitId, variantId } = await returnedUnit();
+        await testDb.superuserClient.query(
+          "UPDATE app.inventory_lots SET status = $2::app.lot_status WHERE id = $1",
+          [lotId, lotStatus],
+        );
+
+        const toAvailable = await release(unitId, "available");
+
+        expect(toAvailable.statusCode).toBe(409);
+        expect(toAvailable.json().error.data.appCode).toBe("CONFLICT_SERIAL_LOT_NOT_AVAILABLE");
+        expect(await unitStatus(unitId)).toBe("returned");
+        expect(await stockOf(variantId)).toEqual({ onHand: 3, held: 1, available: 2 });
+
+        const toDamaged = await release(unitId, "damaged");
+
+        expect(toDamaged.statusCode).toBe(200);
+        expect(await unitStatus(unitId)).toBe("damaged");
+      }
+    });
+
+    it("una unidad inexistente da 404, y la validación de forma rechaza motivo vacío, destino que no es de inspección y claves de más", async () => {
+      const { unitId } = await returnedUnit();
+
+      expect((await release("00000000-0000-4000-8000-000000000999", "available")).statusCode).toBe(
+        404,
+      );
+      expect((await release(unitId, "available", "   ")).statusCode).toBe(400);
+      expect((await release(unitId, "sold")).statusCode).toBe(400);
+      expect((await release(unitId, "returned")).statusCode).toBe(400);
+      expect(
+        (
+          await mutate("inventory.serial.release", {
+            serialUnitId: unitId,
+            destination: "available",
+            reason: "ok",
+            lotId: "00000000-0000-4000-8000-000000000999",
+          })
+        ).statusCode,
+      ).toBe(400);
+      expect(await unitStatus(unitId)).toBe("returned");
+    });
+
+    it("sin inventory.stock:adjust no se inspecciona: 403 para quien solo ve inventario, 404 para el vendedor (nada del módulo de inventario) y para quien no tiene nada", async () => {
+      const { unitId } = await returnedUnit();
+      const appFor = (granted: string[]) => {
+        const instance = Fastify();
+        instance.register(fastifyTRPCPlugin, {
+          prefix: "/trpc",
+          trpcOptions: {
+            router: router({ inventory: createInventoryRouter(db, null) }),
+            createContext: ({ req, res }: CreateFastifyContextOptions) => ({
+              requestId: req.id,
+              userId: STAFF_OWNER_ID,
+              tenantId: TENANT_ID,
+              audience: "staff" as const,
+              sessionId: "00000000-0000-4000-8000-00000000c21d",
+              mfaStatus: "satisfied" as const,
+              grantedPermissions: new Set(granted),
+              req,
+              res,
+            }),
+          },
+        });
+        return instance;
+      };
+      const seller = appFor(["catalog.product:read", "sales.order:write", "inventory.decant:plan"]);
+      const reader = appFor(["inventory.stock:read"]);
+      const nobody = appFor([]);
+      try {
+        const payload = { serialUnitId: unitId, destination: "available", reason: "x" };
+        const asSeller = await seller.inject({
+          method: "POST",
+          url: "/trpc/inventory.serial.release",
+          payload,
+        });
+        const asReader = await reader.inject({
+          method: "POST",
+          url: "/trpc/inventory.serial.release",
+          payload,
+        });
+        const asNobody = await nobody.inject({
+          method: "POST",
+          url: "/trpc/inventory.serial.release",
+          payload,
+        });
+
+        expect(asSeller.statusCode).toBe(404);
+        expect(asReader.statusCode).toBe(403);
+        expect(asNobody.statusCode).toBe(404);
+        expect(await unitStatus(unitId)).toBe("returned");
+      } finally {
+        await seller.close();
+        await reader.close();
+        await nobody.close();
+      }
+    });
+
+    it("docs/api-conventions.md §5 · repetir la liberación con la misma Idempotency-Key devuelve la respuesta original y no escribe otra auditoría", async () => {
+      const { unitId } = await returnedUnit();
+      const headers = { cookie, "idempotency-key": "c21d-release-1" };
+      const payload = { serialUnitId: unitId, destination: "quarantine", reason: "Rayón" };
+
+      const first = await app.inject({
+        method: "POST",
+        url: "/trpc/inventory.serial.release",
+        headers,
+        payload,
+      });
+      const second = await app.inject({
+        method: "POST",
+        url: "/trpc/inventory.serial.release",
+        headers,
+        payload,
+      });
+
+      expect(first.statusCode).toBe(200);
+      expect(second.statusCode).toBe(200);
+      expect(second.json().result.data).toEqual(first.json().result.data);
+      expect(await releaseAudits(unitId)).toHaveLength(1);
     });
   });
 });

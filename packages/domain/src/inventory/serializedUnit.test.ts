@@ -3,6 +3,7 @@ import { InvalidSerializedUnitInputError } from "../shared/errors.js";
 import { Quantity } from "../shared/quantity.js";
 import {
   planSerializedUnitRegistration,
+  planSerializedUnitRelease,
   type RegisterSerializedUnitInput,
 } from "./serializedUnit.js";
 
@@ -98,4 +99,80 @@ describe("planSerializedUnitRegistration · argumentos fuera de rango son un bug
       InvalidSerializedUnitInputError,
     );
   });
+});
+
+describe("RN-SER-05 · solo una unidad devuelta se libera, y el destino lo decide la inspección", () => {
+  it.each(["available", "quarantine", "damaged", "refurbished"] as const)(
+    "una unidad returned en un lote available se libera a %s",
+    (destination) => {
+      const result = planSerializedUnitRelease({
+        status: "returned",
+        destination,
+        lotStatus: "available",
+      });
+
+      expect(result).toEqual({
+        ok: true,
+        value: { from: "returned", to: destination, sellable: destination === "available" },
+      });
+    },
+  );
+
+  it.each(["available", "reserved", "sold", "quarantine", "damaged", "refurbished"] as const)(
+    "una unidad en %s no se libera: no está esperando la inspección",
+    (status) => {
+      const result = planSerializedUnitRelease({
+        status,
+        destination: "available",
+        lotStatus: "available",
+      });
+
+      expect(result).toEqual({ ok: false, error: { code: "SERIAL_UNIT_NOT_RETURNED", status } });
+    },
+  );
+
+  it("el estado de la unidad se mira antes que el del lote", () => {
+    const result = planSerializedUnitRelease({
+      status: "sold",
+      destination: "available",
+      lotStatus: "quarantine",
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "SERIAL_UNIT_NOT_RETURNED", status: "sold" },
+    });
+  });
+
+  it.each(["quarantine", "damaged", "depleted", "open_for_decant", null] as const)(
+    "liberar a available una unidad cuyo lote está %s se rechaza: no vuelve a la venta dentro de un lote que no se vende",
+    (lotStatus) => {
+      const result = planSerializedUnitRelease({
+        status: "returned",
+        destination: "available",
+        lotStatus,
+      });
+
+      expect(result).toEqual({
+        ok: false,
+        error: { code: "SERIAL_LOT_NOT_AVAILABLE", lotStatus },
+      });
+    },
+  );
+
+  it.each(["quarantine", "damaged", "refurbished"] as const)(
+    "mandar a %s una unidad de un lote que no se vende sí se acepta: el destino no la vuelve vendible",
+    (destination) => {
+      const result = planSerializedUnitRelease({
+        status: "returned",
+        destination,
+        lotStatus: "damaged",
+      });
+
+      expect(result).toEqual({
+        ok: true,
+        value: { from: "returned", to: destination, sellable: false },
+      });
+    },
+  );
 });

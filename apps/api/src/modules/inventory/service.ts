@@ -10,6 +10,7 @@ import {
   type LotHistoryInput,
   type OpenLotInput,
   type OpenLotOutput,
+  type ReleaseSerializedUnitInput,
   type SerializedUnitHistory,
   type SerializedUnitHistoryInput,
   type StockAvailability,
@@ -21,6 +22,7 @@ import {
   openLot as planLotOpening,
   planInventoryAdjustment,
   planSerializedUnitRegistration,
+  planSerializedUnitRelease,
   type Clock,
   type Currency,
   type IdGenerator,
@@ -28,6 +30,7 @@ import {
   type LotOpeningError,
   type LotOpeningMovement,
   type SerializedUnitRegistrationError,
+  type SerializedUnitReleaseError,
 } from "@joda/domain";
 import type { PrismaClient } from "@joda/db";
 import { recordAuditEntry } from "../../db/audit.js";
@@ -660,4 +663,127 @@ export async function getSerializedUnitHistory(
     const movementRows = await repo.listMovementsBySerialUnit(tx, unit.id);
     return { unit: toAdminSerializedUnit(unit), movements: movementRows.map(toAdminMovement) };
   });
+}
+
+// ---------------------------------------------------------------------
+// Inspección de una unidad devuelta — WP-C21d (caso borde 14, RN-SER-05).
+// ---------------------------------------------------------------------
+function serialReleaseError(error: SerializedUnitReleaseError) {
+  switch (error.code) {
+    case "SERIAL_UNIT_NOT_RETURNED":
+      return appError(
+        "CONFLICT_SERIAL_UNIT_NOT_RETURNED",
+        409,
+        "La unidad no está devuelta: solo una unidad devuelta se libera tras la inspección.",
+        { status: error.status },
+      );
+    case "SERIAL_LOT_NOT_AVAILABLE":
+      return appError(
+        "CONFLICT_SERIAL_LOT_NOT_AVAILABLE",
+        409,
+        "El lote de la unidad no está disponible para la venta: la unidad no puede volver a la venta.",
+        { lotStatus: error.lotStatus },
+      );
+  }
+}
+
+/**
+ * Libera una unidad serializada `returned` tras la inspección (RN-SER-05): `available`
+ * (vuelve a la venta), `quarantine`, `damaged` o `refurbished` (siguen fuera del disponible).
+ * Es un cambio de ESTADO de la unidad, no un movimiento: el saldo del lote ya incluye al reloj
+ * desde la anulación y `v_stock_available` decide si cuenta (0049), así que el ledger, el costo
+ * y `v_balance_drift` no se tocan. Dar de baja contable una unidad dañada es otro paso (WP-C21f).
+ *
+ * Orden de bloqueo (RN-RES-07): la variante, el lote y al final la fila de la unidad; el estado
+ * se relee ya con todo tomado, así que dos inspectores de la misma unidad se serializan y el
+ * segundo recibe 409.
+ */
+export async function releaseSerializedUnit(
+  db: PrismaClient,
+  _deps: InventoryServiceDeps,
+  ctx: RequestContext,
+  input: ReleaseSerializedUnitInput,
+): Promise<AdminSerializedUnit> {
+  const session = requireStaffContext(ctx);
+  const idempotency = buildIdempotencyRequest(ctx.req, input);
+
+  const { result } = await withIdempotentTx(db, session, idempotency, async (tx) => {
+    const peek = await repo.peekSerializedUnit(tx, session.tenantId, input.serialUnitId);
+    if (!peek) throw toTRPCError(NOT_FOUND_ERROR);
+
+    if (peek.lot_id) {
+      if (!(await lockLotWithItsVariant(tx, session.tenantId, peek.lot_id))) {
+        throw toTRPCError(NOT_FOUND_ERROR);
+      }
+    } else {
+      await lockVariantsThenLots(tx, session.tenantId, { variantIds: [peek.variant_id] });
+    }
+
+    const unit = await repo.lockSerializedUnit(tx, session.tenantId, input.serialUnitId);
+    if (!unit) throw toTRPCError(NOT_FOUND_ERROR);
+    // Se bloqueó el lote que se leyó ANTES de tomar la unidad: si la unidad cambió de lote en el
+    // medio, lo tomado no es el lote de la unidad. No pasa por la API (ningún procedimiento mueve una
+    // unidad de lote): es un bug o SQL directo, y no se sigue con otro lote sin bloquear.
+    if (unit.lot_id !== peek.lot_id) {
+      throw new Error(`la unidad ${unit.id} cambió de lote mientras se bloqueaba`);
+    }
+    const lot = unit.lot_id ? await repo.findLotStatus(tx, session.tenantId, unit.lot_id) : null;
+
+    const plan = planSerializedUnitRelease({
+      status: unit.status,
+      destination: input.destination,
+      lotStatus: lot?.status ?? null,
+    });
+    if (!plan.ok) throw toTRPCError(serialReleaseError(plan.error));
+
+    let released: number;
+    try {
+      released = await repo.releaseReturnedSerializedUnit(
+        tx,
+        session.tenantId,
+        unit.id,
+        plan.value.to,
+      );
+    } catch (error) {
+      // La última barrera es el disparador de 0049: mismo 409 que el rechazo del dominio.
+      if (hasSqlState(error, "23514")) {
+        throw toTRPCError(
+          serialReleaseError({ code: "SERIAL_UNIT_NOT_RETURNED", status: unit.status }),
+        );
+      }
+      throw error;
+    }
+    // Defensiva: la unidad se leyó bajo su propio bloqueo; solo cambia por fuera de la API.
+    if (released !== 1) {
+      throw toTRPCError(
+        serialReleaseError({ code: "SERIAL_UNIT_NOT_RETURNED", status: unit.status }),
+      );
+    }
+
+    await recordAuditEntry(tx, {
+      tenantId: session.tenantId,
+      actorId: session.userId,
+      audience: session.audience,
+      action: "inventory.serial.release",
+      entity: "serialized_units",
+      entityId: unit.id,
+      before: { status: "returned" },
+      after: {
+        status: plan.value.to,
+        reason: input.reason,
+        lotId: unit.lot_id,
+        variantId: peek.variant_id,
+        sellable: plan.value.sellable,
+      },
+      ip: ctx.req.ip,
+      userAgent: ctx.req.headers["user-agent"] ?? null,
+      requestId: ctx.requestId,
+    });
+
+    const row = await repo.findSerializedUnitById(tx, unit.id);
+    if (!row) throw new Error(`unidad ${unit.id} no se pudo releer dentro de la misma transacción`);
+    return { result: toAdminSerializedUnit(row), statusCode: 200 };
+  });
+
+  return result;
 }

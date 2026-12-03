@@ -27,6 +27,7 @@ export function toStockAvailability(
     variantId,
     onHand: toDecimalNumber(row?.on_hand),
     reserved: toDecimalNumber(row?.reserved),
+    held: toDecimalNumber(row?.held),
     available: toDecimalNumber(row?.available),
   };
 }
