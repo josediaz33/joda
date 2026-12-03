@@ -604,7 +604,7 @@ disponible  = 11
 
 - **«Granel disponible» es el frasco abierto con más libre, no la suma de los abiertos.** `plan` exige que UN frasco alcance solo para la orden completa (RN-FRA-07; nunca abre uno ni reparte la orden), así que dos frascos de 6 ml no dan un decant de 10 ml. Lo libre de un frasco es su saldo menos lo reservado atado a él (RN-RES-06), y nunca más que el disponible de la variante (decisión provisional, `docs/decisiones-provisionales.md`).
 - **Los insumos cuentan solo los lotes `available`** con saldo, de a uno por componente, y nunca más que el disponible de la variante (que descuenta las reservas sin lote): el mismo criterio que `plan`. Un componente que el BOM define en cero no limita.
-- **Hacia el público solo el estado** (`publicDecantAvailabilitySchema`, `availabilityState`): más de 3 es disponible, de 1 a 3 «últimas unidades», 0 agotado (`docs/frontend-spec.md` §8.1). No hay procedimiento público todavía: el storefront lo consumirá cuando exista (el esquema ya prohíbe la cantidad).
+- **Hacia el público solo el estado** (`publicDecantAvailabilitySchema`, `availabilityState`): más de 3 es disponible, de 1 a 3 «últimas unidades», 0 agotado (`docs/frontend-spec.md` §8.1). No hay procedimiento público todavía: el storefront lo consumirá (WP-G05; el esquema se mantiene sin cambios, decisión de José 2026-12-02) y el esquema ya prohíbe la cantidad.
 - Una variante que no es un decant bajo pedido responde 409, como `plan`.
 
 ### RN-FRA-07 · Origen del granel
