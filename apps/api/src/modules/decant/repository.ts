@@ -547,15 +547,12 @@ export async function markBulkLotDepleted(tx: TenantTx, lotId: string): Promise<
 export interface UndeliveredDecantSaleRow {
   readonly sale_order_id: string;
   readonly sale_code: string;
-  readonly customer_id: string | null;
-  readonly confirmed_at: Date | null;
   readonly sale_order_line_id: string;
   readonly variant_id: string;
   readonly sku: string;
   readonly product_name: string | null;
   readonly qty: string;
   readonly uom: "unit" | "ml";
-  readonly line_total_pyg: string;
   readonly cancelled_orders: number;
   readonly last_cancelled_work_order_id: string | null;
 }
@@ -564,18 +561,21 @@ export interface UndeliveredDecantSaleRow {
  * Las líneas de decant bajo pedido de una venta `paid` sin una orden activa
  * (`app.v_sales_paid_undelivered`, 0048). La vista corre con los permisos de quien consulta
  * y exige `inventory.decant:plan` por dentro: sin él o sin contexto, cero filas. Sin costos.
- * La más antigua primero (el cobro más viejo es lo que más urge).
+ * La venta más antigua primero: el código (`VTA-AAAA-NNNN`) es correlativo (año, y número como
+ * ENTERO: `10000` va después de `9999`), así que ordena por antigüedad sin exponer la fecha de la
+ * venta, que el depósito no ve (revisión de #137). Un código de otro formato va al final.
  */
 export async function listUndeliveredDecantSales(
   tx: TenantTx,
   tenantId: string,
 ): Promise<UndeliveredDecantSaleRow[]> {
   return tx.$queryRaw<UndeliveredDecantSaleRow[]>`
-    SELECT v.sale_order_id, v.sale_code, v.customer_id, v.confirmed_at, v.sale_order_line_id,
+    SELECT v.sale_order_id, v.sale_code, v.sale_order_line_id,
            v.variant_id, v.sku::text AS sku, v.product_name, trim_scale(v.qty)::text AS qty,
-           v.uom::text AS uom, v.line_total_pyg::text AS line_total_pyg,
-           v.cancelled_orders, v.last_cancelled_work_order_id
+           v.uom::text AS uom, v.cancelled_orders, v.last_cancelled_work_order_id
       FROM app.v_sales_paid_undelivered v
      WHERE v.tenant_id = ${tenantId}::uuid
-     ORDER BY v.confirmed_at ASC NULLS LAST, v.sale_code ASC, v.sale_order_line_id ASC`;
+     ORDER BY substring(v.sale_code from '^VTA-([0-9]{4})-') ASC NULLS LAST,
+              NULLIF(substring(v.sale_code from '-([0-9]+)$'), '')::bigint ASC NULLS LAST,
+              v.sale_code ASC, v.line_position ASC, v.sale_order_line_id ASC`;
 }

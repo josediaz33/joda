@@ -30,15 +30,28 @@
 --     personal (0046); un contexto que no la ve (un cliente) vería TODAS las
 --     líneas como «sin orden», es decir, el hueco que esta vista existe para
 --     marcar, falso. La compuerta lo impide: falla cerrado.
---   · SIN COSTOS: ni `cogs_pyg` de la línea ni de la venta. Trae el precio de
---     venta (`line_total_pyg`), que ya ve quien lee la venta. Quien la lee sin
---     `inventory.stock:read` ni `accounting.*` no recibe nada de costo.
+--   · SOLO LO NECESARIO PARA DECIDIR QUÉ FABRICAR O REPLANIFICAR (decisión
+--     provisional, revisión de #137, M-1): venta (código), línea, variante,
+--     cantidad y lo que pasó con sus órdenes. SIN cliente, SIN fecha de cobro,
+--     SIN importes y SIN costos: el `deposito` tiene `inventory.decant:plan` y
+--     no `sales.order:read`, y esos datos de la venta no los ve hoy. El
+--     código de la venta es lo que permite buscarla. Quien tenga además
+--     `sales.order:read` los une desde la pantalla de ventas (E08).
 --   · Es una vista de `app.*`: el `ALTER DEFAULT PRIVILEGES` de 0010 le da
 --     INSERT, UPDATE y DELETE a `joda_api`; se revocan (invariante 78).
+--     `joda_readonly` y PUBLIC no tienen SELECT (el invariante 242 lo fija).
+--
+-- ÍNDICE. `decant_wo_one_active_per_line` (0039) solo cubre las órdenes NO
+-- canceladas; la cuenta de las canceladas por línea recorría la tabla entera
+-- por cada línea cobrada. `decant_wo_by_line` cubre todas las órdenes de una línea.
 --
 -- Ningún dato que migrar. Solo agrega una vista: nada que expandir ni contraer.
 -- =====================================================================
 SET search_path = app, public;
+
+CREATE INDEX decant_wo_by_line
+  ON app.decant_work_orders (tenant_id, sale_order_line_id)
+  WHERE sale_order_line_id IS NOT NULL;
 
 CREATE VIEW app.v_sales_paid_undelivered
 WITH (security_invoker = true) AS
@@ -46,15 +59,13 @@ SELECT
   o.tenant_id,
   o.id              AS sale_order_id,
   o.code            AS sale_code,
-  o.customer_id,
-  o.confirmed_at,
   l.id              AS sale_order_line_id,
+  l.position        AS line_position,
   l.variant_id,
   v.sku,
   p.name            AS product_name,
   l.qty,
   l.uom,
-  l.line_total_pyg,
   -- Qué pasó con la línea: cuántas órdenes se cancelaron y cuál fue la última.
   COALESCE(c.cancelled_orders, 0)::int AS cancelled_orders,
   c.last_cancelled_work_order_id

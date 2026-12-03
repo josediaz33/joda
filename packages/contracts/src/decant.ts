@@ -249,9 +249,11 @@ export type PublicDecantAvailability = z.infer<typeof publicDecantAvailabilitySc
 // Ventas cobradas sin entrega — WP-C13i (RN-EST-03, RN-FRA-03). Las líneas de decant
 // bajo pedido de una venta `paid` que quedaron sin orden activa (se canceló y no se
 // replanificó): lo que el depósito o el dueño tiene que atender. Esquema solo del
-// personal y SIN costos: lo lee quien tiene `inventory.decant:plan` (el vendedor, que no
-// tiene `inventory.stock:read`), así que trae el precio de venta y nada del costo ni de
-// la venta ni de la línea.
+// personal y con LO NECESARIO PARA DECIDIR QUÉ FABRICAR O REPLANIFICAR: la venta (su
+// código), la línea, la variante, la cantidad y lo que pasó con sus órdenes. SIN costos,
+// SIN importes, SIN cliente y SIN fecha de cobro (decisión provisional, revisión de #137):
+// lo lee quien tiene `inventory.decant:plan` (el depósito y el vendedor) y el depósito no
+// tiene `sales.order:read`. Quien lo tenga une esos datos desde la pantalla de ventas.
 // ---------------------------------------------------------------------
 export const listUndeliveredDecantSalesInput = z.object({}).strict();
 export type ListUndeliveredDecantSalesInput = z.infer<typeof listUndeliveredDecantSalesInput>;
@@ -260,17 +262,12 @@ export const adminUndeliveredDecantSaleSchema = z
   .object({
     saleOrderId: idSchema,
     saleCode: z.string(),
-    customerId: idSchema.nullable(),
-    // Cuándo se cobró la venta (`confirmed_at`): el más antiguo primero.
-    confirmedAt: z.string().nullable(),
     saleOrderLineId: idSchema,
     variantId: idSchema,
     sku: z.string(),
     productName: z.string().nullable(),
     qty: z.string(),
     uom: uomSchema,
-    // Lo que el cliente pagó por la línea: precio de venta, no costo.
-    lineTotalPyg: pygAmountSchema,
     // Cuántas órdenes de la línea se cancelaron (0 si nunca tuvo una) y cuál fue la última.
     cancelledOrders: z.number().int().nonnegative(),
     lastCancelledWorkOrderId: idSchema.nullable(),

@@ -87,15 +87,12 @@ export function toAdminUndeliveredDecantSale(
   return {
     saleOrderId: row.sale_order_id,
     saleCode: row.sale_code,
-    customerId: row.customer_id,
-    confirmedAt: row.confirmed_at?.toISOString() ?? null,
     saleOrderLineId: row.sale_order_line_id,
     variantId: row.variant_id,
     sku: row.sku,
     productName: row.product_name,
     qty: row.qty,
     uom: row.uom,
-    lineTotalPyg: row.line_total_pyg,
     cancelledOrders: row.cancelled_orders,
     lastCancelledWorkOrderId: row.last_cancelled_work_order_id,
   };

@@ -3504,20 +3504,20 @@ describe(
           {
             saleOrderId: scenario.saleOrderId,
             saleCode: expect.stringMatching(/^VTA-C13-/),
-            customerId: null,
-            confirmedAt: null,
             saleOrderLineId: lineId,
             variantId: scenario.decantVariantId,
             sku: expect.stringMatching(/^DECANT-10-/),
             productName: "Layton",
             qty: "1",
             uom: "ml",
-            lineTotalPyg: "245000",
             cancelledOrders: 1,
             lastCancelledWorkOrderId: orderId,
           },
         ]);
-        expect(response.body.toLowerCase()).not.toMatch(/cogs|cost|landed|supplier|margin/);
+        // Ni costos ni datos de la venta que el depósito no ve (revisión de #137, M-1).
+        expect(response.body.toLowerCase()).not.toMatch(
+          /cogs|cost|landed|supplier|margin|customer|confirmed|total|price/,
+        );
       });
 
       it("replanificar la línea (otra orden) la saca de la vista, y la MISMA línea se ejecuta con el pedido paid; con otra cancelación vuelve a aparecer (cuenta 2)", async () => {
@@ -3590,6 +3590,69 @@ describe(
         expect(await undeliveredOf(scenario.saleOrderId, vendedor)).toHaveLength(1);
         expect((await callAs(onlyExecute, UNDELIVERED, {})).statusCode).toBe(403);
         expect(await undeliveredOf(scenario.saleOrderId, foreignOwner)).toEqual([]);
+      });
+
+      it("el depósito (inventory.decant:plan y NO sales.order:read) lee la vista: fija QUÉ permiso la pide, y no recibe cliente, fecha de cobro ni importes", async () => {
+        const { scenario, orderId } = await paidSaleWithOrder();
+        await cancelPaidOrder(orderId);
+        const deposito = await loginAs(STAFF_DEPOSITO_EMAIL);
+
+        const response = await callAs(deposito, UNDELIVERED, {});
+
+        expect(response.statusCode).toBe(200);
+        const mine = (response.json().result.data.lines as { saleOrderId: string }[]).filter(
+          (line) => line.saleOrderId === scenario.saleOrderId,
+        );
+        expect(mine).toHaveLength(1);
+        expect(Object.keys(mine[0] ?? {}).sort()).toEqual([
+          "cancelledOrders",
+          "lastCancelledWorkOrderId",
+          "productName",
+          "qty",
+          "saleCode",
+          "saleOrderId",
+          "saleOrderLineId",
+          "sku",
+          "uom",
+          "variantId",
+        ]);
+      });
+
+      it("ordena la venta más antigua primero por su código (año y número ENTERO: 10000 va después de 9999) y la última orden cancelada es la de fecha de creación más reciente, no la de id mayor", async () => {
+        const codes = ["VTA-2090-10000", "VTA-2089-0005", "VTA-2090-9999"];
+        const sales: string[] = [];
+        for (const code of codes) {
+          const { scenario, orderId } = await paidSaleWithOrder();
+          await testDb.superuserClient.query(`UPDATE app.sale_orders SET code = $2 WHERE id = $1`, [
+            scenario.saleOrderId,
+            code,
+          ]);
+          await cancelPaidOrder(orderId);
+          sales.push(scenario.saleOrderId);
+        }
+
+        const response = await callAs(cookie, UNDELIVERED, {});
+        const listed = (
+          response.json().result.data.lines as { saleOrderId: string; saleCode: string }[]
+        ).filter((line) => sales.includes(line.saleOrderId));
+        expect(listed.map((line) => line.saleCode)).toEqual([
+          "VTA-2089-0005",
+          "VTA-2090-9999",
+          "VTA-2090-10000",
+        ]);
+
+        // Dos canceladas de una línea: la última es la creada después, aunque el id no lo diga.
+        const { scenario, orderId, lineId } = await paidSaleWithOrder();
+        await cancelPaidOrder(orderId);
+        const second = await planOk(scenario, { saleOrderLineId: lineId });
+        await cancelPaidOrder(second.order.id);
+        await testDb.superuserClient.query(
+          `UPDATE app.decant_work_orders SET created_at = CASE id WHEN $1 THEN '2099-01-01T00:00:00Z'::timestamptz ELSE '2099-01-02T00:00:00Z'::timestamptz END
+            WHERE id IN ($1, $2)`,
+          [second.order.id, orderId],
+        );
+        const [line] = await undeliveredOf(scenario.saleOrderId);
+        expect(line).toMatchObject({ cancelledOrders: 2, lastCancelledWorkOrderId: orderId });
       });
 
       it("la consulta es estricta: un campo de más es 400", async () => {

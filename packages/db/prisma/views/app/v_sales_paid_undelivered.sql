@@ -2,15 +2,13 @@ SELECT
   o.tenant_id,
   o.id AS sale_order_id,
   o.code AS sale_code,
-  o.customer_id,
-  o.confirmed_at,
   l.id AS sale_order_line_id,
+  l."position" AS line_position,
   l.variant_id,
   v.sku,
   p.name AS product_name,
   l.qty,
   l.uom,
-  l.line_total_pyg,
   (COALESCE(c.cancelled_orders, (0) :: bigint)) :: integer AS cancelled_orders,
   c.last_cancelled_work_order_id
 FROM

@@ -6380,16 +6380,45 @@ BEGIN
   RETURN v_rows;
 END $$;
 
+-- Cuántas filas de la vista tiene una venta leída como `joda_api` SIN contexto de sesión. Falla si
+-- la transacción ya traía uno (un `set_config` local de una prueba anterior): sin esa
+-- precondición la prueba «sin contexto» pasaría con el contexto de otra.
+CREATE OR REPLACE FUNCTION pg_temp.c13i_rows_noctx(p_sale uuid)
+RETURNS int LANGUAGE plpgsql AS $$
+DECLARE
+  v_rows int;
+BEGIN
+  IF COALESCE(current_setting('app.user_id', true), '') <> ''
+     OR COALESCE(current_setting('app.tenant_id', true), '') <> ''
+     OR COALESCE(current_setting('app.session_id', true), '') <> '' THEN
+    RAISE EXCEPTION 'FALLO la prueba sin contexto arrancó con un contexto ya fijado';
+  END IF;
+  SET LOCAL ROLE joda_api;
+  SELECT count(*) INTO v_rows FROM app.v_sales_paid_undelivered WHERE sale_order_id = p_sale;
+  RESET ROLE;
+  RETURN v_rows;
+END $$;
+
 -- 239 ─ La venta cobrada cuya única orden se canceló aparece, con cuántas se cancelaron y
--- cuál fue la última; y la vista no trae costos (ni el de la línea ni el de la venta).
-SELECT pg_temp.expect_fail_like(239, 'Una venta paid con su única orden cancelada aparece en v_sales_paid_undelivered, sin costos',
+-- cuál fue la última (por fecha de creación, no por id); y la vista no trae costos, importes,
+-- cliente ni fecha de cobro. El lector es el `deposito`: tiene `inventory.decant:plan` y NO
+-- `sales.order:read`, así que este es el control positivo de QUÉ permiso pide la vista.
+SELECT pg_temp.expect_fail_like(239, 'Una venta paid con su orden cancelada aparece en v_sales_paid_undelivered para el deposito, sin datos de la venta',
   $$DO $x$
     DECLARE
       v_sale uuid;
+      v_two uuid;
       v_row record;
+      v_newer uuid;
     BEGIN
       v_sale := pg_temp.c13i_sale(239, 'paid', ARRAY['cancelled']);
-      PERFORM pg_temp.b18_actor('vendedor', 239);
+      PERFORM pg_temp.b18_actor('deposito', 239);
+      IF EXISTS (SELECT 1 FROM app.role_permissions rp
+                   JOIN app.staff_user_roles sur ON sur.role_id = rp.role_id
+                  WHERE sur.staff_user_id = 'b1800000-0000-0000-0000-000000000239'
+                    AND rp.permission_code = 'sales.order:read') THEN
+        RAISE EXCEPTION 'FALLO el deposito del seed ya tiene sales.order:read: la prueba no distingue el permiso';
+      END IF;
       IF pg_temp.c13i_rows(v_sale, 239) <> 1 THEN
         RAISE EXCEPTION 'FALLO la venta cobrada sin orden activa no aparece';
       END IF;
@@ -6400,8 +6429,24 @@ SELECT pg_temp.expect_fail_like(239, 'Una venta paid con su única orden cancela
       END IF;
       IF EXISTS (SELECT 1 FROM information_schema.columns
                   WHERE table_schema = 'app' AND table_name = 'v_sales_paid_undelivered'
-                    AND (column_name LIKE '%cogs%' OR column_name LIKE '%cost%')) THEN
-        RAISE EXCEPTION 'FALLO la vista expone un costo';
+                    AND (column_name LIKE '%cogs%' OR column_name LIKE '%cost%'
+                         OR column_name LIKE '%customer%' OR column_name LIKE '%total%'
+                         OR column_name LIKE '%price%' OR column_name LIKE '%confirmed%')) THEN
+        RAISE EXCEPTION 'FALLO la vista expone un dato de la venta o un costo';
+      END IF;
+      -- La última cancelada es la de fecha de creación más reciente aunque su id sea el MENOR.
+      v_two := pg_temp.c13i_sale(2391, 'paid', ARRAY['cancelled', 'cancelled']);
+      UPDATE app.decant_work_orders SET created_at = now() - interval '2 days'
+       WHERE id = (SELECT id FROM app.decant_work_orders WHERE sale_order_id = v_two
+                    ORDER BY id DESC LIMIT 1);
+      UPDATE app.decant_work_orders SET created_at = now() - interval '1 day'
+       WHERE id = (SELECT id FROM app.decant_work_orders WHERE sale_order_id = v_two
+                    ORDER BY id ASC LIMIT 1);
+      SELECT id INTO v_newer FROM app.decant_work_orders WHERE sale_order_id = v_two
+       ORDER BY id ASC LIMIT 1;
+      SELECT * INTO v_row FROM app.v_sales_paid_undelivered WHERE sale_order_id = v_two;
+      IF v_row.cancelled_orders <> 2 OR v_row.last_cancelled_work_order_id IS DISTINCT FROM v_newer THEN
+        RAISE EXCEPTION 'FALLO la última cancelada no es la más reciente: %', v_row;
       END IF;
       RAISE EXCEPTION 'aceptado';
     END $x$
@@ -6451,7 +6496,12 @@ SELECT pg_temp.expect_fail_like(241, 'v_sales_paid_undelivered da cero filas sin
       v_sin_contexto int;
     BEGIN
       v_sale := pg_temp.c13i_sale(241, 'paid', ARRAY['cancelled']);
-      PERFORM pg_temp.b18_actor('vendedor', 241);
+      -- Sin contexto de verdad, como `joda_api`, ANTES de fijar uno cualquiera.
+      v_sin_contexto := pg_temp.c13i_rows_noctx(v_sale);
+      IF v_sin_contexto <> 0 THEN
+        RAISE EXCEPTION 'FALLO sin contexto la vista da % filas', v_sin_contexto;
+      END IF;
+      PERFORM pg_temp.b18_actor('deposito', 241);
       PERFORM pg_temp.b18_actor('vendedor', 2411);
       -- El segundo actor pierde el permiso: un rol propio sin ninguno.
       INSERT INTO app.roles (id, tenant_id, code, name)
@@ -6463,7 +6513,7 @@ SELECT pg_temp.expect_fail_like(241, 'v_sales_paid_undelivered da cero filas sin
       VALUES ('b1800000-0000-0000-0000-000000002411', 'c13d0000-0000-0000-0000-000000002411',
               '11111111-1111-1111-1111-111111111111');
       IF pg_temp.c13i_rows(v_sale, 241) <> 1 THEN
-        RAISE EXCEPTION 'FALLO el control positivo: el vendedor no ve su fila';
+        RAISE EXCEPTION 'FALLO el control positivo: el deposito no ve su fila';
       END IF;
       IF pg_temp.c13i_rows(v_sale, 241, 'customer') <> 0 THEN
         RAISE EXCEPTION 'FALLO un cliente ve la vista';
@@ -6471,17 +6521,13 @@ SELECT pg_temp.expect_fail_like(241, 'v_sales_paid_undelivered da cero filas sin
       IF pg_temp.c13i_rows(v_sale, 2411) <> 0 THEN
         RAISE EXCEPTION 'FALLO un rol sin inventory.decant:plan ve la vista';
       END IF;
-      SELECT count(*) INTO v_sin_contexto FROM app.v_sales_paid_undelivered;
-      IF v_sin_contexto <> 0 THEN
-        RAISE EXCEPTION 'FALLO sin contexto la vista da % filas', v_sin_contexto;
-      END IF;
       RAISE EXCEPTION 'aceptado';
     END $x$
   $$,
   'aceptado');
 
--- 242 ─ La vista no admite escritura de `joda_api` (invariante 78 en una vista nueva) y no
--- cruza tenants: el actor de otro tenant, con el permiso, no ve la fila del tenant 1.
+-- 242 ─ La vista no admite escritura de `joda_api` (invariante 78 en una vista nueva), no la
+-- leen `joda_readonly` ni PUBLIC, y no cruza tenants: el actor de otro tenant, con el permiso, no ve la fila del tenant 1.
 SELECT pg_temp.expect_fail_like(242, 'v_sales_paid_undelivered: sin escritura para joda_api y sin filas de otro tenant',
   $$DO $x$
     DECLARE
@@ -6492,6 +6538,16 @@ SELECT pg_temp.expect_fail_like(242, 'v_sales_paid_undelivered: sin escritura pa
          OR has_table_privilege('joda_api', 'app.v_sales_paid_undelivered', 'UPDATE')
          OR has_table_privilege('joda_api', 'app.v_sales_paid_undelivered', 'DELETE') THEN
         RAISE EXCEPTION 'FALLO joda_api puede escribir la vista';
+      END IF;
+      -- `joda_readonly` (el storefront) y PUBLIC no leen la vista: es del personal.
+      IF has_table_privilege('joda_readonly', 'app.v_sales_paid_undelivered', 'SELECT') THEN
+        RAISE EXCEPTION 'FALLO joda_readonly lee la vista';
+      END IF;
+      IF EXISTS (SELECT 1
+                   FROM pg_class c
+                   CROSS JOIN LATERAL aclexplode(COALESCE(c.relacl, acldefault('r', c.relowner))) a
+                  WHERE c.oid = 'app.v_sales_paid_undelivered'::regclass AND a.grantee = 0) THEN
+        RAISE EXCEPTION 'FALLO PUBLIC tiene un privilegio sobre la vista';
       END IF;
       v_sale := pg_temp.c13i_sale(242, 'paid', ARRAY['cancelled']);
       INSERT INTO app.tenants (id, slug, legal_name, trade_name)

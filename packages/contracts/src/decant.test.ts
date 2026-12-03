@@ -355,15 +355,12 @@ describe("RN-EST-03 / RN-FRA-03 · ventas cobradas sin entrega: esquema del pers
   const line = {
     saleOrderId: SALE_ID,
     saleCode: "VTA-2026-0001",
-    customerId: null,
-    confirmedAt: "2026-12-02T10:00:00.000Z",
     saleOrderLineId: SALE_LINE_ID,
     variantId: VARIANT_ID,
     sku: "LAY-DEC-10",
     productName: "Layton",
     qty: "1",
     uom: "ml",
-    lineTotalPyg: "245000",
     cancelledOrders: 1,
     lastCancelledWorkOrderId: ORDER_ID,
   };
@@ -381,14 +378,16 @@ describe("RN-EST-03 / RN-FRA-03 · ventas cobradas sin entrega: esquema del pers
     expect(() => listUndeliveredDecantSalesInput.parse({ tenantId: SALE_ID })).toThrow();
   });
 
-  it("acepta la línea, el dinero va como string y rechaza una clave de costo o un importe numérico", () => {
+  it("acepta la línea y rechaza una clave de costo, de cliente, de importe o de fecha de cobro: no son del depósito", () => {
     expect(() => listUndeliveredDecantSalesOutput.parse({ lines: [line] })).not.toThrow();
     expect(() => listUndeliveredDecantSalesOutput.parse({ lines: [] })).not.toThrow();
     expect(() =>
       listUndeliveredDecantSalesOutput.parse({ lines: [{ ...line, cogsPyg: "1" }] }),
     ).toThrow();
-    expect(() =>
-      listUndeliveredDecantSalesOutput.parse({ lines: [{ ...line, lineTotalPyg: 245000 }] }),
-    ).toThrow();
+    for (const extra of [{ customerId: null }, { lineTotalPyg: "245000" }, { confirmedAt: null }]) {
+      expect(() =>
+        listUndeliveredDecantSalesOutput.parse({ lines: [{ ...line, ...extra }] }),
+      ).toThrow();
+    }
   });
 });
