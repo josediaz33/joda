@@ -1,5 +1,9 @@
-import type { AdminDecantWorkOrder, DecantQueueGroup } from "@joda/contracts";
-import type { DecantWorkOrderRow, QueueOrderRow } from "./repository.js";
+import type {
+  AdminDecantWorkOrder,
+  AdminUndeliveredDecantSale,
+  DecantQueueGroup,
+} from "@joda/contracts";
+import type { DecantWorkOrderRow, QueueOrderRow, UndeliveredDecantSaleRow } from "./repository.js";
 
 // Fila de base → DTO (docs/api-conventions.md §1, mismo criterio que
 // modules/inventory/mappers.ts): solo conversión de tipo — Decimal → number,
@@ -74,4 +78,25 @@ export function toDecantQueueGroups(rows: readonly QueueOrderRow[]): DecantQueue
     }
     return a.sourceLotId < b.sourceLotId ? -1 : a.sourceLotId > b.sourceLotId ? 1 : 0;
   });
+}
+
+/** WP-C13i · fila de `v_sales_paid_undelivered` → DTO del personal. Solo conversión de tipo; la vista no trae costos. */
+export function toAdminUndeliveredDecantSale(
+  row: UndeliveredDecantSaleRow,
+): AdminUndeliveredDecantSale {
+  return {
+    saleOrderId: row.sale_order_id,
+    saleCode: row.sale_code,
+    customerId: row.customer_id,
+    confirmedAt: row.confirmed_at?.toISOString() ?? null,
+    saleOrderLineId: row.sale_order_line_id,
+    variantId: row.variant_id,
+    sku: row.sku,
+    productName: row.product_name,
+    qty: row.qty,
+    uom: row.uom,
+    lineTotalPyg: row.line_total_pyg,
+    cancelledOrders: row.cancelled_orders,
+    lastCancelledWorkOrderId: row.last_cancelled_work_order_id,
+  };
 }

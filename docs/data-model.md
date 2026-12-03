@@ -429,14 +429,15 @@ RN-SER-02 la imponía el servicio (`updateVariant` y el alta de unidades, WP-C08
 
 ## 5. Vistas
 
-| Vista                       | Propósito                                                       | Consumidor                   |
-| --------------------------- | --------------------------------------------------------------- | ---------------------------- |
-| `app.v_stock_available`     | `saldo − reservas vivas` por variante                           | API, backoffice              |
-| `app.v_balance_drift`       | Proyección contra suma del libro. **Debe devolver cero filas.** | Job nocturno, alertas        |
-| `app.v_decant_yield`        | Merma real contra esperada por producto                         | Reportes                     |
-| `app.v_trial_balance`       | Balance de sumas y saldos por período                           | Contabilidad                 |
-| `public.v_catalog_products` | Catálogo publicado, sin costos ni proveedores                   | Storefront (`joda_readonly`) |
-| `public.v_catalog_variants` | Variantes publicadas con disponibilidad **booleana**            | Storefront (`joda_readonly`) |
+| Vista                          | Propósito                                                                    | Consumidor                   |
+| ------------------------------ | ---------------------------------------------------------------------------- | ---------------------------- |
+| `app.v_stock_available`        | `saldo − reservas vivas` por variante                                        | API, backoffice              |
+| `app.v_balance_drift`          | Proyección contra suma del libro. **Debe devolver cero filas.**              | Job nocturno, alertas        |
+| `app.v_decant_yield`           | Merma real contra esperada por producto                                      | Reportes                     |
+| `app.v_trial_balance`          | Balance de sumas y saldos por período                                        | Contabilidad                 |
+| `app.v_sales_paid_undelivered` | Ventas `paid` con una línea de decant bajo pedido sin orden activa (WP-C13i) | API, backoffice              |
+| `public.v_catalog_products`    | Catálogo publicado, sin costos ni proveedores                                | Storefront (`joda_readonly`) |
+| `public.v_catalog_variants`    | Variantes publicadas con disponibilidad **booleana**                         | Storefront (`joda_readonly`) |
 
 Las vistas públicas son el contrato con el storefront. **El storefront nunca lee tablas base.** Si leyera, el esquema interno se volvería API pública y no se podría refactorizar nada.
 
@@ -445,6 +446,7 @@ Las vistas públicas son el contrato con el storefront. **El storefront nunca le
 - `v_trial_balance`, `v_balance_drift` y `v_decant_yield` son `security_invoker`: RLS se evalúa como en una consulta directa. Sin tenant, cero filas. `v_trial_balance` además exige `accounting.journal:read`, y `v_balance_drift` exige `inventory.stock:read`.
 - **`v_balance_drift` vacía no significa "sin deriva"** para quien no ve los lotes. El chequeo de deriva corre con el rol de migraciones/CI, o con tenant y `inventory.stock:read`, y en ese caso verificando que ve lotes.
 - `v_trial_balance` cuenta los asientos `posted` y `reversed`: una reversión compensa a su original (RN-CTB-06). La compensación vale en el total. Por período, cada asiento queda en el suyo: si la reversión cae en un período posterior, el original sigue en su período (un período cerrado no se reescribe) y la reversión impacta en el propio (invariante 65).
+- `v_sales_paid_undelivered` (WP-C13i, `0048`) es `security_invoker`, exige `inventory.decant:plan` dentro de la vista (sin él o sin contexto, cero filas: `decant_work_orders` solo la lee el personal, y sin la compuerta un cliente vería toda línea como «sin orden») y no trae costos.
 - `public.v_catalog_*` corren como su dueño a propósito, para que `joda_readonly` vea el catálogo publicado.
 - `v_stock_available` es `security_invoker` desde WP-B12b (`0022_stock_available_invoker.sql`): exige solo tenant, así que el vendedor la ve y otro tenant no. `v_catalog_variants` ya no la lee: calcula `saldo − reservas vivas` desde `inventory_balances` y `stock_reservations` dentro de la propia vista, que sigue corriendo como su dueño. No se la leyó a través de una vista interna porque esa vista también correría como su dueño y el `ALTER DEFAULT PRIVILEGES` de 0010 se la concedería a `joda_api`. La fórmula queda escrita dos veces, y el invariante 66 verifica que las dos coincidan.
 

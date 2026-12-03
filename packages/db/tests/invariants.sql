@@ -6322,6 +6322,202 @@ SELECT pg_temp.expect_fail_like(238, 'Un rol sin permisos de inventario no apaga
   $$,
   '%tiene unidades con número de serie registradas%');
 
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-C13i (0048_sales_paid_undelivered_view.sql): la vista de las ventas cobradas
+-- cuya línea de decant bajo pedido quedó sin orden activa (RN-EST-03, RN-FRA-03).
+-- ─────────────────────────────────────────────────────────────────────
+
+-- Una venta con una línea del decant bajo pedido del smoke (`…0003`) y las órdenes que se
+-- pidan, cada una con su estado. Devuelve el id de la venta. Todo con el dueño de las tablas.
+CREATE OR REPLACE FUNCTION pg_temp.c13i_sale(
+  p_n int, p_sale_status text, p_order_statuses text[],
+  p_variant uuid DEFAULT '55555555-0000-0000-0000-000000000003'
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_sale uuid := ('c13b0000-0000-0000-0000-' || lpad(p_n::text, 12, '0'))::uuid;
+  v_line uuid := ('c13c0000-0000-0000-0000-' || lpad(p_n::text, 12, '0'))::uuid;
+  v_status text;
+BEGIN
+  INSERT INTO app.sale_orders (id, tenant_id, channel_id, customer_id, code, status,
+                               subtotal_pyg, total_pyg)
+  VALUES (v_sale, '11111111-1111-1111-1111-111111111111',
+          'bbbbbbbb-0000-0000-0000-000000000001', 'aaaaaaaa-0000-0000-0000-000000000001',
+          'VTA-INV-' || p_n, p_sale_status::app.sale_order_status, 0, 0);
+  INSERT INTO app.sale_order_lines (id, tenant_id, sale_order_id, variant_id, qty, uom,
+                                    unit_price_pyg, line_total_pyg, vat_rate, vat_pyg)
+  VALUES (v_line, '11111111-1111-1111-1111-111111111111', v_sale, p_variant,
+          1, 'ml', 245000, 245000, 'iva_10', app.vat_from_gross(245000, 'iva_10'));
+  FOREACH v_status IN ARRAY p_order_statuses LOOP
+    -- Una orden `done` exige ejecutor, fecha y merma real; las demás nacen como son.
+    INSERT INTO app.decant_work_orders
+      (tenant_id, source_lot_id, target_variant_id, sale_order_id, sale_order_line_id,
+       qty_units, ml_per_unit, ml_expected, waste_expected, status,
+       waste_actual, executed_by, executed_at)
+    VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-000000000002',
+            '55555555-0000-0000-0000-000000000003', v_sale, v_line,
+            1, 10.000, 10.000, 0.200, v_status::app.decant_wo_status,
+            CASE WHEN v_status = 'done' THEN 0.200 END,
+            CASE WHEN v_status = 'done' THEN '22222222-2222-2222-2222-222222222222'::uuid END,
+            CASE WHEN v_status = 'done' THEN now() END);
+  END LOOP;
+  RETURN v_sale;
+END $$;
+
+-- Cuántas filas de la vista tiene una venta, leída como `joda_api` con el contexto de un
+-- actor de `p_role` (o sin contexto si es NULL). Quien llama ya creó al actor.
+CREATE OR REPLACE FUNCTION pg_temp.c13i_rows(p_sale uuid, p_actor int, p_audience text DEFAULT 'staff')
+RETURNS int LANGUAGE plpgsql AS $$
+DECLARE
+  v_rows int;
+BEGIN
+  SET LOCAL ROLE joda_api;
+  PERFORM set_config('app.user_id', ('b1800000-0000-0000-0000-' || lpad(p_actor::text, 12, '0')), true),
+          set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+          set_config('app.audience', p_audience, true),
+          set_config('app.session_id', ('b1850000-0000-0000-0000-' || lpad(p_actor::text, 12, '0')), true);
+  SELECT count(*) INTO v_rows FROM app.v_sales_paid_undelivered WHERE sale_order_id = p_sale;
+  RESET ROLE;
+  RETURN v_rows;
+END $$;
+
+-- 239 ─ La venta cobrada cuya única orden se canceló aparece, con cuántas se cancelaron y
+-- cuál fue la última; y la vista no trae costos (ni el de la línea ni el de la venta).
+SELECT pg_temp.expect_fail_like(239, 'Una venta paid con su única orden cancelada aparece en v_sales_paid_undelivered, sin costos',
+  $$DO $x$
+    DECLARE
+      v_sale uuid;
+      v_row record;
+    BEGIN
+      v_sale := pg_temp.c13i_sale(239, 'paid', ARRAY['cancelled']);
+      PERFORM pg_temp.b18_actor('vendedor', 239);
+      IF pg_temp.c13i_rows(v_sale, 239) <> 1 THEN
+        RAISE EXCEPTION 'FALLO la venta cobrada sin orden activa no aparece';
+      END IF;
+      SELECT * INTO v_row FROM app.v_sales_paid_undelivered WHERE sale_order_id = v_sale;
+      IF v_row.cancelled_orders <> 1 OR v_row.last_cancelled_work_order_id IS NULL
+         OR v_row.sale_order_line_id <> 'c13c0000-0000-0000-0000-000000000239' THEN
+        RAISE EXCEPTION 'FALLO datos de la fila: %', v_row;
+      END IF;
+      IF EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'app' AND table_name = 'v_sales_paid_undelivered'
+                    AND (column_name LIKE '%cogs%' OR column_name LIKE '%cost%')) THEN
+        RAISE EXCEPTION 'FALLO la vista expone un costo';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 240 ─ Control positivo del 239: lo que NO es «cobrada sin entrega» no aparece. Una línea con
+-- su orden activa (pending, in_progress o done), una venta sin cobrar, una cancelada o
+-- anulada, una línea de una variante que no es bajo pedido, y una línea que se replanificó
+-- (una cancelada y otra pendiente) quedan fuera; sin esto una vista que listara todo
+-- pasaría el 239.
+SELECT pg_temp.expect_fail_like(240, 'v_sales_paid_undelivered no lista lo cumplido, lo planificado ni lo que no está cobrado',
+  $$DO $x$
+    DECLARE
+      v_sales uuid[];
+      v_sale uuid;
+      v_listed int := 0;
+    BEGIN
+      v_sales := ARRAY[
+        pg_temp.c13i_sale(2401, 'paid', ARRAY['pending']),
+        pg_temp.c13i_sale(2402, 'paid', ARRAY['in_progress']),
+        pg_temp.c13i_sale(2403, 'paid', ARRAY['done']),
+        pg_temp.c13i_sale(2404, 'paid', ARRAY['cancelled', 'pending']),
+        pg_temp.c13i_sale(2405, 'awaiting_payment', ARRAY['cancelled']),
+        pg_temp.c13i_sale(2406, 'cancelled', ARRAY['cancelled']),
+        pg_temp.c13i_sale(2407, 'refunded', ARRAY['cancelled']),
+        pg_temp.c13i_sale(2408, 'paid', ARRAY[]::text[], '55555555-0000-0000-0000-000000000001')];
+      PERFORM pg_temp.b18_actor('owner', 240);
+      FOREACH v_sale IN ARRAY v_sales LOOP
+        v_listed := v_listed + pg_temp.c13i_rows(v_sale, 240);
+      END LOOP;
+      IF v_listed <> 0 THEN
+        RAISE EXCEPTION 'FALLO la vista lista % ventas que no corresponden', v_listed;
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 241 ─ La vista falla cerrado: sin contexto, con la audiencia `customer` (que no lee las
+-- órdenes y vería TODA línea como «sin orden») o con un rol sin `inventory.decant:plan`,
+-- da cero filas aunque la venta esté en el hueco. El 239 es su control positivo.
+SELECT pg_temp.expect_fail_like(241, 'v_sales_paid_undelivered da cero filas sin contexto, a un cliente o a un rol sin inventory.decant:plan',
+  $$DO $x$
+    DECLARE
+      v_sale uuid;
+      v_sin_contexto int;
+    BEGIN
+      v_sale := pg_temp.c13i_sale(241, 'paid', ARRAY['cancelled']);
+      PERFORM pg_temp.b18_actor('vendedor', 241);
+      PERFORM pg_temp.b18_actor('vendedor', 2411);
+      -- El segundo actor pierde el permiso: un rol propio sin ninguno.
+      INSERT INTO app.roles (id, tenant_id, code, name)
+      VALUES ('c13d0000-0000-0000-0000-000000002411', '11111111-1111-1111-1111-111111111111',
+              'sin-decant-241', 'Sin decant 241');
+      DELETE FROM app.staff_user_roles
+       WHERE staff_user_id = 'b1800000-0000-0000-0000-000000002411';
+      INSERT INTO app.staff_user_roles (staff_user_id, role_id, tenant_id)
+      VALUES ('b1800000-0000-0000-0000-000000002411', 'c13d0000-0000-0000-0000-000000002411',
+              '11111111-1111-1111-1111-111111111111');
+      IF pg_temp.c13i_rows(v_sale, 241) <> 1 THEN
+        RAISE EXCEPTION 'FALLO el control positivo: el vendedor no ve su fila';
+      END IF;
+      IF pg_temp.c13i_rows(v_sale, 241, 'customer') <> 0 THEN
+        RAISE EXCEPTION 'FALLO un cliente ve la vista';
+      END IF;
+      IF pg_temp.c13i_rows(v_sale, 2411) <> 0 THEN
+        RAISE EXCEPTION 'FALLO un rol sin inventory.decant:plan ve la vista';
+      END IF;
+      SELECT count(*) INTO v_sin_contexto FROM app.v_sales_paid_undelivered;
+      IF v_sin_contexto <> 0 THEN
+        RAISE EXCEPTION 'FALLO sin contexto la vista da % filas', v_sin_contexto;
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 242 ─ La vista no admite escritura de `joda_api` (invariante 78 en una vista nueva) y no
+-- cruza tenants: el actor de otro tenant, con el permiso, no ve la fila del tenant 1.
+SELECT pg_temp.expect_fail_like(242, 'v_sales_paid_undelivered: sin escritura para joda_api y sin filas de otro tenant',
+  $$DO $x$
+    DECLARE
+      v_sale uuid;
+      v_other int;
+    BEGIN
+      IF has_table_privilege('joda_api', 'app.v_sales_paid_undelivered', 'INSERT')
+         OR has_table_privilege('joda_api', 'app.v_sales_paid_undelivered', 'UPDATE')
+         OR has_table_privilege('joda_api', 'app.v_sales_paid_undelivered', 'DELETE') THEN
+        RAISE EXCEPTION 'FALLO joda_api puede escribir la vista';
+      END IF;
+      v_sale := pg_temp.c13i_sale(242, 'paid', ARRAY['cancelled']);
+      INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+      VALUES ('c13e0000-0000-0000-0000-000000000242', 'inv-242', 'Inv 242', 'Inv 242');
+      PERFORM app.seed_sales_channels('c13e0000-0000-0000-0000-000000000242');
+      INSERT INTO app.roles (id, tenant_id, code, name)
+      VALUES ('c13d0000-0000-0000-0000-000000000242', 'c13e0000-0000-0000-0000-000000000242',
+              'plan-242', 'Plan 242');
+      INSERT INTO app.role_permissions (role_id, permission_code, tenant_id)
+      VALUES ('c13d0000-0000-0000-0000-000000000242', 'inventory.decant:plan',
+              'c13e0000-0000-0000-0000-000000000242');
+      PERFORM pg_temp.b18_actor('plan-242', 242, 'c13e0000-0000-0000-0000-000000000242');
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000242', true),
+              set_config('app.tenant_id', 'c13e0000-0000-0000-0000-000000000242', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000242', true);
+      SELECT count(*) INTO v_other FROM app.v_sales_paid_undelivered;
+      IF v_other <> 0 THEN
+        RAISE EXCEPTION 'FALLO el actor de otro tenant ve % filas', v_other;
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'

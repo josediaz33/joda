@@ -104,6 +104,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "inventory.decant.list",
       "inventory.decant.plan",
       "inventory.decant.start",
+      "inventory.decant.undeliveredSales",
       "inventory.lot.history",
       "inventory.lot.open",
       "inventory.serial.create",
@@ -176,6 +177,10 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "inventory.decant:execute",
     );
     expect(procedures["inventory.decant.list"]?._def.meta?.permission).toBe("inventory.stock:read");
+    // WP-C13i: las ventas cobradas sin entrega las lee quien planifica y cancela (el vendedor no tiene stock:read).
+    expect(procedures["inventory.decant.undeliveredSales"]?._def.meta?.permission).toBe(
+      "inventory.decant:plan",
+    );
   });
 
   // WP-C12: el alta suelta de una unidad es un ajuste; leer y trazar exigen

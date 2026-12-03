@@ -137,9 +137,10 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C13f](wp/WP-C13f.md)          | Fraccionamiento: consumir un insumo de varios lotes      | C13, A06                 |
 | ☐      | [WP-C13g](wp/WP-C13g.md)          | Seguimiento de la 3.ª revisión cruzada de C13            | C13                      |
 | ☐      | [WP-C13h](wp/WP-C13h.md)          | inventory.decant.list: producto, variante y venta de…    | C13                      |
-| ☐      | [WP-C13i](wp/WP-C13i.md)          | Venta cobrada cuya orden de fraccionamiento se cancela   | C13c                     |
+| ☑      | [WP-C13i](wp/cerrados/WP-C13i.md) | Venta cobrada cuya orden de fraccionamiento se cancela   | C13c                     |
 | ☐      | [WP-C13j](wp/WP-C13j.md)          | Residuo del frasco: evaluarlo al ajustar y al cancelar   | C13e                     |
 | ☐      | [WP-C13k](wp/WP-C13k.md)          | Cascada de órdenes: segunda sonda NOWAIT                 | C13c                     |
+| ☐      | [WP-C13l](wp/WP-C13l.md)          | Avanzar una venta de paid con decants sin cumplir        | C13i                     |
 | ☑      | [WP-C14](wp/cerrados/WP-C14.md)   | Módulo compras: proveedores, órdenes, máquina de estados | C02, A08                 |
 | ☐      | [WP-C15](wp/WP-C15.md)            | Módulo compras: recepciones con prorrateo y generación…  | C14, A05, B11d           |
 | ☑      | [WP-C16](wp/cerrados/WP-C16.md)   | Módulo sourcing: escenarios y comparación                | C14, A05                 |
