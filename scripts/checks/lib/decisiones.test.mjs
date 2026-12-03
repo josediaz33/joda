@@ -47,6 +47,45 @@ describe("decisiones-provisionales: filas completas", () => {
     assert.match(revisarDecisiones(`${texto}\n| C99 | a | b | c |`).join("\n"), /encabezado/);
   });
 
+  it("rechaza una fila incompleta que quedó tras una línea en blanco", () => {
+    const texto = `${tabla(completa)}\n\n| C98 | ¿Qué? | Esto | Aquello |`;
+    const errores = revisarDecisiones(texto);
+    assert.match(errores.join("\n"), /línea 5 \(C98\)/);
+  });
+
+  it("rechaza incluso una fila completa separada de la tabla por una línea en blanco", () => {
+    const errores = revisarDecisiones(`${tabla(completa)}\n\n${completa}`);
+    assert.match(errores.join("\n"), /separada de la tabla/);
+  });
+
+  it("acepta una línea en blanco tras la última fila y texto después", () => {
+    assert.deepEqual(revisarDecisiones(`${tabla(completa)}\n\nOtro párrafo.`), []);
+  });
+
+  it("acepta una fila completa con una barra escapada en una celda", () => {
+    const fila = String.raw`| C99 | ¿Qué? | Opción a \| b | Aquello | Quitar. |`;
+    assert.deepEqual(revisarDecisiones(tabla(fila)), []);
+  });
+
+  for (const marcador of ["-", "—", "–", "TBD", "tbd", "n/a", "N/A", "?"]) {
+    it(`rechaza el marcador de relleno «${marcador}» en cualquier columna`, () => {
+      for (let col = 0; col < 5; col++) {
+        const celdas = ["C99", "¿Qué?", "Esto", "Aquello", "Quitar."];
+        celdas[col] = marcador;
+        const errores = revisarDecisiones(tabla(`| ${celdas.join(" | ")} |`));
+        assert.equal(errores.length, 1, `columna ${col}`);
+        assert.match(errores[0], /marcador de relleno/);
+      }
+    });
+  }
+
+  it("un texto que solo empieza como un marcador no es un marcador", () => {
+    assert.deepEqual(
+      revisarDecisiones(tabla("| C99 | ¿Qué? | Esto | Aquello | No revertible: ya hay datos. |")),
+      [],
+    );
+  });
+
   it("falla si no hay tabla", () => {
     assert.match(revisarDecisiones("# Nada").join("\n"), /no se encontró la tabla/);
   });
