@@ -14,7 +14,7 @@ Origen: revisión de #126 (PR de C20).
 
 (a) Baja 3. El replay de idempotencia de `deposit.refund` (`apps/api/src/modules/sales/depositService.ts`, ~446-448) devuelve el DTO guardado a quien repite la misma clave y el mismo cuerpo, sin volver a verificar `accounting.deposit:write`. Un rol sin ese permiso que conozca la clave recibe la devolución ya hecha. Verificar el permiso antes del replay, o ligar la clave al usuario o al procedimiento; la elección la hace `desarrollo`. Prueba: un rol sin `accounting.deposit:write` que repite la clave recibe el rechazo que corresponda, no el DTO.
 
-(d) Baja 4. Un rol con `sales.order:refund` y sin ningún `accounting.deposit:*` recibe 403 en `deposit.refund`, donde `docs/api-conventions.md` §9.2 pediría 404. **Decisión de José pendiente:** no la toma este WP. Registrada también en la nota (1) de `docs/wp/WP-C20d.md`. Hasta que se decida, el código no cambia.
+(d) ~~Baja 4.~~ **Resuelta por decisión de José (2026-12-02): se acepta el 403.** Un rol con `sales.order:refund` y sin ningún `accounting.deposit:*` recibe 403 en `deposit.refund`. La regla quedó en `docs/api-conventions.md` §9.2 (404 si el rol no tiene NINGÚN permiso de los módulos que el procedimiento exige, 403 si tiene alguno). No hay código que cambiar para (d). **Queda abierta solo la parte (a).**
 
 ## Decisiones y notas
 
