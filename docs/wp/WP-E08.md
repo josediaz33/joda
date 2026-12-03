@@ -1,6 +1,6 @@
 # WP-E08 — Módulo ventas en el admin
 
-**Estado:** ☐ pendiente · **Bloque:** E · **Depende de:** C17–C21, E04 · [Índice](../backlog.md)
+**Estado:** ☐ pendiente · **Bloque:** E · **Depende de:** C17–C21, E04, B11g (para el COGS y el margen) · [Índice](../backlog.md)
 
 ## Paquete
 
@@ -9,3 +9,5 @@ Módulo ventas en el admin
 ## Criterio de aceptación
 
 Venta de mostrador completa
+
+**Compuerta de WP-B11g (2026-12-02):** ninguna pantalla ni procedimiento de este WP lee COGS ni margen hasta que B11g se implemente (tabla propia con RLS y `sales.cogs:read`, solo `owner` y `manager`).

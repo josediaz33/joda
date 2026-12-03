@@ -264,7 +264,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-E08](wp/WP-E08.md)            | Módulo ventas en el admin                                | C17–C21, E04  |
 | ☐      | [WP-E09](wp/WP-E09.md)            | Módulo compras y sourcing en el admin                    | C14–C16, E04  |
 | ☐      | [WP-E10](wp/WP-E10.md)            | Módulo contabilidad y caja en el admin                   | C22, E04      |
-| ☐      | [WP-E11](wp/WP-E11.md)            | Reportes con Recharts                                    | C25, E04      |
+| ☐      | [WP-E11](wp/WP-E11.md)            | Reportes con Recharts                                    | C25,E04,B11g  |
 | ☐      | [WP-E12](wp/WP-E12.md)            | Accesibilidad del admin: foco visible, navegación por…   | E04           |
 | ☐      | [WP-E13](wp/WP-E13.md)            | El admin envía Idempotency-Key en las mutaciones…        | E06, E07      |
 
@@ -275,7 +275,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | Estado | WP                       | Título                                                   | Depende de       |
 | ------ | ------------------------ | -------------------------------------------------------- | ---------------- |
 | ☐      | [WP-F01](wp/WP-F01.md)   | Recuperación a un punto en el tiempo activa y simulacro… | B07              |
-| ☐      | [WP-F02](wp/WP-F02.md)   | Guion de corte con orden, verificaciones y plan de…      | D08, E09         |
+| ☐      | [WP-F02](wp/WP-F02.md)   | Guion de corte con orden, verificaciones y plan de…      | D08, E09, B11g   |
 | ☐      | [WP-F00](wp/WP-F00.md)   | Gestión de secretos de producción                        | F01              |
 | ☐      | [WP-F00b](wp/WP-F00b.md) | Provisionar el proyecto de Supabase                      | decisión de José |
 | ☐      | [WP-F03](wp/WP-F03.md)   | Ejecución del corte                                      | F01, F02         |

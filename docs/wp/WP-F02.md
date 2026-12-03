@@ -1,6 +1,6 @@
 # WP-F02 — Guion de corte con orden, verificaciones y plan de…
 
-**Estado:** ☐ pendiente · **Bloque:** F · **Depende de:** D08, E09 · [Índice](../backlog.md)
+**Estado:** ☐ pendiente · **Bloque:** F · **Depende de:** D08, E09, B11g · [Índice](../backlog.md)
 
 ## Paquete
 
@@ -13,3 +13,5 @@ Ensayado en staging con datos reales anonimizados; configurar y comprobar el ree
 **Nota de WP-C21 (`0043`):** el índice único parcial y la FK compuesta que agrega sobre `inventory_movements` no se crean con `CONCURRENTLY` y bloquean las escrituras del ledger mientras se construyen; en producción el guion de corte los aplica antes de la carga masiva o fuera de la transacción de la migración (WP-C21e).
 
 **Nota de WP-B20 (`0047`):** antes de la carga masiva y otra vez después, correr `pnpm --filter @joda/db db:check:serials` (`packages/db/checks/serialized_units_variant_coherence.sql`) con la conexión del dueño del esquema: lista las variantes apagadas con unidades serializadas, tiene que dar cero filas y, si no, se corrige a mano antes de seguir (los triggers de 0047 solo vigilan lo nuevo). El ETL y la recepción dejan la variante serializada antes de insertar su primera unidad. El apagado de `is_serialized` asume READ COMMITTED: el ETL y psql no abren transacciones REPEATABLE READ ni SERIALIZABLE sobre `product_variants` y `serialized_units`.
+
+**Nota de WP-B11g (2026-12-02):** B11g (COGS en tabla propia con RLS y permiso `sales.cogs:read`, solo `owner` y `manager`) tiene que estar implementado antes del corte. El guion verifica que el permiso exista y que solo `owner` y `manager` lo tengan en cada tenant, después de `pnpm db:seed` y `seed_roles`.
