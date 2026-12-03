@@ -9,6 +9,7 @@ import type {
   ExecuteDecantOutput,
   ListDecantOrdersInput,
   ListDecantOrdersOutput,
+  ListUndeliveredDecantSalesOutput,
   PlanDecantInput,
   PlanDecantOutput,
   StartDecantInput,
@@ -54,7 +55,11 @@ import * as inventoryRepo from "../inventory/repository.js";
 import { toAdminMovement } from "../inventory/mappers.js";
 import * as reservationsRepo from "../reservations/repository.js";
 import { DECANT_WORK_ORDER_REFERENCE, releaseReservationsOf } from "../reservations/service.js";
-import { toAdminDecantWorkOrder, toDecantQueueGroups } from "./mappers.js";
+import {
+  toAdminDecantWorkOrder,
+  toAdminUndeliveredDecantSale,
+  toDecantQueueGroups,
+} from "./mappers.js";
 import * as repo from "./repository.js";
 
 // Fraccionamiento — WP-C13, RF-FRA-01…06, RN-FRA-01…07, RN-EST-03, ADR-010.
@@ -867,6 +872,12 @@ export async function cancelLockedWorkOrders(
      * de las órdenes ya en la mano, rompe el orden y se interbloquea contra otra cancelación.
      */
     readonly alsoLockVariantIds?: readonly string[];
+    /**
+     * El estado del pedido de la orden (leído con su fila tomada) cuando se cancela UNA orden a
+     * mano: queda en la auditoría, porque cancelar la de una venta `paid` deja la línea sin
+     * cumplir (WP-C13i). Sin él (cancelar la venta), no se anota.
+     */
+    readonly saleOrderStatus?: string | null;
   },
 ): Promise<CancelledWorkOrder[]> {
   for (const order of orders) {
@@ -922,6 +933,7 @@ export async function cancelLockedWorkOrders(
         cause: options.cause,
         saleOrderId: order.sale_order_id,
         saleOrderLineId: order.sale_order_line_id,
+        ...(options.saleOrderStatus != null && { saleOrderStatus: options.saleOrderStatus }),
         reservationsReleased,
       },
       ip: options.meta.ip,
@@ -965,7 +977,8 @@ export async function cancelWorkOrder(
       session.tenantId,
       input.workOrderId,
     );
-    if (saleOrderId !== null) await repo.lockSaleOrder(tx, session.tenantId, saleOrderId);
+    const saleOrderStatus =
+      saleOrderId === null ? null : await repo.lockSaleOrder(tx, session.tenantId, saleOrderId);
 
     const order = await repo.findWorkOrderForUpdate(tx, input.workOrderId);
     if (!order) throw toTRPCError(NOT_FOUND_ERROR);
@@ -974,6 +987,7 @@ export async function cancelWorkOrder(
     const [cancelled] = await cancelLockedWorkOrders(tx, session, [order], deps, {
       reason: input.reason,
       cause: "manual",
+      saleOrderStatus,
       meta: {
         ip: ctx.req.ip,
         userAgent: ctx.req.headers["user-agent"] ?? null,
@@ -1508,6 +1522,29 @@ export async function listDecantOrders(
   const session = requireStaffContext(ctx);
   return withTenantTx(db, session, async (tx) => ({
     groups: toDecantQueueGroups(await repo.listQueueOrders(tx, input.status)),
+  }));
+}
+
+// ---------------------------------------------------------------------
+// Ventas cobradas sin entrega — WP-C13i (RN-EST-03, RN-FRA-03).
+// ---------------------------------------------------------------------
+/**
+ * Las líneas de decant bajo pedido de una venta `paid` que quedaron sin orden activa: lo
+ * que queda tras cancelar la orden de una venta cobrada (decisión de José, 2026-12-02), hasta
+ * que la línea se replanifique (`inventory.decant.plan`) o la venta se anule
+ * (`sales.order.refund`). Solo lee y no bloquea nada. La vista (0048) filtra por tenant, por
+ * `inventory.decant:plan` y por el estado `paid`, y no trae costos: el vendedor, que planifica
+ * y no tiene `inventory.stock:read`, la puede leer.
+ */
+export async function listUndeliveredDecantSales(
+  db: PrismaClient,
+  ctx: RequestContext,
+): Promise<ListUndeliveredDecantSalesOutput> {
+  const session = requireStaffContext(ctx);
+  return withTenantTx(db, session, async (tx) => ({
+    lines: (await repo.listUndeliveredDecantSales(tx, session.tenantId)).map(
+      toAdminUndeliveredDecantSale,
+    ),
   }));
 }
 

@@ -1561,6 +1561,23 @@ view v_catalog_variants {
   @@schema("public")
 }
 
+view v_sales_paid_undelivered {
+  tenant_id                    String?  @db.Uuid
+  sale_order_id                String?  @db.Uuid
+  sale_code                    String?
+  sale_order_line_id           String?  @db.Uuid
+  line_position                Int?
+  variant_id                   String?  @db.Uuid
+  sku                          String?  @db.Citext
+  product_name                 String?
+  qty                          Decimal? @db.Decimal(14, 3)
+  uom                          uom?
+  cancelled_orders             Int?
+  last_cancelled_work_order_id String?  @db.Uuid
+
+  @@schema("app")
+}
+
 enum account_type {
   asset
   liability

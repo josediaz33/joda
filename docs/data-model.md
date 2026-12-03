@@ -429,14 +429,15 @@ RN-SER-02 la imponía el servicio (`updateVariant` y el alta de unidades, WP-C08
 
 ## 5. Vistas
 
-| Vista                       | Propósito                                                       | Consumidor                   |
-| --------------------------- | --------------------------------------------------------------- | ---------------------------- |
-| `app.v_stock_available`     | `saldo − reservas vivas` por variante                           | API, backoffice              |
-| `app.v_balance_drift`       | Proyección contra suma del libro. **Debe devolver cero filas.** | Job nocturno, alertas        |
-| `app.v_decant_yield`        | Merma real contra esperada por producto                         | Reportes                     |
-| `app.v_trial_balance`       | Balance de sumas y saldos por período                           | Contabilidad                 |
-| `public.v_catalog_products` | Catálogo publicado, sin costos ni proveedores                   | Storefront (`joda_readonly`) |
-| `public.v_catalog_variants` | Variantes publicadas con disponibilidad **booleana**            | Storefront (`joda_readonly`) |
+| Vista                          | Propósito                                                                    | Consumidor                   |
+| ------------------------------ | ---------------------------------------------------------------------------- | ---------------------------- |
+| `app.v_stock_available`        | `saldo − reservas vivas` por variante                                        | API, backoffice              |
+| `app.v_balance_drift`          | Proyección contra suma del libro. **Debe devolver cero filas.**              | Job nocturno, alertas        |
+| `app.v_decant_yield`           | Merma real contra esperada por producto                                      | Reportes                     |
+| `app.v_trial_balance`          | Balance de sumas y saldos por período                                        | Contabilidad                 |
+| `app.v_sales_paid_undelivered` | Ventas `paid` con una línea de decant bajo pedido sin orden activa (WP-C13i) | API, backoffice              |
+| `public.v_catalog_products`    | Catálogo publicado, sin costos ni proveedores                                | Storefront (`joda_readonly`) |
+| `public.v_catalog_variants`    | Variantes publicadas con disponibilidad **booleana**                         | Storefront (`joda_readonly`) |
 
 Las vistas públicas son el contrato con el storefront. **El storefront nunca lee tablas base.** Si leyera, el esquema interno se volvería API pública y no se podría refactorizar nada.
 
@@ -445,6 +446,7 @@ Las vistas públicas son el contrato con el storefront. **El storefront nunca le
 - `v_trial_balance`, `v_balance_drift` y `v_decant_yield` son `security_invoker`: RLS se evalúa como en una consulta directa. Sin tenant, cero filas. `v_trial_balance` además exige `accounting.journal:read`, y `v_balance_drift` exige `inventory.stock:read`.
 - **`v_balance_drift` vacía no significa "sin deriva"** para quien no ve los lotes. El chequeo de deriva corre con el rol de migraciones/CI, o con tenant y `inventory.stock:read`, y en ese caso verificando que ve lotes.
 - `v_trial_balance` cuenta los asientos `posted` y `reversed`: una reversión compensa a su original (RN-CTB-06). La compensación vale en el total. Por período, cada asiento queda en el suyo: si la reversión cae en un período posterior, el original sigue en su período (un período cerrado no se reescribe) y la reversión impacta en el propio (invariante 65).
+- `v_sales_paid_undelivered` (WP-C13i, `0048`) es `security_invoker`, exige `inventory.decant:plan` dentro de la vista (sin él o sin contexto, cero filas: `decant_work_orders` solo la lee el personal, y sin la compuerta un cliente vería toda línea como «sin orden») y no trae costos, importes, cliente ni fecha de cobro (el `deposito` no tiene `sales.order:read`).
 - `public.v_catalog_*` corren como su dueño a propósito, para que `joda_readonly` vea el catálogo publicado.
 - `v_stock_available` es `security_invoker` desde WP-B12b (`0022_stock_available_invoker.sql`): exige solo tenant, así que el vendedor la ve y otro tenant no. `v_catalog_variants` ya no la lee: calcula `saldo − reservas vivas` desde `inventory_balances` y `stock_reservations` dentro de la propia vista, que sigue corriendo como su dueño. No se la leyó a través de una vista interna porque esa vista también correría como su dueño y el `ALTER DEFAULT PRIVILEGES` de 0010 se la concedería a `joda_api`. La fórmula queda escrita dos veces, y el invariante 66 verifica que las dos coincidan.
 
@@ -456,20 +458,21 @@ Las vistas públicas son el contrato con el storefront. **El storefront nunca le
 
 Más allá de las claves primarias y foráneas:
 
-| Índice                           | Sobre                                                                                 | Para qué                        |
-| -------------------------------- | ------------------------------------------------------------------------------------- | ------------------------------- |
-| `products_facets_gin`            | `products.facets` (GIN, `jsonb_path_ops`)                                             | Filtros del storefront          |
-| `products_search_gin`            | `products.search_vector` (GIN)                                                        | Búsqueda de texto               |
-| `lots_variant_fifo`              | `(tenant_id, variant_id, received_at)` parcial                                        | Selección FIFO                  |
-| `lots_variant_fefo`              | `(tenant_id, variant_id, expiry_at)` parcial                                          | Selección FEFO                  |
-| `mov_lot_time`                   | `(lot_id, occurred_at, id)`                                                           | Historial de lote               |
-| `reservations_live`              | `(tenant_id, variant_id)` parcial `WHERE released_at IS NULL`                         | Cálculo de disponible           |
-| `reservations_expiry`            | `(expires_at)` parcial                                                                | Job de liberación               |
-| `reservations_lot_live`          | `(lot_id)` parcial `WHERE released_at IS NULL`                                        | Apertura y plan (0041)          |
-| `reservations_reference_live`    | `(reference_type, reference_id)` parcial `WHERE released_at IS NULL`                  | Soltar las de un origen (0041)  |
-| `product_categories_one_primary` | `(product_id)` único parcial `WHERE is_primary`                                       | Invariante de breadcrumb        |
-| `decant_wo_one_active_per_line`  | `decant_work_orders (sale_order_line_id)` único parcial `WHERE status <> 'cancelled'` | Una orden activa por línea (H3) |
-| `unposted_open`                  | `(tenant_id, occurred_at)` parcial `WHERE resolved_at IS NULL`                        | Bandeja de eventos              |
+| Índice                           | Sobre                                                                                               | Para qué                        |
+| -------------------------------- | --------------------------------------------------------------------------------------------------- | ------------------------------- |
+| `products_facets_gin`            | `products.facets` (GIN, `jsonb_path_ops`)                                                           | Filtros del storefront          |
+| `products_search_gin`            | `products.search_vector` (GIN)                                                                      | Búsqueda de texto               |
+| `lots_variant_fifo`              | `(tenant_id, variant_id, received_at)` parcial                                                      | Selección FIFO                  |
+| `lots_variant_fefo`              | `(tenant_id, variant_id, expiry_at)` parcial                                                        | Selección FEFO                  |
+| `mov_lot_time`                   | `(lot_id, occurred_at, id)`                                                                         | Historial de lote               |
+| `reservations_live`              | `(tenant_id, variant_id)` parcial `WHERE released_at IS NULL`                                       | Cálculo de disponible           |
+| `reservations_expiry`            | `(expires_at)` parcial                                                                              | Job de liberación               |
+| `reservations_lot_live`          | `(lot_id)` parcial `WHERE released_at IS NULL`                                                      | Apertura y plan (0041)          |
+| `reservations_reference_live`    | `(reference_type, reference_id)` parcial `WHERE released_at IS NULL`                                | Soltar las de un origen (0041)  |
+| `product_categories_one_primary` | `(product_id)` único parcial `WHERE is_primary`                                                     | Invariante de breadcrumb        |
+| `decant_wo_one_active_per_line`  | `decant_work_orders (sale_order_line_id)` único parcial `WHERE status <> 'cancelled'`               | Una orden activa por línea (H3) |
+| `decant_wo_by_line`              | `decant_work_orders (tenant_id, sale_order_line_id)` parcial `WHERE sale_order_line_id IS NOT NULL` | Canceladas de una línea (0048)  |
+| `unposted_open`                  | `(tenant_id, occurred_at)` parcial `WHERE resolved_at IS NULL`                                      | Bandeja de eventos              |
 
 Los índices parciales importan: `lots_variant_fifo` solo cubre lotes con estado utilizable, así que no crece con el histórico agotado.
 

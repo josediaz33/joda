@@ -540,3 +540,42 @@ export async function markBulkLotDepleted(tx: TenantTx, lotId: string): Promise<
   });
   return updated.count === 1;
 }
+
+// ---------------------------------------------------------------------
+// Ventas cobradas sin entrega (WP-C13i, RN-EST-03, RN-FRA-03).
+// ---------------------------------------------------------------------
+export interface UndeliveredDecantSaleRow {
+  readonly sale_order_id: string;
+  readonly sale_code: string;
+  readonly sale_order_line_id: string;
+  readonly variant_id: string;
+  readonly sku: string;
+  readonly product_name: string | null;
+  readonly qty: string;
+  readonly uom: "unit" | "ml";
+  readonly cancelled_orders: number;
+  readonly last_cancelled_work_order_id: string | null;
+}
+
+/**
+ * Las líneas de decant bajo pedido de una venta `paid` sin una orden activa
+ * (`app.v_sales_paid_undelivered`, 0048). La vista corre con los permisos de quien consulta
+ * y exige `inventory.decant:plan` por dentro: sin él o sin contexto, cero filas. Sin costos.
+ * La venta más antigua primero: el código (`VTA-AAAA-NNNN`) es correlativo (año, y número como
+ * ENTERO: `10000` va después de `9999`), así que ordena por antigüedad sin exponer la fecha de la
+ * venta, que el depósito no ve (revisión de #137). Es el orden de CREACIÓN del borrador (el código se asigna al crear), no el de cobro. Un código de otro formato va al final.
+ */
+export async function listUndeliveredDecantSales(
+  tx: TenantTx,
+  tenantId: string,
+): Promise<UndeliveredDecantSaleRow[]> {
+  return tx.$queryRaw<UndeliveredDecantSaleRow[]>`
+    SELECT v.sale_order_id, v.sale_code, v.sale_order_line_id,
+           v.variant_id, v.sku::text AS sku, v.product_name, trim_scale(v.qty)::text AS qty,
+           v.uom::text AS uom, v.cancelled_orders, v.last_cancelled_work_order_id
+      FROM app.v_sales_paid_undelivered v
+     WHERE v.tenant_id = ${tenantId}::uuid
+     ORDER BY substring(v.sale_code from '^VTA-([0-9]{4})-') ASC NULLS LAST,
+              NULLIF(substring(v.sale_code from '-([0-9]{1,9})$'), '')::bigint ASC NULLS LAST,
+              v.sale_code ASC, v.line_position ASC, v.sale_order_line_id ASC`;
+}

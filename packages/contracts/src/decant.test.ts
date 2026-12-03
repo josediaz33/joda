@@ -3,12 +3,15 @@ import {
   executeDecantInput,
   adminDecantAvailabilitySchema,
   adminDecantWorkOrderSchema,
+  adminUndeliveredDecantSaleSchema,
   cancelDecantInput,
   cancelDecantOutput,
   decantAvailabilityInput,
   decantBomLineSchema,
   executeDecantOutput,
   listDecantOrdersInput,
+  listUndeliveredDecantSalesInput,
+  listUndeliveredDecantSalesOutput,
   planDecantInput,
   planDecantOutput,
   publicDecantAvailabilitySchema,
@@ -342,5 +345,49 @@ describe("RN-FRA-06 · disponibilidad bajo pedido: el esquema público es solo e
     ).not.toThrow();
     expect(() => adminDecantAvailabilitySchema.parse({ ...output, unitCostPyg: "1" })).toThrow();
     expect(() => adminDecantAvailabilitySchema.parse({ ...output, availableUnits: 1.5 })).toThrow();
+  });
+});
+
+describe("RN-EST-03 / RN-FRA-03 · ventas cobradas sin entrega: esquema del personal sin costos (WP-C13i)", () => {
+  const FORBIDDEN = ["cogs", "cost", "landed", "supplier", "margin", "fxrate"];
+  const normalized = (shape: Record<string, unknown>) =>
+    Object.keys(shape).map((key) => key.toLowerCase().replaceAll("_", ""));
+  const line = {
+    saleOrderId: SALE_ID,
+    saleCode: "VTA-2026-0001",
+    saleOrderLineId: SALE_LINE_ID,
+    variantId: VARIANT_ID,
+    sku: "LAY-DEC-10",
+    productName: "Layton",
+    qty: "1",
+    uom: "ml",
+    cancelledOrders: 1,
+    lastCancelledWorkOrderId: ORDER_ID,
+  };
+
+  it("adminUndeliveredDecantSaleSchema no tiene ninguna clave prohibida", () => {
+    expect(
+      normalized(adminUndeliveredDecantSaleSchema.shape).filter((key) =>
+        FORBIDDEN.some((word) => key.includes(word)),
+      ),
+    ).toEqual([]);
+  });
+
+  it("la consulta no recibe nada y es estricta", () => {
+    expect(() => listUndeliveredDecantSalesInput.parse({})).not.toThrow();
+    expect(() => listUndeliveredDecantSalesInput.parse({ tenantId: SALE_ID })).toThrow();
+  });
+
+  it("acepta la línea y rechaza una clave de costo, de cliente, de importe o de fecha de cobro: no son del depósito", () => {
+    expect(() => listUndeliveredDecantSalesOutput.parse({ lines: [line] })).not.toThrow();
+    expect(() => listUndeliveredDecantSalesOutput.parse({ lines: [] })).not.toThrow();
+    expect(() =>
+      listUndeliveredDecantSalesOutput.parse({ lines: [{ ...line, cogsPyg: "1" }] }),
+    ).toThrow();
+    for (const extra of [{ customerId: null }, { lineTotalPyg: "245000" }, { confirmedAt: null }]) {
+      expect(() =>
+        listUndeliveredDecantSalesOutput.parse({ lines: [{ ...line, ...extra }] }),
+      ).toThrow();
+    }
   });
 });

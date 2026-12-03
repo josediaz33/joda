@@ -8,6 +8,8 @@ import {
   executeDecantOutput,
   listDecantOrdersInput,
   listDecantOrdersOutput,
+  listUndeliveredDecantSalesInput,
+  listUndeliveredDecantSalesOutput,
   planDecantInput,
   planDecantOutput,
   startDecantInput,
@@ -100,6 +102,15 @@ export function createDecantRouter(db: PrismaClient | null, deps: DecantServiceD
       .input(decantAvailabilityInput)
       .output(adminDecantAvailabilitySchema)
       .query(({ ctx, input }) => decantService.getDecantAvailability(requireDb(db), ctx, input)),
+    // Las ventas cobradas cuya línea de decant quedó sin orden activa (WP-C13i, decisión de José,
+    // 2026-12-02): lo que hay que replanificar o reembolsar tras cancelar la orden de una venta
+    // `paid`. El mismo permiso que planificar y cancelar: es de quien tiene que actuar sobre
+    // ellas, y la respuesta no trae costos.
+    undeliveredSales: staffProcedure
+      .meta(PLAN)
+      .input(listUndeliveredDecantSalesInput)
+      .output(listUndeliveredDecantSalesOutput)
+      .query(({ ctx }) => decantService.listUndeliveredDecantSales(requireDb(db), ctx)),
     list: staffProcedure
       .meta(READ)
       .input(listDecantOrdersInput)

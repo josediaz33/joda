@@ -3399,6 +3399,293 @@ describe(
     });
 
     // -------------------------------------------------------------------
+    describe("RN-EST-03 · cancelar la orden de una venta cobrada: se permite, y la venta aparece como «cobrada sin entrega» hasta replanificar o reembolsar (WP-C13i, decisión de José 2026-12-02)", () => {
+      const UNDELIVERED = "inventory.decant.undeliveredSales";
+
+      /** Una venta `paid` con su orden planificada (y iniciada) y el granel y los insumos sembrados. */
+      async function paidSaleWithOrder(started = true) {
+        const scenario = await createScenario();
+        const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
+          qty: 114.65,
+          unitCostPyg: 11_972,
+        });
+        await seedSupplies(scenario);
+        const planned = await planOk(scenario);
+        if (started) await startOk(planned.order.id);
+        return {
+          scenario,
+          bulkLotId,
+          orderId: planned.order.id,
+          lineId: planned.order.saleOrderLineId as string,
+        };
+      }
+
+      function cancelPaidOrder(workOrderId: string, sessionCookie = cookie) {
+        return mutateAs(sessionCookie, "inventory.decant.cancel", {
+          workOrderId,
+          reason: "El cliente cambió de variante",
+        });
+      }
+
+      /** Las líneas de la vista de ESTA venta, leídas por la API con la cookie dada. */
+      async function undeliveredOf(saleOrderId: string, sessionCookie = cookie) {
+        const response = await callAs(sessionCookie, UNDELIVERED, {});
+        expect(response.statusCode).toBe(200);
+        const lines = response.json().result.data.lines as {
+          saleOrderId: string;
+          [key: string]: unknown;
+        }[];
+        return lines.filter((line) => line.saleOrderId === saleOrderId);
+      }
+
+      async function saleStatusOf(saleOrderId: string): Promise<string> {
+        const result = await testDb.superuserClient.query(
+          `SELECT status::text AS status FROM app.sale_orders WHERE id = $1`,
+          [saleOrderId],
+        );
+        return result.rows[0].status;
+      }
+
+      async function orderStatusOf(orderId: string): Promise<string> {
+        const result = await testDb.superuserClient.query(
+          `SELECT status::text AS status FROM app.decant_work_orders WHERE id = $1`,
+          [orderId],
+        );
+        return result.rows[0].status;
+      }
+
+      async function liveReservations(orderId: string): Promise<number> {
+        const result = await testDb.superuserClient.query(
+          `SELECT count(*)::int AS n FROM app.stock_reservations
+            WHERE reference_id = $1 AND released_at IS NULL`,
+          [orderId],
+        );
+        return result.rows[0].n;
+      }
+
+      it.each([
+        ["pendiente", false],
+        ["en curso", true],
+      ])(
+        "cancelar la orden %s de una venta paid es 200 con el mismo permiso: suelta las reservas, la venta sigue paid, no hay movimientos ni deriva, y el estado de la venta queda en la auditoría",
+        async (_label, started) => {
+          const { scenario, bulkLotId, orderId } = await paidSaleWithOrder(started);
+
+          const response = await cancelPaidOrder(orderId);
+
+          expect(response.statusCode).toBe(200);
+          expect(response.json().result.data.order.status).toBe("cancelled");
+          expect(response.json().result.data.reservationsReleased).toBe(4);
+          expect(await orderStatusOf(orderId)).toBe("cancelled");
+          expect(await saleStatusOf(scenario.saleOrderId)).toBe("paid");
+          expect(await liveReservations(orderId)).toBe(0);
+          expect(await movementsOfOrder(orderId)).toEqual([]);
+          expect(await onHand(bulkLotId)).toBe("114.650");
+          expect(await driftRows()).toBe(0);
+          const audit = await testDb.superuserClient.query(
+            `SELECT after FROM app.audit_log WHERE action = 'inventory.decant.cancel' AND entity_id = $1`,
+            [orderId],
+          );
+          expect(audit.rows[0].after).toMatchObject({ cause: "manual", saleOrderStatus: "paid" });
+        },
+      );
+
+      it("la venta cancelada aparece en la consulta con su línea, cuántas órdenes se cancelaron y cuál fue la última; y sin ninguna clave de costo", async () => {
+        const { scenario, orderId, lineId } = await paidSaleWithOrder();
+        expect(await undeliveredOf(scenario.saleOrderId)).toEqual([]);
+
+        await cancelPaidOrder(orderId);
+
+        const response = await callAs(cookie, UNDELIVERED, {});
+        const lines = (response.json().result.data.lines as { saleOrderId: string }[]).filter(
+          (line) => line.saleOrderId === scenario.saleOrderId,
+        );
+        expect(lines).toEqual([
+          {
+            saleOrderId: scenario.saleOrderId,
+            saleCode: expect.stringMatching(/^VTA-C13-/),
+            saleOrderLineId: lineId,
+            variantId: scenario.decantVariantId,
+            sku: expect.stringMatching(/^DECANT-10-/),
+            productName: "Layton",
+            qty: "1",
+            uom: "ml",
+            cancelledOrders: 1,
+            lastCancelledWorkOrderId: orderId,
+          },
+        ]);
+        // Ni costos ni datos de la venta que el depósito no ve (revisión de #137, M-1).
+        expect(response.body.toLowerCase()).not.toMatch(
+          /cogs|cost|landed|supplier|margin|customer|confirmed|total|price/,
+        );
+      });
+
+      it("replanificar la línea (otra orden) la saca de la vista, y la MISMA línea se ejecuta con el pedido paid; con otra cancelación vuelve a aparecer (cuenta 2)", async () => {
+        const { scenario, bulkLotId, orderId, lineId } = await paidSaleWithOrder();
+        await cancelPaidOrder(orderId);
+        expect(await undeliveredOf(scenario.saleOrderId)).toHaveLength(1);
+
+        const replanned = await planOk(scenario, { saleOrderLineId: lineId });
+        expect(replanned.order.id).not.toBe(orderId);
+        expect(await undeliveredOf(scenario.saleOrderId)).toEqual([]);
+
+        await cancelPaidOrder(replanned.order.id);
+        const again = await undeliveredOf(scenario.saleOrderId);
+        expect(again).toHaveLength(1);
+        expect(again[0]).toMatchObject({
+          cancelledOrders: 2,
+          lastCancelledWorkOrderId: replanned.order.id,
+        });
+
+        const third = await planOk(scenario, { saleOrderLineId: lineId });
+        await startOk(third.order.id);
+        const executed = await execute(third.order.id, 0.35);
+        expect(executed.statusCode).toBe(200);
+        expect(await undeliveredOf(scenario.saleOrderId)).toEqual([]);
+        expect(await onHand(bulkLotId)).toBe("104.300");
+        expect(await driftRows()).toBe(0);
+      });
+
+      it("una orden `done` no se cancela aunque la venta esté paid (409) y su línea no aparece: está cumplida", async () => {
+        const { scenario, orderId } = await paidSaleWithOrder();
+        expect((await execute(orderId, 0.35)).statusCode).toBe(200);
+
+        const response = await cancelPaidOrder(orderId);
+
+        expect(response.statusCode).toBe(409);
+        expect(errorCode(response)).toBe("CONFLICT_INVALID_TRANSITION");
+        expect(await undeliveredOf(scenario.saleOrderId)).toEqual([]);
+      });
+
+      it("la salida por reembolso: cuando la venta deja de estar paid, su línea sale de la vista", async () => {
+        const { scenario, orderId } = await paidSaleWithOrder();
+        await cancelPaidOrder(orderId);
+        expect(await undeliveredOf(scenario.saleOrderId)).toHaveLength(1);
+
+        await setSaleStatus(scenario.saleOrderId, "refunded");
+
+        expect(await undeliveredOf(scenario.saleOrderId)).toEqual([]);
+      });
+
+      it("una venta sin cobrar que cancela su orden NO aparece: la vista es de las cobradas", async () => {
+        const scenario = await createScenario();
+        await seedBulkLot(scenario.bulkVariantId, { qty: 114.65, unitCostPyg: 11_972 });
+        await seedSupplies(scenario);
+        await setSaleStatus(scenario.saleOrderId, "awaiting_payment");
+        const planned = await planOk(scenario);
+
+        expect((await cancelPaidOrder(planned.order.id)).statusCode).toBe(200);
+
+        expect(await undeliveredOf(scenario.saleOrderId)).toEqual([]);
+      });
+
+      it("el vendedor (con inventory.decant:plan, sin inventory.stock:read) cancela y lee la vista; quien solo ejecuta recibe 403; el dueño de otro tenant no ve la venta", async () => {
+        const { scenario, orderId } = await paidSaleWithOrder();
+        const vendedor = await loginAs(STAFF_VENDEDOR_EMAIL);
+        const onlyExecute = await loginAs(STAFF_SOLO_DECANT_EMAIL);
+        const foreignOwner = await loginAs(STAFF_OTHER_OWNER_EMAIL);
+
+        expect((await cancelPaidOrder(orderId, vendedor)).statusCode).toBe(200);
+
+        expect(await undeliveredOf(scenario.saleOrderId, vendedor)).toHaveLength(1);
+        expect((await callAs(onlyExecute, UNDELIVERED, {})).statusCode).toBe(403);
+        expect(await undeliveredOf(scenario.saleOrderId, foreignOwner)).toEqual([]);
+      });
+
+      it("el depósito (inventory.decant:plan y NO sales.order:read) lee la vista: fija QUÉ permiso la pide, y no recibe cliente, fecha de cobro ni importes", async () => {
+        const { scenario, orderId } = await paidSaleWithOrder();
+        await cancelPaidOrder(orderId);
+        const deposito = await loginAs(STAFF_DEPOSITO_EMAIL);
+
+        const response = await callAs(deposito, UNDELIVERED, {});
+
+        expect(response.statusCode).toBe(200);
+        const mine = (response.json().result.data.lines as { saleOrderId: string }[]).filter(
+          (line) => line.saleOrderId === scenario.saleOrderId,
+        );
+        expect(mine).toHaveLength(1);
+        expect(Object.keys(mine[0] ?? {}).sort()).toEqual([
+          "cancelledOrders",
+          "lastCancelledWorkOrderId",
+          "productName",
+          "qty",
+          "saleCode",
+          "saleOrderId",
+          "saleOrderLineId",
+          "sku",
+          "uom",
+          "variantId",
+        ]);
+      });
+
+      it("ordena la venta más antigua primero por su código (año y número ENTERO: 10000 va después de 9999) y la última orden cancelada es la de fecha de creación más reciente, no la de id mayor", async () => {
+        const codes = ["VTA-2090-10000", "VTA-2089-0005", "VTA-2090-9999"];
+        const sales: string[] = [];
+        for (const code of codes) {
+          const { scenario, orderId } = await paidSaleWithOrder();
+          await testDb.superuserClient.query(`UPDATE app.sale_orders SET code = $2 WHERE id = $1`, [
+            scenario.saleOrderId,
+            code,
+          ]);
+          await cancelPaidOrder(orderId);
+          sales.push(scenario.saleOrderId);
+        }
+
+        const response = await callAs(cookie, UNDELIVERED, {});
+        const listed = (
+          response.json().result.data.lines as { saleOrderId: string; saleCode: string }[]
+        ).filter((line) => sales.includes(line.saleOrderId));
+        expect(listed.map((line) => line.saleCode)).toEqual([
+          "VTA-2089-0005",
+          "VTA-2090-9999",
+          "VTA-2090-10000",
+        ]);
+
+        // Dos canceladas de una línea: la última es la creada después, aunque el id no lo diga.
+        const { scenario, orderId, lineId } = await paidSaleWithOrder();
+        await cancelPaidOrder(orderId);
+        const second = await planOk(scenario, { saleOrderLineId: lineId });
+        await cancelPaidOrder(second.order.id);
+        await testDb.superuserClient.query(
+          `UPDATE app.decant_work_orders SET created_at = CASE id WHEN $1 THEN '2099-01-01T00:00:00Z'::timestamptz ELSE '2099-01-02T00:00:00Z'::timestamptz END
+            WHERE id IN ($1, $2)`,
+          [second.order.id, orderId],
+        );
+        const [line] = await undeliveredOf(scenario.saleOrderId);
+        expect(line).toMatchObject({ cancelledOrders: 2, lastCancelledWorkOrderId: orderId });
+      });
+
+      it("la consulta es estricta: un campo de más es 400", async () => {
+        const response = await callAs(cookie, UNDELIVERED, { tenantId: TENANT_ID });
+        expect(response.statusCode).toBe(400);
+      });
+
+      it("carrera real: cancelar la orden de una venta paid y ejecutarla a la vez → gana una sola; el ledger, las reservas y la vista quedan coherentes", async () => {
+        const { scenario, orderId, bulkLotId } = await paidSaleWithOrder();
+
+        const [executed, cancelled] = await Promise.all([
+          execute(orderId, 0.35),
+          cancelPaidOrder(orderId),
+        ]);
+
+        expect([executed.statusCode, cancelled.statusCode].sort()).toEqual([200, 409]);
+        const listed = await undeliveredOf(scenario.saleOrderId);
+        if (executed.statusCode === 200) {
+          expect(await orderStatusOf(orderId)).toBe("done");
+          expect(listed).toEqual([]);
+          expect(await onHand(bulkLotId)).toBe("104.300");
+        } else {
+          expect(await orderStatusOf(orderId)).toBe("cancelled");
+          expect(listed).toHaveLength(1);
+          expect(await movementsOfOrder(orderId)).toEqual([]);
+          expect(await onHand(bulkLotId)).toBe("114.650");
+        }
+        expect(await liveReservations(orderId)).toBe(0);
+        expect(await driftRows()).toBe(0);
+      });
+    });
+
+    // -------------------------------------------------------------------
     describe("RN-LOT-04 / RF-FRA-09 · al agotar un frasco el fondo no recuperable se da de baja con su costo real (WP-C13e)", () => {
       /** El umbral de ml del producto del escenario (el escenario trae 2 ml). */
       async function setUnusableResidue(scenario: Scenario, ml: number): Promise<void> {

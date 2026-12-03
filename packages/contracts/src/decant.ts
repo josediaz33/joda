@@ -244,3 +244,38 @@ export const publicDecantAvailabilitySchema = z
   .object({ variantId: idSchema, state: decantAvailabilityStateSchema })
   .strict();
 export type PublicDecantAvailability = z.infer<typeof publicDecantAvailabilitySchema>;
+
+// ---------------------------------------------------------------------
+// Ventas cobradas sin entrega — WP-C13i (RN-EST-03, RN-FRA-03). Las líneas de decant
+// bajo pedido de una venta `paid` que quedaron sin orden activa (se canceló y no se
+// replanificó): lo que el depósito o el dueño tiene que atender. Esquema solo del
+// personal y con LO NECESARIO PARA DECIDIR QUÉ FABRICAR O REPLANIFICAR: la venta (su
+// código), la línea, la variante, la cantidad y lo que pasó con sus órdenes. SIN costos,
+// SIN importes, SIN cliente y SIN fecha de cobro (decisión provisional, revisión de #137):
+// lo lee quien tiene `inventory.decant:plan` (el depósito y el vendedor) y el depósito no
+// tiene `sales.order:read`. Quien lo tenga une esos datos desde la pantalla de ventas.
+// ---------------------------------------------------------------------
+export const listUndeliveredDecantSalesInput = z.object({}).strict();
+export type ListUndeliveredDecantSalesInput = z.infer<typeof listUndeliveredDecantSalesInput>;
+
+export const adminUndeliveredDecantSaleSchema = z
+  .object({
+    saleOrderId: idSchema,
+    saleCode: z.string(),
+    saleOrderLineId: idSchema,
+    variantId: idSchema,
+    sku: z.string(),
+    productName: z.string().nullable(),
+    qty: z.string(),
+    uom: uomSchema,
+    // Cuántas órdenes de la línea se cancelaron (0 si nunca tuvo una) y cuál fue la última.
+    cancelledOrders: z.number().int().nonnegative(),
+    lastCancelledWorkOrderId: idSchema.nullable(),
+  })
+  .strict();
+export type AdminUndeliveredDecantSale = z.infer<typeof adminUndeliveredDecantSaleSchema>;
+
+export const listUndeliveredDecantSalesOutput = z
+  .object({ lines: z.array(adminUndeliveredDecantSaleSchema) })
+  .strict();
+export type ListUndeliveredDecantSalesOutput = z.infer<typeof listUndeliveredDecantSalesOutput>;
