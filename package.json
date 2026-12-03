@@ -15,7 +15,7 @@
     "dev:totp": "node scripts/dev/totp.mjs",
     "e2e:smoke": "node scripts/dev/e2e-smoke.mjs",
     "build": "turbo run build",
-    "test": "turbo run test && pnpm test:hooks && pnpm test:dev-scripts",
+    "test": "turbo run test && pnpm test:hooks && pnpm test:dev-scripts && pnpm test:checks",
     "test:domain": "turbo run test --filter=@joda/domain",
     "test:hooks": "node --test scripts/hooks/lib/*.test.mjs",
     "lint": "turbo run lint",
@@ -27,6 +27,8 @@
     "db:pull": "pnpm --filter @joda/db run db:pull",
     "db:test": "pnpm --filter @joda/db run db:test",
     "db:reset": "pnpm --filter @joda/db run db:reset",
+    "check:decisiones": "node scripts/checks/decisiones-provisionales.mjs",
+    "test:checks": "node --test scripts/checks/lib/*.test.mjs",
     "test:dev-scripts": "node --test scripts/dev/lib/*.test.mjs scripts/dev/*.test.mjs",
     "test:auth-local": "node scripts/dev/test-auth-local.mjs"
   },
