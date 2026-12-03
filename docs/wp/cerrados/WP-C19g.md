@@ -21,4 +21,4 @@ Decisión de José (2026-12-02), ahora en `docs/domain-rules.md` RN-FRA-03: un d
 - Decisiones: `docs/decisiones-provisionales.md` (solo `paid`, no los estados siguientes; las `done` heredadas siguen trabando con 409). Se retira la fila C19b que preguntaba esto.
 - El `increment` del COGS en la confirmación queda como defensa (ya no hay costo previo de decant).
 
-**PRs:** (PR_LINK)
+**PRs:** #136
