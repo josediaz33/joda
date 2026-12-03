@@ -254,16 +254,20 @@ export async function peekSaleOrderIdOfWorkOrder(
  * Bloquea la fila del pedido (`FOR UPDATE`). Serializa la ejecución contra confirmar
  * o cancelar el mismo pedido, que arrancan por esa fila (RN-RES-07), y es lo primero
  * que toma la ejecución: antes que la orden de fraccionamiento y que el stock.
+ * Devuelve el estado del pedido LEÍDO CON LA FILA TOMADA: nadie puede cambiarlo hasta que
+ * termine la transacción, así que decidir con él (RN-FRA-03: solo se ejecuta con el pedido
+ * `paid`) no tiene carrera con confirmar, cancelar o anular. `null` si RLS oculta el pedido.
  */
 export async function lockSaleOrder(
   tx: TenantTx,
   tenantId: string,
   saleOrderId: string,
-): Promise<void> {
-  await tx.$queryRaw`
-    SELECT o.id FROM app.sale_orders o
+): Promise<string | null> {
+  const rows = await tx.$queryRaw<{ status: string }[]>`
+    SELECT o.status::text AS status FROM app.sale_orders o
      WHERE o.id = ${saleOrderId}::uuid AND o.tenant_id = ${tenantId}::uuid
        FOR UPDATE OF o`;
+  return rows[0]?.status ?? null;
 }
 
 /**

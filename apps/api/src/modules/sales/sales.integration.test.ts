@@ -985,7 +985,7 @@ describe(
       });
     });
 
-    it("WP-C13c · RN-EST-03 · una orden de fraccionamiento ejecutada (done) no se cancela y traba el pedido: 409 y nada cambia (WP-C19g decide cómo se destraba)", async () => {
+    it("WP-C13c · RN-EST-03 · una orden de fraccionamiento ejecutada (done) no se cancela y traba el pedido: 409 y nada cambia (una orden heredada de antes de WP-C19g)", async () => {
       const draft = await sales.createOrder(
         db,
         ctx,

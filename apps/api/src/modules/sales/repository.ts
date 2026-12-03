@@ -151,8 +151,9 @@ export async function updateOrderStatus(
     cancelledAt?: Date;
     confirmedAt?: Date;
     /**
-     * El COGS de lo que consume la confirmación: SE SUMA al del pedido (WP-C19b). Un decant
-     * bajo pedido planificado antes del cobro pudo ejecutarse ya y haber sumado su costo.
+     * El COGS de lo que consume la confirmación: SE SUMA al del pedido (WP-C19b). Desde WP-C19g un
+     * decant con línea de venta solo se ejecuta con el pedido cobrado, así que no hay costo previo
+     * de decant; se suma igual por defensa (una orden heredada de antes de la regla).
      */
     cogsPygToAdd?: bigint;
   },

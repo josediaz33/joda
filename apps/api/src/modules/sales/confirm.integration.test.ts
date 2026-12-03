@@ -1319,16 +1319,27 @@ describe(
           expect(state.rows[0]!.status).toBe("in_progress");
         });
 
-        it("ejecutar ANTES de cobrar no se pierde: confirmar después suma lo suyo al costo que la ejecución ya dejó", async () => {
+        it("RN-FRA-03 · ejecutar ANTES de cobrar se rechaza (409 CONFLICT_SALE_ORDER_NOT_PAID) sin escribir nada; cobrado el pedido, la misma orden se ejecuta y el costo cierra (WP-C19g)", async () => {
           const scenario = await mixedOrder();
           const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
           const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
 
-          await execute(workOrderId);
-          expect(await lineCogs(scenario.order.id)).toEqual(["0", "256820"]);
-          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("256820");
+          const rejected = await rejection(execute(workOrderId));
+
+          expect(rejected).toMatchObject({ code: "CONFLICT_SALE_ORDER_NOT_PAID", httpStatus: 409 });
+          expect(await lineCogs(scenario.order.id)).toEqual(["0", "0"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("0");
+          const state = await q<{ status: string; movements: number }>(
+            `SELECT w.status::text, (SELECT count(*)::int FROM app.inventory_movements m
+                                      WHERE m.reference_id = w.id) AS movements
+               FROM app.decant_work_orders w WHERE w.id = $1`,
+            [workOrderId],
+          );
+          expect(state.rows[0]).toEqual({ status: "in_progress", movements: 0 });
+          expect(await driftRows()).toBe(0);
 
           await confirm(scenario.order.id);
+          await execute(workOrderId);
 
           expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
           expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("258820");
@@ -1338,32 +1349,74 @@ describe(
         // Las dos variantes corren sin interbloqueo y con el costo cerrado, pero SOLO la de
         // «la confirmación llega primero» discrimina la guarda de `lockSaleOrder`: sin ella,
         // la confirmación retiene el pedido y espera las variantes que la ejecución ya tomó
-        // (mutación comprobada). La otra variante es la contraprueba del orden inverso.
-        for (const [title, executeFirst] of [
-          ["la ejecución llega primero y la confirmación después", true],
-          ["la confirmación llega primero y la ejecución después", false],
-        ] as const) {
-          it(`RN-RES-07 · ejecutar y confirmar el mismo pedido a la vez no se interbloquean y el costo cierra: ${title}`, async () => {
-            const scenario = await mixedOrder();
-            const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
-            const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
-            const runExecute = () => execute(workOrderId);
-            const runConfirm = () => confirm(scenario.order.id);
+        // (mutación comprobada). Desde WP-C19g la ejecución que llega primero lee el pedido SIN
+        // cobrar (con su fila tomada) y se rechaza: la carrera termina en 409, nunca en un decant
+        // ejecutado con la venta sin cobrar. `runBothWaiting` devuelve [primero, segundo] en orden de llegada.
+        const GATE_ON_SALE = "SELECT id FROM app.sale_orders WHERE id = $1 FOR UPDATE";
 
-            // Los dos esperan la fila del pedido que retiene la compuerta, en ese orden de llegada.
-            const settled = await runBothWaiting(
-              "SELECT id FROM app.sale_orders WHERE id = $1 FOR UPDATE",
-              [scenario.order.id],
-              executeFirst ? runExecute : runConfirm,
-              executeFirst ? runConfirm : runExecute,
-            );
+        it("RN-RES-07 · RN-FRA-03 · la ejecución llega primero: se rechaza (409, pedido sin cobrar), la confirmación cobra, no hay interbloqueo y el costo cierra", async () => {
+          const scenario = await mixedOrder();
+          const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
+          const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
 
-            expect(settled.map((outcome) => outcome.status)).toEqual(["fulfilled", "fulfilled"]);
-            expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
-            expect((await orderRow(scenario.order.id)).status).toBe("paid");
-            await expectEverythingAdds(scenario.order.id);
+          const [executed, confirmed] = await runBothWaiting(
+            GATE_ON_SALE,
+            [scenario.order.id],
+            () => execute(workOrderId),
+            () => confirm(scenario.order.id),
+          );
+
+          expect(executed!.status).toBe("rejected");
+          expect((executed as PromiseRejectedResult).reason.cause).toMatchObject({
+            code: "CONFLICT_SALE_ORDER_NOT_PAID",
+            httpStatus: 409,
           });
-        }
+          expect(confirmed!.status).toBe("fulfilled");
+          expect(await lineCogs(scenario.order.id)).toEqual(["2000", "0"]);
+          expect((await orderRow(scenario.order.id)).status).toBe("paid");
+          await expectEverythingAdds(scenario.order.id);
+        });
+
+        it("RN-RES-07 · RN-FRA-03 · la confirmación llega primero: cobra y la ejecución corre, sin interbloqueo y con el costo cerrado", async () => {
+          const scenario = await mixedOrder();
+          const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
+          const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
+
+          const [confirmed, executed] = await runBothWaiting(
+            GATE_ON_SALE,
+            [scenario.order.id],
+            () => confirm(scenario.order.id),
+            () => execute(workOrderId),
+          );
+
+          expect(confirmed!.status).toBe("fulfilled");
+          expect(executed!.status).toBe("fulfilled");
+          expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
+          expect((await orderRow(scenario.order.id)).status).toBe("paid");
+          await expectEverythingAdds(scenario.order.id);
+        });
+
+        // La confirmación SUMA su costo al del pedido (`increment`, WP-C19b), no lo pisa: una orden
+        // ejecutada con la venta sin cobrar solo existe hoy por datos de antes de WP-C19g (se simula
+        // ejecutándola con el pedido `paid` y devolviéndolo a `awaiting_payment` por SQL).
+        it("una orden heredada, ejecutada antes del cobro, no pierde su costo: confirmar el pedido suma el suyo al que ya estaba (increment, no pisa)", async () => {
+          const scenario = await mixedOrder();
+          const lines = (await sales.getOrder(db, ownerCtx, scenario.order.id)).lines;
+          const workOrderId = await plannedAndStarted(lines[1]!.id, scenario.target);
+          await q("UPDATE app.sale_orders SET status = 'paid' WHERE id = $1", [scenario.order.id]);
+          await execute(workOrderId);
+          await q("UPDATE app.sale_orders SET status = 'awaiting_payment' WHERE id = $1", [
+            scenario.order.id,
+          ]);
+          expect(await lineCogs(scenario.order.id)).toEqual(["0", "256820"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("256820");
+
+          await confirm(scenario.order.id);
+
+          expect(await lineCogs(scenario.order.id)).toEqual(["2000", "256820"]);
+          expect((await orderRow(scenario.order.id)).cogs_pyg).toBe("258820");
+          await expectEverythingAdds(scenario.order.id);
+        });
       });
     });
 
