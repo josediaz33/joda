@@ -177,8 +177,12 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-C21](wp/cerrados/WP-C21.md)   | Módulo ventas: anulación por reversión                   | C19                      |
 | ☐      | [WP-C21b](wp/WP-C21b.md)          | Anular un pedido con decants (caso borde 13)             | C21, C13c                |
 | ☐      | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas, cobro y fiscal               | C21, C20, C22, C23       |
-| ☐      | [WP-C21d](wp/WP-C21d.md)          | Liberar una unidad serializada devuelta (inspección)     | C21                      |
+| ☑      | [WP-C21d](wp/cerrados/WP-C21d.md) | Liberar una unidad serializada devuelta (inspección)     | C21                      |
 | ☐      | [WP-C21e](wp/WP-C21e.md)          | Anulación: prueba del orden de bloqueo y despliegue      | C21                      |
+| ☐      | [WP-C21f](wp/WP-C21f.md)          | Dar de baja contable una unidad serializada dañada       | C21d                     |
+| ☐      | [WP-C21g](wp/WP-C21g.md)          | Sacar una unidad de quarantine, damaged o refurbished    | C21d                     |
+| ☐      | [WP-C21h](wp/WP-C21h.md)          | Política por comando en serialized_units                 | C21d, B11                |
+| ☐      | [WP-C21i](wp/WP-C21i.md)          | El disponible excluye los lotes que no se venden         | C21d                     |
 | ☐      | [WP-C22](wp/WP-C22.md)            | Módulo contabilidad: plan de cuentas, caja, arqueo       | C02                      |
 | ☐      | [WP-C23](wp/WP-C23.md)            | Módulo fiscal: documentos, adaptador manual, puerto      | C17                      |
 | ☐      | [WP-C24](wp/WP-C24.md)            | Módulo seguridad: administración de usuarios y roles     | C05, B11c, B20           |
@@ -264,6 +268,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-E07e](wp/WP-E07e.md)          | Humo de fraccionamiento repetible: el drenaje cancela    | E07c, C13c    |
 | ☐      | [WP-E07f](wp/WP-E07f.md)          | Mostrar en el admin que la ejecución cerró el frasco     | E07, C13e     |
 | ☐      | [WP-E08](wp/WP-E08.md)            | Módulo ventas en el admin                                | C17–C21, E04  |
+| ☐      | [WP-E08b](wp/WP-E08b.md)          | Inspección de relojes devueltos en el admin              | C21d, E08     |
 | ☐      | [WP-E09](wp/WP-E09.md)            | Módulo compras y sourcing en el admin                    | C14–C16, E04  |
 | ☐      | [WP-E10](wp/WP-E10.md)            | Módulo contabilidad y caja en el admin                   | C22, E04      |
 | ☐      | [WP-E11](wp/WP-E11.md)            | Reportes con Recharts                                    | C25,E04,B11g  |

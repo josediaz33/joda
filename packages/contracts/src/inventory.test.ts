@@ -7,6 +7,8 @@ import {
   movementIdSchema,
   openLotInput,
   openLotOutput,
+  releaseSerializedUnitInput,
+  stockAvailabilitySchema,
 } from "./inventory.js";
 
 describe("inventory — movementIdSchema (docs/api-conventions.md §3, bigint identity como string)", () => {
@@ -204,5 +206,86 @@ describe("inventory — adminSerializedUnitSchema (sin claves de costo)", () => 
       "variantId",
       "warrantyUntil",
     ]);
+  });
+});
+
+describe("inventory — releaseSerializedUnitInput (caso borde 14, RN-SER-05)", () => {
+  const serialUnitId = "11111111-1111-4111-a111-111111111111";
+
+  it.each(["available", "quarantine", "damaged", "refurbished"])(
+    "acepta el destino %s con su motivo",
+    (destination) => {
+      expect(() =>
+        releaseSerializedUnitInput.parse({ serialUnitId, destination, reason: "Revisado" }),
+      ).not.toThrow();
+    },
+  );
+
+  it.each(["sold", "reserved", "returned", "depleted", ""])(
+    "rechaza el destino %s: no es un resultado de inspección",
+    (destination) => {
+      expect(() =>
+        releaseSerializedUnitInput.parse({ serialUnitId, destination, reason: "Revisado" }),
+      ).toThrow();
+    },
+  );
+
+  it("el motivo es obligatorio: ni ausente, ni vacío, ni de solo espacios, ni de más de 500 caracteres", () => {
+    expect(() =>
+      releaseSerializedUnitInput.parse({ serialUnitId, destination: "available" }),
+    ).toThrow();
+    expect(() =>
+      releaseSerializedUnitInput.parse({ serialUnitId, destination: "available", reason: "   " }),
+    ).toThrow();
+    expect(() =>
+      releaseSerializedUnitInput.parse({
+        serialUnitId,
+        destination: "available",
+        reason: "x".repeat(501),
+      }),
+    ).toThrow();
+  });
+
+  it("rechaza claves de más: ni lotId ni status ni variantId (.strict())", () => {
+    for (const extra of [
+      { lotId: serialUnitId },
+      { status: "available" },
+      { variantId: serialUnitId },
+    ]) {
+      expect(() =>
+        releaseSerializedUnitInput.parse({
+          serialUnitId,
+          destination: "available",
+          reason: "Revisado",
+          ...extra,
+        }),
+      ).toThrow();
+    }
+  });
+});
+
+describe("inventory — stockAvailabilitySchema (RF-INV-03, RN-SER-05: lo retenido se informa aparte)", () => {
+  const base = {
+    variantId: "11111111-1111-4111-a111-111111111111",
+    onHand: 3,
+    reserved: 0,
+    held: 1,
+    available: 2,
+  };
+
+  it("acepta el saldo físico, lo reservado, lo retenido y el disponible", () => {
+    expect(() => stockAvailabilitySchema.parse(base)).not.toThrow();
+  });
+
+  it("exige held y rechaza claves de más (.strict()): ningún costo viaja en esta respuesta", () => {
+    expect(() =>
+      stockAvailabilitySchema.parse({
+        variantId: base.variantId,
+        onHand: 3,
+        reserved: 0,
+        available: 2,
+      }),
+    ).toThrow();
+    expect(() => stockAvailabilitySchema.parse({ ...base, totalCostPyg: "1" })).toThrow();
   });
 });

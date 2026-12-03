@@ -127,6 +127,7 @@ beforeEach(() => {
     variantId: SEALED_ID,
     onHand: 3,
     reserved: 1,
+    held: 0,
     available: 2,
   });
   vi.mocked(api.listSerials).mockResolvedValue({ items: [unit()], nextCursor: null });
@@ -164,6 +165,7 @@ describe("RF-INV-03 · el saldo de una variante descuenta lo reservado (WP-E06)"
       variantId: BULK_ID,
       onHand: 124.85,
       reserved: 10.2,
+      held: 0,
       available: 114.65,
     });
     const user = userEvent.setup();
@@ -232,6 +234,7 @@ describe("RF-INV-10, RN-SER-02 · las unidades serializadas se ven por variante 
       variantId: WATCH_ID,
       onHand: 3,
       reserved: 0,
+      held: 0,
       available: 3,
     });
     const user = userEvent.setup();

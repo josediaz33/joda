@@ -16,6 +16,7 @@
 // ANTES de contar. Esa es una propiedad de la API, no del cálculo.
 import { InvalidSerializedUnitInputError } from "../shared/errors.js";
 import { Quantity } from "../shared/quantity.js";
+import type { LotStatus } from "./allocation.js";
 import { err, ok, type Result } from "../shared/result.js";
 
 export interface RegisterSerializedUnitInput {
@@ -86,5 +87,74 @@ export function planSerializedUnitRegistration(
 
   return ok({
     remainingAfter: Quantity.units(input.lotQtyInitial.value - input.registeredCount - 1),
+  });
+}
+
+// ---------------------------------------------------------------------
+// Inspección de una unidad devuelta (caso borde 14, RN-SER-05; WP-C21d).
+// ---------------------------------------------------------------------
+
+/** Mismos siete valores que `CREATE TYPE serial_status` (0001_foundation.sql). */
+export type SerializedUnitStatus =
+  "available" | "reserved" | "sold" | "quarantine" | "damaged" | "returned" | "refurbished";
+
+/**
+ * A dónde puede ir una unidad `returned` después de la inspección. `sold` y
+ * `reserved` no son un resultado de inspección: la venta y la reserva tienen sus
+ * propios caminos. Los mismos cuatro que la base deja salir de `returned` (0049).
+ */
+export type SerializedUnitReleaseDestination =
+  "available" | "quarantine" | "damaged" | "refurbished";
+
+export type SerializedUnitReleaseError =
+  | { readonly code: "SERIAL_UNIT_NOT_RETURNED"; readonly status: SerializedUnitStatus }
+  | { readonly code: "SERIAL_LOT_NOT_AVAILABLE"; readonly lotStatus: LotStatus | null };
+
+export interface SerializedUnitRelease {
+  readonly from: "returned";
+  readonly to: SerializedUnitReleaseDestination;
+  /**
+   * `true` solo cuando la unidad vuelve a ser vendible (`available`): es lo que
+   * hace que sume otra vez al disponible de su variante. Los otros tres destinos
+   * la dejan fuera del disponible.
+   */
+  readonly sellable: boolean;
+}
+
+export interface ReleaseSerializedUnitInput {
+  readonly status: SerializedUnitStatus;
+  readonly destination: SerializedUnitReleaseDestination;
+  /** `inventory_lots.status` del lote de la unidad; `null` si la unidad no tiene lote. */
+  readonly lotStatus: LotStatus | null;
+}
+
+/**
+ * RN-SER-05 · solo una unidad `returned` se libera. La decisión del destino la
+ * toma quien inspecciona; esto verifica que la unidad esté esperando esa
+ * decisión y que no vuelva a la venta dentro de un lote que no se vende.
+ * Una unidad en cualquier otro estado (ya liberada, vendida, disponible) se
+ * rechaza: liberar dos veces, o «liberar» una disponible, no es una operación
+ * que el negocio contemple. Liberar a `available` exige que el lote de la unidad
+ * esté `available` (decisión provisional de WP-C21d: un lote en cuarentena,
+ * dañado o agotado no vende, y una unidad sin lote no se puede vender, RN-VTA-04);
+ * los otros tres destinos no dependen del lote.
+ *
+ * **Ejemplo.** Un reloj anulado vuelve `returned`; el inspector lo encuentra
+ * intacto y lo libera a `available`: vuelve a la venta. Si lo encuentra con el
+ * cristal rayado, lo manda a `damaged` y sigue fuera del disponible.
+ */
+export function planSerializedUnitRelease(
+  input: ReleaseSerializedUnitInput,
+): Result<SerializedUnitRelease, SerializedUnitReleaseError> {
+  if (input.status !== "returned") {
+    return err({ code: "SERIAL_UNIT_NOT_RETURNED", status: input.status });
+  }
+  if (input.destination === "available" && input.lotStatus !== "available") {
+    return err({ code: "SERIAL_LOT_NOT_AVAILABLE", lotStatus: input.lotStatus });
+  }
+  return ok({
+    from: "returned",
+    to: input.destination,
+    sellable: input.destination === "available",
   });
 }

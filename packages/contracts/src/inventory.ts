@@ -49,17 +49,19 @@ export type MovementId = z.infer<typeof movementIdSchema>;
 
 // ---------------------------------------------------------------------
 // Saldo — RF-INV-03, "consultar el saldo disponible por variante,
-// descontando reservas vivas". Sourced de app.v_stock_available
-// (packages/db/migrations/0009_invariants.sql): `available` ya sale
-// descontado — hoy da lo mismo que `onHand` porque WP-C18 (reservas TTL)
-// todavía no puebla stock_reservations, pero la cuenta ya está bien armada
-// para cuando exista, sin tocar este contrato.
+// descontando reservas vivas". Sourced de app.v_stock_available:
+// `available` ya sale descontado (RN-RES-03): `onHand` (el saldo físico del
+// ledger) menos `reserved` (reservas vivas) menos `held` (unidades
+// serializadas en el saldo de un lote que no se pueden vender: devueltas a la
+// espera de inspección, en cuarentena, dañadas o reacondicionadas; RN-SER-05,
+// WP-C21d, `0049`). `held` es un conteo de unidades, no un costo.
 // ---------------------------------------------------------------------
 export const stockAvailabilitySchema = z
   .object({
     variantId: idSchema,
     onHand: z.number(),
     reserved: z.number(),
+    held: z.number(),
     available: z.number(),
   })
   .strict();
@@ -248,6 +250,33 @@ export const createSerializedUnitInput = z
   })
   .strict();
 export type CreateSerializedUnitInput = z.infer<typeof createSerializedUnitInput>;
+
+// Inspección de una unidad devuelta (WP-C21d, caso borde 14, RN-SER-05). Anular una
+// venta deja el reloj en `returned`; quien inspecciona decide su destino. No se acepta
+// `sold` ni `reserved`: la venta y la reserva tienen sus propios caminos.
+export const serialReleaseDestinationSchema = z.enum([
+  "available",
+  "quarantine",
+  "damaged",
+  "refurbished",
+]);
+export type SerialReleaseDestination = z.infer<typeof serialReleaseDestinationSchema>;
+
+export const MAX_SERIAL_RELEASE_REASON_LENGTH = 500;
+
+export const releaseSerializedUnitInput = z
+  .object({
+    serialUnitId: idSchema,
+    destination: serialReleaseDestinationSchema,
+    // Obligatorio: es el motivo de la inspección y queda en la auditoría.
+    reason: z
+      .string()
+      .trim()
+      .min(1, "El motivo es obligatorio")
+      .max(MAX_SERIAL_RELEASE_REASON_LENGTH),
+  })
+  .strict();
+export type ReleaseSerializedUnitInput = z.infer<typeof releaseSerializedUnitInput>;
 
 // Se consulta por UNO de tres criterios: un número de serie exacto, un lote
 // o una variante. Sin ninguno sería un listado de todas las unidades del

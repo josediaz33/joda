@@ -110,6 +110,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "inventory.serial.create",
       "inventory.serial.history",
       "inventory.serial.list",
+      "inventory.serial.release",
       "inventory.stock.available",
       "market.purchaseOrder.approve",
       "market.purchaseOrder.byId",
@@ -195,6 +196,16 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
     expect(procedures["inventory.serial.list"]?._def.meta?.permission).toBe("inventory.stock:read");
     expect(procedures["inventory.serial.history"]?._def.meta?.permission).toBe(
       "inventory.stock:read",
+    );
+  });
+
+  // WP-C21d: la inspección de un reloj devuelto es un ajuste de inventario. Permiso provisional
+  // (docs/decisiones-provisionales.md): dueño, encargado y depósito; el vendedor, 404.
+  it("RN-SER-05 · inventory.serial.release exige inventory.stock:adjust", () => {
+    const procedures = flattenProcedures(createAppRouter(null));
+
+    expect(procedures["inventory.serial.release"]?._def.meta?.permission).toBe(
+      "inventory.stock:adjust",
     );
   });
 

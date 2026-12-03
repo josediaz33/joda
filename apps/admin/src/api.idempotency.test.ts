@@ -107,6 +107,7 @@ describe("docs/api-conventions.md §5 · Idempotency-Key en las mutaciones irrev
               variantId: "22222222-2222-4222-a222-222222222222",
               onHand: 1,
               reserved: 0,
+              held: 0,
               available: 1,
             },
           },

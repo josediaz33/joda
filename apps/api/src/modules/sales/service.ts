@@ -984,13 +984,13 @@ const refundBlocked = (code: string, message: string, details?: Record<string, u
  *     (una venta anulada no costó), y el pedido tiene que seguir cerrando contra la suma de sus
  *     líneas.
  *   · **Unidades serializadas:** la unidad vendida vuelve en estado `returned` y se suelta de la
- *     línea: el caso borde 14 de `docs/domain-rules.md` deja el destino a la inspección (WP-C21d la
- *     libera a `available`).
+ *     línea: el caso borde 14 de `docs/domain-rules.md` deja el destino a la inspección
+ *     (`inventory.serial.release`, WP-C21d), y mientras tanto no cuenta como disponible (0049).
  *   · **Lo que se rechaza (409), sin escribir nada:** una orden de fraccionamiento sin cancelar
  *     (pendiente, en curso o ejecutada: el líquido fraccionado no vuelve a granel, caso borde 13;
  *     decisión provisional, WP-C21b), asientos, aplicaciones de seña, cobros o documentos fiscales
- *     del pedido (esta operación no los revierte, WP-C21c), un sellado ya abierto para decantar,
- *     una unidad que ya no está vendida.
+ *     del pedido (esta operación no los revierte, WP-C21c), un sellado ya abierto para decantar o un lote
+ *     en cuarentena, dañado o agotado (no recibe devoluciones, 0049), una unidad que ya no está vendida.
  *   · **Permisos:** `sales.order:refund` (router; el que tiene `sales.order:write` y no este recibe
  *     403, el mismo módulo, `docs/api-conventions.md` §9.2) y, para leer el ledger que revierte,
  *     `inventory.stock:read`, `accounting.journal:read` y `accounting.deposit:read` (el dueño y el encargado los tienen; sin
@@ -1106,7 +1106,9 @@ async function refundInTransaction(
   const lotById = new Map(lots.map((lot) => [lot.id, lot]));
   for (const lotId of lotIds) {
     const lot = lotById.get(lotId);
-    // La base rechaza cualquier movimiento sobre un sellado abierto para decantar (RN-LOT-03).
+    // La base rechaza cualquier movimiento sobre un sellado abierto para decantar (RN-LOT-03) y,
+    // desde 0049, una devolución a un lote que no se vende (cuarentena, dañado o agotado): reponer su
+    // saldo lo haría contar como disponible. WP-C21d, decisión provisional.
     if (
       !lot ||
       (lot.status === "open_for_decant" && lot.product_variants.variant_type === "sealed")
@@ -1115,6 +1117,13 @@ async function refundInTransaction(
         "CONFLICT_REFUND_LOT_NOT_RETURNABLE",
         "No se puede anular el pedido: un lote sellado al que volvería la mercadería ya se abrió para decantar.",
         { lotId },
+      );
+    }
+    if (lot.status === "quarantine" || lot.status === "damaged" || lot.status === "depleted") {
+      throw refundBlocked(
+        "CONFLICT_REFUND_LOT_NOT_RETURNABLE",
+        "No se puede anular el pedido: un lote al que volvería la mercadería está en cuarentena, dañado o agotado y no recibe devoluciones.",
+        { lotId, lotStatus: lot.status },
       );
     }
   }

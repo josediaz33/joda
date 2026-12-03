@@ -9,6 +9,7 @@ import {
   lotHistoryOutput,
   openLotInput,
   openLotOutput,
+  releaseSerializedUnitInput,
   serializedUnitHistoryInput,
   serializedUnitHistoryOutput,
   stockAvailabilityInput,
@@ -87,6 +88,15 @@ export function createInventoryRouter(db: PrismaClient | null, deps: InventorySe
       .output(adminSerializedUnitSchema)
       .mutation(({ ctx, input }) =>
         inventoryService.createSerializedUnit(requireDb(db), requireDeps(deps), ctx, input),
+      ),
+    // WP-C21d. La inspección de un reloj devuelto (caso borde 14). Permiso provisional: el de
+    // ajustar inventario, igual que el alta (docs/decisiones-provisionales.md).
+    release: staffProcedure
+      .meta(ADJUST)
+      .input(releaseSerializedUnitInput)
+      .output(adminSerializedUnitSchema)
+      .mutation(({ ctx, input }) =>
+        inventoryService.releaseSerializedUnit(requireDb(db), requireDeps(deps), ctx, input),
       ),
     list: staffProcedure
       .meta(READ)
