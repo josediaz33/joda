@@ -267,7 +267,7 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
     });
 
     it("docs/api-conventions.md §4.3 · el escenario de otro tenant no existe: 404, no se confirma ni se lista", async () => {
-      );
+      const mine = await create();
       const outsider = { ...owner, tenantId: OTHER_TENANT };
 
       await expect(sourcing.getScenario(db, outsider, mine.id)).rejects.toMatchObject(
