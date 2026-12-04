@@ -521,6 +521,19 @@ function restorationError(error: SealedLotRestorationError) {
         409,
         "La variante de este lote es serializada: sus unidades se dan de alta con su número de serie.",
       );
+    case "OPENED_LOT_WITH_STOCK":
+      return appError(
+        "CONFLICT_LOT_NOT_OPEN",
+        409,
+        "Este lote todavía tiene frascos: una apertura los saca del lote, así que no es una apertura registrada por error.",
+        { onHand: error.onHand.value },
+      );
+    case "BULK_MISSING":
+      return appError(
+        "CONFLICT_BULK_MISSING",
+        409,
+        "Este lote no tiene un granel que dar de baja: no hay una apertura que corregir.",
+      );
     case "BULK_WAS_USED":
       return appError(
         "CONFLICT_BULK_USED",
@@ -604,10 +617,12 @@ export async function createSealedLot(
         id: opened.id,
         status: opened.status,
         variantIsSerialized: opened.product_variants.is_serialized,
+        onHand: Quantity.units(opened.inventory_balances?.on_hand.toNumber() ?? 0),
         qtyInitial: Quantity.units(opened.qty_initial.toNumber()),
         unitLandedCostPyg: Money.pyg(opened.unit_landed_cost_pyg),
         unitCost: Money.of(opened.unit_cost_minor, opened.currency as Currency),
       },
+      bulkLotCount: bulk.lotCount,
       bulkOnHand: Quantity.ml(bulk.onHand),
       bulkWasUsed: bulk.wasUsed,
       alreadyRestored: Quantity.units(alreadyRestored),

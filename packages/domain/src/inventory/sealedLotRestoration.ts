@@ -39,12 +39,16 @@ export interface OpenedSealedLotSnapshot {
   readonly qtyInitial: Quantity;
   /** `unit_landed_cost_pyg`: el costo puesto de UN frasco en guaraníes. */
   readonly unitLandedCostPyg: Money;
+  /** `inventory_balances.on_hand` del propio lote abierto, en `unit`: una apertura lo deja en cero. */
+  readonly onHand: Quantity;
   /** `unit_cost_minor` con su moneda: el costo de compra de UN frasco (informativo). */
   readonly unitCost: Money;
 }
 
 export interface SealedLotRestorationInput {
   readonly openedLot: OpenedSealedLotSnapshot;
+  /** Cuántos lotes de granel hijos tiene el lote abierto: una apertura siempre deja uno. */
+  readonly bulkLotCount: number;
   /** Saldo (`on_hand`, ml) de todos los lotes de granel hijos del lote abierto. */
   readonly bulkOnHand: Quantity;
   /** Algún lote hijo tiene un movimiento que no es la apertura ni un ajuste: el granel se usó. */
@@ -59,6 +63,8 @@ export interface SealedLotRestorationInput {
 export type SealedLotRestorationError =
   | { readonly code: "OPENED_LOT_NOT_OPENED"; readonly status: LotStatus }
   | { readonly code: "OPENED_LOT_SERIALIZED" }
+  | { readonly code: "OPENED_LOT_WITH_STOCK"; readonly onHand: Quantity }
+  | { readonly code: "BULK_MISSING" }
   | { readonly code: "BULK_WAS_USED" }
   | { readonly code: "BULK_NOT_WRITTEN_OFF"; readonly onHand: Quantity }
   | {
@@ -100,6 +106,11 @@ export function planSealedLotRestoration(
     return err({ code: "OPENED_LOT_NOT_OPENED", status: openedLot.status });
   }
   if (openedLot.variantIsSerialized) return err({ code: "OPENED_LOT_SERIALIZED" });
+  // Una apertura saca el frasco del lote y deja un granel: sin eso, no hay nada que corregir.
+  if (openedLot.onHand.value > 0) {
+    return err({ code: "OPENED_LOT_WITH_STOCK", onHand: openedLot.onHand });
+  }
+  if (input.bulkLotCount < 1) return err({ code: "BULK_MISSING" });
   if (input.bulkWasUsed) return err({ code: "BULK_WAS_USED" });
   if (input.bulkOnHand.value > 0) {
     return err({ code: "BULK_NOT_WRITTEN_OFF", onHand: input.bulkOnHand });

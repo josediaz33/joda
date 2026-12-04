@@ -709,7 +709,7 @@ export async function peekOpenedLotForRestoration(tx: TenantTx, lotId: string) {
   };
 }
 
-const LOT_FOR_RESTORATION_INCLUDE = { product_variants: true } as const;
+const LOT_FOR_RESTORATION_INCLUDE = { product_variants: true, inventory_balances: true } as const;
 
 export type LotForRestorationRow = Prisma.inventory_lotsGetPayload<{
   include: typeof LOT_FOR_RESTORATION_INCLUDE;
@@ -727,6 +727,8 @@ export async function findLotForRestoration(
 }
 
 export interface BulkChildrenState {
+  /** Cuántos lotes de granel hijos tiene: una apertura siempre deja uno. */
+  readonly lotCount: number;
   /** Saldo (ml) sumado de los lotes de granel hijos. */
   readonly onHand: number;
   /** Algún hijo tiene un movimiento que no es la entrada de la apertura ni un ajuste. */
@@ -743,8 +745,11 @@ export async function findBulkChildrenState(
   tx: TenantTx,
   openedLotId: string,
 ): Promise<BulkChildrenState> {
-  const rows = await tx.$queryRaw<{ on_hand: { toNumber(): number }; was_used: boolean }[]>`
-    SELECT COALESCE(sum(b.on_hand), 0) AS on_hand,
+  const rows = await tx.$queryRaw<
+    { lot_count: number; on_hand: { toNumber(): number }; was_used: boolean }[]
+  >`
+    SELECT count(*)::int AS lot_count,
+           COALESCE(sum(b.on_hand), 0) AS on_hand,
            COALESCE(bool_or(EXISTS (
              SELECT 1 FROM app.inventory_movements m
               WHERE m.lot_id = l.id
@@ -753,7 +758,11 @@ export async function findBulkChildrenState(
       JOIN app.inventory_balances b ON b.lot_id = l.id
      WHERE l.parent_lot_id = ${openedLotId}::uuid AND l.uom = 'ml'`;
   const row = rows[0];
-  return { onHand: row ? row.on_hand.toNumber() : 0, wasUsed: row ? row.was_used : false };
+  return {
+    lotCount: row ? row.lot_count : 0,
+    onHand: row ? row.on_hand.toNumber() : 0,
+    wasUsed: row ? row.was_used : false,
+  };
 }
 
 export const LOT_RESTORATION_REFERENCE_TYPE = "lot_restoration";

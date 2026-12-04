@@ -16,6 +16,7 @@ function openedLot(overrides: Partial<OpenedSealedLotSnapshot> = {}): OpenedSeal
     id: "LOT-LAY-001",
     status: "open_for_decant",
     variantIsSerialized: false,
+    onHand: Quantity.units(0),
     qtyInitial: Quantity.units(1),
     unitLandedCostPyg: Money.pyg(1_496_500n),
     unitCost: Money.of(19_000n, "USD"),
@@ -26,6 +27,7 @@ function openedLot(overrides: Partial<OpenedSealedLotSnapshot> = {}): OpenedSeal
 function input(overrides: Partial<SealedLotRestorationInput> = {}): SealedLotRestorationInput {
   return {
     openedLot: openedLot(),
+    bulkLotCount: 1,
     bulkOnHand: Quantity.ml(0),
     bulkWasUsed: false,
     alreadyRestored: Quantity.units(0),
@@ -79,6 +81,23 @@ describe("caso borde 22, RN-LOT-03 · alta de un lote sellado que corrige una ap
     );
 
     expect(result).toEqual({ ok: false, error: { code: "OPENED_LOT_SERIALIZED" } });
+  });
+
+  it("una apertura deja el lote sin frascos: un lote abierto que todavía tiene saldo no es una apertura que corregir", () => {
+    const result = planSealedLotRestoration(
+      input({ openedLot: openedLot({ onHand: Quantity.units(1) }) }),
+    );
+
+    expect(result).toEqual({
+      ok: false,
+      error: { code: "OPENED_LOT_WITH_STOCK", onHand: Quantity.units(1) },
+    });
+  });
+
+  it("una apertura siempre deja un granel: sin ningún lote hijo no hay nada que dar de baja ni corregir", () => {
+    const result = planSealedLotRestoration(input({ bulkLotCount: 0 }));
+
+    expect(result).toEqual({ ok: false, error: { code: "BULK_MISSING" } });
   });
 
   it("si el granel se usó de verdad (decant, merma), la apertura no fue un error: se rechaza aunque el saldo sea cero", () => {

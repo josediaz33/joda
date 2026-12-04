@@ -80,6 +80,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-B21](wp/WP-B21.md)            | Escritura de tenants y de las reservas sin permiso       | C18b       |
 | ☐      | [WP-B22](wp/WP-B22.md)            | Congelar columnas de decant_work_orders en su UPDATE     | B18c       |
 | ☐      | [WP-B23](wp/WP-B23.md)            | Interbloqueo de categories entre cargas y la API         | B19        |
+| ☐      | [WP-B24](wp/WP-B24.md)            | Índice único parcial de lot_restoration                  | C11b       |
 
 ## Bloque C — API
 
