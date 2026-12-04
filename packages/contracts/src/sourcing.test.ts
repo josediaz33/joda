@@ -111,7 +111,7 @@ describe("docs/api-conventions.md §3 · contratos de sourcing", () => {
     );
   });
 
-  it("convertSourcingScenarioInput (RF-SRC-05, sin endpoint todavía) exige scenarioId, supplierId y code", () => {
+  it("convertSourcingScenarioInput (RF-SRC-05) exige scenarioId, supplierId y code", () => {
     expect(
       convertSourcingScenarioInput.safeParse({
         scenarioId: "99999999-9999-4999-a999-999999999992",
@@ -125,5 +125,35 @@ describe("docs/api-conventions.md §3 · contratos de sourcing", () => {
         code: "PO-1",
       }).success,
     ).toBe(false);
+  });
+
+  // RN-SRC-01/02 · lo que la vista previa de apps/admin evitaba a mano ahora lo exige el contrato (WP-C16b).
+  it("RN-SRC-02 · un precio de venta proyectado en cero no calcula margen: se rechaza", () => {
+    expect(
+      createSourcingScenarioInput.safeParse({
+        ...scenario,
+        lines: [{ ...line, projectedPricePyg: "0" }],
+      }).success,
+    ).toBe(false);
+  });
+
+  it("RN-COS-01 · una línea en guaraníes no tiene costo puesto que convertir: la moneda es extranjera", () => {
+    const pyg = {
+      ...scenario,
+      assumptions: { ...scenario.assumptions, freightCurrency: "PYG" },
+      lines: [{ ...line, currency: "PYG" }],
+    };
+
+    expect(createSourcingScenarioInput.safeParse(pyg).success).toBe(false);
+  });
+
+  it("RN-SRC-01 · el flete y todas las líneas comparten moneda, y el rechazo señala la línea", () => {
+    const result = createSourcingScenarioInput.safeParse({
+      ...scenario,
+      lines: [line, { ...line, currency: "BRL" }],
+    });
+
+    expect(result.success).toBe(false);
+    expect(result.error?.issues.map((issue) => issue.path.join("."))).toEqual(["lines.1.currency"]);
   });
 });

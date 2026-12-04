@@ -11,11 +11,15 @@
 // proveedor puro (docs/security-spec.md §2.1, "el vendedor no ve costos") —
 // no hay audiencia pública para este módulo, igual que market.ts.
 //
-// RF-SRC-05 (convertir un escenario en orden de compra) no tiene endpoint
-// todavía: apps/api está fuera de alcance de WP-C16 (ver WP-C16b,
-// docs/backlog.md). convertSourcingScenarioInput/Output quedan definidos
-// contract-first para que C16b los implemente contra una forma ya acordada,
-// no para que algo los consuma hoy.
+// RF-SRC-05 (convertir un escenario en orden de compra) lo implementa
+// apps/api/src/modules/sourcing (WP-C16b) contra convertSourcingScenarioInput/
+// Output, definidos contract-first en WP-C16.
+//
+// WP-C16b: las reglas entre campos que la vista previa de apps/admin imponía
+// sola (precio proyectado positivo, moneda extranjera, flete en la moneda de
+// las líneas) viven ahora en el contrato, para que un cliente distinto del
+// admin no mande lo que la pantalla evita. La cantidad entera de una variante
+// `unit` depende de la variante y la valida el servicio.
 import { z } from "zod";
 import { idSchema } from "./shared/id.js";
 import { currencySchema, pygAmountSchema } from "./shared/money.js";
@@ -116,10 +120,17 @@ export const createSourcingScenarioLineInput = z
     leadTimeDays: z.number().int().nonnegative().nullable().optional(),
     /** Resuelta por el llamador (catálogo, o la tasa por defecto del tenant) — RN-SRC-02. */
     vatRate: vatRateSchema,
-    /** Precio de venta proyectado, por unidad, bruto (con IVA incluido). */
-    projectedPricePyg: pygAmountSchema,
+    /** Precio de venta proyectado, por unidad, bruto (con IVA incluido). Positivo: con cero no hay margen que calcular (RN-SRC-02). */
+    projectedPricePyg: pygAmountSchema.refine((value) => BigInt(value) > 0n, {
+      message: "El precio de venta proyectado tiene que ser mayor a cero.",
+    }),
   })
-  .strict();
+  .strict()
+  // RN-SRC-01: el costo puesto se calcula desde una moneda extranjera (RN-COS-01).
+  .refine((line) => line.currency !== "PYG", {
+    path: ["currency"],
+    message: "La moneda de una línea de sourcing tiene que ser extranjera.",
+  });
 export type CreateSourcingScenarioLineInput = z.infer<typeof createSourcingScenarioLineInput>;
 
 export const createSourcingScenarioInput = z
@@ -128,7 +139,19 @@ export const createSourcingScenarioInput = z
     assumptions: sourcingAssumptionsSchema,
     lines: z.array(createSourcingScenarioLineInput).min(1),
   })
-  .strict();
+  .strict()
+  // RN-SRC-01: el flete se suma al precio de las líneas en la moneda de ellas; no se convierte entre extranjeras.
+  .superRefine((input, ctx) => {
+    input.lines.forEach((line, index) => {
+      if (line.currency !== input.assumptions.freightCurrency) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["lines", index, "currency"],
+          message: "El flete y todas las líneas tienen que estar en la misma moneda.",
+        });
+      }
+    });
+  });
 export type CreateSourcingScenarioInput = z.infer<typeof createSourcingScenarioInput>;
 
 export const sourcingScenarioByIdInput = z.object({ id: idSchema }).strict();
@@ -136,8 +159,7 @@ export const removeSourcingScenarioOutput = z.object({ ok: z.literal(true) }).st
 export const listSourcingScenariosInput = paginationInputSchema.strict();
 export const listSourcingScenariosOutput = paginatedOutputSchema(sourcingScenarioSchema);
 
-// RF-SRC-05 · contract-first, sin endpoint todavía (WP-C16b decide la forma
-// final). `converted_to_po_id` es de la CABEZA del escenario (una sola FK),
+// RF-SRC-05 · `converted_to_po_id` es de la CABEZA del escenario (una sola FK),
 // así que convertir filtra por `variantLabel` cuando el escenario compara
 // más de una alternativa. La opción no elegida no se borra como EFECTO de
 // convertir — pero el escenario SÍ admite DELETE manual completo (a
