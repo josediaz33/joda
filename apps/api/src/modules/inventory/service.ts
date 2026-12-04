@@ -3,6 +3,8 @@ import {
   type AdminMovement,
   type AdminSerializedUnit,
   type CreateAdjustmentInput,
+  type CreateSealedLotInput,
+  type CreateSealedLotOutput,
   type CreateSerializedUnitInput,
   type ListSerializedUnitsInput,
   type ListSerializedUnitsOutput,
@@ -21,6 +23,7 @@ import {
   Quantity,
   openLot as planLotOpening,
   planInventoryAdjustment,
+  planSealedLotRestoration,
   planSerializedUnitRegistration,
   planSerializedUnitRelease,
   type Clock,
@@ -29,6 +32,7 @@ import {
   type LotOpening,
   type LotOpeningError,
   type LotOpeningMovement,
+  type SealedLotRestorationError,
   type SerializedUnitRegistrationError,
   type SerializedUnitReleaseError,
 } from "@joda/domain";
@@ -493,6 +497,185 @@ async function buildOpenLotOutput(
     bulkLot: toAdminLot(bulkRow),
     movements: movementRows.map(toAdminMovement),
   };
+}
+
+// ---------------------------------------------------------------------
+// Alta de un lote sellado por ajuste — caso borde 22, RN-LOT-03 (WP-C11b).
+// Corrige una apertura errónea: el sellado abierto es terminal y el ledger no
+// se edita, así que el frasco que nunca se abrió vuelve como un lote NUEVO,
+// con una entrada `adjustment` positiva y motivo. El costo se hereda del lote
+// abierto, no se declara (`planSealedLotRestoration`).
+// ---------------------------------------------------------------------
+function restorationError(error: SealedLotRestorationError) {
+  switch (error.code) {
+    case "OPENED_LOT_NOT_OPENED":
+      return appError(
+        "CONFLICT_LOT_NOT_OPEN",
+        409,
+        "Este lote no está abierto: solo se repone el frasco de una apertura registrada por error.",
+        { status: error.status },
+      );
+    case "OPENED_LOT_SERIALIZED":
+      return appError(
+        "CONFLICT_VARIANT_SERIALIZED",
+        409,
+        "La variante de este lote es serializada: sus unidades se dan de alta con su número de serie.",
+      );
+    case "BULK_WAS_USED":
+      return appError(
+        "CONFLICT_BULK_USED",
+        409,
+        "El granel de este frasco ya se usó (decant, merma u otro movimiento): la apertura no fue un error y no se repone el sellado.",
+      );
+    case "BULK_NOT_WRITTEN_OFF":
+      return appError(
+        "CONFLICT_BULK_NOT_WRITTEN_OFF",
+        409,
+        "El granel de este frasco todavía tiene saldo. Primero dalo de baja con un ajuste negativo por todo su saldo.",
+        { bulkOnHand: error.onHand.value },
+      );
+    case "RESTORATION_EXCEEDS_OPENED":
+      return appError(
+        "CONFLICT_RESTORATION_EXCEEDS_OPENED",
+        409,
+        "No se pueden reponer más frascos que los que se abrieron de este lote.",
+        { opened: error.opened.value, alreadyRestored: error.alreadyRestored.value },
+      );
+  }
+}
+
+export async function createSealedLot(
+  db: PrismaClient,
+  deps: InventoryServiceDeps,
+  ctx: RequestContext,
+  input: CreateSealedLotInput,
+): Promise<CreateSealedLotOutput> {
+  const session = requireStaffContext(ctx);
+  const idempotency = buildIdempotencyRequest(ctx.req, input);
+
+  const { result } = await withIdempotentTx(db, session, idempotency, async (tx) => {
+    // RN-RES-07 · el orden de bloqueo único. Se lee SIN bloquear qué variantes y
+    // qué lotes entran (el lote abierto y sus granel hijos), se bloquean las
+    // variantes y después los lotes por id ascendente, y recién entonces se
+    // decide. Un ajuste del granel (que bloquea su variante y su lote) o una
+    // segunda alta del mismo lote esperan acá, y el saldo del granel y lo ya
+    // repuesto se leen con lo que dejaron.
+    const peek = await repo.peekOpenedLotForRestoration(tx, input.openedLotId);
+    if (!peek) throw toTRPCError(NOT_FOUND_ERROR);
+    await lockVariantsThenLots(tx, session.tenantId, {
+      variantIds: [peek.variantId, ...peek.childVariantIds],
+      lotIds: [input.openedLotId, ...peek.childLotIds],
+    });
+
+    const opened = await repo.findLotForRestoration(tx, input.openedLotId);
+    if (!opened) throw toTRPCError(NOT_FOUND_ERROR);
+    if (opened.variant_id !== peek.variantId) {
+      throw new Error(`el lote ${opened.id} cambió de variante mientras se bloqueaba`);
+    }
+    // El sellado que se abrió mide frascos: un granel (ml) no es el lote de este alta.
+    if (opened.uom !== "unit" || opened.product_variants.variant_type !== "sealed") {
+      throw toTRPCError(
+        appError(
+          "CONFLICT_LOT_NOT_OPEN",
+          409,
+          "Este lote no es un sellado abierto: solo se repone el frasco de una apertura registrada por error.",
+          { status: opened.status },
+        ),
+      );
+    }
+
+    const bulk = await repo.findBulkChildrenState(tx, opened.id);
+    const alreadyRestored = await repo.sumRestoredUnits(tx, opened.id);
+
+    const plan = planSealedLotRestoration({
+      openedLot: {
+        id: opened.id,
+        status: opened.status,
+        variantIsSerialized: opened.product_variants.is_serialized,
+        qtyInitial: Quantity.units(opened.qty_initial.toNumber()),
+        unitLandedCostPyg: Money.pyg(opened.unit_landed_cost_pyg),
+        unitCost: Money.of(opened.unit_cost_minor, opened.currency as Currency),
+      },
+      bulkOnHand: Quantity.ml(bulk.onHand),
+      bulkWasUsed: bulk.wasUsed,
+      alreadyRestored: Quantity.units(alreadyRestored),
+      qty: Quantity.units(input.qty),
+      idGenerator: deps.idGenerator,
+    });
+    if (!plan.ok) throw toTRPCError(restorationError(plan.error));
+    const restoration = plan.value;
+
+    await repo.insertDerivedLot(tx, restoration.lotId, {
+      tenantId: session.tenantId,
+      variantId: opened.variant_id,
+      parentLotId: null,
+      status: "available",
+      qtyInitial: restoration.qtyInitial.value,
+      uom: "unit",
+      // El costo se COPIA del lote abierto, sin recalcular: los cuatro campos de
+      // moneda extranjera (monto, moneda, tipo de cambio y guaraníes) son su snapshot.
+      unitCostMinor: restoration.unitCost.minor,
+      currency: restoration.unitCost.currency,
+      fxRateToPyg: opened.fx_rate_to_pyg,
+      landedCostPyg: restoration.landedCostPyg.minor,
+      unitLandedCostPyg: restoration.unitLandedCostPyg.minor,
+      batchCode: opened.batch_code,
+      manufacturedAt: opened.manufactured_at,
+      expiryAt: opened.expiry_at,
+      openedAt: null,
+      // Conserva la antigüedad del lote original: FIFO no lo trata como más nuevo.
+      receivedAt: opened.received_at,
+    });
+
+    // Una entrada no consume capas de costo (`movement_cost_allocations` es de las
+    // salidas): su capa es el propio lote. Lleva el costo incorporado.
+    const movementId = await repo.insertAdjustmentMovement(tx, {
+      tenantId: session.tenantId,
+      lotId: restoration.lotId,
+      variantId: opened.variant_id,
+      qty: restoration.qtyInitial.value,
+      uom: "unit",
+      totalCostPyg: restoration.landedCostPyg.minor,
+      createdBy: session.userId,
+      note: input.reason,
+      referenceType: repo.LOT_RESTORATION_REFERENCE_TYPE,
+      referenceId: opened.id,
+    });
+
+    await recordAuditEntry(tx, {
+      tenantId: session.tenantId,
+      actorId: session.userId,
+      audience: session.audience,
+      action: "inventory.lot.create",
+      entity: "inventory_lots",
+      entityId: restoration.lotId,
+      before: { openedLotId: opened.id, status: opened.status },
+      after: {
+        lotId: restoration.lotId,
+        movementId: movementId.toString(),
+        qty: String(restoration.qtyInitial.value),
+        unitLandedCostPyg: restoration.unitLandedCostPyg.minor.toString(),
+        reason: input.reason,
+      },
+      ip: ctx.req.ip,
+      userAgent: ctx.req.headers["user-agent"] ?? null,
+      requestId: ctx.requestId,
+    });
+
+    const [lotRow, movementRow] = await Promise.all([
+      repo.findLotWithBalance(tx, restoration.lotId),
+      repo.findMovementById(tx, movementId),
+    ]);
+    if (!lotRow || !movementRow) {
+      throw new Error("el lote repuesto no se pudo releer dentro de la misma transacción");
+    }
+    return {
+      result: { lot: toAdminLot(lotRow), movement: toAdminMovement(movementRow) },
+      statusCode: 200,
+    };
+  });
+
+  return result;
 }
 
 // ---------------------------------------------------------------------
