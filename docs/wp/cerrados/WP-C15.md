@@ -21,7 +21,7 @@ RF-MKT-04…07; recepción mayor a lo pedido se rechaza. **La recepción de una 
 - **Costeo (RN-REC-03):** `costReceipt` (dominio, 100% cubierto) reparte flete + despacho + otros con `allocateFreight` (`by_value`, `by_unit`, `manual`) y crea un lote por línea con su costo puesto real, el movimiento `purchase_receipt` y el evento contable `receipt.posted` (sin postear). Moneda extranjera con los cuatro campos.
 - **Seriales (RN-REC-04):** uno por unidad recibida, validados antes y después de bloquear; la variante se bloquea antes que los lotes (RN-RES-07).
 - **Cantidades (RN-REC-02):** recibir más que lo pendiente es 409; la orden pasa a `partially_received` o `received`.
-- **Pruebas:** 33 de dominio, 8 de contrato, 14 de integración con Postgres real (parcial y completar, sobre-recepción, seriales, PYG, ml, manual, idempotencia, concurrencia, otro tenant; `v_balance_drift` en cero) y 7 invariantes.
-- **Decisiones provisionales:** nueve filas de C15. **Fuera de alcance:** C15b (reabrir o renegociar una orden enviada), C15c (`by_volume`), C15d (editar el borrador, código generado), C15e (proveedor entrega de menos), C15f (cordura de fx y tope de gastos), E09 (pantalla), H01 (posteo de `receipt.posted`).
+- **Pruebas:** 33 de dominio, 8 de contrato, 17 de integración con Postgres real (parcial y completar, sobre-recepción, seriales, PYG, ml, manual, idempotencia, concurrencia, otro tenant; `v_balance_drift` en cero) y 7 invariantes.
+- **Decisiones provisionales:** diez filas de C15. **Fuera de alcance:** C15b (reabrir o renegociar una orden enviada), C15c (`by_volume`), C15d (editar el borrador, código generado), C15e (proveedor entrega de menos), C15f (cordura de fx y tope de gastos), E09 (pantalla), H01 (posteo de `receipt.posted`).
 
 **PRs:** #141

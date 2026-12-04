@@ -221,16 +221,8 @@ export async function createReceiptDraft(
     const orderRows = await repo.findReceivableOrderLines(tx, input.orderCode);
     if (orderRows.length === 0) throw toTRPCError(NOT_FOUND);
     const order = orderRows[0]!;
-    if (!(RECEIVABLE_STATUSES as readonly string[]).includes(order.order_status)) {
-      throw toTRPCError(
-        appError(
-          "CONFLICT_ORDER_NOT_RECEIVABLE",
-          409,
-          "La orden no está enviada: solo se recibe una orden enviada o parcialmente recibida.",
-          { status: order.order_status },
-        ),
-      );
-    }
+    // `receivable_order_lines` ya filtra a las órdenes enviadas o parcialmente recibidas: una de otro
+    // estado no llega acá (404). El estado se vuelve a verificar al contabilizar, con la orden tomada.
     const orderLines = new Map(orderRows.map((row) => [row.line_id, row]));
     for (const line of input.lines) {
       const orderLine = orderLines.get(line.purchaseOrderLineId);
@@ -549,6 +541,17 @@ export async function postReceipt(
 
       // Seriales: uno por unidad en una variante serializada, ninguno en las demás.
       for (const line of lines) {
+        // La API arma la línea con la variante de la orden; esto cubre una línea cargada por otro camino.
+        if (line.variant_id !== line.po_variant_id) {
+          throw toTRPCError(
+            appError(
+              "CONFLICT_RECEIPT_LINE_VARIANT",
+              409,
+              "La variante de una línea de la recepción no es la de la línea de la orden.",
+              { lineId: line.id },
+            ),
+          );
+        }
         if (line.uom !== line.po_uom) {
           throw toTRPCError(
             appError(

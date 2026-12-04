@@ -69,7 +69,9 @@
 --    (el precio) podía cambiar bajo la recepción. Un disparador de columnas deja
 --    pasar `qty_received` y `uom`, y rechaza cambiar `unit_price_minor` o
 --    `qty_ordered` con la orden fuera de `draft`. Revertir: una migración que
---    quite `trg_po_line_terms_frozen`.
+--    quite `trg_po_line_terms_frozen`. NO se congelan `uom` ni `variant_id` de la
+--    línea ni `purchase_orders.currency` (WP-C15b); la contabilización valida la
+--    unidad y la variante de cada línea contra la de la orden.
 --
 -- Esta migración no mueve datos y es expand-safe: las columnas nuevas tienen
 -- default y el CHECK de `posted` lo cumplen las filas existentes (el tipo de

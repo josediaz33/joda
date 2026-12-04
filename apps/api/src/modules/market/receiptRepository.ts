@@ -158,7 +158,12 @@ export interface PostingOrderRow {
   readonly currency: "PYG" | "USD" | "BRL" | "ARS";
 }
 
-/** La orden, con su `FOR UPDATE`, después de la recepción. Con RLS: exige `market.purchase_order:read`. */
+/**
+ * La orden, con `FOR NO KEY UPDATE`, después de la recepción. Con RLS: exige `market.purchase_order:read`.
+ * No `FOR UPDATE`: contabilizar solo actualiza columnas que no son clave, y `FOR UPDATE` choca con el
+ * `KEY SHARE` que toma la FK de quien carga un borrador (que ya tiene las variantes). Con `FOR NO KEY
+ * UPDATE` dos contabilizaciones de la misma orden se siguen excluyendo, y `transitionOrder` también.
+ */
 export async function lockPostingOrder(
   tx: TenantTx,
   tenantId: string,
@@ -167,7 +172,7 @@ export async function lockPostingOrder(
   const rows = await tx.$queryRaw<PostingOrderRow[]>`
     SELECT po.id, po.status, po.currency FROM app.purchase_orders po
      WHERE po.id = ${id}::uuid AND po.tenant_id = ${tenantId}::uuid
-       FOR UPDATE OF po`;
+       FOR NO KEY UPDATE OF po`;
   return rows[0] ?? null;
 }
 
@@ -184,11 +189,12 @@ export interface PostingLineRow {
   readonly po_qty_received: Prisma.Decimal;
   readonly po_unit_price_minor: bigint;
   readonly po_uom: "unit" | "ml";
+  readonly po_variant_id: string;
 }
 
 /**
- * Las líneas de la recepción con su línea de la orden, TOMANDO las de la orden (`FOR UPDATE OF
- * pl`) por posición e id. Van antes que las variantes: la orden y lo suyo son la entidad del caso
+ * Las líneas de la recepción con su línea de la orden, TOMANDO las de la orden (`FOR NO KEY
+ * UPDATE OF pl`, por lo mismo que la orden) por posición e id. Van antes que las variantes: la orden y lo suyo son la entidad del caso
  * de uso.
  */
 export const lockPostingLines = (tx: TenantTx, tenantId: string, receiptId: string) =>
@@ -196,12 +202,13 @@ export const lockPostingLines = (tx: TenantTx, tenantId: string, receiptId: stri
     SELECT rl.id, rl.purchase_order_line_id, rl.variant_id, rl.qty_received, rl.uom, rl.batch_code,
            rl.expiry_at, rl.serial_numbers,
            pl.qty_ordered AS po_qty_ordered, pl.qty_received AS po_qty_received,
-           pl.unit_price_minor AS po_unit_price_minor, pl.uom AS po_uom
+           pl.unit_price_minor AS po_unit_price_minor, pl.uom AS po_uom,
+           pl.variant_id AS po_variant_id
       FROM app.goods_receipt_lines rl
       JOIN app.purchase_order_lines pl ON pl.id = rl.purchase_order_line_id
      WHERE rl.goods_receipt_id = ${receiptId}::uuid AND rl.tenant_id = ${tenantId}::uuid
      ORDER BY pl.position, rl.id
-       FOR UPDATE OF pl`;
+       FOR NO KEY UPDATE OF pl`;
 
 /** Todas las líneas de la orden después de sumar lo recibido, para decidir si queda `received`. */
 export const listOrderLineQuantities = (tx: TenantTx, tenantId: string, orderId: string) =>

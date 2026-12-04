@@ -608,6 +608,52 @@ describe("RF-MKT-04…07 · recepciones de compra: borrador del depósito y cont
     }
   });
 
+  it("RN-RES-07 · cargar un borrador y contabilizar otra recepción de la misma orden, con una variante en común, no se interbloquean", async () => {
+    // El borrador toma las variantes (KEY SHARE) y después la orden (la FK de la recepción); la
+    // contabilización toma la orden y después las variantes (FOR UPDATE). Con la orden en
+    // FOR UPDATE se cruzan y una cae por 40P01; con FOR NO KEY UPDATE no chocan.
+    for (let round = 0; round < 4; round++) {
+      const pairs = await Promise.all(
+        [0, 1, 2].map(async () => {
+          const order = await sentOrder("USD", [
+            { variantId: V_PLAIN, qty: "5", price: "100" },
+            { variantId: V_PLAIN2, qty: "5", price: "100" },
+          ]);
+          const lines = (await receipts.getReceivableOrder(db, warehouse, order.code)).lines;
+          const toPost = await draft(order.code, [
+            { purchaseOrderLineId: lines[0]!.id, qtyReceived: "1" },
+          ]);
+          return { order, lines, toPost };
+        }),
+      );
+
+      const results = await Promise.allSettled(
+        pairs.flatMap(({ order, lines, toPost }) => [
+          post(toPost.id),
+          draft(order.code, [
+            { purchaseOrderLineId: lines[1]!.id, qtyReceived: "1" },
+            { purchaseOrderLineId: lines[0]!.id, qtyReceived: "1" },
+          ]),
+        ]),
+      );
+
+      expect(results.map((r) => r.status)).toEqual(results.map(() => "fulfilled"));
+    }
+  });
+
+  it("RN-REC-03 · contabilizar rechaza una línea cuya variante no es la de la línea de la orden", async () => {
+    const order = await sentOrder("USD", [{ variantId: V_PLAIN, qty: "1", price: "100" }]);
+    const lineId = (await receipts.getReceivableOrder(db, warehouse, order.code)).lines[0]!.id;
+    const created = await draft(order.code, [{ purchaseOrderLineId: lineId, qtyReceived: "1" }]);
+    // Una línea cargada por fuera de la API, con otra variante (el superusuario elude todo).
+    await q("UPDATE app.goods_receipt_lines SET variant_id = $1 WHERE goods_receipt_id = $2", [
+      V_PLAIN2,
+      created.id,
+    ]);
+
+    await expect(post(created.id)).rejects.toMatchObject(apiError("CONFLICT_RECEIPT_LINE_VARIANT"));
+  });
+
   it("RN-RES-07 · el borrador con varias variantes toma las variantes en orden ascendente: no se interbloquea con quien las bloquea", async () => {
     // V_PLAIN < V_PLAIN2. Una transacción externa retiene la MENOR con FOR UPDATE; el borrador se
     // carga con las líneas en orden descendente. Sin tomar las variantes antes y en orden, el
