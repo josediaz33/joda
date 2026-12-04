@@ -183,3 +183,4 @@ export const convertSourcingScenarioInput = z
 export type ConvertSourcingScenarioInput = z.infer<typeof convertSourcingScenarioInput>;
 
 export const convertSourcingScenarioOutput = z.object({ purchaseOrderId: idSchema }).strict();
+export type ConvertSourcingScenarioOutput = z.infer<typeof convertSourcingScenarioOutput>;

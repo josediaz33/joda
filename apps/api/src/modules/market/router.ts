@@ -31,6 +31,7 @@ import { appError, toTRPCError } from "../../middleware/errorMapper.js";
 import { buildIdempotencyRequest } from "../../middleware/idempotency.js";
 import { router, staffProcedure } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
+import { createSourcingRouter } from "../sourcing/router.js";
 import * as receiptService from "./receiptService.js";
 import * as service from "./service.js";
 
@@ -75,6 +76,8 @@ export function createMarketRouter(
   deps: receiptService.ReceiptServiceDeps | null = null,
 ) {
   return router({
+    // Escenarios de compra y su conversión en orden (WP-C16b).
+    sourcing: createSourcingRouter(db),
     supplier: router({
       list: staffProcedure
         .meta({ permission: "market.supplier:read" })
