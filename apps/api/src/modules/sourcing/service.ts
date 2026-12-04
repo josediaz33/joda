@@ -4,6 +4,7 @@ import {
   type ConvertSourcingScenarioOutput,
   type CreatePurchaseOrderInput,
   type CreateSourcingScenarioInput,
+  type PurchaseOrderDto,
   type SourcingScenarioDto,
 } from "@joda/contracts";
 import type { PrismaClient } from "@joda/db";
@@ -22,7 +23,7 @@ import { recordAuditEntry } from "../../db/audit.js";
 import { decodeCursor, encodeCursor } from "../../db/cursor.js";
 import { withIdempotentTx, type IdempotencyRequest } from "../../db/withIdempotentTx.js";
 import { withTenantTx, type TenantTx } from "../../db/withTenantTx.js";
-import { appError, toTRPCError } from "../../middleware/errorMapper.js";
+import { appError, isPrismaKnownError, toTRPCError } from "../../middleware/errorMapper.js";
 import * as marketService from "../market/service.js";
 import type { MarketContext } from "../market/service.js";
 import { readAssumptions, toScenario } from "./mappers.js";
@@ -179,6 +180,7 @@ export async function createScenario(
       const projection = projections[index]!;
       return {
         tenant_id: ctx.tenantId,
+        position: index,
         supplier_id: line.supplierId ?? null,
         variant_id: line.variantId,
         qty: line.qty,
@@ -410,10 +412,25 @@ async function convertInTransaction(
       destination: null,
     })),
   };
-  const purchaseOrder = await marketService.createOrderInTx(tx, ctx, order, {
-    sourcingScenarioId: scenario.id,
-    sourcingVariantLabel: input.variantLabel ?? null,
-  });
+  let purchaseOrder: PurchaseOrderDto;
+  try {
+    purchaseOrder = await marketService.createOrderInTx(tx, ctx, order, {
+      sourcingScenarioId: scenario.id,
+      sourcingVariantLabel: input.variantLabel ?? null,
+    });
+  } catch (error) {
+    // `UNIQUE (tenant_id, code)`: el código lo eligió quien convierte, y no tiene por qué ser libre.
+    if (isPrismaKnownError(error) && error.code === "P2002") {
+      throw toTRPCError(
+        appError(
+          "CONFLICT_PURCHASE_ORDER_CODE",
+          409,
+          "Ya existe una orden de compra con ese código.",
+        ),
+      );
+    }
+    throw error;
+  }
 
   // La condición `converted_to_po_id IS NULL` viaja con la escritura; el índice único y el disparador
   // de 0052 la respaldan en la base.

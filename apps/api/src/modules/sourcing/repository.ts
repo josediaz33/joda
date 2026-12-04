@@ -2,8 +2,10 @@ import type { Prisma } from "@joda/db";
 import type { TenantTx } from "../../db/withTenantTx.js";
 
 const SCENARIO_INCLUDE = {
-  sourcing_scenario_lines: { orderBy: { id: "asc" as const } },
-} as const;
+  sourcing_scenario_lines: {
+    orderBy: [{ position: "asc" }, { id: "asc" }],
+  },
+} satisfies Prisma.sourcing_scenariosInclude;
 
 export type ScenarioRow = Prisma.sourcing_scenariosGetPayload<{
   include: typeof SCENARIO_INCLUDE;

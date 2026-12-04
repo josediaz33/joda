@@ -3,9 +3,15 @@
 --
 -- Convertir un escenario de sourcing en orden de compra (RF-SRC-05) deja el
 -- ORIGEN registrado en `sourcing_scenarios.converted_to_po_id`. Esta
--- migración no cambia el esquema de ninguna tabla: agrega dos guardas de
--- invariante sobre esa columna, para que el registro del origen no dependa
--- solo de que la API lo respete.
+-- migración agrega dos guardas de invariante sobre esa columna, para que el
+-- registro del origen no dependa solo de que la API lo respete, y una
+-- columna de orden en las líneas (expand, sin tocar lo existente).
+--
+-- 0. `sourcing_scenario_lines.position`. Las líneas no tenían un orden: leerlas
+--    por `id` (un uuid aleatorio) las devolvía mezcladas, y la orden de compra
+--    que sale de un escenario las copia en el orden en que se cargaron, como
+--    `purchase_order_lines.position`. `NOT NULL DEFAULT 0`: las filas ya
+--    existentes quedan todas en 0 y la API desempata por `id`.
 --
 -- 1. UNA ORDEN ES ORIGEN DE A LO SUMO UN ESCENARIO. Índice único parcial
 --    sobre `converted_to_po_id`. Sin él, dos conversiones concurrentes que
@@ -28,11 +34,15 @@
 -- WP-C16b, `docs/decisiones-provisionales.md`), y no se bloquea acá porque
 -- un `DELETE` en cascada desde `tenants` no se distingue de uno manual.
 --
--- Revertir: `DROP TRIGGER trg_scenario_conversion_write_once ...; DROP
+-- Revertir: `ALTER TABLE app.sourcing_scenario_lines DROP COLUMN position` (expand/contract:
+-- solo después de un deploy que ya no la lea), `DROP TRIGGER trg_scenario_conversion_write_once ...; DROP
 -- FUNCTION app.guard_scenario_conversion_write_once(); DROP INDEX
 -- app.sourcing_scenarios_converted_po_key;`.
 -- =====================================================================
 SET search_path = app, public;
+
+ALTER TABLE app.sourcing_scenario_lines
+  ADD COLUMN position int NOT NULL DEFAULT 0 CHECK (position >= 0);
 
 CREATE UNIQUE INDEX sourcing_scenarios_converted_po_key
   ON app.sourcing_scenarios (converted_to_po_id)
