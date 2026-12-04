@@ -692,7 +692,7 @@ Una reserva atada a un lote o a una unidad es **de la variante de ese lote o de 
 
 ### RN-RES-07 · Orden de bloqueo único
 
-Toda operación que decide sobre stock —reservar, cancelar un pedido con reservas, abrir un frasco, planificar o ejecutar un decant, confirmar o anular una venta, ajustar, dar de alta una unidad serializada— toma sus bloqueos **en este orden, el mismo en todo el sistema** (decisión de José, 2026-10-29):
+Toda operación que decide sobre stock —reservar, cancelar un pedido con reservas, abrir un frasco, planificar o ejecutar un decant, confirmar o anular una venta, **contabilizar una recepción de compra** (WP-C15: toma la recepción y la orden y sus líneas, después las variantes, después crea los lotes), ajustar, dar de alta una unidad serializada— toma sus bloqueos **en este orden, el mismo en todo el sistema** (decisión de José, 2026-10-29):
 
 1. La fila de `product_variants` de cada variante involucrada (`SELECT … FOR UPDATE`), por `id` ascendente.
 2. Después, los lotes involucrados, en `id` ascendente y en una sola sentencia (`SELECT … FOR UPDATE … ORDER BY id`: RN-LOT-05, ADR-019).
@@ -704,6 +704,28 @@ Toda operación que decide sobre stock —reservar, cancelar un pedido con reser
 **La trampa que justifica auditar todos los caminos.** Un `FOR UPDATE` sobre la variante también espera a cualquier `INSERT` que la referencie: la comprobación de la FK toma `FOR KEY SHARE` sobre la fila de la variante (movimientos, lotes, unidades, líneas de venta, reservas). Un camino que bloquea un lote y después inserta un movimiento, sin haber tomado antes la variante, se interbloquea contra otro que sí la tomó primero. Verificado en PostgreSQL 16 en WP-C18a: con la variante en `FOR UPDATE`, el `INSERT` de una reserva espera; con `FOR NO KEY UPDATE`, no. **Y la misma FK cruza a quien inserta filas de VARIAS variantes en una sentencia**: toma los `KEY SHARE` en el orden de las filas, y contra un `FOR UPDATE` ascendente se interbloquea (dos pedidos de dos variantes en orden contrario). `sales.order.create` los toma antes, por `id` ascendente (`shareLockVariantsAscending`); los demás inserts multi-variante (líneas de órdenes de compra, escenarios de sourcing, BOM) quedan sin esa protección: WP-C18c.
 
 **`FOR UPDATE` o `FOR NO KEY UPDATE`.** La decisión de José es `FOR UPDATE` y es la que está en el código. `FOR NO KEY UPDATE` da la misma exclusión entre quienes deciden sobre stock y no espera a las FK, con lo que la trampa de arriba, entera, deja de existir. Cambiar a la otra es una línea (`VARIANT_LOCK_MODE`); la propone el PR de WP-C18b y la confirma José. **Una excepción, desde WP-B20 (`0047`):** el trigger que exige una variante serializada para insertar una unidad toma `FOR SHARE` sobre la variante, y `FOR SHARE` sí choca con `FOR NO KEY UPDATE` (con `FOR UPDATE` ya chocaba por el `KEY SHARE` de la FK). Con `FOR NO KEY UPDATE`, entonces, la trampa de arriba sigue viva para las unidades: un camino que inserta una unidad sin haber tomado antes la variante puede interbloquearse con otro de orden invertido. Si se cambia el modo, hay que repasar los caminos que insertan unidades.
+
+---
+
+## RN-REC — Recepciones de compra
+
+_Decisiones de WP-C15; las provisionales están en `docs/decisiones-provisionales.md`._
+
+### RN-REC-01 · Dos pasos: borrador del depósito y contabilización
+
+El depósito (`market.purchase_order:receive`, sin `:read`) no ve precios. Identifica la orden por su **código** y ve, por `app.receivable_order_lines`, solo variante, unidad, cantidad pedida y ya recibida. Carga la recepción en `draft`: cantidades, lote del fabricante, vencimiento y seriales, sin precios ni tipo de cambio. Quien tiene `:read` **y** `:receive` la contabiliza (`posted`): fija tipo de cambio real, flete, despacho y otros gastos; la API crea los lotes, mueve la orden y registra los movimientos. Un borrador no se edita: se cancela y se recrea. Una recepción `posted` o `cancelled` es inmutable.
+
+### RN-REC-02 · Cantidades y estado de la orden
+
+Una línea no puede recibir más que lo pendiente de la línea de la orden (pedido − ya recibido): 409 `CONFLICT_RECEIPT_OVER_ORDERED`, también si dos recepciones compiten. La orden pasa a `partially_received` o `received` según queden pendientes (`orderStatusAfterReceipt`). Solo se recibe una orden `sent` o `partially_received`; al depósito no se le muestra otra. **El precio y la cantidad pedida de una línea de la orden se congelan fuera de `draft`** (`0050`, decisión provisional: ver `docs/decisiones-provisionales.md`); `qty_received` sí cambia (lo escribe la recepción). Una orden con recepciones parciales se cierra hoy solo recibiendo todo: el proveedor que entrega de menos es WP-C15e.
+
+### RN-REC-03 · Costo real, prorrateo y lote
+
+Aplica RN-COS-01 a RN-COS-03 con el tipo de cambio de la recepción. El pool de gastos (flete + despacho + otros, en moneda de la orden) se reparte con `allocateFreight` (`by_value`, `by_unit` o `manual`). Cada línea crea **un lote** en su unidad (`unit` o `ml`, para siempre) con `unit_cost_pyg = landed / cantidad` y su movimiento `purchase_receipt` en el ledger. Una entrada no escribe `movement_cost_allocations`: la capa de costo es el propio lote. `allocated_freight_pyg` es **el costo puesto menos el precio de proveedor convertido**, para que cierre al guaraní. En PYG el tipo de cambio es 1. El evento contable `receipt.posted` se encola sin postear mientras la regla siga apagada.
+
+### RN-REC-04 · Seriales
+
+Una línea de una variante serializada exige un número de serie por unidad recibida, sin repetidos (ni en la recepción ni contra `serialized_units`); una variante no serializada no admite seriales. Al contabilizar la variante se bloquea antes que los lotes (RN-RES-07) y las unidades nacen `available`.
 
 ---
 

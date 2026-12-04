@@ -21,4 +21,6 @@ Lo que tiene que cumplir la implementación (otro PR, CRÍTICO: migración, RLS,
 - Prueba como `joda_api` con el vendedor: ninguna columna ni tabla legible le devuelve un costo (las de arriba, `audit_log.after`, `idempotency_keys.response`; `unposted_events.payload` cuando H01 lo use). Invariante nuevo en `packages/db/tests/invariants.sql`.
 - Ajustar C19 (que escribe `cogs_pyg`) y RN-VTA-13 / `docs/security-spec.md` al cerrar.
 
+**Recepciones de compra (hallazgo de la revisión de WP-C15, 2026-12-04).** `goods_receipts` y `goods_receipt_lines` ya no las lee el vendedor (`0050`), pero el costo de una recepción contabilizada (costo puesto, gastos prorrateados, flete y despacho) sigue legible por otras vías: `unposted_events.payload` (el evento `receipt.posted`, con `landed_cost_pyg`, `supplier_payable_pyg` y `freight_paid_pyg`), `audit_log.after` de `market.receipt.post` y `idempotency_keys.response` de esa mutación. La prueba como `joda_api` con el vendedor de arriba tiene que cubrirlas también.
+
 **Requisito previo (compuerta) de:** cualquier lectura o reporte de margen o de COGS (WP-C22 en adelante, WP-E08 y su panel de ventas, WP-E11) y WP-F02. Quedó anotado en cada uno. **Este WP sigue abierto (☐)**: lo decidido es el diseño, no la implementación.

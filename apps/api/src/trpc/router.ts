@@ -30,7 +30,12 @@ export function createAppRouter(authDeps: AuthServiceDeps | null) {
       authDeps?.db ?? null,
       authDeps ? { clock: authDeps.clock, idGenerator: uuidGenerator } : null,
     ),
-    market: createMarketRouter(authDeps?.db ?? null),
+    // La recepción estampa fechas con el reloj de `authDeps` y los ids de lotes y unidades salen
+    // de `uuidGenerator` (WP-C15).
+    market: createMarketRouter(
+      authDeps?.db ?? null,
+      authDeps ? { clock: authDeps.clock, idGenerator: uuidGenerator } : null,
+    ),
     // Pedidos de mostrador (WP-C17): el reloj es el de `authDeps`, así `placed_at`, la
     // fecha de cada transición y el año del código salen del mismo reloj que los demás módulos.
     sales: createSalesRouter(authDeps?.db ?? null, authDeps ? { clock: authDeps.clock } : null),

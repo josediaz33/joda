@@ -170,6 +170,36 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     message: /^La seña .* no cambia de monto, de cliente ni de tenant/,
     why: "trg_deposit_guard (BEFORE, 0044): una seña no cambia de cliente, ni al de otro tenant",
   },
+  "goods_receipts.purchase_order_id": {
+    code: "23514",
+    message: /^La recepción .* ya no se modifica/,
+    why: "trg_receipt_draft_only (BEFORE, 0050): la recepción de la prueba está posteada y no se modifica; con RLS eludida la FK la frena igual",
+  },
+  "goods_receipts.received_by": {
+    code: "23514",
+    message: /^La recepción .* ya no se modifica/,
+    why: "trg_receipt_draft_only (BEFORE, 0050): la recepción de la prueba está posteada y no se modifica; con RLS eludida la FK la frena igual",
+  },
+  "goods_receipt_lines.goods_receipt_id": {
+    code: "23514",
+    message: /^La recepción de la línea no es un borrador/,
+    why: "trg_receipt_line_draft_only (BEFORE, 0050): la recepción de la línea está posteada y sus líneas no se modifican; con RLS eludida la FK la frena igual",
+  },
+  "goods_receipt_lines.lot_id": {
+    code: "23514",
+    message: /^La recepción de la línea no es un borrador/,
+    why: "trg_receipt_line_draft_only (BEFORE, 0050): la recepción de la línea está posteada y sus líneas no se modifican; con RLS eludida la FK la frena igual",
+  },
+  "goods_receipt_lines.purchase_order_line_id": {
+    code: "23514",
+    message: /^La recepción de la línea no es un borrador/,
+    why: "trg_receipt_line_draft_only (BEFORE, 0050): la recepción de la línea está posteada y sus líneas no se modifican; con RLS eludida la FK la frena igual",
+  },
+  "goods_receipt_lines.variant_id": {
+    code: "23514",
+    message: /^La recepción de la línea no es un borrador/,
+    why: "trg_receipt_line_draft_only (BEFORE, 0050): la recepción de la línea está posteada y sus líneas no se modifican; con RLS eludida la FK la frena igual",
+  },
   "inventory_balances.lot_id": {
     code: "42501",
     message: /^permission denied for table inventory_balances/,

@@ -12,7 +12,8 @@ import type { TenantTx } from "./withTenantTx.js";
 // `findWorkOrderForUpdate` toman la suya primero y nunca después de una
 // variante. Todo camino que decide sobre stock —reservar, cancelar un pedido
 // con reservas, abrir un frasco, ajustar, dar de alta una unidad, planificar o
-// ejecutar un decant, confirmar una venta (WP-C19), apagar `is_serialized`— pasa
+// ejecutar un decant, confirmar una venta (WP-C19), contabilizar una recepción de compra
+// (WP-C15: la recepción y la orden primero, después las variantes), apagar `is_serialized`— pasa
 // por acá. Quien no lee lotes (el vendedor que confirma una venta) no puede
 // bloquearlos desde la API —un `FOR UPDATE` bajo RLS solo toma las filas que la
 // política deja ver—: los lotes que consume los bloquea
@@ -41,7 +42,7 @@ import type { TenantTx } from "./withTenantTx.js";
 //   · un camino que inserte filas de varias variantes en una sentencia toma los
 //     `KEY SHARE` en el orden de sus filas, y contra un `FOR UPDATE` ascendente
 //     puede interbloquearse. `shareLockVariantsAscending` los toma antes, en el
-//     mismo orden; `sales.order.create` lo usa. Quedan otros inserts
+//     mismo orden; `sales.order.create` y la carga del borrador de una recepción lo usan. Quedan otros inserts
 //     multi-variante sin protección (líneas de órdenes de compra, escenarios de
 //     sourcing, BOM): WP-C18c.
 // Con `FOR NO KEY UPDATE` la exclusión entre quienes deciden sobre stock es la

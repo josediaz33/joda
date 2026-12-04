@@ -272,7 +272,8 @@ const INSERT_PO_LINE_INTO = (orderId: string) => `INSERT INTO app.purchase_order
 const INSERT_PO_LINE = INSERT_PO_LINE_INTO(DRAFT_PO_ID);
 const UPDATE_PO_LINE = `UPDATE app.purchase_order_lines SET unit_price_minor = 1
   WHERE id = '${PO_LINE_ID}'`;
-const UPDATE_ALL_PO_LINES = `UPDATE app.purchase_order_lines SET unit_price_minor = 1`;
+// Sin tocar el precio ni la cantidad pedida: desde 0050 se congelan fuera de `draft`.
+const UPDATE_ALL_PO_LINES = `UPDATE app.purchase_order_lines SET qty_received = 0`;
 const DELETE_PO_LINE = `DELETE FROM app.purchase_order_lines WHERE id = '${PO_LINE_ID}'`;
 const SELECT_PO_LINES = `SELECT unit_price_minor FROM app.purchase_order_lines`;
 const UPDATE_SENT_PO_LINE = `UPDATE app.purchase_order_lines SET unit_price_minor = 1
@@ -1576,13 +1577,10 @@ describe("escribir en las tablas sensibles exige el permiso de escritura, no sol
         expect({ deleted: deleted.rowCount, remaining }).toEqual({ deleted: 0, remaining: 1 });
       });
 
-      // Fijado a propósito: el UPDATE queda abierto en cualquier estado porque la
-      // recepción actualiza `qty_received`. Si el precio o la cantidad pedida
-      // pueden cambiar después de enviar la orden, lo decide WP-C15.
-      it("el UPDATE de una línea de una orden enviada sigue abierto: la base pone el piso (decisión de WP-C15)", async () => {
-        const { rowCount } = await as(owner, UPDATE_SENT_PO_LINE);
-
-        expect(rowCount).toBe(1);
+      // Desde 0050 (WP-C15, decisión provisional): el precio y la cantidad pedida se congelan con la
+      // orden fuera de borrador; `qty_received` sigue abierto (lo escribe la recepción, arriba).
+      it("el precio de una línea de una orden enviada no cambia ni para el owner (0050)", async () => {
+        await expect(as(owner, UPDATE_SENT_PO_LINE)).rejects.toMatchObject({ code: "23514" });
       });
 
       // La orden que vuelve a borrador (la arista de A08 que permite 0031) vuelve a

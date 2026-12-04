@@ -1,5 +1,17 @@
 import {
   approvePurchaseOrderInput,
+  cancelReceiptInput,
+  createReceiptDraftInput,
+  goodsReceiptSchema,
+  listGoodsReceiptsInput,
+  listGoodsReceiptsOutput,
+  listReceiptDraftsInput,
+  listReceiptDraftsOutput,
+  postReceiptInput,
+  receiptByIdInput,
+  receiptDraftSchema,
+  receivableOrderInput,
+  receivableOrderSchema,
   createPurchaseOrderInput,
   createSupplierInput,
   listPurchaseOrdersInput,
@@ -16,8 +28,10 @@ import {
 } from "@joda/contracts";
 import type { PrismaClient } from "@joda/db";
 import { appError, toTRPCError } from "../../middleware/errorMapper.js";
+import { buildIdempotencyRequest } from "../../middleware/idempotency.js";
 import { router, staffProcedure } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
+import * as receiptService from "./receiptService.js";
 import * as service from "./service.js";
 
 function requireDb(db: PrismaClient | null): PrismaClient {
@@ -45,7 +59,21 @@ function staff(ctx: RequestContext): service.MarketContext {
   );
 }
 
-export function createMarketRouter(db: PrismaClient | null) {
+function requireDeps(deps: receiptService.ReceiptServiceDeps | null) {
+  if (!deps)
+    throw toTRPCError(appError("INTERNAL", 500, "El servidor no tiene el reloj configurado."));
+  return deps;
+}
+
+// Recepciones (WP-C15). El depósito carga el borrador con `:receive`, sin precios; la contabiliza
+// quien además tiene `:read` (el servicio lo comprueba: `meta.permission` es uno solo, §9.3).
+const RECEIVE = { permission: "market.purchase_order:receive" } as const;
+const READ_ORDERS = { permission: "market.purchase_order:read" } as const;
+
+export function createMarketRouter(
+  db: PrismaClient | null,
+  deps: receiptService.ReceiptServiceDeps | null = null,
+) {
   return router({
     supplier: router({
       list: staffProcedure
@@ -68,6 +96,65 @@ export function createMarketRouter(db: PrismaClient | null) {
         .input(updateSupplierInput)
         .output(supplierSchema)
         .mutation(({ ctx, input }) => service.updateSupplier(requireDb(db), staff(ctx), input)),
+    }),
+    receipt: router({
+      receivableOrder: staffProcedure
+        .meta(RECEIVE)
+        .input(receivableOrderInput)
+        .output(receivableOrderSchema)
+        .query(({ ctx, input }) =>
+          receiptService.getReceivableOrder(requireDb(db), staff(ctx), input.code),
+        ),
+      createDraft: staffProcedure
+        .meta(RECEIVE)
+        .input(createReceiptDraftInput)
+        .output(receiptDraftSchema)
+        .mutation(({ ctx, input }) =>
+          receiptService.createReceiptDraft(requireDb(db), staff(ctx), requireDeps(deps), input),
+        ),
+      drafts: staffProcedure
+        .meta(RECEIVE)
+        .input(listReceiptDraftsInput)
+        .output(listReceiptDraftsOutput)
+        .query(({ ctx, input }) =>
+          receiptService.listReceiptDrafts(requireDb(db), staff(ctx), input),
+        ),
+      cancel: staffProcedure
+        .meta(RECEIVE)
+        .input(cancelReceiptInput)
+        .output(receiptDraftSchema)
+        .mutation(({ ctx, input }) =>
+          receiptService.cancelReceiptDraft(requireDb(db), staff(ctx), input),
+        ),
+      list: staffProcedure
+        .meta(READ_ORDERS)
+        .input(listGoodsReceiptsInput)
+        .output(listGoodsReceiptsOutput)
+        .query(({ ctx, input }) =>
+          receiptService.listGoodsReceipts(requireDb(db), staff(ctx), input),
+        ),
+      byId: staffProcedure
+        .meta(READ_ORDERS)
+        .input(receiptByIdInput)
+        .output(goodsReceiptSchema)
+        .query(({ ctx, input }) =>
+          receiptService.getGoodsReceipt(requireDb(db), staff(ctx), input.id),
+        ),
+      // Irreversible: acepta `Idempotency-Key` (docs/api-conventions.md §5).
+      post: staffProcedure
+        .meta(RECEIVE)
+        .input(postReceiptInput)
+        .output(goodsReceiptSchema)
+        .mutation(({ ctx, input }) =>
+          receiptService.postReceipt(
+            requireDb(db),
+            staff(ctx),
+            requireDeps(deps),
+            input,
+            ctx.grantedPermissions?.has("market.purchase_order:read") === true,
+            buildIdempotencyRequest(ctx.req, input),
+          ),
+        ),
     }),
     purchaseOrder: router({
       list: staffProcedure

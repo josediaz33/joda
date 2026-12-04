@@ -111,6 +111,10 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "apps/api decant.integration.test.ts (WP-C13c: cancelar como joda_api) e invariantes 219 a 221",
   "fiscal_documents.trg_fiscal_updated": "este archivo: set_updated_at",
   "fiscal_events.trg_fiscal_events_immutable": "este archivo: REVOKE de 0010 frena antes (42501)",
+  "goods_receipt_lines.trg_receipt_line_draft_only":
+    "apps/api receipts.integration.test.ts (WP-C15: contabilizar como joda_api), invariante 252 y cross_tenant_fks.test.ts",
+  "goods_receipts.trg_receipt_draft_only":
+    "apps/api receipts.integration.test.ts (WP-C15: contabilizar y cancelar como joda_api), invariante 252 y cross_tenant_fks.test.ts",
   "inventory_lots.trg_init_lot_balance": "rls_isolation.test.ts (WP-B09)",
   "inventory_lots.trg_lots_updated": "este archivo: set_updated_at",
   "inventory_lots.trg_sealed_lot_terminal": "rls_isolation.test.ts (WP-B08c)",
@@ -138,6 +142,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "products.trg_products_updated": "este archivo: set_updated_at",
   "purchase_order_lines.trg_po_line_no_reparent":
     "write_permissions.test.ts (revisión cruzada de WP-B11d)",
+  "purchase_order_lines.trg_po_line_terms_frozen":
+    "invariante 253 y write_permissions.test.ts (WP-C15: el precio de una línea enviada no cambia ni para el owner)",
   "purchase_order_transitions.trg_po_transitions_immutable": "este archivo: guard_append_only",
   "purchase_orders.trg_po_no_return_to_draft": "write_permissions.test.ts (WP-B11)",
   "purchase_orders.trg_po_updated": "este archivo: set_updated_at",
