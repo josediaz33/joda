@@ -409,13 +409,13 @@ SELECT pg_temp.expect_true(28,
 -- 29 ─ Toda función de disparador de app.* es SECURITY DEFINER, salvo las
 -- que no leen ninguna tabla (`guard_po_no_return_to_draft`, WP-B11,
 -- `guard_system_roles`, WP-B11c, `guard_so_no_return_to_draft`, WP-B11d, y
--- `guard_po_line_no_reparent`, 0036, y `guard_receipt_draft_only`, 0050: leen solo OLD y NEW). Una función de
+-- `guard_po_line_no_reparent`, 0036, `guard_receipt_draft_only`, 0050, y `guard_scenario_conversion_write_once`, 0052: leen solo OLD y NEW). Una función de
 -- invariante SECURITY INVOKER lee con
 -- los permisos de quien dispara el trigger: si RLS le oculta la fila, decide
 -- sobre un NULL (el defecto de B10 y de B09). Una función nueva que lea
 -- tablas y no esté en esta lista hace fallar esto.
 SELECT pg_temp.expect_true(29,
-  'Toda función de disparador de app.* es SECURITY DEFINER, salvo set_updated_at/guard_append_only/guard_po_no_return_to_draft/guard_system_roles/guard_so_no_return_to_draft/guard_po_line_no_reparent/guard_receipt_draft_only',
+  'Toda función de disparador de app.* es SECURITY DEFINER, salvo set_updated_at/guard_append_only/guard_po_no_return_to_draft/guard_system_roles/guard_so_no_return_to_draft/guard_po_line_no_reparent/guard_receipt_draft_only/guard_scenario_conversion_write_once',
   NOT EXISTS (
     SELECT 1
       FROM pg_proc p
@@ -426,7 +426,7 @@ SELECT pg_temp.expect_true(29,
        AND p.proname NOT IN ('set_updated_at', 'guard_append_only',
                              'guard_po_no_return_to_draft', 'guard_system_roles',
                              'guard_so_no_return_to_draft', 'guard_po_line_no_reparent',
-                             'guard_receipt_draft_only')
+                             'guard_receipt_draft_only', 'guard_scenario_conversion_write_once')
   ));
 
 -- 30 ─ El dueño de toda función SECURITY DEFINER de app.* elude RLS. Una

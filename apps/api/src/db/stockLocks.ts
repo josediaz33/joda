@@ -42,9 +42,9 @@ import type { TenantTx } from "./withTenantTx.js";
 //   · un camino que inserte filas de varias variantes en una sentencia toma los
 //     `KEY SHARE` en el orden de sus filas, y contra un `FOR UPDATE` ascendente
 //     puede interbloquearse. `shareLockVariantsAscending` los toma antes, en el
-//     mismo orden; `sales.order.create` y la carga del borrador de una recepción lo usan. Quedan otros inserts
-//     multi-variante sin protección (líneas de órdenes de compra, escenarios de
-//     sourcing, BOM): WP-C18c.
+//     mismo orden; `sales.order.create`, la carga del borrador de una recepción, las líneas de
+//     las órdenes de compra y los escenarios de sourcing lo usan (WP-C16b). Queda
+//     otro insert multi-variante sin protección (el BOM): WP-C18c.
 // Con `FOR NO KEY UPDATE` la exclusión entre quienes deciden sobre stock es la
 // misma y nada de esto ocurre: la decisión de José es `FOR UPDATE`; el cambio
 // a la otra es esta constante (y se propone en el PR de WP-C18b).

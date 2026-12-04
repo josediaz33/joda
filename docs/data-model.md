@@ -313,6 +313,13 @@ Los estados de los que la base impone que no se vuelva (ADR-026). El ADR guarda 
 - **Mecanismo.** Lee solo `OLD` y `NEW`, compara con `IS DISTINCT FROM`, no es `SECURITY DEFINER` (el invariante 29 la admite por nombre) y rechaza con `23514`. No dispara en los `UPDATE` que no nombran `purchase_order_id`.
 - **Verificación.** Invariante 126 (rechaza, como superusuario) y el control 127 (`qty_received`, el precio y reenviar la misma orden pasan); y las pruebas de `write_permissions.test.ts` como `joda_api` con los roles `:write`, `:approve`, `:receive` y el dueño, en las dos direcciones.
 
+**6. El origen de un escenario convertido no se reescribe.** WP-C16b, 2026-12-04. `trg_scenario_conversion_write_once` (`0052_sourcing_conversion_guards.sql`), `BEFORE UPDATE OF converted_to_po_id` sobre `sourcing_scenarios`: de NULL a una orden, y de ahí no se mueve ni vuelve a NULL.
+
+- **Premisa de la que depende.** El registro del origen de una orden de compra (RF-SRC-05): si el vínculo pudiera cambiarse o limpiarse, «de qué escenario salió esta compra» dejaría de ser un dato. Junto con el índice único parcial `sourcing_scenarios_converted_po_key` y la FK que impide borrar la orden de origen (invariantes 261 a 264).
+- **Mecanismo.** Lee solo `OLD` y `NEW`, no es `SECURITY DEFINER` (el invariante 29 la admite por nombre) y rechaza con `23514`. No dispara en el primer `UPDATE` (de NULL a una orden) ni en los que no cambian la columna.
+- **Sigue en el dominio** qué escenario se convierte, con qué líneas y qué términos lleva la orden (`deriveOrderFromScenario`, RN-SRC-05). No hay mapa de estados: no hay paridad que probar.
+- **Verificación.** Invariantes 261 y 262 (como superusuario) y la prueba de `apps/api` `sourcing.integration.test.ts` (como `joda_api`).
+
 **Terminales que siguen en el dominio.** Se evaluaron con la pregunta del criterio y la respuesta fue no, salvo lo que dicen las guardas 3 y 4 para la orden de compra y el pedido de venta: si una de esas órdenes volviera atrás, ningún invariante de la base se desarmaría.
 
 - **Orden de compra:** `received` y `cancelled`, salvo la entrada a `draft` y a `pending_approval`, que es la guarda 3. Esa guarda no los hace terminales: solo les impide volver a los dos estados previos a la aprobación.

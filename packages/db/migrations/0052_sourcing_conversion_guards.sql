@@ -49,13 +49,16 @@ CREATE UNIQUE INDEX sourcing_scenarios_converted_po_key
   WHERE converted_to_po_id IS NOT NULL;
 
 CREATE FUNCTION app.guard_scenario_conversion_write_once() RETURNS trigger
-LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+LANGUAGE plpgsql SET search_path = app, pg_temp AS $$
 BEGIN
   -- Falla cerrado: una vez puesto, ni se cambia ni se limpia.
   RAISE EXCEPTION 'El origen de un escenario convertido no se reescribe (orden %)',
     OLD.converted_to_po_id
     USING ERRCODE = 'check_violation';
 END $$;
+-- No es SECURITY DEFINER: lee solo OLD y NEW, ninguna tabla (el invariante 29 la admite por nombre).
+-- Nadie la ejecuta salvo el propio disparador.
+REVOKE ALL ON FUNCTION app.guard_scenario_conversion_write_once() FROM PUBLIC;
 
 CREATE TRIGGER trg_scenario_conversion_write_once
   BEFORE UPDATE OF converted_to_po_id ON app.sourcing_scenarios
