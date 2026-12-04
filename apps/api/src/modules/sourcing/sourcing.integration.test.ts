@@ -9,6 +9,7 @@ import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { withTenantTx } from "../../db/withTenantTx.js";
 import { hashIdempotencyRequestBody } from "../../middleware/idempotency.js";
 import { router } from "../../trpc/trpc.js";
 import { createMarketRouter } from "../market/router.js";
@@ -471,6 +472,26 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
         toStatus: "cancelled",
       });
       expect(cancelled.status).toBe("cancelled");
+    });
+
+    it("0052 · el origen no se reescribe ni como joda_api: ni a otra orden ni de vuelta a NULL", async () => {
+      const scenario = await create();
+      const other = await convert(await create().then((created) => created.id));
+      await convert(scenario.id);
+
+      for (const target of [other.purchaseOrderId, null]) {
+        await expect(
+          withTenantTx(
+            db,
+            owner,
+            (tx) =>
+              tx.$executeRaw`UPDATE app.sourcing_scenarios SET converted_to_po_id = ${target}::uuid WHERE id = ${scenario.id}::uuid`,
+          ),
+        ).rejects.toThrow();
+      }
+      expect(
+        (await sourcing.getScenario(db, owner, scenario.id)).convertedToPurchaseOrderId,
+      ).not.toBeNull();
     });
 
     it("la orden convertida sigue el circuito de C14/C15: precio y cantidad solo cambian en borrador (trg_po_line_terms_frozen)", async () => {
