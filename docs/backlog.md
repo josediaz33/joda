@@ -127,7 +127,8 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-C09](wp/cerrados/WP-C09.md)   | Módulo catálogo: medios, subida con validación por…      | C08                      |
 | ☑      | [WP-C10](wp/cerrados/WP-C10.md)   | Módulo inventario: consulta de saldos, ajustes,…         | C02, A06                 |
 | ☑      | [WP-C11](wp/cerrados/WP-C11.md)   | Módulo inventario: apertura de frasco                    | C10, A07                 |
-| ☐      | [WP-C11b](wp/WP-C11b.md)          | Módulo inventario: alta de lote sellado por ajuste       | C11                      |
+| ☑      | [WP-C11b](wp/cerrados/WP-C11b.md) | Módulo inventario: alta de lote sellado por ajuste       | C11                      |
+| ☐      | [WP-C11c](wp/WP-C11c.md)          | Alta de lote por ajuste con costo declarado              | C11b                     |
 | ☑      | [WP-C12](wp/cerrados/WP-C12.md)   | Módulo inventario: unidades serializadas                 | C10                      |
 | ☑      | [WP-C13](wp/cerrados/WP-C13.md)   | Módulo fraccionamiento: planificación, órdenes,…         | C11, A07, B11d           |
 | ☐      | [WP-C13b](wp/WP-C13b.md)          | Fraccionamiento para stock                               | C13                      |
@@ -266,6 +267,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-E04c](wp/WP-E04c.md)          | Admin: «Salir» del segundo factor sin error visible y…   | E04b          |
 | ☑      | [WP-E06](wp/cerrados/WP-E06.md)   | Módulo inventario en el admin                            | C10–C12, E04  |
 | ☐      | [WP-E06b](wp/WP-E06b.md)          | Inventario en el admin: listado de lotes por variante y… | E06, C27, C15 |
+| ☐      | [WP-E06c](wp/WP-E06c.md)          | Admin: corregir una apertura errónea (caso 22)           | E06, C11b     |
 | ☑      | [WP-E07](wp/cerrados/WP-E07.md)   | Módulo fraccionamiento en el admin                       | C13, E04      |
 | ☐      | [WP-E07b](wp/WP-E07b.md)          | Cola de fraccionamiento: acción «Cancelar» y filtro por… | E07, C13c     |
 | ☑      | [WP-E07c](wp/cerrados/WP-E07c.md) | Humo de fraccionamiento sobre el contrato de C19         | C19           |

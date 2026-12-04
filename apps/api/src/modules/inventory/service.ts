@@ -544,6 +544,12 @@ function restorationError(error: SealedLotRestorationError) {
   }
 }
 
+const READ_COSTS_REQUIRED_ERROR = appError(
+  "FORBIDDEN_INSUFFICIENT_PERMISSION",
+  403,
+  "Reponer un lote devuelve su costo: además de ajustar inventario necesitás poder ver stock y costos.",
+);
+
 export async function createSealedLot(
   db: PrismaClient,
   deps: InventoryServiceDeps,
@@ -551,6 +557,12 @@ export async function createSealedLot(
   input: CreateSealedLotInput,
 ): Promise<CreateSealedLotOutput> {
   const session = requireStaffContext(ctx);
+  // La respuesta lleva el costo del lote y del movimiento, que se leen con
+  // `inventory.stock:read` (security-spec §2.1): sin él no se opera, en vez de
+  // escribir y no poder devolver nada (o devolver costos a quien no los ve).
+  if (ctx.grantedPermissions?.has("inventory.stock:read") !== true) {
+    throw toTRPCError(READ_COSTS_REQUIRED_ERROR);
+  }
   const idempotency = buildIdempotencyRequest(ctx.req, input);
 
   const { result } = await withIdempotentTx(db, session, idempotency, async (tx) => {

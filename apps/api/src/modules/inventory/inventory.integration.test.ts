@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@joda/db";
 import type { Clock } from "@joda/domain";
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
@@ -2393,15 +2394,19 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       }
     });
 
-    it("sin inventory.stock:adjust no se repone: 403 para quien solo ve inventario, 404 para el vendedor y para quien no tiene nada", async () => {
+    it("sin inventory.stock:adjust no se repone: 403 para quien solo ve inventario, 404 para el vendedor y para quien no tiene nada; y sin stock:read tampoco (403)", async () => {
       const bottle = await openedBottle();
       await writeOffBulk(bottle.bulkLotId);
+      const restorationDeps = {
+        clock: createManualClock(new Date("2099-01-01T12:00:00.000Z")),
+        idGenerator: { next: () => randomUUID() },
+      };
       const appFor = (granted: string[]) => {
         const instance = Fastify();
         instance.register(fastifyTRPCPlugin, {
           prefix: "/trpc",
           trpcOptions: {
-            router: router({ inventory: createInventoryRouter(db, null) }),
+            router: router({ inventory: createInventoryRouter(db, restorationDeps) }),
             createContext: ({ req, res }: CreateFastifyContextOptions) => ({
               requestId: req.id,
               userId: STAFF_OWNER_ID,
@@ -2420,8 +2425,15 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       const seller = appFor(["catalog.product:read", "sales.order:write", "inventory.decant:plan"]);
       const reader = appFor(["inventory.stock:read"]);
       const nobody = appFor([]);
+      // Ajusta pero no ve costos: la respuesta los lleva, así que no opera.
+      const adjusterOnly = appFor(["inventory.stock:adjust"]);
       try {
         const payload = { openedLotId: bottle.lotId, qty: 1, reason: "x" };
+        const asAdjusterOnly = await adjusterOnly.inject({
+          method: "POST",
+          url: "/trpc/inventory.lot.create",
+          payload,
+        });
         const asSeller = await seller.inject({
           method: "POST",
           url: "/trpc/inventory.lot.create",
@@ -2441,11 +2453,14 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
         expect(asSeller.statusCode).toBe(404);
         expect(asReader.statusCode).toBe(403);
         expect(asNobody.statusCode).toBe(404);
+        expect(asAdjusterOnly.statusCode).toBe(403);
+        expect(asAdjusterOnly.json().error.data.appCode).toBe("FORBIDDEN_INSUFFICIENT_PERMISSION");
         expect(await lotCount(bottle.sealedVariantId)).toBe(1);
       } finally {
         await seller.close();
         await reader.close();
         await nobody.close();
+        await adjusterOnly.close();
       }
     });
   });
