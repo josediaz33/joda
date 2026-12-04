@@ -435,6 +435,17 @@ Decisión de José, 2026-12-02 (RN-SER-05). Tres piezas, ninguna decide qué hac
 
 No hay migración de datos: una unidad que ya esté `returned` queda retenida desde que corre la migración. Sin permisos nuevos: `serialized_units` sigue con la política `tenant_access` de siempre (la política por comando de la tabla es WP-C21h) y el permiso lo exige la capa 2 de la API.
 
+### 4.19 El árbol de categorías: sin ciclos y con el `path` del padre (WP-B19, `0051_categories_tree_integrity.sql`)
+
+Dos guardas sobre `categories`, ambas invariantes de la fila (qué padre elegir y cómo recomponer el subárbol sigue siendo del servicio, `moveCategorySubtree`):
+
+- **`trg_categories_no_cycle`** (BEFORE UPDATE OF `parent_id`, `tenant_id`, `SECURITY DEFINER`, falla cerrado): el padre nuevo no puede ser el nodo ni un descendiente suyo. Antes de comprobar toma `pg_advisory_xact_lock` por tenant: dos movimientos que juntos cerrarían un ciclo (A bajo B en una transacción, B bajo A en otra) se serializan, y el segundo comprueba contra el árbol ya confirmado. Un UPDATE que repite el mismo `parent_id` sale sin bloquear.
+- **`trg_categories_path_coherent`** (constraint trigger, `DEFERRABLE INITIALLY DEFERRED`, al COMMIT): `path` es el `slug` si no hay padre y el `path` del padre más `/` más el `slug` si lo hay, los hijos siguen cumpliéndolo con el `path` de la fila, y la fila no está en un ciclo (esto cubre el INSERT, incluido uno de varias filas que se cuelgan unas de otras). Diferida para que un subárbol se recomponga en varias filas o sentencias.
+
+El BEFORE rechaza con `23514` el ciclo (409 `CONFLICT_CHECK_VIOLATION` en la API) y con `23503` el padre inexistente o ajeno (409 `CONFLICT_FOREIGN_KEY`); el servicio rechaza antes con 400 `VALIDATION_CATEGORY_CYCLE`. El diferido falla en el COMMIT y, en un COMMIT fallido, el error llega sin SQLSTATE y saldría como 500: no se alcanza por el flujo normal (el servicio calcula el `path` y rechaza el ciclo antes), y su mapeo a 409 no se promete. El tenant del padre ya lo garantiza la FK compuesta `(parent_id, tenant_id)`. Invariantes 253 a 258, y la prueba de concurrencia con dos conexiones en `apps/api/src/db/categoryTree.integration.test.ts`.
+
+**Contrato para quien carga categorías por fuera de la API (ETL, SQL a mano).** (1) Calcular el `path` él mismo: el que no coincide se rechaza al COMMIT. (2) Tocar las filas en `id` ascendente, y, si la carga cambia padres, tomar primero `SELECT pg_advisory_xact_lock(hashtextextended('app.categories:' || <tenant_id>, 0))`: el trigger toma ese mismo bloqueo en cada cambio de padre, y dos cargas de varias filas solapadas que lo toman tras bloquear filas distintas pueden interbloquearse (40P01; Postgres aborta una, sin corrupción). Una carga contra un movimiento de la API puede interbloquearse igual por el orden de filas, con o sin el bloqueo (WP-B23). (3) Cargar con `session_replication_role = replica` esquiva las dos guardas: antes del corte hay que correr un chequeo ejecutable sobre los datos reales (la consulta del invariante 257; WP-F02).
+
 ---
 
 ### 4.19 La recepción en dos pasos y quién la lee (WP-C15, `0050_goods_receipts_workflow.sql`)
