@@ -7444,14 +7444,16 @@ SELECT pg_temp.expect_true(259, 'Ninguna categoría con path incoherente, padre 
   ));
 
 -- 260 ─ Las dos guardas existen, son funciones de invariante (SECURITY DEFINER con search_path
--- fijo y `pg_temp` al final) y el control de coherencia es un constraint trigger DIFERIDO.
-SELECT pg_temp.expect_true(260, 'trg_categories_no_cycle y trg_categories_path_coherent: SECURITY DEFINER y diferido',
+-- fijo y `pg_temp` al final, sin EXECUTE para PUBLIC) y el control de coherencia es un constraint
+-- trigger DIFERIDO.
+SELECT pg_temp.expect_true(260, 'trg_categories_no_cycle y trg_categories_path_coherent: SECURITY DEFINER, sin EXECUTE para PUBLIC y diferido',
   (SELECT count(*) = 2
      FROM pg_trigger t
      JOIN pg_proc f ON f.oid = t.tgfoid
     WHERE t.tgrelid = 'app.categories'::regclass
       AND f.prosecdef
       AND f.proconfig @> ARRAY['search_path=app, pg_temp']
+      AND NOT has_function_privilege('public', f.oid, 'EXECUTE')
       AND ((t.tgname = 'trg_categories_no_cycle' AND NOT t.tgdeferrable)
         OR (t.tgname = 'trg_categories_path_coherent' AND t.tgdeferrable AND t.tginitdeferred))));
 

@@ -68,7 +68,7 @@
 --     EXECUTE para PUBLIC (solo las llama el motor como trigger).
 --   · Un `session_replication_role = replica` (carga masiva del ETL) esquiva las dos
 --     guardas: por eso hace falta un chequeo ejecutable sobre los datos reales antes
---     del corte (WP-F02; la consulta es el invariante 257).
+--     del corte (WP-F02; la consulta es el invariante 259).
 --
 -- Expand-only: dos funciones y dos triggers, ninguna columna ni dato cambia. La
 -- migración se detiene si la base ya tiene un ciclo o un `path` incoherente
@@ -80,7 +80,7 @@
 -- o contra un movimiento de la API, puede recibir 40P01 (Postgres aborta una de las
 -- dos; no corrompe nada). El único interbloqueo que agrega esta migración es entre dos
 -- cargas concurrentes con filas solapadas; el contrato para quien carga (filas en
--- `id` ascendente y el bloqueo de asesoramiento tomado primero) está en
+-- `id` ascendente, sin tomar a mano el bloqueo de asesoramiento antes) está en
 -- docs/data-model.md §4.19.
 -- =====================================================================
 SET search_path = app, public;

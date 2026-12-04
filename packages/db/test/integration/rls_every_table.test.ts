@@ -99,9 +99,9 @@ const TENANT_TABLES = [
 const TRIGGER_COVERAGE: Record<string, string> = {
   "audit_log.trg_audit_immutable": "este archivo: REVOKE de 0010 frena antes (42501)",
   "categories.trg_categories_no_cycle":
-    "invariantes 253 a 255 (WP-B19), categoryTree.integration.test.ts y catalog.integration.test.ts (el movimiento como joda_api)",
+    "invariantes 255 a 257 (WP-B19), categoryTree.integration.test.ts y catalog.integration.test.ts (el movimiento como joda_api)",
   "categories.trg_categories_path_coherent":
-    "invariantes 254, 256 y 257 (WP-B19) y catalog.integration.test.ts (crear y mover como joda_api)",
+    "invariantes 256, 258 y 259 (WP-B19) y catalog.integration.test.ts (crear y mover como joda_api)",
   "customer_deposit_applications.trg_deposit_application_guard":
     "apps/api deposits.integration.test.ts (WP-C20: aplicar como joda_api) e invariantes 202 a 205",
   "customer_deposit_applications.trg_deposit_applications_match":

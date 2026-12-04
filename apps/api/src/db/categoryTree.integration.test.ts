@@ -4,7 +4,7 @@ import { startTestDb, type TestDb } from "./testDb.js";
 
 // RF-CAT-03 (docs/data-model.md §3.1) · el árbol de categorías lo cuida la base (WP-B19, 0051):
 // sin ciclos, también cuando dos transacciones lo cierran entre las dos. El humo SQL
-// (invariantes 253 a 258) prueba cada guarda en una sola conexión; acá, la concurrencia de verdad,
+// (invariantes 255 a 260) prueba cada guarda en una sola conexión; acá, la concurrencia de verdad,
 // con dos conexiones y el segundo movimiento esperando al primero.
 const TENANT = "ca7e0000-0000-4000-a000-000000000001";
 

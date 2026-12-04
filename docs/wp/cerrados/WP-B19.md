@@ -16,7 +16,7 @@ Hallazgo de la revisión cruzada de #94. Reubicar categorías (E05b) impide el c
 
 - `trg_categories_no_cycle` (BEFORE UPDATE OF `parent_id`, `tenant_id`, `SECURITY DEFINER`, falla cerrado): rechaza un padre que sea el nodo o un descendiente, con `pg_advisory_xact_lock` por tenant para que dos movimientos concurrentes que cerrarían un ciclo se serialicen (el segundo ve el árbol confirmado).
 - `trg_categories_path_coherent` (constraint trigger diferido): `path` = slug (raíz) o path del padre / slug, hijos coherentes con la fila, sin ciclos (cubre el INSERT de varias filas). La migración aborta si ya hay datos incoherentes (decisión provisional).
-- Invariantes 253 a 258 (`invariants.sql`, 253 en total) y prueba de dos conexiones en `apps/api/src/db/categoryTree.integration.test.ts`. 5 mutaciones detectadas (sin bloqueo, sin recorrido de ancestros, sin chequeo de path, sin ciclo diferido, sin chequeo de hijos).
+- Invariantes 255 a 260 (`invariants.sql`, 260 en total) y prueba de dos conexiones en `apps/api/src/db/categoryTree.integration.test.ts`. 5 mutaciones detectadas (sin bloqueo, sin recorrido de ancestros, sin chequeo de path, sin ciclo diferido, sin chequeo de hijos).
 - Hallazgos del camino: la FK compuesta `(parent_id, tenant_id)` ya impedía un padre ajeno; mover `path` y `parent_id` juntos ya serializa a medias por bloqueos de fila de la FK, así que la prueba mueve `parent_id` solo primero. Sin cambio de API (23514 y 23503 ya son 409; el servicio responde 400 antes).
 - Fuera de alcance: orden de bloqueo entre la API y las cargas externas (WP-B23, con el contrato para quien carga en `data-model.md` §4.19).
 
