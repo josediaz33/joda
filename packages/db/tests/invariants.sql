@@ -409,13 +409,13 @@ SELECT pg_temp.expect_true(28,
 -- 29 ─ Toda función de disparador de app.* es SECURITY DEFINER, salvo las
 -- que no leen ninguna tabla (`guard_po_no_return_to_draft`, WP-B11,
 -- `guard_system_roles`, WP-B11c, `guard_so_no_return_to_draft`, WP-B11d, y
--- `guard_po_line_no_reparent`, 0036: leen solo OLD y NEW). Una función de
+-- `guard_po_line_no_reparent`, 0036, y `guard_receipt_draft_only`, 0050: leen solo OLD y NEW). Una función de
 -- invariante SECURITY INVOKER lee con
 -- los permisos de quien dispara el trigger: si RLS le oculta la fila, decide
 -- sobre un NULL (el defecto de B10 y de B09). Una función nueva que lea
 -- tablas y no esté en esta lista hace fallar esto.
 SELECT pg_temp.expect_true(29,
-  'Toda función de disparador de app.* es SECURITY DEFINER, salvo set_updated_at/guard_append_only/guard_po_no_return_to_draft/guard_system_roles/guard_so_no_return_to_draft/guard_po_line_no_reparent',
+  'Toda función de disparador de app.* es SECURITY DEFINER, salvo set_updated_at/guard_append_only/guard_po_no_return_to_draft/guard_system_roles/guard_so_no_return_to_draft/guard_po_line_no_reparent/guard_receipt_draft_only',
   NOT EXISTS (
     SELECT 1
       FROM pg_proc p
@@ -425,7 +425,8 @@ SELECT pg_temp.expect_true(29,
        AND NOT p.prosecdef
        AND p.proname NOT IN ('set_updated_at', 'guard_append_only',
                              'guard_po_no_return_to_draft', 'guard_system_roles',
-                             'guard_so_no_return_to_draft', 'guard_po_line_no_reparent')
+                             'guard_so_no_return_to_draft', 'guard_po_line_no_reparent',
+                             'guard_receipt_draft_only')
   ));
 
 -- 30 ─ El dueño de toda función SECURITY DEFINER de app.* elude RLS. Una
@@ -1939,10 +1940,11 @@ SELECT pg_temp.expect_true(93,
 -- columnas evalúan también la política de lectura: un rol que escribe sin
 -- leer recibe 42501 en el INSERT de Prisma y cero filas en el UPDATE, sin un
 -- error que explique por qué (el vendedor, que registra señas con
--- accounting.deposit:write y no tenía :read). Única excepción, registrada
--- para WP-C15: depósito recibe (market.purchase_order:receive) sin leer
--- órdenes de compra; carga la recepción en borrador y la contabiliza quien
--- las lee. Si C15 la resuelve, se quita de acá. Los roles que crea un
+-- accounting.deposit:write y no tenía :read). Única excepción: depósito recibe
+-- (market.purchase_order:receive) sin leer órdenes de compra. WP-C15 la dejó a
+-- propósito (no se le da :read, que expone precios de compra): carga la
+-- recepción en borrador con la orden que le muestra `receivable_order_lines`
+-- (0050, sin precios) y la contabiliza quien lee las órdenes. Los roles que crea un
 -- administrador no entran: validar el par al crearlos es de WP-C24.
 -- Las filas de `roles`, `role_permissions` y `staff_user_roles` (WP-B11c) no
 -- responden a la trampa: su SELECT es por tenant, porque la API lo lee para
@@ -6823,6 +6825,279 @@ SELECT pg_temp.expect_fail_like(247, 'Devolución espejo a un lote en cuarentena
         (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg)
       VALUES ('11111111-1111-1111-1111-111111111111', '99999999-0000-0000-0000-0000000000a1',
               '55555555-0000-0000-0000-00000000a001', 1, 'unit', 'return_in', 4500);
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-C15 (0050_goods_receipts_workflow.sql): la recepción de compras en dos pasos. El
+-- depósito carga el borrador sin ver precios y la contabiliza quien lee y recibe. Cinco
+-- piezas: la lectura de las recepciones (248), la función que le muestra al depósito la
+-- orden sin precios (249), el tipo de cambio que solo se exige al contabilizar (250), los
+-- seriales del borrador (251) y que una recepción posteada o cancelada no se edita (252).
+-- ─────────────────────────────────────────────────────────────────────
+
+-- Cuántas filas de una tabla ve el actor `p_actor` (de `b18_actor`) leyendo como `joda_api`.
+CREATE OR REPLACE FUNCTION pg_temp.c15_rows(p_table text, p_actor int)
+RETURNS int LANGUAGE plpgsql AS $$
+DECLARE
+  v_rows int;
+BEGIN
+  SET LOCAL ROLE joda_api;
+  PERFORM set_config('app.user_id', ('b1800000-0000-0000-0000-' || lpad(p_actor::text, 12, '0')), true),
+          set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+          set_config('app.audience', 'staff', true),
+          set_config('app.session_id', ('b1850000-0000-0000-0000-' || lpad(p_actor::text, 12, '0')), true);
+  EXECUTE format('SELECT count(*) FROM app.%I', p_table) INTO v_rows;
+  RESET ROLE;
+  RETURN v_rows;
+END $$;
+
+-- 248 ─ `goods_receipts` y `goods_receipt_lines` se leen con `market.purchase_order:read` o
+-- `:receive` y con nada más: el vendedor (que no tiene ninguno) no ve ni una fila, y el
+-- dueño, el depósito y un rol que solo lee órdenes sí. Antes de 0050 se leían por tenant y con
+-- ellas se reconstruía el costo de lo que entró (decisión de José, 2026-10-08).
+SELECT pg_temp.expect_fail_like(248, 'goods_receipts y sus líneas: solo :read o :receive las leen',
+  $$DO $x$
+    DECLARE
+      v_tabla text;
+    BEGIN
+      INSERT INTO app.roles (id, tenant_id, code, name)
+      VALUES ('c1500000-0000-0000-0000-000000000248', '11111111-1111-1111-1111-111111111111',
+              'solo-lee-oc-248', 'Solo lee órdenes 248');
+      INSERT INTO app.role_permissions (role_id, permission_code, tenant_id)
+      VALUES ('c1500000-0000-0000-0000-000000000248', 'market.purchase_order:read',
+              '11111111-1111-1111-1111-111111111111');
+      PERFORM pg_temp.b18_actor('vendedor', 248);
+      PERFORM pg_temp.b18_actor('deposito', 2481);
+      PERFORM pg_temp.b18_actor('owner', 2482);
+      PERFORM pg_temp.b18_actor('solo-lee-oc-248', 2483);
+      FOREACH v_tabla IN ARRAY ARRAY['goods_receipts', 'goods_receipt_lines'] LOOP
+        IF pg_temp.c15_rows(v_tabla, 248) <> 0 THEN
+          RAISE EXCEPTION 'FALLO el vendedor lee %', v_tabla;
+        END IF;
+        IF pg_temp.c15_rows(v_tabla, 2481) < 1 THEN
+          RAISE EXCEPTION 'FALLO el depósito (:receive) no lee %', v_tabla;
+        END IF;
+        IF pg_temp.c15_rows(v_tabla, 2482) < 1 THEN
+          RAISE EXCEPTION 'FALLO el dueño no lee %', v_tabla;
+        END IF;
+        IF pg_temp.c15_rows(v_tabla, 2483) < 1 THEN
+          RAISE EXCEPTION 'FALLO un rol con solo :read no lee %', v_tabla;
+        END IF;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 249 ─ `receivable_order_lines`: SECURITY DEFINER con `search_path` fijo, devuelve la orden y
+-- sus líneas SIN ningún precio, proveedor, moneda ni tipo de cambio, solo `joda_api` la
+-- ejecuta, y falla cerrado: el depósito (:receive) recibe las líneas de la orden por su código y
+-- el vendedor un rechazo (42501), no un vacío. Es lo que le muestra al depósito la orden que
+-- recibe sin darle `market.purchase_order:read`.
+SELECT pg_temp.expect_fail_like(249, 'receivable_order_lines: sin precios, falla cerrado, solo para :receive',
+  $$DO $x$
+    DECLARE
+      v_code text;
+      v_lineas int;
+      v_prohibidas text;
+    BEGIN
+      IF NOT EXISTS (SELECT 1 FROM pg_proc p
+                      WHERE p.pronamespace = 'app'::regnamespace AND p.proname = 'receivable_order_lines'
+                        AND p.prosecdef
+                        AND EXISTS (SELECT 1 FROM unnest(p.proconfig) c WHERE c LIKE 'search_path=%pg_temp%')) THEN
+        RAISE EXCEPTION 'FALLO la función no es SECURITY DEFINER con search_path fijo';
+      END IF;
+      SELECT string_agg(a, ', ') INTO v_prohibidas
+        FROM (SELECT unnest(p.proargnames) AS a FROM pg_proc p
+               WHERE p.pronamespace = 'app'::regnamespace AND p.proname = 'receivable_order_lines') n
+       WHERE a ~ '(price|cost|supplier|currency|fx|freight|customs|amount)';
+      IF v_prohibidas IS NOT NULL THEN
+        RAISE EXCEPTION 'FALLO la función devuelve columnas de precio o proveedor: %', v_prohibidas;
+      END IF;
+      IF has_function_privilege('joda_readonly', 'app.receivable_order_lines(text)', 'EXECUTE')
+         OR NOT has_function_privilege('joda_api', 'app.receivable_order_lines(text)', 'EXECUTE')
+         OR EXISTS (SELECT 1
+                      FROM pg_proc p
+                      CROSS JOIN LATERAL aclexplode(COALESCE(p.proacl, acldefault('f', p.proowner))) a
+                     WHERE p.proname = 'receivable_order_lines' AND a.grantee = 0) THEN
+        RAISE EXCEPTION 'FALLO los privilegios de ejecución no son solo de joda_api';
+      END IF;
+
+      SELECT code INTO v_code FROM app.purchase_orders WHERE id = '77777777-7777-7777-7777-777777777777';
+      PERFORM pg_temp.b18_actor('deposito', 249);
+      PERFORM pg_temp.b18_actor('vendedor', 2491);
+
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000249', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000249', true);
+      SELECT count(*) INTO v_lineas FROM app.receivable_order_lines(v_code);
+      IF v_lineas < 1 THEN
+        RAISE EXCEPTION 'FALLO el depósito no recibe las líneas de la orden';
+      END IF;
+      SELECT count(*) INTO v_lineas FROM app.receivable_order_lines('no-existe-249');
+      IF v_lineas <> 0 THEN
+        RAISE EXCEPTION 'FALLO un código inexistente devolvió líneas';
+      END IF;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000002491', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000002491', true);
+      BEGIN
+        PERFORM * FROM app.receivable_order_lines(v_code);
+        RAISE EXCEPTION 'FALLO el vendedor consultó la orden';
+      EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+      END;
+      RESET ROLE;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 250 ─ El tipo de cambio de una recepción solo es obligatorio al contabilizar: el borrador del
+-- depósito no lo trae (control positivo) y una recepción `posted` sin él se rechaza.
+SELECT pg_temp.expect_fail_like(250, 'Recepción posteada sin tipo de cambio',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.goods_receipts (id, tenant_id, purchase_order_id, code, received_by)
+      VALUES ('c1500000-0000-0000-0000-000000000250', '11111111-1111-1111-1111-111111111111',
+              '77777777-7777-7777-7777-777777777777', 'REC-INV-250',
+              '22222222-2222-2222-2222-222222222222');
+      BEGIN
+        UPDATE app.goods_receipts SET status = 'posted', posted_at = now()
+         WHERE id = 'c1500000-0000-0000-0000-000000000250';
+        RAISE EXCEPTION 'FALLO se contabilizó sin tipo de cambio';
+      EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%receipt_posted_has_fx%' THEN
+          RAISE EXCEPTION 'FALLO rechazada por otro motivo: %', SQLERRM;
+        END IF;
+      END;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 251 ─ Los seriales de una línea del borrador: solo una línea en unidades los lleva y no más que
+-- las unidades que recibe. El control positivo es una línea de un reloj con su serial.
+SELECT pg_temp.expect_fail_like(251, 'Seriales de más o en una línea en ml',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.goods_receipts (id, tenant_id, purchase_order_id, code, received_by)
+      VALUES ('c1500000-0000-0000-0000-000000000251', '11111111-1111-1111-1111-111111111111',
+              '77777777-7777-7777-7777-777777777777', 'REC-INV-251',
+              '22222222-2222-2222-2222-222222222222');
+      INSERT INTO app.goods_receipt_lines (tenant_id, goods_receipt_id, purchase_order_line_id,
+                                           variant_id, qty_received, uom, unit_price_minor, serial_numbers)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'c1500000-0000-0000-0000-000000000251',
+              '77777777-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000001',
+              1, 'unit', 0, ARRAY['SN-251-A']);
+      BEGIN
+        INSERT INTO app.goods_receipt_lines (tenant_id, goods_receipt_id, purchase_order_line_id,
+                                             variant_id, qty_received, uom, unit_price_minor, serial_numbers)
+        VALUES ('11111111-1111-1111-1111-111111111111', 'c1500000-0000-0000-0000-000000000251',
+                '77777777-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000001',
+                1, 'unit', 0, ARRAY['SN-251-B', 'SN-251-C']);
+        RAISE EXCEPTION 'FALLO dos seriales para una unidad';
+      EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%receipt_line_serials_fit%' THEN
+          RAISE EXCEPTION 'FALLO rechazada por otro motivo: %', SQLERRM;
+        END IF;
+      END;
+      BEGIN
+        INSERT INTO app.goods_receipt_lines (tenant_id, goods_receipt_id, purchase_order_line_id,
+                                             variant_id, qty_received, uom, unit_price_minor, serial_numbers)
+        VALUES ('11111111-1111-1111-1111-111111111111', 'c1500000-0000-0000-0000-000000000251',
+                '77777777-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000002',
+                125, 'ml', 0, ARRAY['SN-251-D']);
+        RAISE EXCEPTION 'FALLO un serial en una línea en ml';
+      EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%receipt_line_serials_fit%' THEN
+          RAISE EXCEPTION 'FALLO rechazada por otro motivo: %', SQLERRM;
+        END IF;
+      END;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 252 ─ Una recepción posteada o cancelada no se edita, ni se le agregan o modifican líneas;
+-- una en borrador sí (control positivo) y pasa a `posted` o `cancelled`, estados terminales.
+SELECT pg_temp.expect_fail_like(252, 'Edición de una recepción posteada o cancelada',
+  $$DO $x$
+    DECLARE
+      v_estado text;
+    BEGIN
+      INSERT INTO app.goods_receipts (id, tenant_id, purchase_order_id, code, fx_rate_to_pyg, received_by)
+      VALUES ('c1500000-0000-0000-0000-000000000252', '11111111-1111-1111-1111-111111111111',
+              '77777777-7777-7777-7777-777777777777', 'REC-INV-252', 7300,
+              '22222222-2222-2222-2222-222222222222');
+      -- Control positivo: el borrador se edita y admite líneas.
+      UPDATE app.goods_receipts SET notes = 'editada en borrador'
+       WHERE id = 'c1500000-0000-0000-0000-000000000252';
+      INSERT INTO app.goods_receipt_lines (id, tenant_id, goods_receipt_id, purchase_order_line_id,
+                                           variant_id, qty_received, uom, unit_price_minor)
+      VALUES ('c1500000-0000-0000-0001-000000000252', '11111111-1111-1111-1111-111111111111',
+              'c1500000-0000-0000-0000-000000000252', '77777777-0000-0000-0000-000000000001',
+              '55555555-0000-0000-0000-000000000001', 1, 'unit', 0);
+      UPDATE app.goods_receipts SET status = 'posted', posted_at = now()
+       WHERE id = 'c1500000-0000-0000-0000-000000000252';
+
+      -- Posteada: ni el encabezado ni sus líneas.
+      BEGIN
+        UPDATE app.goods_receipts SET notes = 'tarde' WHERE id = 'c1500000-0000-0000-0000-000000000252';
+        RAISE EXCEPTION 'FALLO se editó una recepción posteada';
+      EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%ya no se modifica%' THEN
+          RAISE EXCEPTION 'FALLO rechazada por otro motivo: %', SQLERRM;
+        END IF;
+      END;
+      BEGIN
+        UPDATE app.goods_receipts SET status = 'cancelled' WHERE id = 'c1500000-0000-0000-0000-000000000252';
+        RAISE EXCEPTION 'FALLO se canceló una recepción posteada';
+      EXCEPTION WHEN check_violation THEN
+        NULL;
+      END;
+      BEGIN
+        UPDATE app.goods_receipt_lines SET unit_price_minor = 1
+         WHERE id = 'c1500000-0000-0000-0001-000000000252';
+        RAISE EXCEPTION 'FALLO se editó la línea de una recepción posteada';
+      EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%no es un borrador%' THEN
+          RAISE EXCEPTION 'FALLO rechazada por otro motivo: %', SQLERRM;
+        END IF;
+      END;
+      BEGIN
+        INSERT INTO app.goods_receipt_lines (tenant_id, goods_receipt_id, purchase_order_line_id,
+                                             variant_id, qty_received, uom, unit_price_minor)
+        VALUES ('11111111-1111-1111-1111-111111111111', 'c1500000-0000-0000-0000-000000000252',
+                '77777777-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000001',
+                1, 'unit', 0);
+        RAISE EXCEPTION 'FALLO se agregó una línea a una recepción posteada';
+      EXCEPTION WHEN check_violation THEN
+        NULL;
+      END;
+
+      -- Cancelada: terminal.
+      INSERT INTO app.goods_receipts (id, tenant_id, purchase_order_id, code, received_by, status)
+      VALUES ('c1500000-0000-0000-0000-000000002522', '11111111-1111-1111-1111-111111111111',
+              '77777777-7777-7777-7777-777777777777', 'REC-INV-2522',
+              '22222222-2222-2222-2222-222222222222', 'draft');
+      UPDATE app.goods_receipts SET status = 'cancelled' WHERE id = 'c1500000-0000-0000-0000-000000002522';
+      FOREACH v_estado IN ARRAY ARRAY['draft', 'posted']::text[] LOOP
+        BEGIN
+          UPDATE app.goods_receipts SET status = v_estado::app.receipt_status, fx_rate_to_pyg = 1,
+                                        posted_at = now()
+           WHERE id = 'c1500000-0000-0000-0000-000000002522';
+          RAISE EXCEPTION 'FALLO una recepción cancelada volvió a %', v_estado;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%ya no se modifica%' THEN
+            RAISE EXCEPTION 'FALLO rechazada por otro motivo: %', SQLERRM;
+          END IF;
+        END;
+      END LOOP;
       RAISE EXCEPTION 'aceptado';
     END $x$
   $$,

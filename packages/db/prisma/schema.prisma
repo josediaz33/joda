@@ -392,6 +392,7 @@ model goods_receipt_lines {
   batch_code                                                                         String?
   expiry_at                                                                          DateTime?            @db.Date
   tenant_id                                                                          String               @db.Uuid
+  serial_numbers                                                                     String[]             @default([])
   goods_receipts                                                                     goods_receipts       @relation(fields: [goods_receipt_id, tenant_id], references: [id, tenant_id], onDelete: Cascade, onUpdate: NoAction, map: "goods_receipt_lines_goods_receipt_id_fkey")
   inventory_lots_goods_receipt_lines_lot_id_tenant_idToinventory_lots                inventory_lots?      @relation("goods_receipt_lines_lot_id_tenant_idToinventory_lots", fields: [lot_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "goods_receipt_lines_lot_id_fkey")
   purchase_order_lines                                                               purchase_order_lines @relation(fields: [purchase_order_line_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "goods_receipt_lines_purchase_order_line_id_fkey")
@@ -412,7 +413,7 @@ model goods_receipts {
   purchase_order_id   String                    @db.Uuid
   code                String
   status              receipt_status            @default(draft)
-  fx_rate_to_pyg      Decimal                   @db.Decimal(18, 8)
+  fx_rate_to_pyg      Decimal?                  @db.Decimal(18, 8)
   freight_minor       BigInt                    @default(0)
   customs_minor       BigInt                    @default(0)
   other_costs_minor   BigInt                    @default(0)

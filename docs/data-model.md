@@ -180,7 +180,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 238: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 252: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -436,6 +436,15 @@ Decisión de José, 2026-12-02 (RN-SER-05). Tres piezas, ninguna decide qué hac
 No hay migración de datos: una unidad que ya esté `returned` queda retenida desde que corre la migración. Sin permisos nuevos: `serialized_units` sigue con la política `tenant_access` de siempre (la política por comando de la tabla es WP-C21h) y el permiso lo exige la capa 2 de la API.
 
 ---
+
+### 4.19 La recepción en dos pasos y quién la lee (WP-C15, `0050_goods_receipts_workflow.sql`)
+
+- `goods_receipts` y `goods_receipt_lines` se leen con `market.purchase_order:read` **o** `:receive` (antes, por tenant): el vendedor no las lee. El depósito las lee a nivel de base, incluso las contabilizadas (una política por fila no esconde columnas); su DTO de la API no lleva precios.
+- `goods_receipts.fx_rate_to_pyg` admite NULL mientras la recepción es `draft`; el CHECK `receipt_posted_has_fx` lo exige en `posted`.
+- `goods_receipt_lines.serial_numbers text[]` guarda los seriales del borrador (CHECK `receipt_line_serials_fit`: no más que las unidades recibidas); al contabilizar se vuelven filas de `serialized_units`.
+- `app.receivable_order_lines(código)`: lo que el depósito ve de la orden (sin precios); `SECURITY DEFINER`, falla cerrado.
+- `trg_receipt_draft_only` y `trg_receipt_line_draft_only`: una recepción `posted` o `cancelled` y sus líneas no se modifican. El invariante 94 (depósito × `purchase_orders`) se mantiene como excepción registrada.
+- **Verificación.** Invariantes 248 a 252.
 
 ## 5. Vistas
 

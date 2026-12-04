@@ -146,12 +146,14 @@ VALUES ('77777777-0000-0000-0000-000000000001',
         '77777777-7777-7777-7777-777777777777',
         '55555555-0000-0000-0000-000000000001', 1, 'unit', 19000);
 
+-- La recepción nace en borrador y se contabiliza al final: una recepción posteada no admite
+-- líneas nuevas (0050).
 INSERT INTO goods_receipts (id, tenant_id, purchase_order_id, code, status,
-                            fx_rate_to_pyg, freight_minor, received_by, posted_at)
+                            fx_rate_to_pyg, freight_minor, received_by)
 VALUES ('88888888-8888-8888-8888-888888888888',
         '11111111-1111-1111-1111-111111111111', '77777777-7777-7777-7777-777777777777',
-        'REC-2026-001', 'posted', 7300.00000000, 1500,
-        '22222222-2222-2222-2222-222222222222', now());
+        'REC-2026-001', 'draft', 7300.00000000, 1500,
+        '22222222-2222-2222-2222-222222222222');
 
 INSERT INTO goods_receipt_lines (id, tenant_id, goods_receipt_id, purchase_order_line_id,
                                  variant_id, qty_received, uom, unit_price_minor,
@@ -160,6 +162,9 @@ VALUES ('88888888-0000-0000-0000-000000000001',
         '11111111-1111-1111-1111-111111111111',
         '88888888-8888-8888-8888-888888888888', '77777777-0000-0000-0000-000000000001',
         '55555555-0000-0000-0000-000000000001', 1, 'unit', 19000, 109500, 'B2601');
+
+UPDATE goods_receipts SET status = 'posted', posted_at = now()
+ WHERE id = '88888888-8888-8888-8888-888888888888';
 
 INSERT INTO inventory_lots (id, tenant_id, variant_id, lot_code, batch_code,
                             qty_initial, uom, unit_cost_minor, currency,

@@ -142,7 +142,10 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C13k](wp/WP-C13k.md)          | Cascada de órdenes: segunda sonda NOWAIT                 | C13c                     |
 | ☐      | [WP-C13l](wp/WP-C13l.md)          | Avanzar una venta de paid con decants sin cumplir        | C13i                     |
 | ☑      | [WP-C14](wp/cerrados/WP-C14.md)   | Módulo compras: proveedores, órdenes, máquina de estados | C02, A08                 |
-| ☐      | [WP-C15](wp/WP-C15.md)            | Módulo compras: recepciones con prorrateo y generación…  | C14, A05, B11d           |
+| ☑      | [WP-C15](wp/cerrados/WP-C15.md)   | Módulo compras: recepciones con prorrateo y lotes        | C14, A05, B11d           |
+| ☐      | [WP-C15b](wp/WP-C15b.md)          | Congelar precio y cantidad de una orden enviada          | C15                      |
+| ☐      | [WP-C15c](wp/WP-C15c.md)          | Recepción: prorrateo por volumen                         | C15                      |
+| ☐      | [WP-C15d](wp/WP-C15d.md)          | Recepción: editar el borrador y código generado          | C15                      |
 | ☑      | [WP-C16](wp/cerrados/WP-C16.md)   | Módulo sourcing: escenarios y comparación                | C14, A05                 |
 | ☐      | [WP-C16b](wp/WP-C16b.md)          | Módulo sourcing: persistencia y conversión a orden de…   | C16, C14                 |
 | ☐      | [WP-C16c](wp/WP-C16c.md)          | Pulido de la vista previa de sourcing                    | C16                      |

@@ -707,6 +707,28 @@ Toda operación que decide sobre stock —reservar, cancelar un pedido con reser
 
 ---
 
+## RN-REC — Recepciones de compra
+
+_Decisiones de WP-C15; las provisionales están en `docs/decisiones-provisionales.md`._
+
+### RN-REC-01 · Dos pasos: borrador del depósito y contabilización
+
+El depósito (`market.purchase_order:receive`, sin `:read`) no ve precios. Identifica la orden por su **código** y ve, por `app.receivable_order_lines`, solo variante, unidad, cantidad pedida y ya recibida. Carga la recepción en `draft`: cantidades, lote del fabricante, vencimiento y seriales, sin precios ni tipo de cambio. Quien tiene `:read` **y** `:receive` la contabiliza (`posted`): fija tipo de cambio real, flete, despacho y otros gastos; la API crea los lotes, mueve la orden y registra los movimientos. Un borrador no se edita: se cancela y se recrea. Una recepción `posted` o `cancelled` es inmutable.
+
+### RN-REC-02 · Cantidades y estado de la orden
+
+Una línea no puede recibir más que lo pendiente de la línea de la orden (pedido − ya recibido): 409 `CONFLICT_RECEIPT_OVER_ORDERED`, también si dos recepciones compiten. La orden pasa a `partially_received` o `received` según queden pendientes (`orderStatusAfterReceipt`). Solo se recibe una orden `sent` o `partially_received`.
+
+### RN-REC-03 · Costo real, prorrateo y lote
+
+Aplica RN-COS-01 a RN-COS-03 con el tipo de cambio de la recepción. El pool de gastos (flete + despacho + otros, en moneda de la orden) se reparte con `allocateFreight` (`by_value`, `by_unit` o `manual`). Cada línea crea **un lote** en su unidad (`unit` o `ml`, para siempre) con `unit_cost_pyg = landed / cantidad` y su movimiento `purchase_receipt` en el ledger. Una entrada no escribe `movement_cost_allocations`: la capa de costo es el propio lote. `allocated_freight_pyg` es **el costo puesto menos el precio de proveedor convertido**, para que cierre al guaraní. En PYG el tipo de cambio es 1. El evento contable `receipt.posted` se encola sin postear mientras la regla siga apagada.
+
+### RN-REC-04 · Seriales
+
+Una línea de una variante serializada exige un número de serie por unidad recibida, sin repetidos (ni en la recepción ni contra `serialized_units`); una variante no serializada no admite seriales. Al contabilizar la variante se bloquea antes que los lotes (RN-RES-07) y las unidades nacen `available`.
+
+---
+
 ## RN-VTA — Ventas
 
 ### RN-VTA-01 · Consistencia del total
