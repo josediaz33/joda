@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { PrismaClient } from "@joda/db";
 import type { Clock } from "@joda/domain";
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
@@ -48,6 +49,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
   let redis: Redis;
   let app: FastifyInstance;
   let cookie: string;
+  let authDeps: AuthServiceDeps;
 
   async function call<T>(procedure: string, input: unknown): Promise<T> {
     const response = await app.inject({
@@ -114,7 +116,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
 
   beforeEach(async () => {
     redis = new Redis(redisContainer.getConnectionUrl());
-    const authDeps: AuthServiceDeps = {
+    authDeps = {
       db,
       redis,
       authProvider: createFakeStaffAuthProvider(
@@ -2023,6 +2025,630 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       expect(second.statusCode).toBe(200);
       expect(second.json().result.data).toEqual(first.json().result.data);
       expect(await releaseAudits(unitId)).toHaveLength(1);
+    });
+  });
+
+  // -------------------------------------------------------------------
+  // WP-C11b — alta de un lote sellado por ajuste (caso borde 22, RN-LOT-03).
+  // -------------------------------------------------------------------
+  describe("WP-C11b · alta de un lote sellado por ajuste (caso borde 22)", () => {
+    type Restored = import("@joda/contracts").CreateSealedLotOutput;
+    type OpenedBottle = {
+      sealedVariantId: string;
+      bulkVariantId: string;
+      lotId: string;
+      bulkLotId: string;
+    };
+
+    /** Un frasco abierto: lote sellado de una unidad, abierto, con su granel de 100 ml. */
+    async function openedBottle(unitCostPyg = 1_496_500): Promise<OpenedBottle> {
+      const { sealedVariantId, bulkVariantId } = await createSealedAndBulkVariants();
+      const lotId = await seedSealedLot(sealedVariantId, { qtyInitial: 1, unitCostPyg });
+      const opened = await mutateOk<OpenedLot>("inventory.lot.open", { lotId });
+      return { sealedVariantId, bulkVariantId, lotId, bulkLotId: opened.bulkLot.id };
+    }
+
+    async function writeOffBulk(bulkLotId: string, ml = 100) {
+      return mutate("inventory.adjustment.create", {
+        lotId: bulkLotId,
+        qty: -ml,
+        reason: "La apertura fue un error",
+      });
+    }
+
+    function restore(
+      openedLotId: string,
+      qty = 1,
+      reason = "El frasco nunca se abrió",
+      headers: Record<string, string> = {},
+    ) {
+      return app.inject({
+        method: "POST",
+        url: "/trpc/inventory.lot.create",
+        headers: { cookie, ...headers },
+        payload: { openedLotId, qty, reason },
+      });
+    }
+
+    async function lotCount(variantId: string): Promise<number> {
+      const rows = await testDb.superuserClient.query(
+        "SELECT count(*)::int AS n FROM app.inventory_lots WHERE variant_id = $1",
+        [variantId],
+      );
+      return rows.rows[0].n;
+    }
+
+    async function driftRows(): Promise<number> {
+      const rows = await testDb.superuserClient.query(
+        "SELECT count(*)::int AS n FROM app.v_balance_drift WHERE tenant_id = $1",
+        [TENANT_ID],
+      );
+      return rows.rows[0].n;
+    }
+
+    it("caso borde 22 · una apertura errónea se corrige con dos ajustes: baja del granel y alta de un lote sellado nuevo con el costo del frasco", async () => {
+      const bottle = await openedBottle();
+
+      const writeOff = await writeOffBulk(bottle.bulkLotId);
+      expect(writeOff.statusCode).toBe(200);
+      const response = await restore(bottle.lotId);
+
+      expect(response.statusCode).toBe(200);
+      const restored = response.json().result.data as Restored;
+      expect(restored.lot).toMatchObject({
+        variantId: bottle.sealedVariantId,
+        parentLotId: null,
+        status: "available",
+        uom: "unit",
+        qtyInitial: 1,
+        onHand: 1,
+        unitCost: { minor: "1496500", currency: "PYG" },
+        landedCostPyg: "1496500",
+        unitLandedCostPyg: "1496500",
+      });
+      expect(restored.lot.id).not.toBe(bottle.lotId);
+      expect(restored.movement).toMatchObject({
+        lotId: restored.lot.id,
+        variantId: bottle.sealedVariantId,
+        qty: 1,
+        uom: "unit",
+        movementType: "adjustment",
+        totalCostPyg: "1496500",
+        referenceType: "lot_restoration",
+        referenceId: bottle.lotId,
+        note: "El frasco nunca se abrió",
+        createdBy: STAFF_OWNER_ID,
+      });
+
+      // El lote que se abrió queda como estaba: terminal, sin tocar (RN-LOT-03).
+      const history = await call<{ lot: { status: string; onHand: number } }>(
+        "inventory.lot.history",
+        { lotId: bottle.lotId },
+      );
+      expect(history.lot).toMatchObject({ status: "open_for_decant", onHand: 0 });
+      // El frasco vuelve a ser vendible como sellado y el granel quedó en cero.
+      expect(
+        await call("inventory.stock.available", { variantId: bottle.sealedVariantId }),
+      ).toEqual({
+        variantId: bottle.sealedVariantId,
+        onHand: 1,
+        reserved: 0,
+        held: 0,
+        available: 1,
+      });
+      expect(
+        await call("inventory.stock.available", { variantId: bottle.bulkVariantId }),
+      ).toMatchObject({ onHand: 0, available: 0 });
+      // La entrada no consume capas de costo y el ledger sigue cuadrando con los saldos.
+      const layers = await testDb.superuserClient.query(
+        "SELECT count(*)::int AS n FROM app.movement_cost_allocations WHERE movement_id = $1",
+        [restored.movement.id],
+      );
+      expect(layers.rows[0].n).toBe(0);
+      expect(await driftRows()).toBe(0);
+    });
+
+    it("RN-COS-01 · una compra en USD: el lote nuevo copia monto, moneda, tipo de cambio y guaraníes del frasco abierto, sin recalcular", async () => {
+      const bottle = await openedBottle();
+      await testDb.superuserClient.query(
+        "UPDATE app.inventory_lots SET currency = 'USD', unit_cost_minor = 19000, fx_rate_to_pyg = 7300 WHERE id = $1",
+        [bottle.lotId],
+      );
+      await writeOffBulk(bottle.bulkLotId);
+
+      const response = await restore(bottle.lotId);
+
+      expect(response.statusCode).toBe(200);
+      const { lot } = response.json().result.data as Restored;
+      expect(lot.unitCost).toEqual({ minor: "19000", currency: "USD" });
+      expect(lot.fxRateToPyg).toBe(7300);
+      expect(lot.unitLandedCostPyg).toBe("1496500");
+      expect(lot.landedCostPyg).toBe("1496500");
+    });
+
+    it("conserva la antigüedad del lote que se abrió: FIFO no lo trata como más nuevo", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+
+      const response = await restore(bottle.lotId);
+
+      const { lot } = response.json().result.data as Restored;
+      const original = await testDb.superuserClient.query(
+        "SELECT received_at FROM app.inventory_lots WHERE id = $1",
+        [bottle.lotId],
+      );
+      expect(new Date(lot.receivedAt).getTime()).toBe(original.rows[0].received_at.getTime());
+    });
+
+    it("el granel todavía con saldo se rechaza (el frasco existiría dos veces): 409, sin lote ni movimiento", async () => {
+      const bottle = await openedBottle();
+
+      const response = await restore(bottle.lotId);
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_BULK_NOT_WRITTEN_OFF");
+      expect(await lotCount(bottle.sealedVariantId)).toBe(1);
+      expect(await driftRows()).toBe(0);
+    });
+
+    it("un granel que se usó de verdad (merma) no es una apertura errónea: se rechaza aunque el saldo se lleve a cero", async () => {
+      const bottle = await openedBottle();
+      await testDb.superuserClient.query(
+        `INSERT INTO app.inventory_movements
+           (tenant_id, lot_id, variant_id, qty, uom, movement_type, total_cost_pyg, created_by)
+         VALUES ($1, $2, $3, -10, 'ml', 'waste', 149650, $4)`,
+        [TENANT_ID, bottle.bulkLotId, bottle.bulkVariantId, STAFF_OWNER_ID],
+      );
+      expect((await writeOffBulk(bottle.bulkLotId, 90)).statusCode).toBe(200);
+
+      const response = await restore(bottle.lotId);
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_BULK_USED");
+      expect(await lotCount(bottle.sealedVariantId)).toBe(1);
+    });
+
+    it("la misma apertura no se repone dos veces: la segunda alta se rechaza y hay un solo lote nuevo", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+      expect((await restore(bottle.lotId)).statusCode).toBe(200);
+
+      const second = await restore(bottle.lotId);
+
+      expect(second.statusCode).toBe(409);
+      expect(second.json().error.data.appCode).toBe("CONFLICT_RESTORATION_EXCEEDS_OPENED");
+      expect(await lotCount(bottle.sealedVariantId)).toBe(2);
+    });
+
+    it("no se reponen más frascos que los abiertos: pedir dos de un lote abierto de una unidad da 409", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+
+      const response = await restore(bottle.lotId, 2);
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_RESTORATION_EXCEEDS_OPENED");
+    });
+
+    it("un lote que no está abierto no se repone (409), ni tampoco un granel (ml), y uno inexistente da 404", async () => {
+      const bottle = await openedBottle();
+      const { sealedVariantId } = await createSealedAndBulkVariants();
+      const closedLot = await seedSealedLot(sealedVariantId, { qtyInitial: 1, unitCostPyg: 1_000 });
+      await writeOffBulk(bottle.bulkLotId);
+
+      const closed = await restore(closedLot);
+      const bulk = await restore(bottle.bulkLotId);
+      const missing = await restore("00000000-0000-4000-a000-000000000000");
+
+      expect(closed.statusCode).toBe(409);
+      expect(closed.json().error.data.appCode).toBe("CONFLICT_LOT_NOT_OPEN");
+      expect(bulk.statusCode).toBe(409);
+      expect(bulk.json().error.data.appCode).toBe("CONFLICT_LOT_NOT_OPEN");
+      expect(missing.statusCode).toBe(404);
+      expect(await lotCount(sealedVariantId)).toBe(1);
+    });
+
+    it("RN-SER-02 · el lote de una variante serializada no se repone: se rechaza con su propio código", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+      await testDb.superuserClient.query(
+        "UPDATE app.product_variants SET is_serialized = true WHERE id = $1",
+        [bottle.sealedVariantId],
+      );
+
+      const response = await restore(bottle.lotId);
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_VARIANT_SERIALIZED");
+    });
+
+    it("el motivo es obligatorio y el cliente no declara costo ni variante (.strict()): 400", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+
+      const noReason = await restore(bottle.lotId, 1, "   ");
+      const withCost = await mutate("inventory.lot.create", {
+        openedLotId: bottle.lotId,
+        qty: 1,
+        reason: "x",
+        unitLandedCostPyg: "1",
+      });
+
+      expect(noReason.statusCode).toBe(400);
+      expect(withCost.statusCode).toBe(400);
+      expect(await lotCount(bottle.sealedVariantId)).toBe(1);
+    });
+
+    it("deja una auditoría con el actor, el lote nuevo y el motivo", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+      const { lot } = (await restore(bottle.lotId)).json().result.data as Restored;
+
+      const audits = await testDb.superuserClient.query(
+        "SELECT before, after, actor_id FROM app.audit_log WHERE action = 'inventory.lot.create' AND entity_id = $1",
+        [lot.id],
+      );
+
+      expect(audits.rows).toHaveLength(1);
+      expect(audits.rows[0].actor_id).toBe(STAFF_OWNER_ID);
+      expect(audits.rows[0].before).toEqual({
+        openedLotId: bottle.lotId,
+        status: "open_for_decant",
+      });
+      expect(audits.rows[0].after).toMatchObject({
+        lotId: lot.id,
+        qty: "1",
+        unitLandedCostPyg: "1496500",
+        reason: "El frasco nunca se abrió",
+      });
+    });
+
+    it("docs/api-conventions.md §5 · repetir el alta con la misma Idempotency-Key devuelve la respuesta original y no crea otro lote", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+      const headers = { "idempotency-key": "c11b-restore-1" };
+
+      const first = await restore(bottle.lotId, 1, "El frasco nunca se abrió", headers);
+      const second = await restore(bottle.lotId, 1, "El frasco nunca se abrió", headers);
+
+      expect(first.statusCode).toBe(200);
+      expect(second.statusCode).toBe(200);
+      expect(second.json().result.data).toEqual(first.json().result.data);
+      expect(await lotCount(bottle.sealedVariantId)).toBe(2);
+    });
+
+    it("RN-RES-07 · el alta toma el bloqueo del lote abierto ANTES de decidir: con el lote tomado por otra transacción, espera", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+
+      const statusCode = await requestWaitsForLotLock(bottle.lotId, () => restore(bottle.lotId));
+
+      expect(statusCode).toBe(200);
+    });
+
+    it("RN-RES-07 · el alta toma el bloqueo del granel hijo: un ajuste del granel que está en vuelo se serializa con ella", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+
+      const statusCode = await requestWaitsForLotLock(bottle.bulkLotId, () =>
+        restore(bottle.lotId),
+      );
+
+      expect(statusCode).toBe(200);
+    });
+
+    it("dos altas simultáneas del mismo frasco, con varias conexiones: una gana, la otra se rechaza, y hay un solo lote nuevo", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+      // Con la conexión única de las demás pruebas las dos peticiones se ordenan solas y esto
+      // pasaría igual sin el bloqueo: acá cada una tiene la suya.
+      const pooled = new PrismaClient({
+        datasourceUrl: jodaApiConnectionUrl(testDb.container, { connection_limit: "8" }),
+      });
+      const pooledApp = buildServer({ ...authDeps, db: pooled }, "0".repeat(32));
+      try {
+        const attempt = () =>
+          pooledApp.inject({
+            method: "POST",
+            url: "/trpc/inventory.lot.create",
+            headers: { cookie },
+            payload: { openedLotId: bottle.lotId, qty: 1, reason: "El frasco nunca se abrió" },
+          });
+
+        const responses = await Promise.all([attempt(), attempt(), attempt(), attempt()]);
+
+        expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 409, 409, 409]);
+        expect(await lotCount(bottle.sealedVariantId)).toBe(2);
+        expect(await driftRows()).toBe(0);
+      } finally {
+        await pooledApp.close();
+        await pooled.$disconnect();
+      }
+    });
+
+    it("dos altas independientes (variantes y lotes distintos) en paralelo, con varias conexiones: las dos terminan y el ledger cuadra", async () => {
+      const first = await openedBottle();
+      const second = await openedBottle(2_000_000);
+      await writeOffBulk(first.bulkLotId);
+      await writeOffBulk(second.bulkLotId);
+      const pooled = new PrismaClient({
+        datasourceUrl: jodaApiConnectionUrl(testDb.container, { connection_limit: "8" }),
+      });
+      const pooledApp = buildServer({ ...authDeps, db: pooled }, "0".repeat(32));
+      try {
+        const attempt = (openedLotId: string) =>
+          pooledApp.inject({
+            method: "POST",
+            url: "/trpc/inventory.lot.create",
+            headers: { cookie },
+            payload: { openedLotId, qty: 1, reason: "El frasco nunca se abrió" },
+          });
+
+        const responses = await Promise.all([attempt(first.lotId), attempt(second.lotId)]);
+
+        expect(responses.map((r) => r.statusCode)).toEqual([200, 200]);
+        expect(await driftRows()).toBe(0);
+      } finally {
+        await pooledApp.close();
+        await pooled.$disconnect();
+      }
+    });
+
+    /** Retiene el bloqueo de una variante desde otra transacción y comprueba que la petición ESPERA. */
+    async function requestWaitsForVariantLock(
+      variantId: string,
+      request: () => Promise<{ statusCode: number }>,
+    ): Promise<number> {
+      await testDb.superuserClient.query("BEGIN");
+      let released = false;
+      try {
+        await testDb.superuserClient.query(
+          "SELECT id FROM app.product_variants WHERE id = $1 FOR NO KEY UPDATE",
+          [variantId],
+        );
+        let settled = false;
+        const pending = request().then((response) => {
+          settled = true;
+          return response;
+        });
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        expect(settled).toBe(false);
+        await testDb.superuserClient.query("COMMIT");
+        released = true;
+        return (await pending).statusCode;
+      } finally {
+        if (!released) await testDb.superuserClient.query("ROLLBACK");
+      }
+    }
+
+    it("RN-RES-07 · el alta bloquea la variante del sellado: con ella tomada por otra transacción, espera", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+
+      const statusCode = await requestWaitsForVariantLock(bottle.sealedVariantId, () =>
+        restore(bottle.lotId),
+      );
+
+      expect(statusCode).toBe(200);
+    });
+
+    it("RN-RES-07 · el alta bloquea también la variante del granel: con ella tomada por otra transacción, espera", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+
+      const statusCode = await requestWaitsForVariantLock(bottle.bulkVariantId, () =>
+        restore(bottle.lotId),
+      );
+
+      expect(statusCode).toBe(200);
+    });
+
+    it("RN-RES-07 · el orden es variantes ANTES que lotes: quien tiene la variante y pide después los lotes (el orden de los demás caminos) no se interbloquea con el alta", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+      // Otro camino (un ajuste del granel, una apertura, una venta) toma la variante primero.
+      await testDb.superuserClient.query("BEGIN");
+      let released = false;
+      try {
+        await testDb.superuserClient.query(
+          "SELECT id FROM app.product_variants WHERE id = $1 FOR NO KEY UPDATE",
+          [bottle.sealedVariantId],
+        );
+        const pending = restore(bottle.lotId);
+        await waitUntilABackendIsBlockedOnALock();
+        // Si el alta ya tuviera los lotes mientras espera la variante, esto es un interbloqueo
+        // (40P01): Postgres lo detecta y aborta a uno de los dos.
+        await testDb.superuserClient.query(
+          "SELECT id FROM app.inventory_lots WHERE id = ANY($1::uuid[]) ORDER BY id FOR NO KEY UPDATE",
+          [[bottle.lotId, bottle.bulkLotId]],
+        );
+        await testDb.superuserClient.query("COMMIT");
+        released = true;
+        expect((await pending).statusCode).toBe(200);
+      } finally {
+        if (!released) await testDb.superuserClient.query("ROLLBACK");
+      }
+    });
+
+    it("RN-RES-07 · el alta contra la apertura de OTRO frasco de la misma variante, con varias conexiones: las dos terminan, sin interbloqueo ni deriva", async () => {
+      const pooled = new PrismaClient({
+        datasourceUrl: jodaApiConnectionUrl(testDb.container, { connection_limit: "8" }),
+      });
+      const pooledApp = buildServer({ ...authDeps, db: pooled }, "0".repeat(32));
+      try {
+        for (let round = 0; round < 3; round++) {
+          const bottle = await openedBottle();
+          await writeOffBulk(bottle.bulkLotId);
+          const toOpen = await seedSealedLot(bottle.sealedVariantId, {
+            qtyInitial: 1,
+            unitCostPyg: 1_400_000,
+          });
+
+          const responses = await Promise.all([
+            pooledApp.inject({
+              method: "POST",
+              url: "/trpc/inventory.lot.create",
+              headers: { cookie },
+              payload: { openedLotId: bottle.lotId, qty: 1, reason: "El frasco nunca se abrió" },
+            }),
+            pooledApp.inject({
+              method: "POST",
+              url: "/trpc/inventory.lot.open",
+              headers: { cookie },
+              payload: { lotId: toOpen },
+            }),
+          ]);
+
+          expect(responses.map((r) => r.statusCode)).toEqual([200, 200]);
+          expect(await driftRows()).toBe(0);
+        }
+      } finally {
+        await pooledApp.close();
+        await pooled.$disconnect();
+      }
+    });
+
+    it("una apertura siempre deja un granel: un lote sin granel hijo (ni saldo) no es una apertura que corregir, 409", async () => {
+      const { sealedVariantId } = await createSealedAndBulkVariants();
+      const lotId = await seedSealedLot(sealedVariantId, { qtyInitial: 1, unitCostPyg: 1_000_000 });
+      await sellSealed(lotId, sealedVariantId, 1, 1_000_000);
+      await testDb.superuserClient.query(
+        "UPDATE app.inventory_lots SET status = 'open_for_decant' WHERE id = $1",
+        [lotId],
+      );
+
+      const response = await restore(lotId);
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_BULK_MISSING");
+      expect(await lotCount(sealedVariantId)).toBe(1);
+    });
+
+    it("una apertura deja el lote sin frascos: un abierto con saldo se rechaza, 409", async () => {
+      const { sealedVariantId } = await createSealedAndBulkVariants();
+      const lotId = await seedSealedLot(sealedVariantId, { qtyInitial: 1, unitCostPyg: 1_000_000 });
+      await testDb.superuserClient.query(
+        "UPDATE app.inventory_lots SET status = 'open_for_decant' WHERE id = $1",
+        [lotId],
+      );
+
+      const response = await restore(lotId);
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_LOT_NOT_OPEN");
+      expect(await lotCount(sealedVariantId)).toBe(1);
+    });
+
+    it("RN-COS-02 · con un costo que no divide al volumen, el ciclo baja el granel a su costo por ml y repone el frasco por su costo entero: el residuo queda fijado", async () => {
+      // 1.496.501 Gs. sobre 100 ml: el costo por ml se redondea a 14.965 y el frasco repuesto
+      // vuelve con los 1.496.501 enteros. La baja del granel valuó 1.496.500: 1 Gs. de diferencia
+      // por ciclo (a lo sumo la mitad de los ml, para un frasco de cualquier tamaño).
+      const bottle = await openedBottle(1_496_501);
+      const writeOff = (await writeOffBulk(bottle.bulkLotId)).json().result.data;
+
+      const { lot, movement } = (await restore(bottle.lotId)).json().result.data as Restored;
+
+      expect(writeOff.totalCostPyg).toBe("-1496500");
+      expect(lot.landedCostPyg).toBe("1496501");
+      expect(lot.unitLandedCostPyg).toBe("1496501");
+      expect(movement.totalCostPyg).toBe("1496501");
+    });
+
+    it("docs/api-conventions.md §5 · la misma Idempotency-Key con OTRO cuerpo es un 409 y no repone nada", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+      const headers = { "idempotency-key": "c11b-restore-reuse" };
+      expect((await restore(bottle.lotId, 1, "Primer motivo", headers)).statusCode).toBe(200);
+
+      const reuse = await restore(bottle.lotId, 1, "Otro motivo", headers);
+
+      expect(reuse.statusCode).toBe(409);
+      expect(reuse.json().error.data.appCode).toBe("CONFLICT_IDEMPOTENCY_KEY_REUSE");
+      expect(await lotCount(bottle.sealedVariantId)).toBe(2);
+    });
+
+    it("docs/api-conventions.md §5 · un alta rechazada no quema la clave: tras dar de baja el granel, el mismo pedido con la misma clave se repone", async () => {
+      const bottle = await openedBottle();
+      const headers = { "idempotency-key": "c11b-restore-retry" };
+      const rejected = await restore(bottle.lotId, 1, "El frasco nunca se abrió", headers);
+      expect(rejected.statusCode).toBe(409);
+      expect(rejected.json().error.data.appCode).toBe("CONFLICT_BULK_NOT_WRITTEN_OFF");
+      await writeOffBulk(bottle.bulkLotId);
+
+      const retried = await restore(bottle.lotId, 1, "El frasco nunca se abrió", headers);
+
+      expect(retried.statusCode).toBe(200);
+      expect(await lotCount(bottle.sealedVariantId)).toBe(2);
+    });
+
+    it("sin inventory.stock:adjust no se repone: 403 para quien solo ve inventario, 404 para el vendedor y para quien no tiene nada; y sin stock:read tampoco (403)", async () => {
+      const bottle = await openedBottle();
+      await writeOffBulk(bottle.bulkLotId);
+      const restorationDeps = {
+        clock: createManualClock(new Date("2099-01-01T12:00:00.000Z")),
+        idGenerator: { next: () => randomUUID() },
+      };
+      const appFor = (granted: string[]) => {
+        const instance = Fastify();
+        instance.register(fastifyTRPCPlugin, {
+          prefix: "/trpc",
+          trpcOptions: {
+            router: router({ inventory: createInventoryRouter(db, restorationDeps) }),
+            createContext: ({ req, res }: CreateFastifyContextOptions) => ({
+              requestId: req.id,
+              userId: STAFF_OWNER_ID,
+              tenantId: TENANT_ID,
+              audience: "staff" as const,
+              sessionId: "00000000-0000-4000-8000-00000000c11b",
+              mfaStatus: "satisfied" as const,
+              grantedPermissions: new Set(granted),
+              req,
+              res,
+            }),
+          },
+        });
+        return instance;
+      };
+      const seller = appFor(["catalog.product:read", "sales.order:write", "inventory.decant:plan"]);
+      const reader = appFor(["inventory.stock:read"]);
+      const nobody = appFor([]);
+      // Ajusta pero no ve costos: la respuesta los lleva, así que no opera.
+      const adjusterOnly = appFor(["inventory.stock:adjust"]);
+      try {
+        const payload = { openedLotId: bottle.lotId, qty: 1, reason: "x" };
+        const asAdjusterOnly = await adjusterOnly.inject({
+          method: "POST",
+          url: "/trpc/inventory.lot.create",
+          payload,
+        });
+        const asSeller = await seller.inject({
+          method: "POST",
+          url: "/trpc/inventory.lot.create",
+          payload,
+        });
+        const asReader = await reader.inject({
+          method: "POST",
+          url: "/trpc/inventory.lot.create",
+          payload,
+        });
+        const asNobody = await nobody.inject({
+          method: "POST",
+          url: "/trpc/inventory.lot.create",
+          payload,
+        });
+
+        expect(asSeller.statusCode).toBe(404);
+        expect(asReader.statusCode).toBe(403);
+        expect(asNobody.statusCode).toBe(404);
+        expect(asAdjusterOnly.statusCode).toBe(403);
+        expect(asAdjusterOnly.json().error.data.appCode).toBe("FORBIDDEN_INSUFFICIENT_PERMISSION");
+        expect(await lotCount(bottle.sealedVariantId)).toBe(1);
+      } finally {
+        await seller.close();
+        await reader.close();
+        await nobody.close();
+        await adjusterOnly.close();
+      }
     });
   });
 });
