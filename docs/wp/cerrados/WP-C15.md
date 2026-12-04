@@ -14,14 +14,14 @@ RF-MKT-04…07; recepción mayor a lo pedido se rechaza. **La recepción de una 
 
 ## Resolución (resumen)
 
-**Resolución (C15, 2026-12-03, `0050_goods_receipts_workflow.sql`; invariantes 248 a 252, `db:test` en 252/252).**
+**Resolución (C15, 2026-12-03, `0050_goods_receipts_workflow.sql`; invariantes 248 a 254, `db:test` en 254/254).**
 
 - **Circuito:** el depósito identifica la orden por su código (`app.receivable_order_lines`, sin precios) y carga la recepción en `draft` (`market.receipt.createDraft`); quien tiene `:read` y `:receive` la contabiliza (`market.receipt.post`, `Idempotency-Key`). Un borrador se cancela, no se edita; `posted` y `cancelled` son inmutables (disparadores de invariante).
-- **Lectura cerrada:** `goods_receipts` y `goods_receipt_lines` se leen con `:read` o `:receive` (decisión de José, 2026-10-08); el vendedor no las lee. El invariante 94 se mantiene como excepción.
+- **Lectura cerrada:** `goods_receipts` y `goods_receipt_lines` se leen con `:read` o `:receive` (decisión de José, 2026-10-08); el vendedor no lee esas dos tablas, pero el costo de la recepción sigue legible por `unposted_events.payload`, `audit_log.after` e `idempotency_keys.response` (requisito de WP-B11g). Contabilizar exige `:read` también en la base (0050). Precio y cantidad de las líneas de la orden se congelan fuera de `draft` (provisional). El invariante 94 se mantiene como excepción.
 - **Costeo (RN-REC-03):** `costReceipt` (dominio, 100% cubierto) reparte flete + despacho + otros con `allocateFreight` (`by_value`, `by_unit`, `manual`) y crea un lote por línea con su costo puesto real, el movimiento `purchase_receipt` y el evento contable `receipt.posted` (sin postear). Moneda extranjera con los cuatro campos.
 - **Seriales (RN-REC-04):** uno por unidad recibida, validados antes y después de bloquear; la variante se bloquea antes que los lotes (RN-RES-07).
 - **Cantidades (RN-REC-02):** recibir más que lo pendiente es 409; la orden pasa a `partially_received` o `received`.
-- **Pruebas:** 33 de dominio, 8 de contrato, 14 de integración con Postgres real (parcial y completar, sobre-recepción, seriales, PYG, ml, manual, idempotencia, concurrencia, otro tenant; `v_balance_drift` en cero) y 5 invariantes.
-- **Decisiones provisionales:** nueve filas de C15. **Fuera de alcance:** C15b (precio y cantidad de la orden enviada), C15c (`by_volume`), C15d (editar el borrador, código generado), E09 (pantalla), H01 (posteo de `receipt.posted`).
+- **Pruebas:** 33 de dominio, 8 de contrato, 14 de integración con Postgres real (parcial y completar, sobre-recepción, seriales, PYG, ml, manual, idempotencia, concurrencia, otro tenant; `v_balance_drift` en cero) y 7 invariantes.
+- **Decisiones provisionales:** nueve filas de C15. **Fuera de alcance:** C15b (reabrir o renegociar una orden enviada), C15c (`by_volume`), C15d (editar el borrador, código generado), C15e (proveedor entrega de menos), C15f (cordura de fx y tope de gastos), E09 (pantalla), H01 (posteo de `receipt.posted`).
 
 **PRs:** #141

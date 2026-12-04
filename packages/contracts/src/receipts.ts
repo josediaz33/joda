@@ -30,7 +30,7 @@ const realFxRate = z
 const uom = z.enum(["unit", "ml"]);
 const receiptStatus = z.enum(["draft", "posted", "cancelled"]);
 const serialNumber = z.string().trim().min(1).max(120);
-// `by_volume` queda fuera a propósito: no hay un volumen por línea de donde sacarlo (WP-C15b).
+// `by_volume` queda fuera a propósito: no hay un volumen por línea de donde sacarlo (WP-C15c).
 const receiptFreightMethod = z.enum(["by_value", "by_unit", "manual"]);
 
 // ---------------------------------------------------------------------

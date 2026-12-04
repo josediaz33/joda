@@ -1,11 +1,11 @@
-# WP-C15b — Congelar precio y cantidad de una orden enviada
+# WP-C15b — Reabrir o renegociar una orden de compra enviada
 
 **Estado:** ☐ pendiente · **Bloque:** C · **Depende de:** C15 · [Índice](../backlog.md)
 
 ## Paquete
 
-Cerrar el UPDATE abierto de `purchase_order_lines` desde que la orden sale de `draft`
+Qué hacer cuando cambia el precio o la cantidad de una orden ya enviada, ahora que están congelados
 
 ## Criterio de aceptación
 
-Hoy la base permite el UPDATE de precio y cantidad de una línea en cualquier estado, porque la recepción escribe `qty_received`. **Decisión de José pendiente:** si el precio o la cantidad pedida se pueden cambiar tras enviar. **Criterio:** un disparador de columnas que, fuera de `draft`, solo deje cambiar `qty_received` (y el precio solo con una regla de negocio dicha), con su invariante y el caso de la recepción. **CRÍTICO:** toca RLS y dinero.
+**Pendiente de decisión de José sobre reabrir o renegociar.** Desde `0050` (WP-C15, decisión provisional) el precio y la cantidad pedida de una línea no cambian fuera de `draft`. Falta decidir si una orden enviada se puede renegociar (con qué permiso, qué estado, qué rastro) o se cancela y se rehace. **Nota:** los gastos de la recepción (flete, despacho, otros) no guardan moneda propia: se interpretan en la moneda de la orden (RN-DIN-04 dependería de `purchase_orders.currency`), así que renegociar la moneda de una orden tendría que tocar esto. **CRÍTICO:** toca RLS y dinero.

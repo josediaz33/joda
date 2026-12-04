@@ -13,7 +13,7 @@ import {
 
 const units = (n: number) => Quantity.units(n);
 
-describe("RN-REC-01 · RF-MKT-04 recibir de más de lo pedido se rechaza", () => {
+describe("RN-REC-02 · RF-MKT-04 recibir de más de lo pedido se rechaza", () => {
   const line = (ordered: number, alreadyReceived: number, receiving: number, lineId = "L1") => ({
     lineId,
     ordered: units(ordered),
@@ -72,7 +72,7 @@ describe("RN-REC-01 · RF-MKT-04 recibir de más de lo pedido se rechaza", () =>
   });
 });
 
-describe("RN-REC-03 · RN-SER-02/03 una recepción serializada lleva un número de serie por unidad", () => {
+describe("RN-REC-04 · RN-SER-02/03 una recepción serializada lleva un número de serie por unidad", () => {
   it("una variante sin serie y sin seriales no pide nada", () => {
     const result = checkReceiptSerials({
       variantIsSerialized: false,
@@ -142,7 +142,7 @@ describe("RN-REC-03 · RN-SER-02/03 una recepción serializada lleva un número 
   });
 });
 
-describe("RN-REC-02 · RN-COS-01/02/03 costo puesto de cada lote con los gastos prorrateados", () => {
+describe("RN-REC-03 · RN-COS-01/02/03 costo puesto de cada lote con los gastos prorrateados", () => {
   const base = {
     currency: "USD",
     fxRateToPyg: 7000,
@@ -394,7 +394,7 @@ describe("RN-REC-02 · RN-COS-01/02/03 costo puesto de cada lote con los gastos 
   });
 });
 
-describe("RN-REC-04 · RN-EST-01 estado de la orden después de recibir", () => {
+describe("RN-REC-02 · RN-EST-01 estado de la orden después de recibir", () => {
   it("con todas las líneas completas, la orden queda recibida", () => {
     expect(
       orderStatusAfterReceipt([
@@ -414,7 +414,7 @@ describe("RN-REC-04 · RN-EST-01 estado de la orden después de recibir", () => 
   });
 });
 
-describe("RN-REC-04 · RN-CTB-05 evento contable de la recepción", () => {
+describe("RN-REC-03 · RN-CTB-05 evento contable de la recepción", () => {
   it("lleva los tres importes de la regla receipt.posted y cuadra: costo puesto = proveedor + gastos", () => {
     const costed = costReceipt({
       currency: "USD",

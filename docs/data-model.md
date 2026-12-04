@@ -180,7 +180,7 @@ unposted_events ─────────────────────�
 
 ## 4. Catálogo de invariantes
 
-Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 252: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
+Los 18 originales verificados en `packages/db/tests/invariants.sql` (el archivo tiene hoy 254: los de WP-C03 en adelante no están en esta tabla). **Agregar un invariante nuevo obliga a agregar su test.**
 
 | #   | Invariante                                        | Mecanismo                                                              |
 | --- | ------------------------------------------------- | ---------------------------------------------------------------------- |
@@ -444,7 +444,9 @@ No hay migración de datos: una unidad que ya esté `returned` queda retenida de
 - `goods_receipt_lines.serial_numbers text[]` guarda los seriales del borrador (CHECK `receipt_line_serials_fit`: no más que las unidades recibidas); al contabilizar se vuelven filas de `serialized_units`.
 - `app.receivable_order_lines(código)`: lo que el depósito ve de la orden (sin precios); `SECURITY DEFINER`, falla cerrado.
 - `trg_receipt_draft_only` y `trg_receipt_line_draft_only`: una recepción `posted` o `cancelled` y sus líneas no se modifican. El invariante 94 (depósito × `purchase_orders`) se mantiene como excepción registrada.
-- **Verificación.** Invariantes 248 a 252.
+- `receivable_order_lines` devuelve solo órdenes `sent` o `partially_received`. `receipts_insert` y `receipts_update` exigen además `market.purchase_order:read` para dejar una recepción en `posted`.
+- `trg_po_line_terms_frozen` (`SECURITY DEFINER`, `BEFORE UPDATE OF unit_price_minor, qty_ordered`): el precio y la cantidad pedida de una línea no cambian con la orden fuera de `draft`; `qty_received` sí. Decisión provisional (WP-C15), reversible quitando el disparador.
+- **Verificación.** Invariantes 248 a 254 (253: la congelación; 254: contabilizar exige `:read`).
 
 ## 5. Vistas
 

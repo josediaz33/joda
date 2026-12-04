@@ -25,7 +25,7 @@ import {
 } from "@joda/domain";
 import { recordAuditEntry } from "../../db/audit.js";
 import { decodeCursor, encodeCursor } from "../../db/cursor.js";
-import { lockVariantsThenLots } from "../../db/stockLocks.js";
+import { lockVariantsThenLots, shareLockVariantsAscending } from "../../db/stockLocks.js";
 import {
   withIdempotentTx,
   type IdempotencyRequest,
@@ -288,6 +288,15 @@ export async function createReceiptDraft(
       });
       if (!serials.ok) throw toTRPCError(serialsError(serials.error, line.purchaseOrderLineId));
     }
+
+    // Las líneas referencian varias variantes y la FK toma KEY SHARE sobre cada una en el orden
+    // de las filas: contra quien decide sobre stock (FOR UPDATE ascendente, RN-RES-07) eso puede
+    // interbloquearse. Se toman antes, ascendentes.
+    await shareLockVariantsAscending(
+      tx,
+      ctx.tenantId,
+      input.lines.map((line) => orderLines.get(line.purchaseOrderLineId)!.variant_id),
+    );
 
     const receiptId = deps.idGenerator.next();
     try {

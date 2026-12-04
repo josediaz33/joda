@@ -1,10 +1,14 @@
 import { PrismaClient } from "@joda/db";
 import type { CreateReceiptDraftInput, PostReceiptInput } from "@joda/contracts";
+import { fastifyTRPCPlugin, type CreateFastifyContextOptions } from "@trpc/server/adapters/fastify";
+import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { uuidGenerator } from "../../adapters/uuidGenerator.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
 import { hashIdempotencyRequestBody } from "../../middleware/idempotency.js";
+import { router } from "../../trpc/trpc.js";
+import { createMarketRouter } from "./router.js";
 import * as receipts from "./receiptService.js";
 import * as market from "./service.js";
 
@@ -156,7 +160,11 @@ describe("RF-MKT-04…07 · recepciones de compra: borrador del depósito y cont
         [id, TENANT, product.rows[0]!.id, sku, type, uom, serialized],
       );
     }
-    db = new PrismaClient({ datasourceUrl: jodaApiConnectionUrl(testDb.container) });
+    // Varias conexiones: las pruebas de concurrencia ponen DOS transacciones de joda_api a la vez;
+    // con la sola conexión por defecto se ejecutarían en serie y no probarían nada.
+    db = new PrismaClient({
+      datasourceUrl: jodaApiConnectionUrl(testDb.container, { connection_limit: "8" }),
+    });
     supplierId = (
       await market.createSupplier(db, owner, {
         code: "C15-S1",
@@ -349,7 +357,7 @@ describe("RF-MKT-04…07 · recepciones de compra: borrador del depósito y cont
     ).rejects.toMatchObject(apiError("VALIDATION_RECEIPT_LINE_NOT_IN_ORDER"));
   });
 
-  it("RF-MKT-04 · una orden que no está enviada no se recibe, y un código inexistente es 404", async () => {
+  it("RF-MKT-04 · una orden que no está enviada no se le muestra al depósito, y si se cancela antes de contabilizar no se recibe", async () => {
     seq += 1;
     const approved = await market.createOrder(db, owner, {
       supplierId,
@@ -361,10 +369,20 @@ describe("RF-MKT-04…07 · recepciones de compra: borrador del depósito y cont
 
     await expect(
       draft(approved.code, [{ purchaseOrderLineId: lineId, qtyReceived: "1" }]),
-    ).rejects.toMatchObject(apiError("CONFLICT_ORDER_NOT_RECEIVABLE"));
+    ).rejects.toMatchObject(apiError("NOT_FOUND"));
+    await expect(receipts.getReceivableOrder(db, warehouse, approved.code)).rejects.toMatchObject(
+      apiError("NOT_FOUND"),
+    );
     await expect(receipts.getReceivableOrder(db, warehouse, "NO-EXISTE")).rejects.toMatchObject(
       apiError("NOT_FOUND"),
     );
+
+    // Con un borrador ya cargado, la orden se cancela: contabilizar es 409.
+    const sent = await sentOrder("USD", [{ variantId: V_PLAIN, qty: "1", price: "100" }]);
+    const sentLine = (await receipts.getReceivableOrder(db, warehouse, sent.code)).lines[0]!.id;
+    const created = await draft(sent.code, [{ purchaseOrderLineId: sentLine, qtyReceived: "1" }]);
+    await market.transitionOrder(db, owner, { id: sent.id, toStatus: "cancelled" });
+    await expect(post(created.id)).rejects.toMatchObject(apiError("CONFLICT_ORDER_NOT_RECEIVABLE"));
   });
 
   it("RN-SER-02/03 · una variante serializada se contabiliza con un serial por unidad y crea sus unidades", async () => {
@@ -552,6 +570,134 @@ describe("RF-MKT-04…07 · recepciones de compra: borrador del depósito y cont
       (await q("SELECT 1 FROM app.inventory_movements WHERE reference_id = $1", [created.id]))
         .rowCount,
     ).toBe(1);
+  });
+
+  /** Cuántas conexiones de joda_api esperan un bloqueo ahora mismo. */
+  async function waitForBlockedBackends(count: number): Promise<void> {
+    for (let attempt = 0; attempt < 150; attempt++) {
+      await q("SELECT pg_stat_clear_snapshot()");
+      const blocked = await q<{ n: number }>(
+        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
+      );
+      if (blocked.rows[0]!.n >= count) return;
+      await new Promise((resolve) => setTimeout(resolve, 40));
+    }
+    throw new Error(`nunca hubo ${count} conexión(es) esperando un bloqueo`);
+  }
+
+  it("RN-RES-07 · dos recepciones de líneas distintas contabilizadas a la vez dejan la orden en received", async () => {
+    // Sin el bloqueo de la orden, cada una calcula el estado sin ver lo que la otra recibe y la
+    // última en confirmar deja la orden en partially_received con todo recibido.
+    for (let round = 0; round < 3; round++) {
+      const order = await sentOrder("USD", [
+        { variantId: V_PLAIN, qty: "1", price: "100" },
+        { variantId: V_PLAIN2, qty: "1", price: "100" },
+      ]);
+      const lines = (await receipts.getReceivableOrder(db, warehouse, order.code)).lines;
+      const first = await draft(order.code, [
+        { purchaseOrderLineId: lines[0]!.id, qtyReceived: "1" },
+      ]);
+      const second = await draft(order.code, [
+        { purchaseOrderLineId: lines[1]!.id, qtyReceived: "1" },
+      ]);
+
+      const results = await Promise.allSettled([post(first.id), post(second.id)]);
+
+      expect(results.map((r) => r.status)).toEqual(["fulfilled", "fulfilled"]);
+      expect((await market.getOrder(db, owner, order.id)).status).toBe("received");
+    }
+  });
+
+  it("RN-RES-07 · el borrador con varias variantes toma las variantes en orden ascendente: no se interbloquea con quien las bloquea", async () => {
+    // V_PLAIN < V_PLAIN2. Una transacción externa retiene la MENOR con FOR UPDATE; el borrador se
+    // carga con las líneas en orden descendente. Sin tomar las variantes antes y en orden, el
+    // borrador inserta la línea de la mayor (KEY SHARE), se queda esperando la menor, y el
+    // FOR UPDATE de la mayor de la externa cierra el ciclo (40P01).
+    const order = await sentOrder("USD", [
+      { variantId: V_PLAIN, qty: "1", price: "100" },
+      { variantId: V_PLAIN2, qty: "1", price: "100" },
+    ]);
+    const lines = (await receipts.getReceivableOrder(db, warehouse, order.code)).lines;
+    const byVariant = new Map(lines.map((line) => [line.variantId, line.id]));
+
+    await q("BEGIN");
+    let open = true;
+    try {
+      await q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [V_PLAIN]);
+      const pending = Promise.allSettled([
+        draft(order.code, [
+          { purchaseOrderLineId: byVariant.get(V_PLAIN2)!, qtyReceived: "1" },
+          { purchaseOrderLineId: byVariant.get(V_PLAIN)!, qtyReceived: "1" },
+        ]),
+      ]);
+      await waitForBlockedBackends(1);
+      await expect(
+        q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [V_PLAIN2]),
+      ).resolves.toBeDefined();
+      await q("COMMIT");
+      open = false;
+      const [result] = await pending;
+      expect(result).toMatchObject({ status: "fulfilled" });
+    } finally {
+      if (open) await q("ROLLBACK");
+    }
+  });
+
+  it("api-conventions §9.3 · el router pasa canRead al servicio: con :receive y sin :read contabilizar es 403, con ambos pasa", async () => {
+    const order = await sentOrder("USD", [{ variantId: V_PLAIN, qty: "1", price: "100" }]);
+    const lineId = (await receipts.getReceivableOrder(db, warehouse, order.code)).lines[0]!.id;
+    const created = await draft(order.code, [{ purchaseOrderLineId: lineId, qtyReceived: "1" }]);
+    const appFor = (granted: string[]) => {
+      const app = Fastify();
+      app.register(fastifyTRPCPlugin, {
+        prefix: "/trpc",
+        trpcOptions: {
+          router: router({ market: createMarketRouter(db, deps) }),
+          createContext: ({ req, res }: CreateFastifyContextOptions) => ({
+            requestId: req.id,
+            userId: OWNER,
+            tenantId: TENANT,
+            audience: "staff" as const,
+            sessionId: OWNER_SESSION,
+            mfaStatus: "satisfied" as const,
+            grantedPermissions: new Set(granted),
+            req,
+            res,
+          }),
+        },
+      });
+      return app;
+    };
+    const payload = { id: created.id, fxRateToPyg: "7300" };
+
+    const receiveOnly = appFor(["market.purchase_order:receive"]);
+    const both = appFor(["market.purchase_order:receive", "market.purchase_order:read"]);
+    try {
+      const denied = await receiveOnly.inject({
+        method: "POST",
+        url: "/trpc/market.receipt.post",
+        payload,
+      });
+      expect(denied.statusCode).toBe(403);
+      expect(denied.json().error.data.code).toBeDefined();
+      expect(denied.body).toContain("FORBIDDEN_INSUFFICIENT_PERMISSION");
+      expect(
+        (await q("SELECT status FROM app.goods_receipts WHERE id = $1", [created.id])).rows[0],
+      ).toEqual({ status: "draft" });
+
+      const allowed = await both.inject({
+        method: "POST",
+        url: "/trpc/market.receipt.post",
+        payload,
+      });
+      expect(allowed.statusCode).toBe(200);
+      expect(
+        (await q("SELECT status FROM app.goods_receipts WHERE id = $1", [created.id])).rows[0],
+      ).toEqual({ status: "posted" });
+    } finally {
+      await receiveOnly.close();
+      await both.close();
+    }
   });
 
   it("RN-REC-01 · una recepción cancelada no se contabiliza ni se cancela de nuevo", async () => {

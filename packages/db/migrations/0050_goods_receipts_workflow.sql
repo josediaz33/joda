@@ -57,6 +57,20 @@
 --    recepción en `draft`. La contabilización edita las líneas y el encabezado
 --    ANTES de pasar la recepción a `posted`. No hay política de DELETE (0034).
 --
+-- 6. CONTABILIZAR EXIGE LEER (reparo de la revisión): una recepción solo pasa a
+--    `posted` (INSERT o UPDATE) con `market.purchase_order:read` además de
+--    `:receive`. La API ya lo pide (403); la política lo respalda en la base.
+--
+-- 7. EL PRECIO Y LA CANTIDAD PEDIDA DE UNA LÍNEA DE ORDEN SE CONGELAN FUERA DE
+--    `draft` (decisión (2) del criterio de WP-C15, provisional: la opción más
+--    restrictiva y fácil de revertir; ver docs/decisiones-provisionales.md). Antes
+--    el UPDATE de las líneas quedaba abierto en cualquier estado porque la
+--    recepción escribe `qty_received`: lo que la contabilización usa para costear
+--    (el precio) podía cambiar bajo la recepción. Un disparador de columnas deja
+--    pasar `qty_received` y `uom`, y rechaza cambiar `unit_price_minor` o
+--    `qty_ordered` con la orden fuera de `draft`. Revertir: una migración que
+--    quite `trg_po_line_terms_frozen`.
+--
 -- Esta migración no mueve datos y es expand-safe: las columnas nuevas tienen
 -- default y el CHECK de `posted` lo cumplen las filas existentes (el tipo de
 -- cambio era NOT NULL).
@@ -126,9 +140,11 @@ BEGIN
     JOIN app.purchase_order_lines l ON l.purchase_order_id = po.id
    WHERE po.tenant_id = v_tenant
      AND po.code = p_order_code
+     AND po.status IN ('sent', 'partially_received')
    ORDER BY l.position, l.id;
 END $$;
 
+-- Solo las órdenes que se pueden recibir: el depósito no ve una orden en borrador o sin enviar.
 REVOKE ALL ON FUNCTION app.receivable_order_lines(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION app.receivable_order_lines(text) TO joda_api;
 
@@ -167,3 +183,41 @@ END $$;
 CREATE TRIGGER trg_receipt_line_draft_only
   BEFORE INSERT OR UPDATE ON app.goods_receipt_lines
   FOR EACH ROW EXECUTE FUNCTION app.guard_receipt_line_draft_only();
+
+-- 6. contabilizar exige leer
+DROP POLICY receipts_insert ON app.goods_receipts;
+CREATE POLICY receipts_insert ON app.goods_receipts
+  FOR INSERT WITH CHECK (
+    app.has_permission('market.purchase_order:receive')
+    AND (status <> 'posted' OR app.has_permission('market.purchase_order:read')));
+DROP POLICY receipts_update ON app.goods_receipts;
+CREATE POLICY receipts_update ON app.goods_receipts
+  FOR UPDATE USING (app.has_permission('market.purchase_order:receive'))
+  WITH CHECK (
+    app.has_permission('market.purchase_order:receive')
+    AND (status <> 'posted' OR app.has_permission('market.purchase_order:read')));
+
+-- 7. precio y cantidad pedida congelados fuera de draft
+CREATE FUNCTION app.guard_po_line_terms_frozen() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+DECLARE
+  v_status app.po_status;
+BEGIN
+  SELECT po.status INTO v_status
+    FROM app.purchase_orders po
+   WHERE po.id = NEW.purchase_order_id AND po.tenant_id = NEW.tenant_id;
+
+  -- Falla cerrado: una orden que no se encuentra tampoco es un borrador.
+  IF v_status IS DISTINCT FROM 'draft' THEN
+    RAISE EXCEPTION 'El precio y la cantidad pedida de la línea no cambian con la orden en %', v_status
+      USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+
+CREATE TRIGGER trg_po_line_terms_frozen
+  BEFORE UPDATE OF unit_price_minor, qty_ordered ON app.purchase_order_lines
+  FOR EACH ROW
+  WHEN (OLD.unit_price_minor IS DISTINCT FROM NEW.unit_price_minor
+        OR OLD.qty_ordered IS DISTINCT FROM NEW.qty_ordered)
+  EXECUTE FUNCTION app.guard_po_line_terms_frozen();

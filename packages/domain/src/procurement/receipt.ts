@@ -160,7 +160,7 @@ export interface ReceiptLineCost {
   /**
    * Lo que los gastos suman al costo en guaraníes: `landedCostPyg − supplierPricePyg`. Es
    * `goods_receipt_lines.allocated_freight_pyg`. Se define por diferencia, no convirtiendo los
-   * gastos aparte, para que `precio + gastos = costo puesto` cierre al guaraní (RN-REC-02).
+   * gastos aparte, para que `precio + gastos = costo puesto` cierre al guaraní (RN-REC-03).
    */
   readonly allocatedFreightPyg: Money;
 }

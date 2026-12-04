@@ -151,7 +151,9 @@ BEGIN
     (p_tenant, v_vendedor, 'fiscal.document:issue')
   ON CONFLICT DO NOTHING;
 
-  -- Depósito: mueve mercadería, no ve precios de compra ni márgenes.
+  -- Depósito: mueve mercadería y no ve márgenes ni la orden de compra (sin `:read`). A NIVEL DE BASE
+  -- sí lee costos: los de lote y ledger con `inventory.stock:read` y las recepciones contabilizadas
+  -- (con precios) con `:receive`; la API de recepciones no se los devuelve (DTO sin precios).
   INSERT INTO role_permissions (tenant_id, role_id, permission_code) VALUES
     (p_tenant, v_deposito, 'catalog.product:read'),
     (p_tenant, v_deposito, 'inventory.stock:read'),

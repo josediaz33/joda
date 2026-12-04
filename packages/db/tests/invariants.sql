@@ -2677,8 +2677,8 @@ SELECT pg_temp.expect_fail_like(126, 'Mover una línea de una orden de compra en
   'La línea 12612612-0000-0000-0000-0000000000a1 pertenece a la orden de compra 12612612-0000-0000-0000-000000000001 y no puede pasar a la orden 12612612-0000-0000-0000-000000000002%');
 
 -- 127 ─ Control positivo de 126: lo que SÍ se edita en una línea de una orden
--- enviada pasa. La recepción actualiza `qty_received`, el precio y la
--- cantidad pedida los decide WP-C15, y un UPDATE que reenvía la misma
+-- enviada pasa. La recepción actualiza `qty_received` (el precio y la
+-- cantidad pedida se congelan desde 0050, invariante 253), y un UPDATE que reenvía la misma
 -- `purchase_order_id` no es un cambio de orden. Sin esto, un trigger que
 -- rechazara todo UPDATE de líneas pasaría el anterior.
 SELECT pg_temp.expect_fail_like(127, 'Editar una línea de una orden enviada sin cambiarla de orden',
@@ -2694,7 +2694,7 @@ SELECT pg_temp.expect_fail_like(127, 'Editar una línea de una orden enviada sin
       VALUES ('12712712-0000-0000-0000-0000000000a1', '11111111-1111-1111-1111-111111111111',
               '12712712-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000001',
               2, 'unit', 5000);
-      UPDATE app.purchase_order_lines SET qty_received = 1, unit_price_minor = 6000
+      UPDATE app.purchase_order_lines SET qty_received = 1
        WHERE id = '12712712-0000-0000-0000-0000000000a1';
       UPDATE app.purchase_order_lines SET purchase_order_id = '12712712-0000-0000-0000-000000000001'
        WHERE id = '12712712-0000-0000-0000-0000000000a1';
@@ -6894,8 +6894,9 @@ SELECT pg_temp.expect_fail_like(248, 'goods_receipts y sus líneas: solo :read o
 
 -- 249 ─ `receivable_order_lines`: SECURITY DEFINER con `search_path` fijo, devuelve la orden y
 -- sus líneas SIN ningún precio, proveedor, moneda ni tipo de cambio, solo `joda_api` la
--- ejecuta, y falla cerrado: el depósito (:receive) recibe las líneas de la orden por su código y
--- el vendedor un rechazo (42501), no un vacío. Es lo que le muestra al depósito la orden que
+-- ejecuta, y falla cerrado: el depósito (:receive) recibe las líneas de la orden enviada por su
+-- código (no las de una en borrador ni las de otro tenant) y el vendedor un rechazo (42501), no un
+-- vacío. Es lo que le muestra al depósito la orden que
 -- recibe sin darle `market.purchase_order:read`.
 SELECT pg_temp.expect_fail_like(249, 'receivable_order_lines: sin precios, falla cerrado, solo para :receive',
   $$DO $x$
@@ -6926,7 +6927,40 @@ SELECT pg_temp.expect_fail_like(249, 'receivable_order_lines: sin precios, falla
         RAISE EXCEPTION 'FALLO los privilegios de ejecución no son solo de joda_api';
       END IF;
 
-      SELECT code INTO v_code FROM app.purchase_orders WHERE id = '77777777-7777-7777-7777-777777777777';
+      -- Una orden enviada (se recibe), una en borrador (no se le muestra al depósito) y, en OTRO
+      -- tenant, una copia con otro código: la función no la devuelve (único aislamiento: el filtro).
+      v_code := 'OC-INV-249';
+      INSERT INTO app.purchase_orders (id, tenant_id, supplier_id, code, status, currency,
+                                       created_by, approved_by, approved_at)
+      VALUES ('b2490000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', v_code, 'sent', 'USD',
+              '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222222', now()),
+             ('b2490000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-249-BORR', 'draft', 'USD',
+              '22222222-2222-2222-2222-222222222222', NULL, NULL);
+      INSERT INTO app.purchase_order_lines
+        (id, tenant_id, purchase_order_id, variant_id, qty_ordered, uom, unit_price_minor)
+      VALUES ('b2490000-0000-0000-0001-000000000001', '11111111-1111-1111-1111-111111111111',
+              'b2490000-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000001',
+              2, 'unit', 5000),
+             ('b2490000-0000-0000-0001-000000000002', '11111111-1111-1111-1111-111111111111',
+              'b2490000-0000-0000-0000-000000000002', '55555555-0000-0000-0000-000000000001',
+              2, 'unit', 5000);
+      INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+      VALUES ('18181818-0000-0000-0000-000000000249', 'tenant-inv-249', 'Inv 249 SA', 'Inv 249');
+      SET LOCAL session_replication_role = replica;
+      INSERT INTO app.purchase_orders
+      SELECT (jsonb_populate_record(NULL::app.purchase_orders,
+                to_jsonb(o) || jsonb_build_object('id', 'b2490000-0000-0000-0000-000000000003',
+                  'tenant_id', '18181818-0000-0000-0000-000000000249', 'code', 'OC-INV-249-AJENA'))).*
+        FROM app.purchase_orders o WHERE o.id = 'b2490000-0000-0000-0000-000000000001';
+      INSERT INTO app.purchase_order_lines
+      SELECT (jsonb_populate_record(NULL::app.purchase_order_lines,
+                to_jsonb(l) || jsonb_build_object('id', 'b2490000-0000-0000-0001-000000000003',
+                  'tenant_id', '18181818-0000-0000-0000-000000000249',
+                  'purchase_order_id', 'b2490000-0000-0000-0000-000000000003'))).*
+        FROM app.purchase_order_lines l WHERE l.id = 'b2490000-0000-0000-0001-000000000001';
+      SET LOCAL session_replication_role = origin;
       PERFORM pg_temp.b18_actor('deposito', 249);
       PERFORM pg_temp.b18_actor('vendedor', 2491);
 
@@ -6942,6 +6976,14 @@ SELECT pg_temp.expect_fail_like(249, 'receivable_order_lines: sin precios, falla
       SELECT count(*) INTO v_lineas FROM app.receivable_order_lines('no-existe-249');
       IF v_lineas <> 0 THEN
         RAISE EXCEPTION 'FALLO un código inexistente devolvió líneas';
+      END IF;
+      SELECT count(*) INTO v_lineas FROM app.receivable_order_lines('OC-INV-249-BORR');
+      IF v_lineas <> 0 THEN
+        RAISE EXCEPTION 'FALLO el depósito ve una orden en borrador';
+      END IF;
+      SELECT count(*) INTO v_lineas FROM app.receivable_order_lines('OC-INV-249-AJENA');
+      IF v_lineas <> 0 THEN
+        RAISE EXCEPTION 'FALLO la función devolvió la orden de otro tenant';
       END IF;
       PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000002491', true),
               set_config('app.session_id', 'b1850000-0000-0000-0000-000000002491', true);
@@ -7098,6 +7140,98 @@ SELECT pg_temp.expect_fail_like(252, 'Edición de una recepción posteada o canc
           END IF;
         END;
       END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 253 ─ El precio y la cantidad pedida de una línea de orden no cambian con la orden fuera de
+-- `draft` (0050, decisión provisional de WP-C15); sí `qty_received` (lo escribe la recepción) y sí
+-- en borrador (control positivo).
+SELECT pg_temp.expect_fail_like(253, 'Precio o cantidad pedida de una línea de una orden enviada',
+  $$DO $x$
+    DECLARE
+      v_columna text;
+    BEGIN
+      INSERT INTO app.purchase_orders (id, tenant_id, supplier_id, code, status, currency,
+                                       created_by, approved_by, approved_at)
+      VALUES ('b2530000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-253-ENV', 'sent', 'USD',
+              '22222222-2222-2222-2222-222222222222', '22222222-2222-2222-2222-222222222222', now()),
+             ('b2530000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-253-BOR', 'draft', 'USD',
+              '22222222-2222-2222-2222-222222222222', NULL, NULL);
+      INSERT INTO app.purchase_order_lines
+        (id, tenant_id, purchase_order_id, variant_id, qty_ordered, uom, unit_price_minor)
+      VALUES ('b2530000-0000-0000-0001-000000000001', '11111111-1111-1111-1111-111111111111',
+              'b2530000-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000001',
+              2, 'unit', 5000),
+             ('b2530000-0000-0000-0001-000000000002', '11111111-1111-1111-1111-111111111111',
+              'b2530000-0000-0000-0000-000000000002', '55555555-0000-0000-0000-000000000001',
+              2, 'unit', 5000);
+      -- Controles positivos: lo que escribe la recepción y el borrador.
+      UPDATE app.purchase_order_lines SET qty_received = 1
+       WHERE id = 'b2530000-0000-0000-0001-000000000001';
+      UPDATE app.purchase_order_lines SET unit_price_minor = 6000, qty_ordered = 3
+       WHERE id = 'b2530000-0000-0000-0001-000000000002';
+      FOREACH v_columna IN ARRAY ARRAY['unit_price_minor', 'qty_ordered'] LOOP
+        BEGIN
+          EXECUTE format('UPDATE app.purchase_order_lines SET %I = 7 WHERE id = %L',
+                         v_columna, 'b2530000-0000-0000-0001-000000000001');
+          RAISE EXCEPTION 'FALLO se cambió % de una línea de una orden enviada', v_columna;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%no cambian con la orden en%' THEN
+            RAISE EXCEPTION 'FALLO rechazada por otro motivo: %', SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 254 ─ Contabilizar una recepción exige `:read` además de `:receive` también en la base: el
+-- depósito (solo `:receive`) carga un borrador (control positivo) pero no inserta una `posted` ni
+-- pasa un borrador a `posted`; el dueño sí.
+SELECT pg_temp.expect_fail_like(254, 'El depósito no contabiliza una recepción',
+  $$DO $x$
+    BEGIN
+      PERFORM pg_temp.b18_actor('deposito', 254);
+      PERFORM pg_temp.b18_actor('owner', 2541);
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000000254', true),
+              set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000000254', true);
+      INSERT INTO app.goods_receipts (id, tenant_id, purchase_order_id, code, received_by)
+      VALUES ('b2540000-0000-0000-0000-000000000001', '11111111-1111-1111-1111-111111111111',
+              '77777777-7777-7777-7777-777777777777', 'REC-INV-254',
+              'b1800000-0000-0000-0000-000000000254');
+      BEGIN
+        UPDATE app.goods_receipts SET status = 'posted', fx_rate_to_pyg = 7300, posted_at = now()
+         WHERE id = 'b2540000-0000-0000-0000-000000000001';
+        RAISE EXCEPTION 'FALLO el depósito pasó un borrador a posted';
+      EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+      END;
+      BEGIN
+        INSERT INTO app.goods_receipts (id, tenant_id, purchase_order_id, code, status,
+                                        fx_rate_to_pyg, received_by)
+        VALUES ('b2540000-0000-0000-0000-000000000002', '11111111-1111-1111-1111-111111111111',
+                '77777777-7777-7777-7777-777777777777', 'REC-INV-254-P', 'posted', 7300,
+                'b1800000-0000-0000-0000-000000000254');
+        RAISE EXCEPTION 'FALLO el depósito insertó una recepción posted';
+      EXCEPTION WHEN insufficient_privilege THEN
+        NULL;
+      END;
+      PERFORM set_config('app.user_id', 'b1800000-0000-0000-0000-000000002541', true),
+              set_config('app.session_id', 'b1850000-0000-0000-0000-000000002541', true);
+      UPDATE app.goods_receipts SET status = 'posted', fx_rate_to_pyg = 7300, posted_at = now()
+       WHERE id = 'b2540000-0000-0000-0000-000000000001';
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'FALLO el dueño no pudo contabilizar';
+      END IF;
+      RESET ROLE;
       RAISE EXCEPTION 'aceptado';
     END $x$
   $$,

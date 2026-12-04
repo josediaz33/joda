@@ -692,7 +692,7 @@ Una reserva atada a un lote o a una unidad es **de la variante de ese lote o de 
 
 ### RN-RES-07 · Orden de bloqueo único
 
-Toda operación que decide sobre stock —reservar, cancelar un pedido con reservas, abrir un frasco, planificar o ejecutar un decant, confirmar o anular una venta, ajustar, dar de alta una unidad serializada— toma sus bloqueos **en este orden, el mismo en todo el sistema** (decisión de José, 2026-10-29):
+Toda operación que decide sobre stock —reservar, cancelar un pedido con reservas, abrir un frasco, planificar o ejecutar un decant, confirmar o anular una venta, **contabilizar una recepción de compra** (WP-C15: toma la recepción y la orden y sus líneas, después las variantes, después crea los lotes), ajustar, dar de alta una unidad serializada— toma sus bloqueos **en este orden, el mismo en todo el sistema** (decisión de José, 2026-10-29):
 
 1. La fila de `product_variants` de cada variante involucrada (`SELECT … FOR UPDATE`), por `id` ascendente.
 2. Después, los lotes involucrados, en `id` ascendente y en una sola sentencia (`SELECT … FOR UPDATE … ORDER BY id`: RN-LOT-05, ADR-019).
@@ -717,7 +717,7 @@ El depósito (`market.purchase_order:receive`, sin `:read`) no ve precios. Ident
 
 ### RN-REC-02 · Cantidades y estado de la orden
 
-Una línea no puede recibir más que lo pendiente de la línea de la orden (pedido − ya recibido): 409 `CONFLICT_RECEIPT_OVER_ORDERED`, también si dos recepciones compiten. La orden pasa a `partially_received` o `received` según queden pendientes (`orderStatusAfterReceipt`). Solo se recibe una orden `sent` o `partially_received`.
+Una línea no puede recibir más que lo pendiente de la línea de la orden (pedido − ya recibido): 409 `CONFLICT_RECEIPT_OVER_ORDERED`, también si dos recepciones compiten. La orden pasa a `partially_received` o `received` según queden pendientes (`orderStatusAfterReceipt`). Solo se recibe una orden `sent` o `partially_received`; al depósito no se le muestra otra. **El precio y la cantidad pedida de una línea de la orden se congelan fuera de `draft`** (`0050`, decisión provisional: ver `docs/decisiones-provisionales.md`); `qty_received` sí cambia (lo escribe la recepción). Una orden con recepciones parciales se cierra hoy solo recibiendo todo: el proveedor que entrega de menos es WP-C15e.
 
 ### RN-REC-03 · Costo real, prorrateo y lote
 
