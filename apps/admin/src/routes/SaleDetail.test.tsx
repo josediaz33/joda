@@ -6,6 +6,7 @@ import { MemoryRouter, Route, Routes } from "react-router-dom";
 import type { CustomerDepositDto, SaleOrderDto } from "@joda/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
+import { REFUND_PERMISSIONS } from "../components/sales/salesView";
 import SaleDetail from "./SaleDetail";
 
 vi.mock("../api", () => ({
@@ -322,6 +323,25 @@ describe("RN-VTA-03 · anular una venta cobrada exige el motivo y los cuatro per
     expect(input).toEqual({ id: ORDER_ID, reason: "Reloj defectuoso" });
     expect(key).toMatch(UUID);
   });
+
+  it.each(REFUND_PERMISSIONS)(
+    "si falta %s, el botón queda deshabilitado con la explicación",
+    async (missing) => {
+      const permissions = [
+        "sales.order:read",
+        ...REFUND_PERMISSIONS.filter((code) => code !== missing),
+      ];
+      renderOrder(permissions, order({ status: "paid" }));
+
+      const button = (await screen.findByRole("button", {
+        name: "Anular la venta",
+      })) as HTMLButtonElement;
+
+      expect(button.disabled).toBe(true);
+      expect(button.getAttribute("aria-describedby")).toContain("sale-refund-denied");
+      expect(screen.getByText(/Tu rol no puede anular ventas/)).toBeTruthy();
+    },
+  );
 
   it("quien no reúne los cuatro permisos ve el botón deshabilitado y la explicación", async () => {
     const withoutAccounting = ["sales.order:read", "sales.order:refund", "inventory.stock:read"];

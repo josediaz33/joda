@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiAs, statusOfQuery } from "../helpers/api";
 import { loginAs } from "../helpers/login";
+import { drainSmokeSales, SMOKE_NOTE } from "../helpers/sales";
 
 // Módulo ventas del admin (RF-VTA-01…09, WP-E08), contra los datos de muestra
 // (scripts/dev/lib/sampleData.mjs: Aventus sellado con stock).
@@ -27,6 +28,11 @@ function mutation(page: Page, procedure: string) {
 }
 
 test.describe("el dueño lleva un pedido de mostrador del borrador a la anulación (RF-VTA-01…09, RN-VTA-02, RN-VTA-03, WP-E08)", () => {
+  // Una corrida cortada entre «Confirmar el pago» y «Anular» dejaría una venta cobrada: se anula acá.
+  test.afterEach(async () => {
+    await drainSmokeSales();
+  });
+
   test("crea el pedido, lo reserva, lo cobra y lo anula con motivo", async ({ page }) => {
     await loginAs(page, "owner");
     await page
@@ -39,9 +45,13 @@ test.describe("el dueño lleva un pedido de mostrador del borrador a la anulaci�
 
     // El único canal activo (presencial) se elige solo; el precio sale del servidor.
     await page.getByLabel("Producto de la línea 1").selectOption({ label: PRODUCT_NAME });
-    await page
+    // Por SKU, sin el precio escrito a mano: un cambio de la muestra no rompe el humo.
+    const variantValue = await page
       .getByLabel("Variante de la línea 1")
-      .selectOption({ label: `${VARIANT_SKU} · Gs. 2.150.000` });
+      .locator("option", { hasText: new RegExp(`^${VARIANT_SKU}`) })
+      .getAttribute("value");
+    await page.getByLabel("Variante de la línea 1").selectOption(variantValue ?? "");
+    await page.getByLabel("Notas (opcional)").fill(SMOKE_NOTE);
     const created = mutation(page, "sales.order.create");
     await page.getByRole("button", { name: "Crear pedido" }).click();
     expect((await created).ok()).toBe(true);
