@@ -7237,6 +7237,226 @@ SELECT pg_temp.expect_fail_like(254, 'El depósito no contabiliza una recepción
   $$,
   'aceptado');
 
+-- 255 ─ Una categoría no puede quedar dentro de sí misma ni de un descendiente suyo (WP-B19,
+-- 0051). Arbol a > b > c; mover `a` bajo a, b o c cerraría un ciclo. Control positivo en el
+-- mismo bloque: mover la hoja `c` bajo la raíz, con su path recompuesto, se acepta y es
+-- coherente al cierre de la transacción.
+SELECT pg_temp.expect_fail_like(255, 'Una categoría no se mueve bajo sí misma ni bajo un descendiente',
+  $$DO $x$
+    DECLARE
+      v_destino uuid;
+    BEGIN
+      INSERT INTO app.categories (id, tenant_id, parent_id, slug, name, path) VALUES
+        ('c0000000-0000-0000-0000-0000000255a1', '11111111-1111-1111-1111-111111111111', NULL,
+         'inv255-a', 'Inv 255 a', 'inv255-a'),
+        ('c0000000-0000-0000-0000-0000000255b1', '11111111-1111-1111-1111-111111111111',
+         'c0000000-0000-0000-0000-0000000255a1', 'inv255-b', 'Inv 255 b', 'inv255-a/inv255-b'),
+        ('c0000000-0000-0000-0000-0000000255c1', '11111111-1111-1111-1111-111111111111',
+         'c0000000-0000-0000-0000-0000000255b1', 'inv255-c', 'Inv 255 c', 'inv255-a/inv255-b/inv255-c');
+      FOREACH v_destino IN ARRAY ARRAY['c0000000-0000-0000-0000-0000000255a1',
+                                       'c0000000-0000-0000-0000-0000000255b1',
+                                       'c0000000-0000-0000-0000-0000000255c1']::uuid[] LOOP
+        BEGIN
+          UPDATE app.categories SET parent_id = v_destino
+           WHERE id = 'c0000000-0000-0000-0000-0000000255a1';
+          RAISE EXCEPTION 'FALLO: a bajo % aceptada', v_destino;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%dentro de sí misma%' THEN
+            RAISE EXCEPTION 'FALLO: rechazada por otro motivo (destino %): %', v_destino, SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      UPDATE app.categories SET parent_id = NULL, path = 'inv255-c'
+       WHERE id = 'c0000000-0000-0000-0000-0000000255c1';
+      SET CONSTRAINTS app.trg_categories_path_coherent IMMEDIATE;
+      SET CONSTRAINTS app.trg_categories_path_coherent DEFERRED;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 256 ─ Dos categorías que se cuelgan una de la otra (a bajo b y b bajo a) en una sola sentencia:
+-- como UPDATE lo ve el BEFORE fila a fila (la segunda fila ya ve la primera); como INSERT de dos
+-- filas con FK mutuas (la FK se comprueba al final de la sentencia) no pasa por el BEFORE y lo
+-- rechaza la comprobación del COMMIT.
+SELECT pg_temp.expect_fail_like(256, 'Dos categorías que se cuelgan una de la otra en una sola sentencia',
+  $$DO $x$
+    BEGIN
+      BEGIN
+        INSERT INTO app.categories (id, tenant_id, parent_id, slug, name, path) VALUES
+          ('c0000000-0000-0000-0000-0000000256c1', '11111111-1111-1111-1111-111111111111',
+           'c0000000-0000-0000-0000-0000000256d1', 'inv256-c', 'Inv 256 c', 'inv256-d/inv256-c'),
+          ('c0000000-0000-0000-0000-0000000256d1', '11111111-1111-1111-1111-111111111111',
+           'c0000000-0000-0000-0000-0000000256c1', 'inv256-d', 'Inv 256 d', 'inv256-c/inv256-d');
+        SET CONSTRAINTS app.trg_categories_path_coherent IMMEDIATE;
+        RAISE EXCEPTION 'FALLO: el ciclo insertado de dos categorías fue aceptado';
+      EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%dentro de sí misma%' THEN
+          RAISE EXCEPTION 'FALLO: INSERT rechazado por otro motivo: %', SQLERRM;
+        END IF;
+      END;
+      INSERT INTO app.categories (id, tenant_id, slug, name, path) VALUES
+        ('c0000000-0000-0000-0000-0000000256a1', '11111111-1111-1111-1111-111111111111',
+         'inv256-a', 'Inv 256 a', 'inv256-a'),
+        ('c0000000-0000-0000-0000-0000000256b1', '11111111-1111-1111-1111-111111111111',
+         'inv256-b', 'Inv 256 b', 'inv256-b');
+      BEGIN
+        UPDATE app.categories
+           SET parent_id = CASE id WHEN 'c0000000-0000-0000-0000-0000000256a1'
+                                   THEN 'c0000000-0000-0000-0000-0000000256b1'::uuid
+                                   ELSE 'c0000000-0000-0000-0000-0000000256a1'::uuid END
+         WHERE id IN ('c0000000-0000-0000-0000-0000000256a1', 'c0000000-0000-0000-0000-0000000256b1');
+        SET CONSTRAINTS app.trg_categories_path_coherent IMMEDIATE;
+        RAISE EXCEPTION 'FALLO: el ciclo de dos categorías fue aceptado';
+      EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%dentro de sí misma%' THEN
+          RAISE EXCEPTION 'FALLO: rechazado por otro motivo: %', SQLERRM;
+        END IF;
+      END;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 257 ─ El padre existe y es del mismo tenant (WP-B19, 0051). La FK compuesta (parent_id,
+-- tenant_id) ya rechaza el alta bajo un padre ajeno; el movimiento (UPDATE) lo rechaza, además,
+-- el trigger, que FALLA CERRADO: un padre inexistente y uno ajeno dan el mismo rechazo y el mismo
+-- mensaje, sin nombrar al otro tenant.
+SELECT pg_temp.expect_fail_like(257, 'Categoría con un padre de otro tenant o inexistente',
+  $$DO $x$
+    DECLARE
+      v_padre uuid;
+    BEGIN
+      INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+      VALUES ('25725725-0000-0000-0000-000000000257', 'tenant-inv-257', 'Inv 257 SA', 'Inv 257');
+      INSERT INTO app.categories (id, tenant_id, slug, name, path) VALUES
+        ('c0000000-0000-0000-0000-0000000257a1', '25725725-0000-0000-0000-000000000257',
+         'inv257-ajena', 'Inv 257 ajena', 'inv257-ajena'),
+        ('c0000000-0000-0000-0000-0000000257b1', '11111111-1111-1111-1111-111111111111',
+         'inv257-propia', 'Inv 257 propia', 'inv257-propia');
+      FOREACH v_padre IN ARRAY ARRAY['c0000000-0000-0000-0000-0000000257a1',
+                                     'c0000000-0000-0000-0000-0000000257ff']::uuid[] LOOP
+        -- El alta no pasa por el BEFORE: la FK compuesta (parent_id, tenant_id) rechaza al ajeno.
+        IF v_padre = 'c0000000-0000-0000-0000-0000000257a1' THEN
+        BEGIN
+          INSERT INTO app.categories (tenant_id, parent_id, slug, name, path)
+          VALUES ('11111111-1111-1111-1111-111111111111', v_padre,
+                  'inv257-hija', 'Inv 257 hija', 'inv257-ajena/inv257-hija');
+          RAISE EXCEPTION 'FALLO: alta bajo el padre % aceptada', v_padre;
+        EXCEPTION WHEN foreign_key_violation THEN
+          NULL;
+        END;
+        END IF;
+        BEGIN
+          UPDATE app.categories SET parent_id = v_padre
+           WHERE id = 'c0000000-0000-0000-0000-0000000257b1';
+          RAISE EXCEPTION 'FALLO: movimiento bajo el padre % aceptado', v_padre;
+        EXCEPTION WHEN foreign_key_violation THEN
+          IF SQLERRM NOT LIKE '%no existe o no es del mismo tenant%' THEN
+            RAISE EXCEPTION 'FALLO: movimiento rechazado por otro motivo (padre %): %', v_padre, SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 258 ─ El path de una categoría es su slug si no tiene padre, y el path del padre / su slug si
+-- lo tiene (WP-B19, 0051). Se verifica al COMMIT (aquí, con SET CONSTRAINTS IMMEDIATE): una
+-- raíz con path ajeno, una hija con el path de otro padre y un padre cuyo slug y path cambian sin
+-- recomponer a sus hijos, y un slug que cambia solo (raíz o hija, con hijos), se rechazan. Control positivo: recomponer el subárbol entero en una
+-- sola sentencia se acepta.
+SELECT pg_temp.expect_fail_like(258, 'Un path que no es el del padre más el slug',
+  $$DO $x$
+    DECLARE
+      v_caso text;
+    BEGIN
+      INSERT INTO app.categories (id, tenant_id, parent_id, slug, name, path) VALUES
+        ('c0000000-0000-0000-0000-0000000258a1', '11111111-1111-1111-1111-111111111111', NULL,
+         'inv258-a', 'Inv 258 a', 'inv258-a'),
+        ('c0000000-0000-0000-0000-0000000258b1', '11111111-1111-1111-1111-111111111111',
+         'c0000000-0000-0000-0000-0000000258a1', 'inv258-b', 'Inv 258 b', 'inv258-a/inv258-b'),
+        ('c0000000-0000-0000-0000-0000000258c1', '11111111-1111-1111-1111-111111111111',
+         'c0000000-0000-0000-0000-0000000258b1', 'inv258-c', 'Inv 258 c', 'inv258-a/inv258-b/inv258-c');
+      SET CONSTRAINTS app.trg_categories_path_coherent IMMEDIATE;
+      SET CONSTRAINTS app.trg_categories_path_coherent DEFERRED;
+      FOREACH v_caso IN ARRAY ARRAY['raiz', 'hija', 'padre_con_hijos', 'slug_raiz', 'slug_hija'] LOOP
+        BEGIN
+          IF v_caso = 'raiz' THEN
+            UPDATE app.categories SET path = 'otro' WHERE id = 'c0000000-0000-0000-0000-0000000258a1';
+          ELSIF v_caso = 'hija' THEN
+            UPDATE app.categories SET path = 'inv258-x/inv258-c' WHERE id = 'c0000000-0000-0000-0000-0000000258c1';
+          ELSIF v_caso = 'slug_raiz' THEN
+            -- Solo el slug de la raíz (que tiene hijos), sin tocar su path.
+            UPDATE app.categories SET slug = 'inv258-a3' WHERE id = 'c0000000-0000-0000-0000-0000000258a1';
+          ELSIF v_caso = 'slug_hija' THEN
+            -- Solo el slug de una hija que a su vez tiene hijos, sin tocar su path.
+            UPDATE app.categories SET slug = 'inv258-b3' WHERE id = 'c0000000-0000-0000-0000-0000000258b1';
+          ELSE
+            -- La fila queda coherente (slug y path juntos) pero su hija c conserva el path viejo.
+            UPDATE app.categories SET slug = 'inv258-b2', path = 'inv258-a/inv258-b2'
+             WHERE id = 'c0000000-0000-0000-0000-0000000258b1';
+          END IF;
+          SET CONSTRAINTS app.trg_categories_path_coherent IMMEDIATE;
+          RAISE EXCEPTION 'FALLO: path incoherente aceptado (%)', v_caso;
+        EXCEPTION WHEN check_violation THEN
+          IF SQLERRM NOT LIKE '%path%' THEN
+            RAISE EXCEPTION 'FALLO: rechazado por otro motivo (%): %', v_caso, SQLERRM;
+          END IF;
+        END;
+      END LOOP;
+      -- Recomponer toda la rama en una sola sentencia es coherente.
+      UPDATE app.categories c
+         SET slug = CASE c.id WHEN 'c0000000-0000-0000-0000-0000000258a1' THEN 'inv258-a2'::citext ELSE c.slug END,
+             path = CASE c.id
+                      WHEN 'c0000000-0000-0000-0000-0000000258a1' THEN 'inv258-a2'
+                      WHEN 'c0000000-0000-0000-0000-0000000258b1' THEN 'inv258-a2/inv258-b'
+                      ELSE 'inv258-a2/inv258-b/inv258-c' END
+       WHERE c.id IN ('c0000000-0000-0000-0000-0000000258a1', 'c0000000-0000-0000-0000-0000000258b1',
+                      'c0000000-0000-0000-0000-0000000258c1');
+      SET CONSTRAINTS app.trg_categories_path_coherent IMMEDIATE;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 259 ─ Consulta de coherencia sobre TODO el árbol (WP-B19): ninguna categoría con un path
+-- distinto de «path del padre / slug» (o del slug, si es raíz), con un padre de otro tenant,
+-- ni metida en un ciclo. Es la verificación de lo que hubiera quedado de una carga por
+-- service_role anterior a 0051 (que la migración también exige antes de aplicarse).
+SELECT pg_temp.expect_true(259, 'Ninguna categoría con path incoherente, padre ajeno o ciclo en todo el árbol',
+  NOT EXISTS (
+    SELECT 1
+      FROM app.categories c
+      LEFT JOIN app.categories p ON p.id = c.parent_id
+     WHERE (c.parent_id IS NULL AND c.path <> c.slug::text)
+        OR (c.parent_id IS NOT NULL
+            AND (p.id IS NULL OR p.tenant_id <> c.tenant_id OR c.path <> p.path || '/' || c.slug::text))
+  )
+  AND NOT EXISTS (
+    WITH RECURSIVE walk(origin, id, parent_id) AS (
+      SELECT c.id, c.id, c.parent_id FROM app.categories c
+      UNION
+      SELECT w.origin, p.id, p.parent_id FROM walk w JOIN app.categories p ON p.id = w.parent_id
+    )
+    SELECT 1 FROM walk w WHERE w.parent_id = w.origin
+  ));
+
+-- 260 ─ Las dos guardas existen, son funciones de invariante (SECURITY DEFINER con search_path
+-- fijo y `pg_temp` al final, sin EXECUTE para PUBLIC) y el control de coherencia es un constraint
+-- trigger DIFERIDO.
+SELECT pg_temp.expect_true(260, 'trg_categories_no_cycle y trg_categories_path_coherent: SECURITY DEFINER, sin EXECUTE para PUBLIC y diferido',
+  (SELECT count(*) = 2
+     FROM pg_trigger t
+     JOIN pg_proc f ON f.oid = t.tgfoid
+    WHERE t.tgrelid = 'app.categories'::regclass
+      AND f.prosecdef
+      AND f.proconfig @> ARRAY['search_path=app, pg_temp']
+      AND NOT has_function_privilege('public', f.oid, 'EXECUTE')
+      AND ((t.tgname = 'trg_categories_no_cycle' AND NOT t.tgdeferrable)
+        OR (t.tgname = 'trg_categories_path_coherent' AND t.tgdeferrable AND t.tginitdeferred))));
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'

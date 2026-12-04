@@ -801,6 +801,13 @@ export async function updateCategoryRow(
  * productos desde el momento del bloqueo, tenga o no que ver con el árbol que
  * se mueve.
  *
+ * **Segundo bloqueo, el del trigger.** Desde 0051, cambiar el `parent_id` de una fila
+ * toma además `pg_advisory_xact_lock` por tenant (`trg_categories_no_cycle`), DESPUÉS de
+ * estos bloqueos de fila (el UPDATE bloquea su fila antes de que corra el trigger). Entre
+ * transacciones de la API no cambia nada: ya se serializan acá. Una carga por fuera de la API
+ * que tome ese bloqueo y después necesite una fila que esta función tiene puede dar 40P01
+ * (WP-B23; contrato para quien carga en `docs/data-model.md` §4.19).
+ *
  * **No elimina el interbloqueo del todo.** El `UPDATE` de
  * `moveCategorySubtree` cambia `path`, que está en un índice único, y
  * Postgres lo toma como `FOR UPDATE` sobre esas filas: un alta de producto con
