@@ -20,6 +20,23 @@ import {
   adminMovementSchema,
   openLotOutput,
   listSerializedUnitsOutput,
+  listSalesChannelsOutput,
+  listSaleOrdersOutput,
+  saleOrderSchema,
+  removeSaleOrderOutput,
+  listCustomerDepositsOutput,
+  customerDepositSchema,
+  listUndeliveredDecantSalesOutput,
+  planDecantOutput,
+  type CreateSaleOrderInput,
+  type ListSaleOrdersInput,
+  type TransitionSaleOrderInput,
+  type ConfirmSaleOrderInput,
+  type RefundSaleOrderInput,
+  type CreateCustomerDepositInput,
+  type ApplyCustomerDepositInput,
+  type RefundCustomerDepositInput,
+  type PlanDecantInput,
   type ListProductsInput,
   type CreateProductInput,
   type UpdateProductInput,
@@ -123,6 +140,55 @@ export const api = {
     ),
   listSerials: async (input: ListSerializedUnitsInput) =>
     listSerializedUnitsOutput.parse(await trpc.query("inventory.serial.list", input)),
+  // WP-E08. Ventas: pedido, reserva (pasar a `awaiting_payment`), confirmación, anulación y señas.
+  // Lo irreversible (confirmar, anular, registrar/aplicar/devolver una seña) lleva `Idempotency-Key`:
+  // reintentar con la MISMA clave no repite el efecto si el primer envío sí llegó. Ninguna respuesta
+  // trae el costo de lo vendido (B11g): no hay nada que mostrar ni que ocultar.
+  listSalesChannels: async () =>
+    listSalesChannelsOutput.parse(await trpc.query("sales.channel.list")),
+  listSaleOrders: async (input: ListSaleOrdersInput) =>
+    listSaleOrdersOutput.parse(await trpc.query("sales.order.list", input)),
+  saleOrderById: async (id: string) =>
+    saleOrderSchema.parse(await trpc.query("sales.order.byId", { id })),
+  createSaleOrder: async (input: CreateSaleOrderInput) =>
+    saleOrderSchema.parse(await trpc.mutation("sales.order.create", input)),
+  removeSaleOrder: async (id: string) =>
+    removeSaleOrderOutput.parse(await trpc.mutation("sales.order.remove", { id })),
+  transitionSaleOrder: async (input: TransitionSaleOrderInput) =>
+    saleOrderSchema.parse(await trpc.mutation("sales.order.transition", input)),
+  confirmSaleOrder: async (input: ConfirmSaleOrderInput, idempotencyKey: string) =>
+    saleOrderSchema.parse(
+      await trpc.mutation("sales.order.confirm", input, { context: { idempotencyKey } }),
+    ),
+  refundSaleOrder: async (input: RefundSaleOrderInput, idempotencyKey: string) =>
+    saleOrderSchema.parse(
+      await trpc.mutation("sales.order.refund", input, { context: { idempotencyKey } }),
+    ),
+  listDeposits: async (customerId: string) =>
+    listCustomerDepositsOutput.parse(
+      await trpc.query("sales.deposit.list", { customerId, limit: 100 }),
+    ),
+  createDeposit: async (input: CreateCustomerDepositInput, idempotencyKey: string) =>
+    customerDepositSchema.parse(
+      await trpc.mutation("sales.deposit.create", input, { context: { idempotencyKey } }),
+    ),
+  applyDeposit: async (input: ApplyCustomerDepositInput, idempotencyKey: string) =>
+    customerDepositSchema.parse(
+      await trpc.mutation("sales.deposit.applyToOrder", input, { context: { idempotencyKey } }),
+    ),
+  unlinkDeposit: async (id: string) =>
+    customerDepositSchema.parse(await trpc.mutation("sales.deposit.unlink", { id })),
+  refundDeposit: async (input: RefundCustomerDepositInput, idempotencyKey: string) =>
+    customerDepositSchema.parse(
+      await trpc.mutation("sales.deposit.refund", input, { context: { idempotencyKey } }),
+    ),
+  // Cobradas sin entrega (WP-C13i): sin cliente ni importes. Replanificar es `inventory.decant.plan`.
+  listUndeliveredSales: async () =>
+    listUndeliveredDecantSalesOutput.parse(
+      await trpc.query("inventory.decant.undeliveredSales", {}),
+    ),
+  planDecantOrder: async (input: PlanDecantInput) =>
+    planDecantOutput.parse(await trpc.mutation("inventory.decant.plan", input)),
   uploadProductMedia: async (input: { productId: string; file: File; altText: string }) => {
     const body = new FormData();
     // C09 lee los campos al recibir el archivo: deben preceder a `file`.
