@@ -22,4 +22,4 @@ Caso borde 22 de `docs/domain-rules.md`: una apertura registrada por error no se
 - **Pruebas:** integración con Postgres real (caso 22 de punta a punta, USD, rechazos, 404/403, idempotencia, bloqueo del lote abierto y del granel, carrera con 4 altas y pool de 8, `v_balance_drift` en cero), dominio, contrato y 5 mutaciones.
 - **Fuera de alcance:** E06c (pantalla), C11c (costo declarado para stock hallado).
 
-**PRs:** PR_LINK
+**PRs:** #142
