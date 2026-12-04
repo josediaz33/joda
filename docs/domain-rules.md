@@ -259,7 +259,19 @@ Por margen % ganaría la primera (5% > 1%); por ganancia absoluta (RN-SRC-04) ga
 
 El desempate entre dos líneas con ganancia EXACTAMENTE igual es determinístico: gana la primera vista, por orden de entrada.
 
-**Fuera de alcance de WP-C16 (RF-SRC-04/05, anotado para WP-C16b).** Que un escenario no afecte inventario, caja ni cuentas por pagar es una garantía arquitectónica, no una regla con fórmula: `packages/domain` no tiene I/O, así que ninguna función de este módulo puede escribir en el ledger aunque quisiera (RF-SRC-04). Convertir un escenario en orden de compra (RF-SRC-05) es una escritura — pertenece a `apps/api`, fuera del alcance de `packages/domain` y de este WP; ver la fila de WP-C16b en `docs/backlog.md`.
+**RF-SRC-04.** Que un escenario no afecte inventario, caja ni cuentas por pagar es una garantía arquitectónica, no una regla con fórmula: `packages/domain` no tiene I/O, así que ninguna función de este módulo puede escribir en el ledger aunque quisiera. Convertir un escenario en orden de compra (RF-SRC-05) es la única escritura, la hace `apps/api` (WP-C16b) y crea una orden en `draft`: no toca inventario, caja ni cuentas por pagar hasta que la orden se reciba (RN-REC-03).
+
+### RN-SRC-05 · De un escenario a una orden de compra
+
+`deriveOrderFromScenario` (`packages/domain/src/sourcing/conversion.ts`, WP-C16b) calcula los términos de la orden de UNA alternativa del escenario; `apps/api` los escribe con la misma validación de C14 (`createOrderInTx`). Es el espejo de RN-SRC-01: nada se promedia ni se redondea para forzar que entre en una orden.
+
+- **Qué líneas pasan.** Con `variantLabel`, las líneas de esa alternativa. Sin él, todas, solo si el escenario no compara más de una (todas con la misma etiqueta o todas sin ella); si compara más de una, se rechaza y se devuelven las etiquetas. Una línea sin etiqueta junto a otras con etiqueta cuenta como otra alternativa.
+- **Una sola moneda y un solo fx.** La orden tiene una moneda (la de las líneas elegidas y la del flete) y un `fx_rate_to_pyg` estimado: si las líneas elegidas asumieron fx distintos o monedas distintas, se rechaza.
+- **Flete.** La suma de lo que el escenario le asignó a las líneas elegidas: el reparto de RN-COS-02 sobre TODAS las líneas, el mismo de la proyección (con `by_volume` o `manual`, que necesitan datos por línea que el escenario no guarda, falla). La suma de las alternativas vuelve a ser el flete total.
+- **Arancel.** El ad valorem de RN-SRC-01 de las líneas elegidas, redondeado por línea con `Money.times` (la única función de redondeo, RN-DIN-02), va a `customs_minor`. `other_costs_minor` queda en 0.
+- **Una sola conversión.** `converted_to_po_id` es una FK de la cabeza del escenario: se escribe una vez (`0052`, invariantes 261 a 263) y no se reconvierte ni se convierte la otra alternativa. El escenario convertido no se borra y la orden de origen no se borra, se cancela (decisiones provisionales de C16b).
+
+**Ejemplo (continúa RN-SRC-01).** Dos alternativas del mismo reloj, A a USD 300 y B a USD 200, flete USD 20 por valor, arancel 10%, fx 7.300. El flete se reparte 30.000/50.000 y 20.000/50.000 (en centavos): convertir A lleva flete USD 12 y arancel USD 30; convertir B, flete USD 8 y arancel USD 20. Costo puesto de A: (300 + 12 + 30) × 7.300 = Gs. 2.496.600.
 
 ---
 

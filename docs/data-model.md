@@ -459,6 +459,16 @@ El BEFORE rechaza con `23514` el ciclo (409 `CONFLICT_CHECK_VIOLATION` en la API
 - `trg_po_line_terms_frozen` (`SECURITY DEFINER`, `BEFORE UPDATE OF unit_price_minor, qty_ordered`): el precio y la cantidad pedida de una línea no cambian con la orden fuera de `draft`; `qty_received` sí. Decisión provisional (WP-C15), reversible quitando el disparador.
 - **Verificación.** Invariantes 248 a 254 (253: la congelación; 254: contabilizar exige `:read`).
 
+### 4.20 El origen de un escenario convertido en orden de compra (WP-C16b, `0052_sourcing_conversion_guards.sql`)
+
+Convertir un escenario de sourcing (RF-SRC-05) escribe `sourcing_scenarios.converted_to_po_id`. La base sostiene tres cosas, ninguna lógica de negocio:
+
+- **El origen se escribe una vez** (`trg_scenario_conversion_write_once`, invariantes 261 y 262): de NULL a una orden, y de ahí no se mueve ni vuelve a NULL (ADR-026, igual que los asientos de `0020`).
+- **Una orden es origen de un solo escenario** (índice único parcial `sourcing_scenarios_converted_po_key`, invariante 263).
+- **La orden de origen no se borra** (la FK compuesta de `0023`, `NO ACTION`, invariante 264): la API lo traduce a un 409 y la orden se cancela.
+
+Además, `sourcing_scenario_lines.position` (`NOT NULL DEFAULT 0`, expand) guarda el orden en que se cargaron las líneas: sin él, leerlas por `id` (un uuid aleatorio) las devolvía mezcladas. Borrar un escenario convertido lo permite la base (0032) y lo rechaza la API (decisión provisional de C16b): un `DELETE` en cascada desde `tenants` no se distingue de uno manual.
+
 ## 5. Vistas
 
 | Vista                          | Propósito                                                                    | Consumidor                   |
