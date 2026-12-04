@@ -25,6 +25,10 @@ const WRITE_ONLY = "c16b0000-0000-4000-a001-000000000003"; // market.sourcing:wr
 const WRITE_ONLY_SESSION = "c16b0000-0000-4000-a002-000000000003";
 const SELLER = "c16b0000-0000-4000-a001-000000000004"; // vendedor: nada de market
 const SELLER_SESSION = "c16b0000-0000-4000-a002-000000000004";
+const PO_READER = "c16b0000-0000-4000-a001-000000000005"; // sourcing + purchase_order:read, sin :write
+const PO_READER_SESSION = "c16b0000-0000-4000-a002-000000000005";
+const PO_WRITER = "c16b0000-0000-4000-a001-000000000006"; // sourcing + purchase_order:write, sin :read
+const PO_WRITER_SESSION = "c16b0000-0000-4000-a002-000000000006";
 const V_UNIT_A = "c16b0000-0000-4000-a003-000000000001";
 const V_UNIT_B = "c16b0000-0000-4000-a003-000000000002";
 const V_BULK = "c16b0000-0000-4000-a003-000000000003";
@@ -42,6 +46,8 @@ const owner = ctxOf(OWNER, OWNER_SESSION);
 const sourcer = ctxOf(SOURCER, SOURCER_SESSION);
 const writeOnly = ctxOf(WRITE_ONLY, WRITE_ONLY_SESSION);
 const seller = ctxOf(SELLER, SELLER_SESSION);
+const poReader = ctxOf(PO_READER, PO_READER_SESSION);
+const poWriter = ctxOf(PO_WRITER, PO_WRITER_SESSION);
 
 function apiError(code: string) {
   return { cause: { code } };
@@ -145,8 +151,20 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
       "market.sourcing:write",
     ]);
     const writeOnlyRole = await customRole("sourcer-sin-lectura-c16b", ["market.sourcing:write"]);
+    const poReaderRole = await customRole("comprador-lee-c16b", [
+      "market.sourcing:read",
+      "market.sourcing:write",
+      "market.purchase_order:read",
+    ]);
+    const poWriterRole = await customRole("comprador-escribe-c16b", [
+      "market.sourcing:read",
+      "market.sourcing:write",
+      "market.purchase_order:write",
+    ]);
     for (const [user, session, role, name] of [
       [OWNER, OWNER_SESSION, roleId("owner"), "owner"],
+      [PO_READER, PO_READER_SESSION, poReaderRole, "po-reader"],
+      [PO_WRITER, PO_WRITER_SESSION, poWriterRole, "po-writer"],
       [SOURCER, SOURCER_SESSION, sourcerRole, "sourcer"],
       [WRITE_ONLY, WRITE_ONLY_SESSION, writeOnlyRole, "write-only"],
       [SELLER, SELLER_SESSION, roleId("vendedor"), "vendedor"],
@@ -249,10 +267,6 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
     });
 
     it("docs/api-conventions.md §4.3 · el escenario de otro tenant no existe: 404, no se confirma ni se lista", async () => {
-      const mine = await create();
-      await q(
-        "INSERT INTO app.tenants (id, slug, legal_name, trade_name) VALUES ($1, 'x', 'X', 'X') ON CONFLICT DO NOTHING",
-        [randomUUID()],
       );
       const outsider = { ...owner, tenantId: OTHER_TENANT };
 
@@ -517,31 +531,39 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
       }
     });
 
-    it("la conversión espera el FOR UPDATE de una variante que otro camino tiene y termina cuando se libera, sin interbloqueo", async () => {
+    it("RN-RES-07 · las líneas con las variantes en orden descendente no se cruzan con un FOR UPDATE ascendente de otro camino (shareLockVariantsAscending)", async () => {
+      // La línea de la variante B (id mayor) va primero. Sin tomar antes los KEY SHARE ascendentes, la
+      // conversión toma B, espera la A que otro camino tiene con FOR UPDATE, y ese camino pide la B:
+      // interbloqueo (40P01). Con ellos, la conversión espera en la A sin tener nada, y el otro termina.
       const scenario = await create({
-        lines: [watchLine, { ...watchLine, variantId: V_UNIT_B }],
+        lines: [{ ...watchLine, variantId: V_UNIT_B }, watchLine],
       });
-      const holder = (await import("pg")).default;
-      const client = new holder.Client({ connectionString: testDb.connectionUri });
-      await client.connect();
+      const { Client } = (await import("pg")).default;
+      const other = new Client({ connectionString: testDb.connectionUri });
+      await other.connect();
       try {
-        await client.query("BEGIN");
-        await client.query(
-          "SELECT id FROM app.product_variants WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE",
-          [[V_UNIT_A, V_UNIT_B]],
-        );
+        await other.query("BEGIN");
+        await other.query("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [
+          V_UNIT_A,
+        ]);
         const pending = convert(scenario.id);
-        let settled = false;
-        void pending.then(
-          () => (settled = true),
-          () => (settled = true),
-        );
-        await new Promise((resolve) => setTimeout(resolve, 600));
-        expect(settled).toBe(false);
-        await client.query("COMMIT");
+        for (let attempt = 0; attempt < 150; attempt++) {
+          await q("SELECT pg_stat_clear_snapshot()");
+          const waiting = await q<{ n: number }>(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
+          );
+          if (waiting.rows[0]!.n > 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 40));
+        }
+        // El otro camino sigue en orden ascendente: pide la B con la A ya tomada.
+        await other.query("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [
+          V_UNIT_B,
+        ]);
+        await other.query("COMMIT");
+
         await expect(pending).resolves.toMatchObject({ purchaseOrderId: expect.any(String) });
       } finally {
-        await client.end();
+        await other.end();
       }
     });
   });
@@ -606,6 +628,18 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
       expect(
         (await sourcing.getScenario(db, sourcer, scenario.id)).convertedToPurchaseOrderId,
       ).toBeNull();
+    });
+
+    it("§9.2 · convertir pide `purchase_order:write` Y `:read` (el RETURNING de la orden): con solo uno, 403 limpio y nada a medias", async () => {
+      const scenario = await create();
+
+      await expect(convert(scenario.id, {}, poReader)).rejects.toMatchObject(
+        apiError("FORBIDDEN_INSUFFICIENT_PERMISSION"),
+      );
+      await expect(convert(scenario.id, {}, poWriter)).rejects.toMatchObject(
+        apiError("FORBIDDEN_INSUFFICIENT_PERMISSION"),
+      );
+      expect(await orderCount(scenario.id)).toBe(0);
     });
 
     it("0032 · escribir sin `:read` no se confunde con un 404: crear, borrar y convertir dan 403 claro", async () => {
