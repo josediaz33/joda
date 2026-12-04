@@ -11,6 +11,7 @@ import { transitionPurchaseOrder, type PoStatus } from "@joda/domain";
 import type { PrismaClient } from "@joda/db";
 import { recordAuditEntry } from "../../db/audit.js";
 import { decodeCursor, encodeCursor } from "../../db/cursor.js";
+import { shareLockVariantsAscending } from "../../db/stockLocks.js";
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
 import { appError, hasSqlState, toTRPCError } from "../../middleware/errorMapper.js";
 import { toPurchaseOrder, toSupplier } from "./mappers.js";
@@ -221,73 +222,94 @@ export async function createOrder(
   ctx: MarketContext,
   input: CreatePurchaseOrderInput,
 ): Promise<PurchaseOrderDto> {
-  return withTenantTx(db, ctx, async (tx) => {
-    const supplier = await repo.findSupplier(tx, ctx.tenantId, input.supplierId);
-    if (!supplier || !supplier.is_active)
-      throw toTRPCError(
-        appError("VALIDATION_SUPPLIER_UNAVAILABLE", 400, "El proveedor no está disponible."),
-      );
-    const variants = await repo.findVariants(tx, ctx.tenantId, [
-      ...new Set(input.lines.map((line) => line.variantId)),
-    ]);
-    if (variants.length !== new Set(input.lines.map((line) => line.variantId)).size) {
-      throw toTRPCError(
-        appError("VALIDATION_VARIANT_UNAVAILABLE", 400, "Una variante no está disponible."),
-      );
-    }
-    const uomById = new Map(variants.map((variant) => [variant.id, variant.uom]));
-    for (const line of input.lines) {
-      if (
-        uomById.get(line.variantId) !== line.uom ||
-        (line.uom === "unit" && !/^\d+$/.test(line.qtyOrdered))
-      ) {
-        throw toTRPCError(
-          appError(
-            "VALIDATION_LINE_UOM",
-            400,
-            "La unidad o cantidad de una línea no coincide con la variante.",
-          ),
-        );
-      }
-    }
-    const id = await repo.createOrder(
-      tx,
-      {
-        tenant_id: ctx.tenantId,
-        supplier_id: input.supplierId,
-        code: input.code,
-        status: "draft",
-        currency: input.currency,
-        fx_rate_to_pyg: input.fxRateToPyg ?? null,
-        freight_minor: BigInt(input.freightMinor ?? "0"),
-        customs_minor: BigInt(input.customsMinor ?? "0"),
-        other_costs_minor: BigInt(input.otherCostsMinor ?? "0"),
-        freight_method: input.freightMethod ?? "by_value",
-        expected_at: input.expectedAt ? new Date(`${input.expectedAt}T00:00:00.000Z`) : null,
-        notes: input.notes ?? null,
-        created_by: ctx.userId,
-      },
-      input.lines.map((line, position) => ({
-        tenant_id: ctx.tenantId,
-        variant_id: line.variantId,
-        qty_ordered: line.qtyOrdered,
-        uom: line.uom,
-        unit_price_minor: BigInt(line.unitPriceMinor),
-        destination: line.destination ?? null,
-        position,
-      })),
+  return withTenantTx(db, ctx, (tx) => createOrderInTx(tx, ctx, input));
+}
+
+/**
+ * Crea la orden en `draft` DENTRO de la transacción del llamador: así la conversión de un escenario
+ * (WP-C16b) reusa las mismas validaciones y la misma auditoría sin una orden a medias si falla lo
+ * que viene después. `auditExtra` deja el origen en la entrada de auditoría de la orden.
+ */
+export async function createOrderInTx(
+  tx: TenantTx,
+  ctx: MarketContext,
+  input: CreatePurchaseOrderInput,
+  auditExtra: Record<string, string | number | boolean | null> = {},
+): Promise<PurchaseOrderDto> {
+  const supplier = await repo.findSupplier(tx, ctx.tenantId, input.supplierId);
+  if (!supplier || !supplier.is_active)
+    throw toTRPCError(
+      appError("VALIDATION_SUPPLIER_UNAVAILABLE", 400, "El proveedor no está disponible."),
     );
-    await audit(tx, ctx, "market.purchaseOrder.create", "purchase_orders", id, null, {
-      status: "draft",
+  const variants = await repo.findVariants(tx, ctx.tenantId, [
+    ...new Set(input.lines.map((line) => line.variantId)),
+  ]);
+  if (variants.length !== new Set(input.lines.map((line) => line.variantId)).size) {
+    throw toTRPCError(
+      appError("VALIDATION_VARIANT_UNAVAILABLE", 400, "Una variante no está disponible."),
+    );
+  }
+  const uomById = new Map(variants.map((variant) => [variant.id, variant.uom]));
+  for (const line of input.lines) {
+    if (
+      uomById.get(line.variantId) !== line.uom ||
+      (line.uom === "unit" && !/^\d+$/.test(line.qtyOrdered))
+    ) {
+      throw toTRPCError(
+        appError(
+          "VALIDATION_LINE_UOM",
+          400,
+          "La unidad o cantidad de una línea no coincide con la variante.",
+        ),
+      );
+    }
+  }
+  // Las líneas insertan filas que apuntan a varias variantes con una FK: su `KEY SHARE` se toma
+  // en el orden de las filas y, contra el `FOR UPDATE` ascendente de otro camino, se interbloquea.
+  // Tomarlos antes, ascendentes, deja un solo orden (`.claude/rules/api.md`, lección de WP-C15).
+  await shareLockVariantsAscending(
+    tx,
+    ctx.tenantId,
+    input.lines.map((line) => line.variantId),
+  );
+  const id = await repo.createOrder(
+    tx,
+    {
+      tenant_id: ctx.tenantId,
+      supplier_id: input.supplierId,
       code: input.code,
-      supplierId: input.supplierId,
+      status: "draft",
       currency: input.currency,
-      lineCount: input.lines.length,
-    });
-    const row = await repo.findOrder(tx, ctx.tenantId, id);
-    if (!row) throw new Error("orden recién creada no se pudo releer");
-    return toPurchaseOrder(row);
+      fx_rate_to_pyg: input.fxRateToPyg ?? null,
+      freight_minor: BigInt(input.freightMinor ?? "0"),
+      customs_minor: BigInt(input.customsMinor ?? "0"),
+      other_costs_minor: BigInt(input.otherCostsMinor ?? "0"),
+      freight_method: input.freightMethod ?? "by_value",
+      expected_at: input.expectedAt ? new Date(`${input.expectedAt}T00:00:00.000Z`) : null,
+      notes: input.notes ?? null,
+      created_by: ctx.userId,
+    },
+    input.lines.map((line, position) => ({
+      tenant_id: ctx.tenantId,
+      variant_id: line.variantId,
+      qty_ordered: line.qtyOrdered,
+      uom: line.uom,
+      unit_price_minor: BigInt(line.unitPriceMinor),
+      destination: line.destination ?? null,
+      position,
+    })),
+  );
+  await audit(tx, ctx, "market.purchaseOrder.create", "purchase_orders", id, null, {
+    status: "draft",
+    code: input.code,
+    supplierId: input.supplierId,
+    currency: input.currency,
+    lineCount: input.lines.length,
+    ...auditExtra,
   });
+  const row = await repo.findOrder(tx, ctx.tenantId, id);
+  if (!row) throw new Error("orden recién creada no se pudo releer");
+  return toPurchaseOrder(row);
 }
 
 export async function removeOrder(db: PrismaClient, ctx: MarketContext, id: string): Promise<void> {
@@ -316,6 +338,18 @@ export async function removeOrder(db: PrismaClient, ctx: MarketContext, id: stri
             "CONFLICT_PURCHASE_ORDER_HISTORY",
             409,
             "La orden tiene historial de aprobación; hay que cancelarla.",
+          ),
+        );
+      }
+      // WP-C16b: una orden que es el origen de un escenario de sourcing no se borra (FK de
+      // `sourcing_scenarios.converted_to_po_id`, invariante 264); se cancela y el escenario
+      // conserva su rastro.
+      if (hasSqlState(error, "23503")) {
+        throw toTRPCError(
+          appError(
+            "CONFLICT_PURCHASE_ORDER_HAS_ORIGIN",
+            409,
+            "La orden viene de un escenario de sourcing; hay que cancelarla, no borrarla.",
           ),
         );
       }

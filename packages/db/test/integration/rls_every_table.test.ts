@@ -162,6 +162,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "serialized_units.trg_serial_unit_variant_flag":
     "invariantes 232, 233, 236 y 237 (WP-B20), rls_isolation.test.ts y serialized_unit_flag_locks.test.ts",
   "serialized_units.trg_serials_updated": "este archivo: set_updated_at",
+  "sourcing_scenarios.trg_scenario_conversion_write_once":
+    "invariantes 261 y 262 y apps/api sourcing.integration.test.ts (WP-C16b: el origen no se reescribe como joda_api)",
   "staff_users.trg_staff_users_updated": "este archivo: set_updated_at",
   "suppliers.trg_suppliers_updated": "este archivo: set_updated_at",
   "tenants.trg_tenants_updated": "este archivo: set_updated_at",

@@ -85,4 +85,38 @@ describe("docs/runbooks/prompts-playbook.md Sesión 25 · decidePermissionAccess
 
     expect(outcome).toEqual({ kind: "denied", httpStatus: 403 });
   });
+
+  // Procedimientos que exigen permisos de más de un módulo (api-conventions §9.2, 2026-12-02).
+  it("con un módulo adicional exigido: 403 si tiene algún permiso de ESE módulo aunque no del principal", () => {
+    expect(
+      decidePermissionAccess({
+        hasStaffSession: true,
+        requiredPermission: "market.sourcing:write",
+        grantedPermissions: new Set(["market.purchase_order:write"]),
+        additionalRequiredModules: ["market.purchase_order"],
+      }),
+    ).toEqual({ kind: "denied", httpStatus: 403 });
+  });
+
+  it("con un módulo adicional exigido: 404 si no tiene NINGÚN permiso de ninguno de los módulos exigidos", () => {
+    expect(
+      decidePermissionAccess({
+        hasStaffSession: true,
+        requiredPermission: "market.sourcing:write",
+        grantedPermissions: new Set(["market.supplier:read", "sales.order:read"]),
+        additionalRequiredModules: ["market.purchase_order"],
+      }),
+    ).toEqual({ kind: "denied", httpStatus: 404 });
+  });
+
+  it("el módulo adicional no cambia el caso del permiso exacto: granted", () => {
+    expect(
+      decidePermissionAccess({
+        hasStaffSession: true,
+        requiredPermission: "market.sourcing:write",
+        grantedPermissions: new Set(["market.sourcing:write"]),
+        additionalRequiredModules: ["market.purchase_order"],
+      }),
+    ).toEqual({ kind: "granted" });
+  });
 });
