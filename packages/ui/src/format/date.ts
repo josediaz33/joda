@@ -53,3 +53,25 @@ export function formatInstantDate(value: Date | string): string {
   const year = parts.find((part) => part.type === "year")?.value;
   return `${day}/${month}/${year}`;
 }
+
+const asuncionDateTime = new Intl.DateTimeFormat("es-PY", {
+  timeZone: "America/Asuncion",
+  numberingSystem: "latn",
+  day: "2-digit",
+  month: "2-digit",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Fecha y hora de un instante (timestamptz) en America/Asuncion: «dd/mm/aaaa hh:mm». Para vencimientos de reservas. */
+export function formatInstantDateTime(value: Date | string): string {
+  // Reusa la validación de `formatInstantDate` (instante ISO con zona y fecha real).
+  formatInstantDate(value);
+  const date = typeof value === "string" ? new Date(value) : value;
+  const parts = asuncionDateTime.formatToParts(date);
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value;
+  return `${pick("day")}/${pick("month")}/${pick("year")} ${pick("hour")}:${pick("minute")}`;
+}

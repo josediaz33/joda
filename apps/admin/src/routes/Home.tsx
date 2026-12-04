@@ -26,6 +26,17 @@ export default function Home() {
             </span>
           </Link>
         </Can>
+        <Can perform="sales.order:read">
+          <Link
+            className="border border-border-subtle bg-surface-elevated p-6 hover:border-border-strong focus-visible:outline-2 focus-visible:outline-focus"
+            to="/ventas"
+          >
+            <span className="font-display text-heading-sm">Ventas</span>
+            <span className="mt-2 block text-sm text-text-secondary">
+              Pedidos del mostrador: reservar, cobrar, señas y anulaciones.
+            </span>
+          </Link>
+        </Can>
         <Can perform="accounting.journal:read">
           <Link
             className="border border-border-subtle bg-surface-elevated p-6 hover:border-border-strong focus-visible:outline-2 focus-visible:outline-focus"
