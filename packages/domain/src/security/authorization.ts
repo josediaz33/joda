@@ -23,15 +23,24 @@ export function decidePermissionAccess(input: {
   readonly hasStaffSession: boolean;
   readonly requiredPermission: string;
   readonly grantedPermissions: ReadonlySet<string>;
+  /**
+   * Módulos (el código sin su último segmento) que el procedimiento exige ADEMÁS del de
+   * `requiredPermission`: lo que el servicio comprueba después. Con ellos, tener algún permiso de
+   * cualquiera de esos módulos da 403 y no 404 (api-conventions §9.2, decisión de José del 2026-12-02).
+   */
+  readonly additionalRequiredModules?: readonly string[];
 }): PermissionAccessOutcome {
   const { hasStaffSession, requiredPermission, grantedPermissions } = input;
 
   if (!hasStaffSession) return { kind: "denied", httpStatus: 404 };
   if (grantedPermissions.has(requiredPermission)) return { kind: "granted" };
 
-  const requiredModule = permissionModule(requiredPermission);
-  const hasModuleAccess = Array.from(grantedPermissions).some(
-    (granted) => permissionModule(granted) === requiredModule,
+  const requiredModules = [
+    permissionModule(requiredPermission),
+    ...(input.additionalRequiredModules ?? []),
+  ];
+  const hasModuleAccess = Array.from(grantedPermissions).some((granted) =>
+    requiredModules.includes(permissionModule(granted)),
   );
   return { kind: "denied", httpStatus: hasModuleAccess ? 403 : 404 };
 }

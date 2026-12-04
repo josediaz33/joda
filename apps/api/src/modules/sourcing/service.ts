@@ -22,6 +22,7 @@ import {
 import { recordAuditEntry } from "../../db/audit.js";
 import { decodeCursor, encodeCursor } from "../../db/cursor.js";
 import { withIdempotentTx, type IdempotencyRequest } from "../../db/withIdempotentTx.js";
+import { shareLockVariantsAscending } from "../../db/stockLocks.js";
 import { withTenantTx, type TenantTx } from "../../db/withTenantTx.js";
 import { appError, isPrismaKnownError, toTRPCError } from "../../middleware/errorMapper.js";
 import * as marketService from "../market/service.js";
@@ -120,7 +121,7 @@ function toDomainQuantity(uom: "unit" | "ml", qty: string): Quantity {
 const FREIGHT_UNAVAILABLE = appError(
   "VALIDATION_SCENARIO_FREIGHT",
   400,
-  "No se pudo prorratear el flete entre las líneas con el método elegido. Por volumen o manual hacen falta datos por línea que el escenario no guarda.",
+  "No se pudo prorratear el flete entre las líneas con el método elegido. Por volumen o manual hacen falta datos por línea que el escenario no guarda, y por unidad no se pueden mezclar variantes en unidades con variantes en ml.",
 );
 const SCENARIO_INVALID = appError(
   "VALIDATION_SCENARIO_INVALID",
@@ -142,6 +143,10 @@ export async function createScenario(
   return withTenantTx(db, ctx, async (tx) => {
     // `INSERT ... RETURNING` evalúa también la política de lectura (0032): sin `:read`, un 403 claro.
     await requirePermissions(tx, ["market.sourcing:read"]);
+    // Sin `market.supplier:read` la base oculta al proveedor y se leería como «no disponible».
+    if (input.lines.some((line) => line.supplierId)) {
+      await requirePermissions(tx, ["market.supplier:read"]);
+    }
 
     const variantIds = [...new Set(input.lines.map((line) => line.variantId))];
     const variants = await repo.findVariants(tx, ctx.tenantId, variantIds);
@@ -195,6 +200,10 @@ export async function createScenario(
       };
     });
 
+    // Las líneas insertan filas que apuntan a varias variantes con una FK: sus `KEY SHARE` se toman en
+    // el orden de las filas y, contra el `FOR UPDATE` ascendente de otro camino, se interbloquean.
+    // Tomarlos antes, ascendentes, deja un solo orden (`.claude/rules/api.md`, RN-RES-07).
+    await shareLockVariantsAscending(tx, ctx.tenantId, variantIds);
     const id = await repo.createScenario(
       tx,
       {
@@ -363,6 +372,7 @@ async function convertInTransaction(
     "market.sourcing:read",
     "market.purchase_order:write",
     "market.purchase_order:read",
+    "market.supplier:read",
   ]);
 
   // La fila del escenario es la que decide el caso de uso: se toma ANTES que las variantes (que
@@ -393,6 +403,17 @@ async function convertInTransaction(
   if (!derived.ok) throw toTRPCError(conversionError(derived.error));
   const terms = derived.value;
   const selected = terms.lineIds.map((id) => rowById.get(id)!);
+  // Decisión provisional de WP-C16b: una orden es de UN proveedor. Una línea elegida que el escenario
+  // le asignó a otro proveedor no se convierte en una orden de `input.supplierId` (con sus precios).
+  if (selected.some((line) => line.supplier_id !== null && line.supplier_id !== input.supplierId)) {
+    throw toTRPCError(
+      appError(
+        "CONFLICT_SCENARIO_SUPPLIER_MISMATCH",
+        409,
+        "Las líneas elegidas tienen precios de otro proveedor distinto del de la orden.",
+      ),
+    );
+  }
 
   const order: CreatePurchaseOrderInput = {
     supplierId: input.supplierId,

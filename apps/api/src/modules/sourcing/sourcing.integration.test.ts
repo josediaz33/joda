@@ -30,6 +30,9 @@ const PO_READER = "c16b0000-0000-4000-a001-000000000005"; // sourcing + purchase
 const PO_READER_SESSION = "c16b0000-0000-4000-a002-000000000005";
 const PO_WRITER = "c16b0000-0000-4000-a001-000000000006"; // sourcing + purchase_order:write, sin :read
 const PO_WRITER_SESSION = "c16b0000-0000-4000-a002-000000000006";
+const NO_SUPPLIER = "c16b0000-0000-4000-a001-000000000007"; // sourcing y compras completos, sin market.supplier:read
+const NO_SUPPLIER_SESSION = "c16b0000-0000-4000-a002-000000000007";
+const OTHER_STAFF = "c16b0000-0000-4000-a001-000000000008"; // del otro tenant
 const V_UNIT_A = "c16b0000-0000-4000-a003-000000000001";
 const V_UNIT_B = "c16b0000-0000-4000-a003-000000000002";
 const V_BULK = "c16b0000-0000-4000-a003-000000000003";
@@ -49,6 +52,7 @@ const writeOnly = ctxOf(WRITE_ONLY, WRITE_ONLY_SESSION);
 const seller = ctxOf(SELLER, SELLER_SESSION);
 const poReader = ctxOf(PO_READER, PO_READER_SESSION);
 const poWriter = ctxOf(PO_WRITER, PO_WRITER_SESSION);
+const noSupplier = ctxOf(NO_SUPPLIER, NO_SUPPLIER_SESSION);
 
 function apiError(code: string) {
   return { cause: { code } };
@@ -162,8 +166,15 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
       "market.sourcing:write",
       "market.purchase_order:write",
     ]);
+    const noSupplierRole = await customRole("comprador-sin-proveedores-c16b", [
+      "market.sourcing:read",
+      "market.sourcing:write",
+      "market.purchase_order:read",
+      "market.purchase_order:write",
+    ]);
     for (const [user, session, role, name] of [
       [OWNER, OWNER_SESSION, roleId("owner"), "owner"],
+      [NO_SUPPLIER, NO_SUPPLIER_SESSION, noSupplierRole, "no-supplier"],
       [PO_READER, PO_READER_SESSION, poReaderRole, "po-reader"],
       [PO_WRITER, PO_WRITER_SESSION, poWriterRole, "po-writer"],
       [SOURCER, SOURCER_SESSION, sourcerRole, "sourcer"],
@@ -183,6 +194,10 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
         [session, TENANT, user],
       );
     }
+    await q(
+      "INSERT INTO app.staff_users (id, tenant_id, auth_subject, email, full_name) VALUES ($1, $2, 'c16b-otro', 'c16b-otro@test.local', 'Otro')",
+      [OTHER_STAFF, OTHER_TENANT],
+    );
     for (const [tenant, slug, variants] of [
       [
         TENANT,
@@ -456,8 +471,56 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
       );
     });
 
-    it("un escenario que no existe (o de otro tenant) es un 404", async () => {
+    it("un escenario que no existe es un 404", async () => {
       await expect(convert(randomUUID())).rejects.toMatchObject(apiError("NOT_FOUND"));
+    });
+
+    it("el id REAL de un escenario de otro tenant también es un 404 y no se convierte", async () => {
+      const foreign = await q<{ id: string }>(
+        "INSERT INTO app.sourcing_scenarios (tenant_id, name, created_by) VALUES ($1, 'Ajeno', $2) RETURNING id",
+        [OTHER_TENANT, OTHER_STAFF],
+      );
+
+      await expect(convert(foreign.rows[0]!.id)).rejects.toMatchObject(apiError("NOT_FOUND"));
+      await expect(sourcing.removeScenario(db, owner, foreign.rows[0]!.id)).rejects.toMatchObject(
+        apiError("NOT_FOUND"),
+      );
+      expect(
+        (
+          await q(
+            "SELECT 1 FROM app.sourcing_scenarios WHERE id = $1 AND converted_to_po_id IS NULL",
+            [foreign.rows[0]!.id],
+          )
+        ).rowCount,
+      ).toBe(1);
+    });
+
+    it("una orden es de UN proveedor: una línea elegida con precios de otro proveedor se rechaza (decisión provisional de C16b)", async () => {
+      const other = await market.createSupplier(db, owner, {
+        code: `C16B-S${++seq}`,
+        name: "Otro proveedor",
+        defaultCurrency: "USD",
+        paymentTermsDays: 0,
+      });
+      const scenario = await create({
+        lines: [
+          { ...watchLine, supplierId: other.id, variantLabel: "A" },
+          { ...watchLine, supplierId: supplierId, variantLabel: "B", variantId: V_UNIT_B },
+        ],
+      });
+
+      await expect(convert(scenario.id, { variantLabel: "A" })).rejects.toMatchObject(
+        apiError("CONFLICT_SCENARIO_SUPPLIER_MISMATCH"),
+      );
+      expect(await orderCount(scenario.id)).toBe(0);
+      // La alternativa del proveedor elegido sí se convierte; una línea sin proveedor no lo impide.
+      await expect(convert(scenario.id, { variantLabel: "B" })).resolves.toMatchObject({
+        purchaseOrderId: expect.any(String),
+      });
+      const free = await create();
+      await expect(convert(free.id)).resolves.toMatchObject({
+        purchaseOrderId: expect.any(String),
+      });
     });
 
     it("una orden que viene de un escenario no se borra: 409, se cancela", async () => {
@@ -549,6 +612,35 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
           expect(removal.status).toBe("fulfilled");
           expect(await orderCount(scenario.id)).toBe(0);
         }
+      }
+    });
+
+    it("RN-RES-07 · guardar un escenario con las variantes en orden descendente no se cruza con un FOR UPDATE ascendente de otro camino", async () => {
+      const { Client } = (await import("pg")).default;
+      const other = new Client({ connectionString: testDb.connectionUri });
+      await other.connect();
+      try {
+        await other.query("BEGIN");
+        await other.query("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [
+          V_UNIT_A,
+        ]);
+        const pending = create({ lines: [{ ...watchLine, variantId: V_UNIT_B }, watchLine] });
+        for (let attempt = 0; attempt < 150; attempt++) {
+          await q("SELECT pg_stat_clear_snapshot()");
+          const waiting = await q<{ n: number }>(
+            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
+          );
+          if (waiting.rows[0]!.n > 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 40));
+        }
+        await other.query("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [
+          V_UNIT_B,
+        ]);
+        await other.query("COMMIT");
+
+        await expect(pending).resolves.toMatchObject({ id: expect.any(String) });
+      } finally {
+        await other.end();
       }
     });
 
@@ -663,6 +755,18 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
       expect(await orderCount(scenario.id)).toBe(0);
     });
 
+    it("sin `market.supplier:read` la base oculta al proveedor: crear con proveedor y convertir dan 403, no un 400 engañoso", async () => {
+      const scenario = await create();
+
+      await expect(
+        create({ lines: [{ ...watchLine, supplierId }] }, noSupplier),
+      ).rejects.toMatchObject(apiError("FORBIDDEN_INSUFFICIENT_PERMISSION"));
+      await expect(convert(scenario.id, {}, noSupplier)).rejects.toMatchObject(
+        apiError("FORBIDDEN_INSUFFICIENT_PERMISSION"),
+      );
+      expect(await orderCount(scenario.id)).toBe(0);
+    });
+
     it("0032 · escribir sin `:read` no se confunde con un 404: crear, borrar y convertir dan 403 claro", async () => {
       const scenario = await create();
 
@@ -704,6 +808,20 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
           url: `/trpc/market.sourcing.byId?input=${encodeURIComponent(JSON.stringify({ id: scenario.id }))}`,
         });
         expect(none.statusCode).toBe(404);
+        // §9.2 (2026-12-02): convertir exige permisos de DOS módulos; con alguno de los dos es 403.
+        granted = new Set(["market.purchase_order:write"]);
+        const onlyOrders = await app.inject({
+          method: "POST",
+          url: "/trpc/market.sourcing.convert",
+          payload: convertInput(scenario.id),
+        });
+        expect(onlyOrders.statusCode).toBe(403);
+        granted = new Set(["market.purchase_order:write"]);
+        const orderOnlyCannotList = await app.inject({
+          method: "GET",
+          url: `/trpc/market.sourcing.byId?input=${encodeURIComponent(JSON.stringify({ id: scenario.id }))}`,
+        });
+        expect(orderOnlyCannotList.statusCode).toBe(404);
         granted = new Set(["market.sourcing:read"]);
         const readOnly = await app.inject({
           method: "POST",
