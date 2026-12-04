@@ -154,6 +154,7 @@ export const removeSaleOrderOutput = z.object({ ok: z.literal(true) }).strict();
 export const listSaleOrdersInput = paginationInputSchema
   .extend({ status: saleOrderStatus.optional(), customerId: uuid.optional() })
   .strict();
+export type ListSaleOrdersInput = z.infer<typeof listSaleOrdersInput>;
 export const listSaleOrdersOutput = paginatedOutputSchema(saleOrderSchema);
 
 /**

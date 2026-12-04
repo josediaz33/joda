@@ -16,6 +16,10 @@ const Sourcing = lazy(() => import("./routes/Sourcing"));
 const Decants = lazy(() => import("./routes/Decants"));
 const Inventory = lazy(() => import("./routes/Inventory"));
 const InventoryLot = lazy(() => import("./routes/InventoryLot"));
+const Sales = lazy(() => import("./routes/Sales"));
+const SaleNew = lazy(() => import("./routes/SaleNew"));
+const SaleDetail = lazy(() => import("./routes/SaleDetail"));
+const SalesUndelivered = lazy(() => import("./routes/SalesUndelivered"));
 
 function Loading() {
   return <main className="p-8 text-text-secondary">Cargando…</main>;
@@ -78,6 +82,13 @@ function SessionBoundary() {
             <Can perform="inventory.stock:read">
               <Link to="/inventario">Inventario</Link>
               <Link to="/fraccionamiento">Fraccionamiento</Link>
+            </Can>
+            <Can perform="sales.order:read">
+              <Link to="/ventas">Ventas</Link>
+            </Can>
+            {/* El depósito no ve pedidos: llega a las cobradas sin entrega desde acá. */}
+            <Can perform="inventory.decant:plan">
+              <Link to="/ventas/sin-entrega">Sin entrega</Link>
             </Can>
             <Can perform="accounting.journal:read">
               <Link to="/contabilidad">Contabilidad</Link>
@@ -146,6 +157,38 @@ function SessionBoundary() {
             element={
               <Guard perform="inventory.stock:read">
                 <Decants />
+              </Guard>
+            }
+          />
+          <Route
+            path="/ventas"
+            element={
+              <Guard perform="sales.order:read">
+                <Sales />
+              </Guard>
+            }
+          />
+          <Route
+            path="/ventas/nueva"
+            element={
+              <Guard perform="sales.order:write">
+                <SaleNew />
+              </Guard>
+            }
+          />
+          <Route
+            path="/ventas/sin-entrega"
+            element={
+              <Guard perform="inventory.decant:plan">
+                <SalesUndelivered />
+              </Guard>
+            }
+          />
+          <Route
+            path="/ventas/:id"
+            element={
+              <Guard perform="sales.order:read">
+                <SaleDetail />
               </Guard>
             }
           />
