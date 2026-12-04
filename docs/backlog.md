@@ -74,11 +74,12 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-B18b](wp/cerrados/WP-B18b.md) | Atar decant_work_orders.sale_order_line_id al…           | B18        |
 | ☑      | [WP-B18c](wp/cerrados/WP-B18c.md) | decant_work_orders exige permiso para crear y para…      | B18        |
 | ☐      | [WP-B18d](wp/WP-B18d.md)          | Prueba de decant_work_orders por audiencia y sesión      | B18c       |
-| ☐      | [WP-B19](wp/WP-B19.md)            | Invariante en la base: categories sin ciclos y con path… | E05b       |
+| ☑      | [WP-B19](wp/cerrados/WP-B19.md)   | Invariante en la base: categories sin ciclos y con path… | E05b       |
 | ☑      | [WP-B20](wp/cerrados/WP-B20.md)   | Invariante en la base: una unidad serializada solo…      | C08d       |
 | ☐      | [WP-B20b](wp/WP-B20b.md)          | updateVariant, JSDoc y mensaje de check-serials          | B20        |
 | ☐      | [WP-B21](wp/WP-B21.md)            | Escritura de tenants y de las reservas sin permiso       | C18b       |
 | ☐      | [WP-B22](wp/WP-B22.md)            | Congelar columnas de decant_work_orders en su UPDATE     | B18c       |
+| ☐      | [WP-B23](wp/WP-B23.md)            | Interbloqueo de categories entre cargas y la API         | B19        |
 
 ## Bloque C — API
 
