@@ -27,7 +27,7 @@ Lo que tiene que cumplir la implementación (otro PR, CRÍTICO: migración, RLS,
 
 ## Resolución (resumen)
 
-**Resuelto en `0053_sale_cogs_read_permission.sql` (PR #**PR**, 2026-12-08).**
+**Resuelto en `0053_sale_cogs_read_permission.sql` (PR #150, 2026-12-08).**
 
 - **COGS:** tabla `sale_cogs_entries` (tenant, FK compuesta línea+pedido, filas que solo se agregan: `confirm`, `decant`, `refund`, `backfill`; signo por CHECK). SELECT: audiencia `staff` y `sales.cogs:read` (owner y manager). INSERT por origen con su permiso; sin UPDATE ni DELETE. `cogs_pyg` de la venta se copió y quedó fijo en cero por CHECK (contract: WP-B11i).
 - **C19, decant y anulación** escriben filas sin `RETURNING` (`insertSaleCogsEntries`); la identidad «pedido = Σ líneas» es la forma de la tabla y desaparece `CONFLICT_REFUND_COGS_MISMATCH`.
@@ -36,4 +36,4 @@ Lo que tiene que cumplir la implementación (otro PR, CRÍTICO: migración, RLS,
 - **Pruebas:** `cost_visibility.test.ts` (como `joda_api`: el vendedor no obtiene un costo de ninguna tabla ni vista legible; el depósito ve solo su borrador) e invariantes 248 (ajustado) y 265 a 274.
 - **Fuera:** WP-B11i (contract), WP-B11j (COGS contra capas), WP-B11k (costos de lote del depósito).
 
-**PRs:** #**PR**
+**PRs:** #150
