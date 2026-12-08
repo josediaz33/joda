@@ -1,20 +1,10 @@
 # Backlog
 
-Índice de los **paquetes de trabajo** (WP): una línea por WP. El detalle (criterio de aceptación, decisiones, notas) vive en un archivo por WP: [`wp/`](wp/) los abiertos y [`wp/cerrados/`](wp/cerrados/) los hechos.
-
-Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
-
-**Estados:** ☐ pendiente · ◐ en curso · ☑ hecho
-
-**Cómo se lee:** `grep "WP-C19" docs/backlog.md` da la fila; el enlace lleva al archivo del WP. Tomar un WP no exige leer más que su archivo y las secciones de otros documentos que ese archivo cite.
-
-**Convenciones del índice.** Al cerrar un WP: cambiar su estado en la fila, mover `wp/WP-<id>.md` a `wp/cerrados/` y recortar su resolución a 15 líneas como máximo con los enlaces a sus PR. Al crear un WP: una fila nueva (celdas cortas: el texto largo va al archivo del WP) y su archivo. Verificá el ID libre en `origin/main` y en las ramas remotas. El texto completo anterior a esta reestructuración (WP-M31) está en `git show 0eb6316:docs/backlog.md`.
+Índice de los **paquetes de trabajo** (`WP-<bloque><nn>`), una línea por WP: ☐ pendiente · ◐ en curso · ☑ hecho. El detalle vive en [`wp/`](wp/) (abiertos) y [`wp/cerrados/`](wp/cerrados/) (hechos). Cómo se toma, se crea y se cierra un WP, las metas de cada bloque y el camino crítico: [`wp/README.md`](wp/README.md).
 
 ---
 
 ## Bloque A — Fundación
-
-> Meta: monorepo funcionando, con la lógica de negocio del v2 extraída y testeada. **Es el bloque que produce el activo más valioso del proyecto.**
 
 | Estado | WP                              | Título                                                   | Depende de |
 | ------ | ------------------------------- | -------------------------------------------------------- | ---------- |
@@ -36,8 +26,6 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-A15](wp/cerrados/WP-A15.md) | packages/domain/decant,…                                 | A07        |
 
 ## Bloque B — Esquema
-
-> Meta: la base de datos ejecutable, con sus invariantes probados. **Ya existe validada; este bloque la incorpora al repositorio.**
 
 | Estado | WP                                | Título                                                   | Depende de |
 | ------ | --------------------------------- | -------------------------------------------------------- | ---------- |
@@ -83,8 +71,6 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-B24](wp/WP-B24.md)            | Índice único parcial de lot_restoration                  | C11b       |
 
 ## Bloque C — API
-
-> Meta: backend funcional con autenticación, permisos y los módulos operativos.
 
 | Estado | WP                                | Título                                                   | Depende de               |
 | ------ | --------------------------------- | -------------------------------------------------------- | ------------------------ |
@@ -234,12 +220,10 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-M29](wp/cerrados/WP-M29.md)   | Cabos del cierre del Bloque 2                            | M18–M28                  |
 | ☐      | [WP-M30](wp/WP-M30.md)            | apps/storefront/next-env.d.ts versionado lo modifica…    | —                        |
 | ☑      | [WP-M31](wp/cerrados/WP-M31.md)   | Dieta de contexto: el backlog pasa a índice + un…        | —                        |
-| ☐      | [WP-M32](wp/WP-M32.md)            | Backlog por debajo de 40 KB (límite de WP-M31)           | —                        |
+| ☑      | [WP-M32](wp/cerrados/WP-M32.md)   | Backlog por debajo de 40 KB (límite de WP-M31)           | —                        |
 | ☑      | [WP-M33](wp/cerrados/WP-M33.md)   | Decisiones provisionales por debajo de 60 KB             | —                        |
 
 ## Bloque D — Migración
-
-> Meta: los datos del v2 en la nube, verificados.
 
 | Estado | WP                     | Título                                                | Depende de |
 | ------ | ---------------------- | ----------------------------------------------------- | ---------- |
@@ -253,8 +237,6 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-D08](wp/WP-D08.md) | Reporte de reconciliación                             | D03–D07    |
 
 ## Bloque E — Backoffice
-
-> Meta: el admin operando contra la API. Migración módulo a módulo.
 
 | Estado | WP                                | Título                                                   | Depende de    |
 | ------ | --------------------------------- | -------------------------------------------------------- | ------------- |
@@ -295,8 +277,6 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-E13](wp/WP-E13.md)            | El admin envía Idempotency-Key en las mutaciones…        | E06, E07      |
 
 ## Bloque F — Corte
-
-> Meta: operar en la nube. **Es la meta intermedia del proyecto: un sistema en producción vale más que tres a medias.**
 
 | Estado | WP                       | Título                                                   | Depende de       |
 | ------ | ------------------------ | -------------------------------------------------------- | ---------------- |
@@ -345,8 +325,6 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 
 ## Bloque G-bis — Contenido (no es trabajo de código)
 
-> El posicionamiento no se gana con HTML impecable si las fichas repiten la descripción del fabricante. Esto lo hacés vos, no un agente.
-
 | Estado | WP                       | Título                                                  | Depende de |
 | ------ | ------------------------ | ------------------------------------------------------- | ---------- |
 | ☐      | [WP-Gc01](wp/WP-Gc01.md) | Descripción propia para los 30 productos más vendidos   | —          |
@@ -354,17 +332,4 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 
 ## Bloque I — Posterior
 
-Según demanda real, sin orden fijo: devoluciones y garantías (RF-VTA-12), envíos (RF-VTA-13), canales adicionales (RF-MKT-08…10), cuentas por cobrar y pagar (RF-CTB-11), modo offline con bandeja de salida, importación masiva de catálogo (RF-CAT-13), sugerencia de reposición (RF-MKT-11), notificación de disponibilidad (RF-ECO-12).
-
----
-
-## Cómo tomar un paquete
-
-1. Buscá su fila (`grep "WP-<id>" docs/backlog.md`) y verificá que sus dependencias estén en ☑.
-2. Leé su archivo `docs/wp/WP-<id>.md` (criterio de aceptación, decisiones y notas) y, de los demás documentos, **solo las secciones que ese archivo cite** (ubicalas con `grep -n`). Sumá el archivo de `.claude/rules/` del área si no se cargó solo.
-3. Rama `feat/<área>-<tema>` referenciando el `WP`.
-4. Trabajá **solo ese paquete**. Si el alcance crece, pará y consultá.
-5. Verificá con la lista de `AGENTS.md` §"Cómo verificar tu trabajo".
-6. PR con la plantilla de `CONTRIBUTING.md`. Al cerrar el WP: estado en la fila, archivo a `wp/cerrados/` con la resolución recortada.
-
-**El camino crítico hasta operar en la nube es:** A → B → C → D → E → **F**. El storefront viene después, y es mucho más simple sobre un ERP que ya opera.
+Sin WP ni orden fijo: [notas-bloque-I](wp/notas-bloque-I.md).
