@@ -3,6 +3,7 @@ import { fastifyTRPCPlugin, type CreateFastifyContextOptions } from "@trpc/serve
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { waitForBlockedBackends } from "../../db/testLocks.js";
 import { router } from "../../trpc/trpc.js";
 import { createSalesRouter } from "./router.js";
 import * as sales from "./service.js";
@@ -205,18 +206,6 @@ describe(
         [TENANT, lot.rows[0]!.id, V_DECANT, saleOrderId],
       );
       return order.rows[0]!.id;
-    }
-
-    // Espera a que una sesión de joda_api quede bloqueada esperando una fila (pg_stat_activity).
-    async function waitForApiRowLock(): Promise<void> {
-      for (let attempt = 0; attempt < 200; attempt++) {
-        const result = await q<{ waiting: number }>(
-          "SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-        );
-        if (result.rows[0]!.waiting > 0) return;
-        await new Promise((resolve) => setTimeout(resolve, 20));
-      }
-      throw new Error("La operación no esperó el bloqueo de la fila.");
     }
 
     beforeAll(async () => {
@@ -1160,7 +1149,7 @@ describe(
         const outcome = expect(pending).rejects.toThrow(
           "El pedido no puede pasar de awaiting_payment a awaiting_payment.",
         );
-        await waitForApiRowLock();
+        await waitForBlockedBackends(testDb.superuserClient);
         await q("UPDATE app.sale_orders SET status = 'awaiting_payment' WHERE id = $1", [draft.id]);
         await q("COMMIT");
         await outcome;
@@ -1187,7 +1176,7 @@ describe(
         const outcome = expect(pending).rejects.toThrow(
           "Solo se puede borrar un pedido en borrador.",
         );
-        await waitForApiRowLock();
+        await waitForBlockedBackends(testDb.superuserClient);
         await q("UPDATE app.sale_orders SET status = 'awaiting_payment' WHERE id = $1", [draft.id]);
         await q("COMMIT");
         await outcome;

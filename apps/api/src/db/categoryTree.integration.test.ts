@@ -1,6 +1,7 @@
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startTestDb, type TestDb } from "./testDb.js";
+import { waitForBlockedBackends } from "./testLocks.js";
 
 // RF-CAT-03 (docs/data-model.md §3.1) · el árbol de categorías lo cuida la base (WP-B19, 0051):
 // sin ciclos, también cuando dos transacciones lo cierran entre las dos. El humo SQL
@@ -22,21 +23,6 @@ describe("RF-CAT-03 · categories sin ciclos aunque dos movimientos concurrentes
       "INSERT INTO app.categories (id, tenant_id, slug, name, path) VALUES ($1, $3, $4::citext, $4::text, $4::text), ($2, $3, $5::citext, $5::text, $5::text)",
       [a, b, TENANT, `s-${a.slice(-4)}`, `s-${b.slice(-4)}`],
     );
-  }
-
-  // Espera a que la segunda conexión esté bloqueada por un lock (no por un tiempo fijo).
-  async function waitUntilSecondIsBlockedOnALock(): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt++) {
-      // Dentro de una transacción pg_stat_activity devuelve la foto del primer acceso.
-      await q("SELECT pg_stat_clear_snapshot()");
-      const blocked = await q(
-        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE pid = $1 AND wait_event_type = 'Lock'",
-        [secondPid],
-      );
-      if (blocked.rows[0].n > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    throw new Error("la segunda conexión nunca quedó esperando un bloqueo");
   }
 
   beforeAll(async () => {
@@ -87,7 +73,7 @@ describe("RF-CAT-03 · categories sin ciclos aunque dos movimientos concurrentes
         secondSettled = true;
       });
 
-    await waitUntilSecondIsBlockedOnALock();
+    await waitForBlockedBackends(testDb.superuserClient, { pid: secondPid });
     expect(secondSettled).toBe(false);
 
     await first.query("COMMIT");
@@ -129,7 +115,7 @@ describe("RF-CAT-03 · categories sin ciclos aunque dos movimientos concurrentes
       "UPDATE app.categories SET parent_id = $2, path = $3 WHERE id = $1",
       [y, z, `s-z2/s-${y.slice(-4)}`],
     );
-    await waitUntilSecondIsBlockedOnALock();
+    await waitForBlockedBackends(testDb.superuserClient, { pid: secondPid });
     await first.query("COMMIT");
     await secondMove;
     await second.query("COMMIT");
