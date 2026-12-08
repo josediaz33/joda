@@ -16,3 +16,22 @@ export function formatPyg(minor: string): string {
   const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   return `${amount < 0n ? "-" : ""}Gs. ${grouped}`;
 }
+
+/** Monedas con dos decimales en su unidad menor (centavos): las de una compra en el exterior. */
+export type ForeignCurrency = "USD" | "BRL" | "ARS";
+
+/**
+ * Importe en unidades menores de cualquier moneda del sistema (`amount_minor`, string desde la API).
+ * PYG no tiene decimales y se presenta como `formatPyg`; USD, BRL y ARS llevan dos (centavos):
+ * "14000" en USD es "USD 140,00". Solo presenta: no convierte ni redondea.
+ */
+export function formatMoneyMinor(minor: string, currency: "PYG" | ForeignCurrency): string {
+  if (currency === "PYG") return formatPyg(minor);
+  if (!/^-?\d+$/.test(minor)) {
+    throw new RangeError("El importe debe ser un string de unidades menores enteras.");
+  }
+  const negative = minor.startsWith("-");
+  const digits = (negative ? minor.slice(1) : minor).replace(/^0+(?=\d)/, "").padStart(3, "0");
+  const whole = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${negative ? "-" : ""}${currency} ${whole},${digits.slice(-2)}`;
+}
