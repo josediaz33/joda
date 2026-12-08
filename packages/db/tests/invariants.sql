@@ -409,13 +409,13 @@ SELECT pg_temp.expect_true(28,
 -- 29 ─ Toda función de disparador de app.* es SECURITY DEFINER, salvo las
 -- que no leen ninguna tabla (`guard_po_no_return_to_draft`, WP-B11,
 -- `guard_system_roles`, WP-B11c, `guard_so_no_return_to_draft`, WP-B11d, y
--- `guard_po_line_no_reparent`, 0036, y `guard_receipt_draft_only`, 0050: leen solo OLD y NEW). Una función de
+-- `guard_po_line_no_reparent`, 0036, `guard_receipt_draft_only`, 0050, y `guard_scenario_conversion_write_once`, 0052: leen solo OLD y NEW). Una función de
 -- invariante SECURITY INVOKER lee con
 -- los permisos de quien dispara el trigger: si RLS le oculta la fila, decide
 -- sobre un NULL (el defecto de B10 y de B09). Una función nueva que lea
 -- tablas y no esté en esta lista hace fallar esto.
 SELECT pg_temp.expect_true(29,
-  'Toda función de disparador de app.* es SECURITY DEFINER, salvo set_updated_at/guard_append_only/guard_po_no_return_to_draft/guard_system_roles/guard_so_no_return_to_draft/guard_po_line_no_reparent/guard_receipt_draft_only',
+  'Toda función de disparador de app.* es SECURITY DEFINER, salvo set_updated_at/guard_append_only/guard_po_no_return_to_draft/guard_system_roles/guard_so_no_return_to_draft/guard_po_line_no_reparent/guard_receipt_draft_only/guard_scenario_conversion_write_once',
   NOT EXISTS (
     SELECT 1
       FROM pg_proc p
@@ -426,7 +426,7 @@ SELECT pg_temp.expect_true(29,
        AND p.proname NOT IN ('set_updated_at', 'guard_append_only',
                              'guard_po_no_return_to_draft', 'guard_system_roles',
                              'guard_so_no_return_to_draft', 'guard_po_line_no_reparent',
-                             'guard_receipt_draft_only')
+                             'guard_receipt_draft_only', 'guard_scenario_conversion_write_once')
   ));
 
 -- 30 ─ El dueño de toda función SECURITY DEFINER de app.* elude RLS. Una
@@ -7456,6 +7456,93 @@ SELECT pg_temp.expect_true(260, 'trg_categories_no_cycle y trg_categories_path_c
       AND NOT has_function_privilege('public', f.oid, 'EXECUTE')
       AND ((t.tgname = 'trg_categories_no_cycle' AND NOT t.tgdeferrable)
         OR (t.tgname = 'trg_categories_path_coherent' AND t.tgdeferrable AND t.tginitdeferred))));
+
+-- 261 ─ El origen de un escenario convertido no se mueve a otra orden (0052, WP-C16b). Control
+-- positivo dentro de la misma prueba: pasar de NULL a una orden sí se puede, una sola vez.
+SELECT pg_temp.expect_fail_like(261, 'converted_to_po_id no se reapunta a otra orden',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.purchase_orders (id, tenant_id, supplier_id, code, currency, created_by)
+      VALUES ('c1610000-0000-0000-0000-0000000000a1', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-261-A', 'USD',
+              '22222222-2222-2222-2222-222222222222'),
+             ('c1610000-0000-0000-0000-0000000000a2', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-261-B', 'USD',
+              '22222222-2222-2222-2222-222222222222');
+      INSERT INTO app.sourcing_scenarios (id, tenant_id, name, created_by)
+      VALUES ('c1610000-0000-0000-0000-0000000000b1', '11111111-1111-1111-1111-111111111111',
+              'Escenario 261', '22222222-2222-2222-2222-222222222222');
+      UPDATE app.sourcing_scenarios SET converted_to_po_id = 'c1610000-0000-0000-0000-0000000000a1'
+       WHERE id = 'c1610000-0000-0000-0000-0000000000b1';
+      UPDATE app.sourcing_scenarios SET converted_to_po_id = 'c1610000-0000-0000-0000-0000000000a2'
+       WHERE id = 'c1610000-0000-0000-0000-0000000000b1';
+      RAISE EXCEPTION 'FALLO el escenario cambió de orden';
+    END $x$
+  $$,
+  '%El origen de un escenario convertido no se reescribe%');
+
+-- 262 ─ Ni se limpia: volver a NULL borraría el rastro de la compra.
+SELECT pg_temp.expect_fail_like(262, 'converted_to_po_id no vuelve a NULL',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.purchase_orders (id, tenant_id, supplier_id, code, currency, created_by)
+      VALUES ('c1620000-0000-0000-0000-0000000000a1', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-262', 'USD',
+              '22222222-2222-2222-2222-222222222222');
+      INSERT INTO app.sourcing_scenarios (id, tenant_id, name, created_by, converted_to_po_id)
+      VALUES ('c1620000-0000-0000-0000-0000000000b1', '11111111-1111-1111-1111-111111111111',
+              'Escenario 262', '22222222-2222-2222-2222-222222222222',
+              'c1620000-0000-0000-0000-0000000000a1');
+      UPDATE app.sourcing_scenarios SET converted_to_po_id = NULL
+       WHERE id = 'c1620000-0000-0000-0000-0000000000b1';
+      RAISE EXCEPTION 'FALLO el origen se limpió';
+    END $x$
+  $$,
+  '%El origen de un escenario convertido no se reescribe%');
+
+-- 263 ─ Una orden es origen de un solo escenario.
+SELECT pg_temp.expect_fail_like(263, 'Dos escenarios no comparten la orden de origen',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.purchase_orders (id, tenant_id, supplier_id, code, currency, created_by)
+      VALUES ('c1630000-0000-0000-0000-0000000000a1', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-263', 'USD',
+              '22222222-2222-2222-2222-222222222222');
+      INSERT INTO app.sourcing_scenarios (id, tenant_id, name, created_by, converted_to_po_id)
+      VALUES ('c1630000-0000-0000-0000-0000000000b1', '11111111-1111-1111-1111-111111111111',
+              'Escenario 263 A', '22222222-2222-2222-2222-222222222222',
+              'c1630000-0000-0000-0000-0000000000a1');
+      INSERT INTO app.sourcing_scenarios (id, tenant_id, name, created_by, converted_to_po_id)
+      VALUES ('c1630000-0000-0000-0000-0000000000b2', '11111111-1111-1111-1111-111111111111',
+              'Escenario 263 B', '22222222-2222-2222-2222-222222222222',
+              'c1630000-0000-0000-0000-0000000000a1');
+      RAISE EXCEPTION 'FALLO dos escenarios comparten la orden';
+    END $x$
+  $$,
+  '%sourcing_scenarios_converted_po_key%');
+
+-- 264 ─ Una orden que es origen de un escenario no se borra (la FK compuesta de 0023): la API lo
+-- traduce a un 409 y la orden se cancela. Control positivo: la misma orden sin escenario sí se borra.
+SELECT pg_temp.expect_fail_like(264, 'La orden de origen de un escenario no se borra',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.purchase_orders (id, tenant_id, supplier_id, code, currency, created_by)
+      VALUES ('c1640000-0000-0000-0000-0000000000a1', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-264-SIN', 'USD',
+              '22222222-2222-2222-2222-222222222222'),
+             ('c1640000-0000-0000-0000-0000000000a2', '11111111-1111-1111-1111-111111111111',
+              '66666666-6666-6666-6666-666666666666', 'OC-INV-264', 'USD',
+              '22222222-2222-2222-2222-222222222222');
+      DELETE FROM app.purchase_orders WHERE id = 'c1640000-0000-0000-0000-0000000000a1';
+      INSERT INTO app.sourcing_scenarios (id, tenant_id, name, created_by, converted_to_po_id)
+      VALUES ('c1640000-0000-0000-0000-0000000000b1', '11111111-1111-1111-1111-111111111111',
+              'Escenario 264', '22222222-2222-2222-2222-222222222222',
+              'c1640000-0000-0000-0000-0000000000a2');
+      DELETE FROM app.purchase_orders WHERE id = 'c1640000-0000-0000-0000-0000000000a2';
+      RAISE EXCEPTION 'FALLO se borró la orden de origen';
+    END $x$
+  $$,
+  '%sourcing_scenarios_converted_to_po_id_fkey%');
 
 \echo ''
 \echo '=============================================================='

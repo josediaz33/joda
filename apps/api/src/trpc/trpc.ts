@@ -35,6 +35,12 @@ export interface ProcedureMeta {
   readonly mfaExempt?: boolean;
   readonly permission?: PermissionCode;
   readonly permissionExempt?: boolean;
+  /**
+   * Módulos de permiso (código sin el último segmento) que el procedimiento exige además del de
+   * `permission`, y que el servicio comprueba dentro de la transacción: quien tiene algún permiso
+   * de ellos recibe 403 y no 404 (api-conventions §9.2, decisión del 2026-12-02).
+   */
+  readonly additionalPermissionModules?: readonly string[];
 }
 
 export const t = initTRPC
@@ -168,6 +174,7 @@ const enforcePermissionGate = t.middleware(({ ctx, meta, next }) => {
     hasStaffSession: ctx.grantedPermissions !== null,
     requiredPermission: meta.permission,
     grantedPermissions: ctx.grantedPermissions ?? new Set(),
+    additionalRequiredModules: meta.additionalPermissionModules,
   });
 
   if (outcome.kind === "granted") return next();

@@ -315,6 +315,13 @@ Los estados de los que la base impone que no se vuelva (ADR-026). El ADR guarda 
 - **Mecanismo.** Lee solo `OLD` y `NEW`, compara con `IS DISTINCT FROM`, no es `SECURITY DEFINER` (el invariante 29 la admite por nombre) y rechaza con `23514`. No dispara en los `UPDATE` que no nombran `purchase_order_id`.
 - **Verificación.** Invariante 126 (rechaza, como superusuario) y el control 127 (`qty_received`, el precio y reenviar la misma orden pasan); y las pruebas de `write_permissions.test.ts` como `joda_api` con los roles `:write`, `:approve`, `:receive` y el dueño, en las dos direcciones.
 
+**6. El origen de un escenario convertido no se reescribe.** WP-C16b, 2026-12-04. `trg_scenario_conversion_write_once` (`0052_sourcing_conversion_guards.sql`), `BEFORE UPDATE OF converted_to_po_id` sobre `sourcing_scenarios`: de NULL a una orden, y de ahí no se mueve ni vuelve a NULL.
+
+- **Premisa de la que depende (la pregunta de ADR-026: ¿volver desarmaría algún invariante de la base?).** Sí: el índice único parcial `sourcing_scenarios_converted_po_key` sostiene que una orden es origen de UN escenario, y la FK compuesta (`NO ACTION`) que la orden de origen no se borra. Si `converted_to_po_id` pudiera volver a NULL, la orden dejaría de estar protegida por esa FK (se borraría sin rastro) y el escenario quedaría convertible otra vez, con dos órdenes del mismo escenario; si pudiera cambiar a otra orden, la primera quedaría huérfana de origen y desprotegida igual. Junto con el índice único parcial `sourcing_scenarios_converted_po_key` y la FK que impide borrar la orden de origen (invariantes 261 a 264).
+- **Mecanismo.** Lee solo `OLD` y `NEW`, no es `SECURITY DEFINER` (el invariante 29 la admite por nombre) y rechaza con `23514`. No dispara en el primer `UPDATE` (de NULL a una orden) ni en los que no cambian la columna.
+- **Sigue en el dominio** qué escenario se convierte, con qué líneas y qué términos lleva la orden (`deriveOrderFromScenario`, RN-SRC-05). No hay mapa de estados: no hay paridad que probar.
+- **Verificación.** Invariantes 261 y 262 (como superusuario) y la prueba de `apps/api` `sourcing.integration.test.ts` (como `joda_api`).
+
 **Terminales que siguen en el dominio.** Se evaluaron con la pregunta del criterio y la respuesta fue no, salvo lo que dicen las guardas 3 y 4 para la orden de compra y el pedido de venta: si una de esas órdenes volviera atrás, ningún invariante de la base se desarmaría.
 
 - **Orden de compra:** `received` y `cancelled`, salvo la entrada a `draft` y a `pending_approval`, que es la guarda 3. Esa guarda no los hace terminales: solo les impide volver a los dos estados previos a la aprobación.
@@ -460,6 +467,16 @@ El BEFORE rechaza con `23514` el ciclo (409 `CONFLICT_CHECK_VIOLATION` en la API
 - `receivable_order_lines` devuelve solo órdenes `sent` o `partially_received`. `receipts_insert` y `receipts_update` exigen además `market.purchase_order:read` para dejar una recepción en `posted`.
 - `trg_po_line_terms_frozen` (`SECURITY DEFINER`, `BEFORE UPDATE OF unit_price_minor, qty_ordered`): el precio y la cantidad pedida de una línea no cambian con la orden fuera de `draft`; `qty_received` sí. Decisión provisional (WP-C15), reversible quitando el disparador.
 - **Verificación.** Invariantes 248 a 254 (253: la congelación; 254: contabilizar exige `:read`).
+
+### 4.20 El origen de un escenario convertido en orden de compra (WP-C16b, `0052_sourcing_conversion_guards.sql`)
+
+Convertir un escenario de sourcing (RF-SRC-05) escribe `sourcing_scenarios.converted_to_po_id`. La base sostiene tres cosas, ninguna lógica de negocio:
+
+- **El origen se escribe una vez** (`trg_scenario_conversion_write_once`, invariantes 261 y 262): de NULL a una orden, y de ahí no se mueve ni vuelve a NULL (ADR-026, igual que los asientos de `0020`).
+- **Una orden es origen de un solo escenario** (índice único parcial `sourcing_scenarios_converted_po_key`, invariante 263).
+- **La orden de origen no se borra** (la FK compuesta de `0023`, `NO ACTION`, invariante 264): la API lo traduce a un 409 y la orden se cancela.
+
+Además, `sourcing_scenario_lines.position` (`NOT NULL DEFAULT 0`, expand) guarda el orden en que se cargaron las líneas: sin él, leerlas por `id` (un uuid aleatorio) las devolvía mezcladas. Borrar un escenario convertido lo permite la base (0032) y lo rechaza la API (decisión provisional de C16b): un `DELETE` en cascada desde `tenants` no se distingue de uno manual.
 
 ## 5. Vistas
 
