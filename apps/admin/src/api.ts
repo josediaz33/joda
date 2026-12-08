@@ -53,7 +53,26 @@ import {
   type CreateAdjustmentInput,
   type OpenLotInput,
   type ListSerializedUnitsInput,
+  listSuppliersOutput,
+  listPurchaseOrdersOutput,
+  purchaseOrderSchema,
+  listGoodsReceiptsOutput,
+  goodsReceiptSchema,
+  receivableOrderSchema,
+  receiptDraftSchema,
+  listReceiptDraftsOutput,
+  listSourcingScenariosOutput,
+  sourcingScenarioSchema,
+  convertSourcingScenarioOutput,
+  type ConvertSourcingScenarioInput,
+  type CreateReceiptDraftInput,
+  type CreateSourcingScenarioInput,
+  type PostReceiptInput,
+  type TransitionPurchaseOrderInput,
+  type PurchaseOrderDto,
 } from "@joda/contracts";
+
+type PurchaseOrderStatus = PurchaseOrderDto["status"];
 
 // La cookie __Host-joda_a es httpOnly: fetch la envía, JavaScript nunca la lee.
 const withCredentials: typeof fetch = (input, init) =>
@@ -189,6 +208,52 @@ export const api = {
     ),
   planDecantOrder: async (input: PlanDecantInput) =>
     planDecantOutput.parse(await trpc.mutation("inventory.decant.plan", input)),
+  // WP-E09. Compras: órdenes (C14), recepciones (C15) y escenarios de sourcing (C16b). Las órdenes y
+  // las recepciones contabilizadas traen costos: solo las lee quien tiene `market.purchase_order:read`.
+  // El depósito (`:receive` sin `:read`) solo ve la orden y el borrador SIN precios.
+  listSuppliers: async () =>
+    listSuppliersOutput.parse(await trpc.query("market.supplier.list", { limit: 200 })),
+  listPurchaseOrders: async (input: {
+    status?: PurchaseOrderStatus;
+    cursor?: string;
+    limit?: number;
+  }) => listPurchaseOrdersOutput.parse(await trpc.query("market.purchaseOrder.list", input)),
+  purchaseOrderById: async (id: string) =>
+    purchaseOrderSchema.parse(await trpc.query("market.purchaseOrder.byId", { id })),
+  transitionPurchaseOrder: async (input: TransitionPurchaseOrderInput) =>
+    purchaseOrderSchema.parse(await trpc.mutation("market.purchaseOrder.transition", input)),
+  approvePurchaseOrder: async (input: { id: string; reason?: string | null }) =>
+    purchaseOrderSchema.parse(await trpc.mutation("market.purchaseOrder.approve", input)),
+  listGoodsReceipts: async (purchaseOrderId: string) =>
+    listGoodsReceiptsOutput.parse(
+      await trpc.query("market.receipt.list", { purchaseOrderId, limit: 200 }),
+    ),
+  goodsReceiptById: async (id: string) =>
+    goodsReceiptSchema.parse(await trpc.query("market.receipt.byId", { id })),
+  receivableOrder: async (code: string) =>
+    receivableOrderSchema.parse(await trpc.query("market.receipt.receivableOrder", { code })),
+  createReceiptDraft: async (input: CreateReceiptDraftInput) =>
+    receiptDraftSchema.parse(await trpc.mutation("market.receipt.createDraft", input)),
+  listReceiptDrafts: async () =>
+    listReceiptDraftsOutput.parse(await trpc.query("market.receipt.drafts", { limit: 200 })),
+  cancelReceiptDraft: async (input: { id: string; reason?: string | null }) =>
+    receiptDraftSchema.parse(await trpc.mutation("market.receipt.cancel", input)),
+  // Contabilizar crea lotes y el asiento: irreversible, lleva `Idempotency-Key`.
+  postReceipt: async (input: PostReceiptInput, idempotencyKey: string) =>
+    goodsReceiptSchema.parse(
+      await trpc.mutation("market.receipt.post", input, { context: { idempotencyKey } }),
+    ),
+  listSourcingScenarios: async () =>
+    listSourcingScenariosOutput.parse(await trpc.query("market.sourcing.list", { limit: 200 })),
+  sourcingScenarioById: async (id: string) =>
+    sourcingScenarioSchema.parse(await trpc.query("market.sourcing.byId", { id })),
+  createSourcingScenario: async (input: CreateSourcingScenarioInput) =>
+    sourcingScenarioSchema.parse(await trpc.mutation("market.sourcing.create", input)),
+  // Convertir crea la orden de compra: irreversible, lleva `Idempotency-Key`.
+  convertSourcingScenario: async (input: ConvertSourcingScenarioInput, idempotencyKey: string) =>
+    convertSourcingScenarioOutput.parse(
+      await trpc.mutation("market.sourcing.convert", input, { context: { idempotencyKey } }),
+    ),
   uploadProductMedia: async (input: { productId: string; file: File; altText: string }) => {
     const body = new FormData();
     // C09 lee los campos al recibir el archivo: deben preceder a `file`.
