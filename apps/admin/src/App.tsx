@@ -20,6 +20,10 @@ const Sales = lazy(() => import("./routes/Sales"));
 const SaleNew = lazy(() => import("./routes/SaleNew"));
 const SaleDetail = lazy(() => import("./routes/SaleDetail"));
 const SalesUndelivered = lazy(() => import("./routes/SalesUndelivered"));
+const PurchaseOrders = lazy(() => import("./routes/PurchaseOrders"));
+const PurchaseOrderDetail = lazy(() => import("./routes/PurchaseOrderDetail"));
+const GoodsReceipt = lazy(() => import("./routes/GoodsReceipt"));
+const Receiving = lazy(() => import("./routes/Receiving"));
 
 function Loading() {
   return <main className="p-8 text-text-secondary">Cargando…</main>;
@@ -92,6 +96,13 @@ function SessionBoundary() {
             </Can>
             <Can perform="accounting.journal:read">
               <Link to="/contabilidad">Contabilidad</Link>
+            </Can>
+            <Can perform="market.purchase_order:read">
+              <Link to="/compras">Compras</Link>
+            </Can>
+            {/* El depósito recibe sin leer órdenes ni precios (WP-C15). */}
+            <Can perform="market.purchase_order:receive">
+              <Link to="/recepcion">Recepción</Link>
             </Can>
             <Can perform="market.sourcing:read">
               <Link to="/sourcing">Sourcing</Link>
@@ -205,6 +216,38 @@ function SessionBoundary() {
             element={
               <Guard perform="market.sourcing:read">
                 <Sourcing />
+              </Guard>
+            }
+          />
+          <Route
+            path="/compras"
+            element={
+              <Guard perform="market.purchase_order:read">
+                <PurchaseOrders />
+              </Guard>
+            }
+          />
+          <Route
+            path="/compras/recepciones/:id"
+            element={
+              <Guard perform="market.purchase_order:read">
+                <GoodsReceipt />
+              </Guard>
+            }
+          />
+          <Route
+            path="/compras/:id"
+            element={
+              <Guard perform="market.purchase_order:read">
+                <PurchaseOrderDetail />
+              </Guard>
+            }
+          />
+          <Route
+            path="/recepcion"
+            element={
+              <Guard perform="market.purchase_order:receive">
+                <Receiving />
               </Guard>
             }
           />

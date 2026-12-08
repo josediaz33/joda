@@ -95,7 +95,7 @@ function toFreightLine(line: ScenarioLineInput): FreightLine {
 function assertPositivePrice(price: Money): void {
   if (price.isZero() || price.isNegative()) {
     throw new InvalidSourcingInputError(
-      `projectScenarioLines requiere un projectedPricePyg positivo, recibido ${price.minor.toString()}.`,
+      `El margen proyectado requiere un precio de venta positivo, recibido ${price.minor.toString()}.`,
     );
   }
 }
@@ -106,6 +106,8 @@ function projectLine(
   tariffRate: Percentage,
   marginThresholdPct: number,
 ): ScenarioLineProjection {
+  // Temprano, antes del costo puesto: con precio 0 el error tiene que ser InvalidSourcingInputError
+  // aunque el resto de la línea también sea inválido (projectUnitMargin lo vuelve a comprobar).
   assertPositivePrice(line.projectedPricePyg);
 
   const supplierPrice = line.unitPrice.times(line.qty.value);
@@ -115,20 +117,50 @@ function projectLine(
     fxRateToPyg: line.fxRateToPyg,
   });
   const unitLandedPyg = computeUnitLandedCost(lineLandedPyg, line.qty);
-
-  const netPrice = taxBase(line.projectedPricePyg, line.vatRate);
-  const profit = netPrice.minus(unitLandedPyg);
-  const marginPct = round3((Number(profit.minor) / Number(netPrice.minor)) * 100);
+  const { profitPyg, marginPct } = projectUnitMargin({
+    unitLandedPyg,
+    grossPricePyg: line.projectedPricePyg,
+    vatRate: line.vatRate,
+  });
 
   return {
     lineId: line.id,
     variantId: line.variantId,
     variantLabel: line.variantLabel,
     unitLandedPyg,
-    profitPyg: profit,
+    profitPyg,
     marginPct,
     belowThreshold: marginPct < marginThresholdPct,
   };
+}
+
+export interface UnitMarginInput {
+  /** Costo puesto por unidad, en guaraníes. */
+  readonly unitLandedPyg: Money;
+  /** Precio de venta por unidad, bruto (con IVA incluido, RN-IVA-01). Positivo. */
+  readonly grossPricePyg: Money;
+  readonly vatRate: VatRate;
+}
+
+export interface UnitMargin {
+  /** Precio neto de IVA menos costo puesto (RN-SRC-02). Puede ser negativa. */
+  readonly profitPyg: Money;
+  /** Porcentaje sobre el precio neto, en milésimas (19.7 = 19,7%). */
+  readonly marginPct: number;
+}
+
+/**
+ * RN-SRC-02 · ganancia y margen de UNA unidad, netos de IVA, dado su costo puesto. Es la fórmula de
+ * la proyección de un escenario, exportada para que la recepción con prorrateo del admin
+ * (frontend-spec.md §8.7, WP-E09) proyecte el margen con la misma regla y no con una copia.
+ * Lanza `InvalidSourcingInputError` con un precio cero o negativo: sin precio no hay margen.
+ */
+export function projectUnitMargin(input: UnitMarginInput): UnitMargin {
+  assertPositivePrice(input.grossPricePyg);
+  const netPrice = taxBase(input.grossPricePyg, input.vatRate);
+  const profitPyg = netPrice.minus(input.unitLandedPyg);
+  const marginPct = round3((Number(profitPyg.minor) / Number(netPrice.minor)) * 100);
+  return { profitPyg, marginPct };
 }
 
 export interface ProjectScenarioLinesInput {

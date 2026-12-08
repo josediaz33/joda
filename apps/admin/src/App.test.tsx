@@ -21,6 +21,10 @@ vi.mock("./api", () => ({
     stockAvailable: vi.fn(),
     lotHistory: vi.fn(),
     variantById: vi.fn(),
+    listReceiptDrafts: vi.fn(),
+    listPurchaseOrders: vi.fn(),
+    purchaseOrderById: vi.fn(),
+    goodsReceiptById: vi.fn(),
   },
 }));
 
@@ -416,4 +420,51 @@ describe("docs/backlog.md WP-E04 · Dialog, Select y Popover en un flujo consumi
     expect(await screen.findByRole("dialog")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Layton" })).toBeTruthy();
   });
+});
+
+describe("RF-MKT-04 · el depósito recibe sin ver órdenes ni precios (WP-E09)", () => {
+  it("con solo market.purchase_order:receive ve «Recepción» y no «Compras»; /compras vuelve al inicio sin pedir órdenes", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["market.purchase_order:receive"],
+    });
+    renderApp("/compras");
+
+    expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(screen.getAllByRole("link", { name: "Recepción" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Compras" })).toBeNull();
+    expect(api.listPurchaseOrders).not.toHaveBeenCalled();
+  });
+
+  it("sin market.purchase_order:receive, /recepcion vuelve al inicio y no lista borradores", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["market.purchase_order:read"],
+    });
+    renderApp("/recepcion");
+
+    expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+    expect(screen.queryByRole("link", { name: "Recepción" })).toBeNull();
+    expect(api.listReceiptDrafts).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["/compras/44444444-4444-4444-a444-444444444444", "purchaseOrderById"],
+    ["/compras/recepciones/88888888-8888-4888-a888-888888888888", "goodsReceiptById"],
+  ] as const)(
+    "sin market.purchase_order:read, %s vuelve al inicio y no consulta la API (el depósito no ve precios)",
+    async (path, method) => {
+      vi.mocked(api.current).mockResolvedValue({
+        profile: { ...profile, mfaStatus: "satisfied" },
+        permissions: ["market.purchase_order:receive"],
+      });
+      renderApp(path);
+
+      expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+      await waitFor(() => expect(window.location.pathname).toBe("/"));
+      expect(api[method]).not.toHaveBeenCalled();
+    },
+  );
 });

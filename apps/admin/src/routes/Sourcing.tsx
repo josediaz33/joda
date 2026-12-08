@@ -1,15 +1,16 @@
-// WP-C16: vista previa de escenarios de sourcing (RF-SRC-01…03), calculada
-// con packages/domain directamente en el cliente (frontend-spec.md §8.7: "la
-// tabla recalcula el costo puesto y el margen proyectado en vivo, antes de
-// confirmar" — el mismo criterio que la recepción con prorrateo).
+// WP-C16: escenarios de sourcing (RF-SRC-01…03), calculados con packages/domain directamente en el
+// cliente (frontend-spec.md §8.7: "la tabla recalcula el costo puesto y el margen proyectado en vivo,
+// antes de confirmar" — el mismo criterio que la recepción con prorrateo).
 //
-// Sin persistencia todavía: apps/api no tiene el módulo de sourcing
-// (WP-C16b, docs/backlog.md). "Guardar" y "Convertir en orden de compra"
-// quedan deshabilitados — no hay contra qué llamarlos — y el cálculo vive
-// enteramente en este componente, sin round-trip al servidor.
+// WP-C16d/E09: «Guardar» llama a `market.sourcing.create` (el servidor recalcula la proyección y es
+// la que queda) y «Convertir en orden de compra» a `market.sourcing.convert` con `Idempotency-Key`,
+// sobre el escenario recién guardado. Los guardados se listan abajo (SavedScenarios).
 import { useId, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
+  createSourcingScenarioInput,
   createSourcingScenarioLineInput,
+  type SourcingScenarioDto,
   sourcingAssumptionsSchema,
   type CreateSourcingScenarioLineInput,
   type SourcingAssumptions,
@@ -27,7 +28,13 @@ import {
 import { Button } from "@joda/ui/primitives/button";
 import { formatPyg } from "@joda/ui/format/money";
 import { formatPercent } from "@joda/ui/format/percent";
+import { api } from "../api";
 import { Can } from "../Can";
+import { useSession } from "../session";
+import { purchasingErrorMessage } from "../components/purchasing/purchasingErrors";
+import { isUncertainOutcome } from "../components/inventory/inventoryErrors";
+import { canConvertScenario } from "../components/purchasing/purchasingView";
+import { SavedScenarios } from "../components/purchasing/SavedScenarios";
 
 const inputClass =
   "w-full rounded-control border border-border-strong bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
@@ -250,7 +257,46 @@ function compute(
   }
 }
 
+/** El cuerpo de `market.sourcing.create`, validado con el contrato (las reglas entre campos incluidas). */
+function toCreateInput(name: string, lines: readonly DraftLine[], assumptions: Assumptions) {
+  return createSourcingScenarioInput.safeParse({
+    name,
+    assumptions: {
+      freightTotalMinor: assumptions.freightTotalMinor,
+      freightCurrency: assumptions.freightCurrency,
+      freightMethod: assumptions.freightMethod,
+      tariffRate: Number(assumptions.tariffRatePct) / 100,
+    },
+    lines: lines.map((line) => ({
+      variantId: line.variantId,
+      ...(line.variantLabel && { variantLabel: line.variantLabel }),
+      qty: line.qty,
+      unitPriceMinor: line.unitPriceMinor,
+      currency: line.currency,
+      fxAssumed: line.fxAssumed,
+      vatRate: line.vatRate,
+      projectedPricePyg: line.projectedPricePyg,
+    })),
+  });
+}
+
+type SaveState =
+  | { readonly status: "idle" }
+  | { readonly status: "saving" }
+  | { readonly status: "error"; readonly message: string }
+  | {
+      readonly status: "saved";
+      readonly scenario: SourcingScenarioDto;
+      /** El formulario tal como se guardó: si cambia, hay que volver a guardar antes de convertir. */
+      readonly fingerprint: string;
+    };
+
 export default function Sourcing() {
+  const queryClient = useQueryClient();
+  const session = useSession();
+  const canConvert = canConvertScenario(session.data?.permissions ?? []);
+  const [saveState, setSaveState] = useState<SaveState>({ status: "idle" });
+  const [convertTarget, setConvertTarget] = useState<SourcingScenarioDto | null>(null);
   const [name, setName] = useState("");
   const [assumptions, setAssumptions] = useState<Assumptions>(defaultAssumptions);
   const [marginThresholdPct, setMarginThresholdPct] = useState("25");
@@ -266,6 +312,45 @@ export default function Sourcing() {
     [lines, assumptions, marginThresholdPct],
   );
 
+  const fingerprint = JSON.stringify({ name, assumptions, lines });
+  const savedCurrent = saveState.status === "saved" && saveState.fingerprint === fingerprint;
+
+  async function save() {
+    const parsed = toCreateInput(name, lines, assumptions);
+    if (computation.status !== "ok" || !parsed.success) {
+      setSaveState({
+        status: "error",
+        message:
+          name.trim() === ""
+            ? "Poné un nombre al escenario para guardarlo."
+            : "Completá el escenario sin errores antes de guardarlo.",
+      });
+      return;
+    }
+    setSaveState({ status: "saving" });
+    try {
+      const scenario = await api.createSourcingScenario(parsed.data);
+      setSaveState({ status: "saved", scenario, fingerprint });
+      await queryClient.invalidateQueries({ queryKey: ["sourcing-scenarios"] });
+    } catch (cause) {
+      if (isUncertainOutcome(cause)) {
+        // Guardar no lleva Idempotency-Key: si la respuesta se perdió, pudo guardarse. Se relee la
+        // lista de guardados para que la persona lo vea antes de guardarlo otra vez.
+        setSaveState({
+          status: "error",
+          message:
+            "No sabemos si el escenario se guardó: puede que sí. Revisá «Escenarios guardados» antes de reintentar.",
+        });
+        await queryClient.invalidateQueries({ queryKey: ["sourcing-scenarios"] });
+        return;
+      }
+      setSaveState({
+        status: "error",
+        message: purchasingErrorMessage(cause, "No se pudo guardar el escenario."),
+      });
+    }
+  }
+
   function updateLine(key: string, patch: Partial<DraftLine>) {
     setLines((current) => current.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   }
@@ -275,8 +360,8 @@ export default function Sourcing() {
       <h1 className="font-display text-heading-lg">Escenarios de compra</h1>
       <p className="mt-2 max-w-3xl text-text-secondary">
         Simulá costo puesto y margen antes de comprar — no afecta inventario, caja ni cuentas por
-        pagar (RF-SRC-04). Esta vista previa calcula en el navegador; todavía no hay dónde guardar
-        el escenario ni convertirlo en orden de compra (WP-C16b).
+        pagar (RF-SRC-04). El cálculo es en vivo; al guardar, el servidor lo vuelve a hacer y esa
+        proyección es la que queda. Un escenario guardado se puede convertir en orden de compra.
       </p>
 
       <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -636,19 +721,47 @@ export default function Sourcing() {
 
       <div className="mt-8 flex flex-wrap items-center gap-3">
         <Can perform="market.sourcing:write">
-          <Button type="button" disabled title="Disponible cuando WP-C16b conecte la API.">
-            Guardar escenario
+          <Button
+            type="button"
+            disabled={saveState.status === "saving" || savedCurrent}
+            onClick={() => void save()}
+          >
+            {saveState.status === "saving" ? "Guardando…" : "Guardar escenario"}
           </Button>
+        </Can>
+        {canConvert && (
           <Button
             type="button"
             variant="outline"
-            disabled
-            title="Disponible cuando WP-C16b conecte la API."
+            disabled={!savedCurrent}
+            title={savedCurrent ? undefined : "Guardá el escenario para poder convertirlo."}
+            onClick={() => {
+              if (saveState.status === "saved") setConvertTarget(saveState.scenario);
+            }}
           >
             Convertir en orden de compra
           </Button>
-        </Can>
+        )}
       </div>
+      {saveState.status === "error" && (
+        <p role="alert" className="mt-3 text-sm text-error">
+          {saveState.message}
+        </p>
+      )}
+      {savedCurrent && (
+        <p role="status" className="mt-3 text-sm text-success">
+          Escenario guardado. La proyección guardada es la que calculó el servidor.
+        </p>
+      )}
+
+      <SavedScenarios
+        convertTarget={convertTarget}
+        onConvertHandled={(converted) => {
+          setConvertTarget(null);
+          // Ya convertido: no se ofrece convertirlo otra vez (la API respondería 409).
+          if (converted) setSaveState({ status: "idle" });
+        }}
+      />
     </main>
   );
 }

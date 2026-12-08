@@ -32,6 +32,10 @@ for (const route of [
   "SaleNew",
   "SaleDetail",
   "SalesUndelivered",
+  "PurchaseOrders",
+  "PurchaseOrderDetail",
+  "GoodsReceipt",
+  "Receiving",
 ]) {
   const key = `src/routes/${route}.tsx`;
   if (

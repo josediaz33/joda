@@ -152,10 +152,11 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C15d](wp/WP-C15d.md)          | Recepción: editar el borrador y código generado          | C15                      |
 | ☐      | [WP-C15e](wp/WP-C15e.md)          | Recepción: el proveedor entrega de menos                 | C15                      |
 | ☐      | [WP-C15f](wp/WP-C15f.md)          | Recepción: cordura del fx y tope de los gastos           | C15                      |
+| ☐      | [WP-C15g](wp/WP-C15g.md)          | Recepción: Idempotency-Key al crear el borrador          | C15                      |
 | ☑      | [WP-C16](wp/cerrados/WP-C16.md)   | Módulo sourcing: escenarios y comparación                | C14, A05                 |
 | ☑      | [WP-C16b](wp/cerrados/WP-C16b.md) | Módulo sourcing: persistencia y conversión a orden de…   | C16, C14                 |
 | ☐      | [WP-C16c](wp/WP-C16c.md)          | Pulido de la vista previa de sourcing                    | C16                      |
-| ☐      | [WP-C16d](wp/WP-C16d.md)          | Admin: guardar y convertir escenarios de sourcing        | C16b                     |
+| ☑      | [WP-C16d](wp/cerrados/WP-C16d.md) | Admin: guardar y convertir escenarios de sourcing        | C16b                     |
 | ☐      | [WP-C16e](wp/WP-C16e.md)          | Sourcing: tasa de IVA por línea y compare en servidor    | C16b                     |
 | ☑      | [WP-C17](wp/cerrados/WP-C17.md)   | Módulo ventas: pedidos, líneas, totales, IVA             | C02, A09                 |
 | ☑      | [WP-C17b](wp/cerrados/WP-C17b.md) | Canales de venta del tenant                              | C17                      |
@@ -283,7 +284,9 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-E08b](wp/WP-E08b.md)          | Inspección de relojes devueltos en el admin              | C21d, E08     |
 | ☐      | [WP-E08c](wp/WP-E08c.md)          | Pedido: elegir cliente y unidad serializada              | E08           |
 | ☐      | [WP-E08d](wp/WP-E08d.md)          | Pedido: total estimado antes de crear                    | E08           |
-| ☐      | [WP-E09](wp/WP-E09.md)            | Módulo compras y sourcing en el admin                    | C14–C16, E04  |
+| ☑      | [WP-E09](wp/cerrados/WP-E09.md)   | Módulo compras y sourcing en el admin                    | C14–C16, E04  |
+| ☐      | [WP-E09b](wp/WP-E09b.md)          | Admin: alta de proveedores y órdenes de compra manuales  | E09           |
+| ☐      | [WP-E09c](wp/WP-E09c.md)          | Sourcing: elegir la variante por nombre y borrar         | E09           |
 | ☐      | [WP-E10](wp/WP-E10.md)            | Módulo contabilidad y caja en el admin                   | C22, E04      |
 | ☐      | [WP-E11](wp/WP-E11.md)            | Reportes con Recharts                                    | C25,E04,B11g  |
 | ☐      | [WP-E12](wp/WP-E12.md)            | Accesibilidad del admin: foco visible, navegación por…   | E04           |

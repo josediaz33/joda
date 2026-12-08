@@ -6,6 +6,7 @@ import { Quantity } from "../shared/quantity.js";
 import {
   compareScenarioLines,
   projectScenarioLines,
+  projectUnitMargin,
   type ProjectScenarioLinesInput,
   type ScenarioLineInput,
   type ScenarioLineProjection,
@@ -407,5 +408,51 @@ describe("RN-SRC-04 · compareScenarioLines agrupa por variante y señala la de 
 
     expect(groups.map((g) => g.variantId)).toEqual(["variant-x", "variant-y"]);
     expect(groups.map((g) => g.bestLineId)).toEqual(["line-x", "line-y"]);
+  });
+});
+
+describe("RN-SRC-02 · projectUnitMargin: la misma fórmula, para una unidad con costo puesto conocido (WP-E09)", () => {
+  it("precio Gs. 3.500.000 con IVA 10% y costo puesto Gs. 2.555.000: ganancia Gs. 626.818 y margen 19,700%", () => {
+    const margin = projectUnitMargin({
+      unitLandedPyg: Money.pyg(2_555_000n),
+      grossPricePyg: Money.pyg(3_500_000n),
+      vatRate: "iva_10",
+    });
+
+    expect(margin.profitPyg.minor).toBe(626_818n);
+    expect(margin.marginPct).toBe(19.7);
+  });
+
+  it("coincide con la proyección de un escenario de una sola línea", () => {
+    const [projection] = expectOkProjections(projectScenarioLines(buildInput()));
+
+    const margin = projectUnitMargin({
+      unitLandedPyg: projection!.unitLandedPyg,
+      grossPricePyg: Money.pyg(3_500_000n),
+      vatRate: "iva_10",
+    });
+
+    expect(margin.profitPyg.minor).toBe(projection!.profitPyg.minor);
+    expect(margin.marginPct).toBe(projection!.marginPct);
+  });
+
+  it.each([0n, -1n])("lanza InvalidSourcingInputError con un precio de venta %s", (minor) => {
+    expect(() =>
+      projectUnitMargin({
+        unitLandedPyg: Money.pyg(1_000n),
+        grossPricePyg: Money.pyg(minor),
+        vatRate: "exenta",
+      }),
+    ).toThrow(InvalidSourcingInputError);
+  });
+});
+
+describe("RN-SRC-02 · el precio proyectado se valida antes que el resto de la línea", () => {
+  it("con precio 0 y tipo de cambio 0 lanza InvalidSourcingInputError, no el error del costo puesto", () => {
+    expect(() =>
+      projectScenarioLines(
+        buildInput({ lines: [buildLine({ projectedPricePyg: Money.pyg(0n), fxRateToPyg: 0 })] }),
+      ),
+    ).toThrow(InvalidSourcingInputError);
   });
 });
