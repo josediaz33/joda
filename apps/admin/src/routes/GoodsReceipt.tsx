@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { postReceiptInput, type GoodsReceiptDto } from "@joda/contracts";
+import { postReceiptInput, type GoodsReceiptDto, type PurchaseOrderDto } from "@joda/contracts";
 import { formatPercent } from "@joda/ui/format/percent";
 import { Button } from "@joda/ui/primitives/button";
 import {
@@ -61,7 +61,19 @@ export default function GoodsReceipt() {
     queryFn: () => api.goodsReceiptById(id),
     retry: false,
   });
-  const data = receipt.data;
+  // El borrador NO trae precio (lo cargó el depósito, que no lo conoce: `unit_price_minor` = 0); la
+  // contabilización lo copia de la línea de la orden. La vista previa usa ese mismo precio, leído de la orden.
+  const isDraft = receipt.data?.status === "draft";
+  const order = useQuery({
+    queryKey: ["purchase-order", receipt.data?.purchaseOrderId],
+    queryFn: () => api.purchaseOrderById(receipt.data!.purchaseOrderId),
+    enabled: isDraft,
+    retry: false,
+  });
+  const data =
+    receipt.data && isDraft && order.data
+      ? withOrderPrices(receipt.data, order.data)
+      : receipt.data;
   const variants = useVariants(data?.lines.map((line) => line.variantId) ?? []);
 
   async function refresh() {
@@ -76,11 +88,16 @@ export default function GoodsReceipt() {
   if (receipt.isPending) {
     return <main className="mx-auto max-w-6xl px-6 py-10 text-text-secondary">Cargando…</main>;
   }
-  if (receipt.isError || !data) {
+  if (isDraft && order.isPending) {
+    return <main className="mx-auto max-w-6xl px-6 py-10 text-text-secondary">Cargando…</main>;
+  }
+  if (receipt.isError || order.isError || !data) {
     return (
       <main className="mx-auto max-w-6xl px-6 py-10">
         <p role="alert" className="text-error">
-          {purchasingReadErrorMessage(receipt.error, "la recepción")}
+          {receipt.isError
+            ? purchasingReadErrorMessage(receipt.error, "la recepción")
+            : purchasingReadErrorMessage(order.error, "la orden de la recepción")}
         </p>
         <Link to="/compras" className="mt-4 inline-block underline">
           Volver a compras
@@ -144,6 +161,18 @@ export default function GoodsReceipt() {
       )}
     </main>
   );
+}
+
+/** Las líneas del borrador con el precio de su línea de la orden (el que copia la contabilización). */
+function withOrderPrices(receipt: GoodsReceiptDto, order: PurchaseOrderDto): GoodsReceiptDto {
+  const prices = new Map(order.lines.map((line) => [line.id, line.unitPriceMinor]));
+  return {
+    ...receipt,
+    lines: receipt.lines.map((line) => ({
+      ...line,
+      unitPriceMinor: prices.get(line.purchaseOrderLineId) ?? line.unitPriceMinor,
+    })),
+  };
 }
 
 function ReceiptLines({

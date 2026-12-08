@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
-import type { GoodsReceiptDto } from "@joda/contracts";
+import type { GoodsReceiptDto, PurchaseOrderDto } from "@joda/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
 import GoodsReceipt from "./GoodsReceipt";
@@ -12,6 +12,7 @@ vi.mock("../api", () => ({
   api: {
     current: vi.fn(),
     goodsReceiptById: vi.fn(),
+    purchaseOrderById: vi.fn(),
     postReceipt: vi.fn(),
     variantById: vi.fn(),
   },
@@ -62,8 +63,44 @@ function receipt(overrides: Partial<GoodsReceiptDto> = {}): GoodsReceiptDto {
     receivedBy: "22222222-2222-4222-a222-222222222222",
     postedAt: null,
     notes: null,
-    lines: [line(LINE_A, VARIANT_A, "6", "14000"), line(LINE_B, VARIANT_B, "4", "21500")],
+    // Un borrador no trae precio: el depósito lo cargó sin conocerlo (`unit_price_minor` = 0).
+    lines: [line(LINE_A, VARIANT_A, "6", "0"), line(LINE_B, VARIANT_B, "4", "0")],
     ...overrides,
+  };
+}
+
+/** La orden del borrador: de sus líneas sale el precio que copia la contabilización. */
+function order(): PurchaseOrderDto {
+  const line = (id: string, variantId: string, qty: string, price: string, position: number) => ({
+    id,
+    variantId,
+    qtyOrdered: qty,
+    qtyReceived: "0",
+    uom: "unit" as const,
+    unitPriceMinor: price,
+    destination: null,
+    position,
+  });
+  return {
+    id: "44444444-4444-4444-a444-444444444444",
+    supplierId: "55555555-5555-4555-a555-555555555555",
+    code: "OC-0001",
+    status: "sent",
+    currency: "USD",
+    fxRateToPyg: "7300",
+    freightMinor: "0",
+    customsMinor: "0",
+    otherCostsMinor: "0",
+    freightMethod: "by_value",
+    expectedAt: null,
+    notes: null,
+    createdBy: "22222222-2222-4222-a222-222222222222",
+    approvedBy: null,
+    approvedAt: null,
+    createdAt: "2026-12-01T12:00:00.000Z",
+    updatedAt: "2026-12-01T12:00:00.000Z",
+    lines: [line(LINE_A, VARIANT_A, "6", "14000", 0), line(LINE_B, VARIANT_B, "4", "21500", 1)],
+    transitions: [],
   };
 }
 
@@ -115,6 +152,7 @@ function renderScreen(permissions: readonly string[]) {
 
 beforeEach(() => {
   vi.mocked(api.goodsReceiptById).mockResolvedValue(receipt());
+  vi.mocked(api.purchaseOrderById).mockResolvedValue(order());
   vi.mocked(api.variantById).mockImplementation(async (id) =>
     id === VARIANT_A
       ? variant(VARIANT_A, "LAYTON-125", "2900000")
@@ -221,6 +259,15 @@ describe("RN-REC-02 · frontend-spec.md §8.7: costo puesto y margen en vivo al 
     const dialog = await screen.findByRole("dialog");
     await user.click(within(dialog).getByRole("button", { name: "Contabilizar" }));
     expect((await within(dialog).findByRole("alert")).textContent).toMatch(expected);
+  });
+
+  it("el precio de un borrador sale de la línea de la orden, no del borrador (que lo trae en 0)", async () => {
+    renderScreen(POSTER);
+
+    const table = await screen.findByRole("table", { name: "Costo puesto proyectado por línea" });
+    expect(api.purchaseOrderById).toHaveBeenCalledWith("44444444-4444-4444-a444-444444444444");
+    expect(within(table).getByText("USD 140,00")).toBeTruthy();
+    expect(within(table).queryByText("USD 0,00")).toBeNull();
   });
 
   it("sin :receive solo se ven las líneas: no hay formulario para contabilizar", async () => {

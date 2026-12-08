@@ -19,7 +19,7 @@ Costo puesto y margen recalculados **en vivo** al cargar flete, antes de confirm
 - **Sourcing (C16d):** «Guardar» llama a `market.sourcing.create`; «Convertir» abre el diálogo (proveedor, código, alternativa) y llama a `convert` con `Idempotency-Key`, solo sobre el escenario recién guardado y sin cambios, o desde la lista de guardados (proyección del servidor).
 - **Errores:** `purchasingErrors.ts` traduce 403/404/409 (incluye `CONFLICT_SCENARIO_SUPPLIER_MISMATCH`, `CONFLICT_RECEIPT_LINE_VARIANT`, `CONFLICT_RECEIPT_NOT_DRAFT`, `CONFLICT_SCENARIO_ALREADY_CONVERTED`) y distingue el resultado incierto.
 - **Formato:** `formatMoneyMinor` en `packages/ui/format/money.ts` para importes en moneda extranjera.
-- **Pruebas:** 60 nuevas del admin (vista, errores, cuatro pantallas, Sourcing y guardas de `App`), 4 de dominio y 3 de formato; humo `e2e/specs/compras.spec.ts` (transiciones, recepción del depósito, vista previa sin contabilizar, guardar escenario), con limpieza en `afterEach`.
+- **Pruebas:** 61 nuevas del admin (vista, errores, cuatro pantallas, Sourcing y guardas de `App`), 4 de dominio y 3 de formato; humo `e2e/specs/compras.spec.ts` (transiciones, recepción del depósito, vista previa sin contabilizar, guardar escenario), con limpieza en `afterEach`.
 - **Fuera de alcance:** E09b (alta de proveedores y órdenes manuales), E09c (selector de variante y borrar escenario en sourcing). E06c sigue abierto: es de inventario.
 - **Decisiones provisionales:** tres filas de E09 en `docs/decisiones-provisionales.md`.
 
