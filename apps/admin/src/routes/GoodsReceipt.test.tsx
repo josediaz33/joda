@@ -339,3 +339,27 @@ describe("RN-DIN-01 · los importes se leen como se muestran, y lo interpretado 
     ).toBe(true);
   });
 });
+
+describe("RN-DIN-01 · lo interpretado también en los gastos manuales y nada que interpretar en guaraníes (WP-E09)", () => {
+  it("el gasto manual de una línea muestra el importe interpretado o el aviso", async () => {
+    const user = userEvent.setup();
+    renderScreen(POSTER);
+
+    await user.type(await screen.findByLabelText(/Tipo de cambio real/), "7300");
+    await user.selectOptions(screen.getByLabelText("Prorrateo"), "manual");
+    const manual = await screen.findByLabelText("Gastos de la línea LAYTON-125");
+    await user.type(manual, "4");
+    expect(screen.getByText("= USD 4,00")).toBeTruthy();
+    await user.clear(manual);
+    await user.type(manual, "4.5");
+    expect(manual.getAttribute("aria-invalid")).toBe("true");
+  });
+
+  it("una recepción en guaraníes no muestra «= Gs. 1 por PYG»", async () => {
+    vi.mocked(api.goodsReceiptById).mockResolvedValue(receipt({ currency: "PYG" }));
+    renderScreen(POSTER);
+
+    await screen.findByLabelText(/Tipo de cambio real/);
+    expect(screen.queryByText(/por PYG$/)).toBeNull();
+  });
+});

@@ -106,6 +106,10 @@ function projectLine(
   tariffRate: Percentage,
   marginThresholdPct: number,
 ): ScenarioLineProjection {
+  // Temprano, antes del costo puesto: con precio 0 el error tiene que ser InvalidSourcingInputError
+  // aunque el resto de la línea también sea inválido (projectUnitMargin lo vuelve a comprobar).
+  assertPositivePrice(line.projectedPricePyg);
+
   const supplierPrice = line.unitPrice.times(line.qty.value);
   const tariff = supplierPrice.times(tariffRate.value);
   const lineLandedPyg = computeLandedCost({

@@ -107,6 +107,16 @@ describe("RN-DIN-01 · los números que escribe una persona siguen la convenció
     expect(parseFxText("0")).toBeNull();
     expect(parseFxText("0,00")).toBeNull();
     expect(parseFxText("x")).toBeNull();
+    expect(parseFxText("0500")).toBeNull();
+    expect(parseFxText("0,5")).toBe("0.5");
+  });
+
+  it("sin ceros a la izquierda: «0.500» no son quinientos", () => {
+    expect(parseQuantityText("0.500")).toBeNull();
+    expect(parseQuantityText("0500")).toBeNull();
+    expect(parseMinorText("0.500", "USD")).toBeNull();
+    expect(parseQuantityText("0")).toBe("0");
+    expect(parseQuantityText("0,5")).toBe("0.5");
   });
 
   it("la cantidad recibida también: «1.000» son mil, como muestra formatQuantity", () => {

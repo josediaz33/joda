@@ -160,7 +160,8 @@ export const DECIMAL_HINT =
  * no sigue la convención o tiene más de `maxFractionDigits` decimales.
  */
 export function parseDecimalText(text: string, maxFractionDigits: number): string | null {
-  const match = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(text.trim());
+  // Sin ceros a la izquierda: «0.500» no son quinientos ni «0500» un tipo de cambio.
+  const match = /^([1-9]\d{0,2}(?:\.\d{3})+|[1-9]\d*|0)(?:,(\d+))?$/.exec(text.trim());
   if (!match) return null;
   const fraction = match[2];
   if (fraction !== undefined && fraction.length > maxFractionDigits) return null;

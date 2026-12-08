@@ -446,3 +446,13 @@ describe("RN-SRC-02 · projectUnitMargin: la misma fórmula, para una unidad con
     ).toThrow(InvalidSourcingInputError);
   });
 });
+
+describe("RN-SRC-02 · el precio proyectado se valida antes que el resto de la línea", () => {
+  it("con precio 0 y tipo de cambio 0 lanza InvalidSourcingInputError, no el error del costo puesto", () => {
+    expect(() =>
+      projectScenarioLines(
+        buildInput({ lines: [buildLine({ projectedPricePyg: Money.pyg(0n), fxRateToPyg: 0 })] }),
+      ),
+    ).toThrow(InvalidSourcingInputError);
+  });
+});

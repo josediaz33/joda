@@ -386,11 +386,13 @@ function PostForm({
             value={expenses.fx}
             disabled={isPyg}
             interpreted={
-              amounts.fx === null
-                ? null
-                : amounts.fx === ""
-                  ? ""
-                  : `Gs. ${fxOrDash(amounts.fx)} por ${receipt.currency}`
+              isPyg
+                ? ""
+                : amounts.fx === null
+                  ? null
+                  : amounts.fx === ""
+                    ? ""
+                    : `Gs. ${fxOrDash(amounts.fx)} por ${receipt.currency}`
             }
             onChange={(fx) => setField({ fx })}
           />
@@ -466,6 +468,11 @@ function PostForm({
               {receipt.lines.map((line) => {
                 const projected = byLine.get(line.id);
                 const name = nameOf(line.variantId);
+                const manualHint = interpretedAmount(
+                  expenses.manual[line.id] ?? "",
+                  manualMinor[line.id] ?? null,
+                  receipt.currency,
+                );
                 return (
                   <tr key={line.id} className="border-b border-border-subtle">
                     <th scope="row" className="py-2 pr-3 font-normal">
@@ -483,11 +490,9 @@ function PostForm({
                           className={inputClass}
                           inputMode="decimal"
                           aria-label={`Gastos de la línea ${name}`}
-                          aria-invalid={
-                            (expenses.manual[line.id] ?? "").trim() !== "" &&
-                            manualMinor[line.id] === null
-                              ? true
-                              : undefined
+                          aria-invalid={manualHint === null ? true : undefined}
+                          aria-describedby={
+                            manualHint === "" ? undefined : `manual-${line.id}-hint`
                           }
                           value={expenses.manual[line.id] ?? ""}
                           onChange={(event) =>
@@ -496,6 +501,14 @@ function PostForm({
                             })
                           }
                         />
+                        {manualHint !== "" && (
+                          <p
+                            id={`manual-${line.id}-hint`}
+                            className={`mt-1 text-sm ${manualHint === null ? "text-error" : "text-text-secondary"}`}
+                          >
+                            {manualHint === null ? DECIMAL_HINT : `= ${manualHint}`}
+                          </p>
+                        )}
                       </td>
                     )}
                     <td className="py-2 pr-3 text-right tabular-nums">
