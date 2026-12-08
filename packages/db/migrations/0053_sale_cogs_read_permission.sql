@@ -44,7 +44,9 @@
 --    NO lo puede leer, y un `UPDATE ... SET cogs = cogs + x WHERE id = ...`
 --    lee la fila (evalúa la política de lectura, la «trampa de la lectura»
 --    de 0037) y afectaría cero filas. Un `INSERT` sin `RETURNING` no lee
---    nada. `joda_api` no tiene UPDATE ni DELETE: corregir es otra fila.
+--    nada. `joda_api` no tiene UPDATE ni DELETE, y el trigger
+--    `guard_append_only` (el de `inventory_movements` y `audit_log`) frena
+--    también al dueño de la tabla: corregir es otra fila.
 --
 --    FK compuesta (línea, pedido, tenant) → `sale_order_lines`: la fila no
 --    puede atar una línea a un pedido que no es el suyo ni cruzar tenants
@@ -94,21 +96,35 @@
 --    · `idempotency_keys`: la API solo lee la clave de quien repite la
 --      petición, para devolverle SU respuesta. Columna nueva `created_by`
 --      (por defecto, el usuario de la sesión) y la fila se lee y se escribe
---      solo con el mismo usuario. Las filas anteriores quedan con
---      `created_by` nulo y no las lee nadie: repetir una de esas claves
---      choca con el UNIQUE y la transacción se revierte, sin doble efecto.
+--      solo con el mismo usuario. La columna se agrega SIN default y el
+--      default se fija después, para que las filas anteriores queden con
+--      `created_by` nulo (un `ADD COLUMN ... DEFAULT` volátil las llenaría
+--      con el usuario de la sesión de la migración). Nadie las lee: repetir
+--      una de esas claves, o la de otro usuario, choca con el UNIQUE y la
+--      transacción se revierte, sin doble efecto (409).
 --    · `unposted_events`: la bandeja contable la lee quien lee asientos (lo
 --      que WP-C20d ya fijaba). La escritura queda como estaba (por tenant):
 --      la escritura con permiso y `posting_rules` siguen siendo de WP-C20d.
 --
--- 5. EL DEPÓSITO NO LEE UNA RECEPCIÓN CONTABILIZADA. Con `:receive` y sin
---    `:read`, ve las recepciones que no están `posted` (borradores y
---    canceladas, que no llevan precios: el borrador nace con
+-- 5. EL DEPÓSITO NO LEE LA FILA DE UNA RECEPCIÓN CONTABILIZADA. Con
+--    `:receive` y sin `:read`, ve las recepciones que no están `posted`
+--    (borradores y canceladas, que no llevan precios: el borrador nace con
 --    `unit_price_minor` = 0 y sin fx ni gastos, y una cancelada fue un
 --    borrador) y sus líneas. Quien tiene `:read` las ve todas. Lo que hace la
 --    API del depósito (cargar, listar y cancelar borradores) no lee
---    contabilizadas. Sigue leyendo costos de lote y del ledger con
---    `inventory.stock:read`: separar ese permiso es WP-B11k.
+--    contabilizadas.
+--
+--    ESTO NO LE ESCONDE EL PRECIO DE LO RECIBIDO. Con `inventory.stock:read`
+--    el depósito sigue leyendo, por SQL, el lote que nace de cada línea
+--    contabilizada (`inventory_lots.unit_cost_minor`, `currency`,
+--    `fx_rate_to_pyg`, `unit_landed_cost_pyg`, `landed_cost_pyg` y
+--    `goods_receipt_line_id`, que lo cruza con la línea), el movimiento
+--    `purchase_receipt` del ledger con su `total_cost_pyg` y las capas de
+--    `movement_cost_allocations`; y la ejecución de un decant le devuelve el
+--    `cogs`. Es el diseño de 0037 («ver stock, lotes y costos de lote») y
+--    cerrarlo es WP-B11k, que José decide. Lo que este punto cierra es la
+--    recepción en sí: proveedor, flete, gastos y tipo de cambio del
+--    documento, que no viven en el lote.
 --
 -- 6. PERMISOS NUEVOS: `sales.cogs:read` y `settings.audit:read`. Como en 0039,
 --    no se crean acá: los cargan `seed/0001_seed_base.sql` (`permissions` y
@@ -117,9 +133,16 @@
 --    (el guion de corte de WP-F02). Hasta entonces `has_permission` da falso
 --    y nadie los lee, que es lo seguro.
 --
--- Lo que no cierra: la base no comprueba que un asiento de COGS coincida con
--- las capas de costo de la línea (quien vende podía antes reescribir
--- `cogs_pyg` y ahora puede agregar una fila `confirm`): WP-B11j.
+-- Lo que no cierra:
+--   · WP-B11k: el depósito lee el costo de lote y del ledger (punto 5).
+--   · WP-B11l: `app.list_sale_allocation_lots` (0042, SECURITY DEFINER) le
+--     devuelve al vendedor `unit_landed_cost_pyg` de los lotes que puede
+--     consumir; la API lo usa para costear el movimiento `sale`. Un
+--     invariante lista las funciones SECURITY DEFINER que devuelven costos.
+--   · WP-B11j: la base no comprueba que un asiento de COGS coincida con las
+--     capas de costo de la línea (quien vende podía antes reescribir
+--     `cogs_pyg` y ahora puede agregar una fila `confirm`).
+--   · WP-B11h: `journal_lines` se sigue leyendo y escribiendo por tenant.
 -- =====================================================================
 SET search_path = app, public;
 
@@ -151,6 +174,11 @@ COMMENT ON TABLE app.sale_cogs_entries IS
 
 -- El default de 0010 da UPDATE y DELETE a joda_api: corregir es otra fila.
 REVOKE UPDATE, DELETE ON app.sale_cogs_entries FROM joda_api;
+
+-- Y tampoco el dueño de la tabla, como inventory_movements y audit_log (0009).
+CREATE TRIGGER trg_sale_cogs_immutable
+  BEFORE UPDATE OR DELETE ON app.sale_cogs_entries
+  FOR EACH ROW EXECUTE FUNCTION app.guard_append_only();
 
 ALTER TABLE app.sale_cogs_entries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE app.sale_cogs_entries FORCE ROW LEVEL SECURITY;
@@ -216,8 +244,10 @@ CREATE POLICY audit_read ON app.audit_log
 CREATE POLICY tenant_access_insert ON app.audit_log
   FOR INSERT WITH CHECK (true);
 
+-- Sin default al agregarla: las filas anteriores quedan en nulo (nadie las lee).
+ALTER TABLE app.idempotency_keys ADD COLUMN created_by uuid;
 ALTER TABLE app.idempotency_keys
-  ADD COLUMN created_by uuid DEFAULT app.current_user_id();
+  ALTER COLUMN created_by SET DEFAULT app.current_user_id();
 DROP POLICY tenant_access ON app.idempotency_keys;
 CREATE POLICY idempotency_own_read ON app.idempotency_keys
   FOR SELECT USING (created_by = app.current_user_id());

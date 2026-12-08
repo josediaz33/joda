@@ -153,6 +153,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "purchase_orders.trg_po_no_return_to_draft": "write_permissions.test.ts (WP-B11)",
   "purchase_orders.trg_po_updated": "este archivo: set_updated_at",
   "roles.trg_system_roles_guard": "write_permissions.test.ts (WP-B11c)",
+  "sale_cogs_entries.trg_sale_cogs_immutable":
+    "invariantes 275 y 276 (WP-B11g); este archivo: el REVOKE de 0053 frena antes (42501)",
   "sale_order_transitions.trg_so_transitions_immutable": "este archivo: guard_append_only",
   "sale_orders.trg_so_no_exit_with_deposits":
     "apps/api deposits.integration.test.ts (WP-C20: cancelar como joda_api) e invariantes 210 y 211",

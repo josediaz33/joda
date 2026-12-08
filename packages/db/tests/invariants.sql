@@ -7815,6 +7815,61 @@ SELECT pg_temp.expect_fail_like(274, 'Clave de idempotencia escrita a nombre de 
   $$,
   'new row violates row-level security policy for table "idempotency_keys"');
 
+-- 275 y 276 ─ `sale_cogs_entries` solo se agrega, también para el dueño de la tabla: el trigger
+-- `guard_append_only` rechaza el UPDATE y el DELETE (como `inventory_movements` y `audit_log`).
+-- La fila de la prueba de humo (el decant del pedido de muestra) es la que se intenta tocar.
+SELECT pg_temp.expect_fail_like(275, 'UPDATE sobre sale_cogs_entries (dueño de la tabla)',
+  $$UPDATE app.sale_cogs_entries SET cogs_pyg = cogs_pyg + 1
+     WHERE id = (SELECT min(id) FROM app.sale_cogs_entries)$$,
+  '%append-only%');
+SELECT pg_temp.expect_fail_like(276, 'DELETE sobre sale_cogs_entries (dueño de la tabla)',
+  $$DELETE FROM app.sale_cogs_entries
+     WHERE id = (SELECT min(id) FROM app.sale_cogs_entries)$$,
+  '%append-only%');
+
+-- 277 ─ Las funciones SECURITY DEFINER de `app` que `joda_api` puede ejecutar no devuelven
+-- costos, salvo las de la lista de excepciones conocidas. SECURITY DEFINER corre como el dueño y
+-- no evalúa RLS: una columna de costo en su resultado la lee cualquier sesión que pueda llamarla.
+-- Se miran las columnas de salida (OUT/TABLE, o las de la fila si devuelve una tabla) por nombre
+-- o por tipo `app.pyg`, y las funciones que devuelven un `app.pyg`.
+-- Excepción conocida: `list_sale_allocation_lots.unit_landed_cost_pyg` (0042), que el vendedor
+-- lee para costear el movimiento `sale` — cerrarla es WP-B11l. Una función nueva que devuelva
+-- costos tiene que entrar acá con su WP, no pasar en silencio. El nombre lista las culpables.
+WITH f AS (
+  SELECT p.oid, p.proname, p.proargnames, p.proargmodes, p.proallargtypes, p.prorettype
+    FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname = 'app' AND p.prosecdef
+     AND p.prorettype <> 'trigger'::regtype
+     AND has_function_privilege('joda_api', p.oid, 'EXECUTE')
+), cols AS (
+  SELECT f.proname || '.' || a.name AS col, a.typ
+    FROM f, LATERAL unnest(f.proargnames, f.proargmodes, f.proallargtypes) AS a(name, mode, typ)
+   WHERE f.proargmodes IS NOT NULL AND a.mode IN ('o', 't')
+  UNION ALL
+  SELECT f.proname || '.' || att.attname, att.atttypid
+    FROM f JOIN pg_type t ON t.oid = f.prorettype
+    JOIN pg_attribute att ON att.attrelid = t.typrelid AND att.attnum > 0 AND NOT att.attisdropped
+   WHERE t.typrelid <> 0 AND f.proargmodes IS NULL
+  UNION ALL
+  SELECT f.proname || '()', f.prorettype FROM f WHERE f.prorettype = 'app.pyg'::regtype
+), con_costo AS (
+  SELECT col FROM cols
+   WHERE col ~ '(cost|price|cogs|landed|freight|customs|fx_rate|payable|margin|amount|_pyg$|_minor$)'
+      OR typ = 'app.pyg'::regtype
+), excepciones(col) AS (
+  VALUES ('list_sale_allocation_lots.unit_landed_cost_pyg')
+), sobran AS (
+  SELECT col FROM con_costo EXCEPT SELECT col FROM excepciones
+), faltan AS (
+  SELECT col FROM excepciones EXCEPT SELECT col FROM con_costo
+)
+SELECT pg_temp.expect_true(277,
+  'Funciones SECURITY DEFINER sin costos salvo las excepciones conocidas (WP-B11l)'
+    || COALESCE(' — sin WP: ' || (SELECT string_agg(col, ', ' ORDER BY col) FROM sobran), '')
+    || COALESCE(' — excepción vencida: ' || (SELECT string_agg(col, ', ' ORDER BY col) FROM faltan), ''),
+  (SELECT count(*) FROM f) >= 5
+  AND NOT EXISTS (SELECT 1 FROM sobran) AND NOT EXISTS (SELECT 1 FROM faltan));
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'

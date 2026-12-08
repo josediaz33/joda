@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { isApiError } from "../middleware/errorMapper.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "./testDb.js";
 import { withIdempotentTx, type IdempotencyRequest } from "./withIdempotentTx.js";
+import type { TenantTx } from "./withTenantTx.js";
 
 const TENANT_ID = "33333333-3333-4333-a333-333333333333";
 const ACTOR = {
@@ -151,6 +152,37 @@ describe("withIdempotentTx (docs/api-conventions.md §5, WP-C06)", () => {
 
     expect(retried).toEqual({ result: { recovered: true }, statusCode: 200, replayed: false });
     expect(effectCalls).toBe(2);
+  });
+
+  it("WP-B11g · la clave de otro usuario no se ve: el efecto de fn se revierte con el choque del UNIQUE (P2002), sin doble efecto", async () => {
+    await testDb.superuserClient.query(
+      `INSERT INTO app.idempotency_keys (tenant_id, scope, key, request_hash, response, status_code, created_by)
+       VALUES ($1, 'api', 'clave-de-otro', 'hash-z', '{"orderId": "ajena"}', 200,
+               '55555555-5555-4555-a555-555555555555')`,
+      [TENANT_ID],
+    );
+    const fn = async (tx: TenantTx) => {
+      await tx.audit_log.createMany({
+        data: [
+          { tenant_id: TENANT_ID, audience: "staff", action: "b11g.efecto", entity: "prueba" },
+        ],
+      });
+      return { result: { orderId: "propia" }, statusCode: 200 };
+    };
+
+    await expect(
+      withIdempotentTx(
+        db,
+        ACTOR,
+        { scope: "api", key: "clave-de-otro", requestHash: "hash-z" },
+        fn,
+      ),
+    ).rejects.toMatchObject({ code: "P2002" });
+    const { rows } = await testDb.superuserClient.query(
+      "SELECT count(*)::int AS n FROM app.audit_log WHERE action = 'b11g.efecto'",
+    );
+
+    expect(rows).toEqual([{ n: 0 }]);
   });
 
   it("docs/runbooks/prompts-playbook.md revisión cruzada de WP-C06 · dos llamadas concurrentes con la misma clave → el advisory lock las serializa, fn corre una sola vez", async () => {

@@ -16,6 +16,12 @@ import { runSmokeBusinessFlow } from "../../scripts/lib/smoke.mjs";
 // `public` y en ninguna fila aparece uno de los costos sembrados (marcadores 98700xx, el COGS del
 // decant del smoke, 131.210, y el costo de la recepción del smoke, 1.496.500). Así una tabla nueva
 // que copie un costo a una columna legible lo hace fallar sin que nadie se acuerde de agregarla.
+//
+// El mismo barrido con el depósito NO da vacío: con `inventory.stock:read` lee el lote que nace de
+// la recepción contabilizada (costo unitario, moneda, tipo de cambio, costo puesto y la línea de
+// recepción que lo cruza), el movimiento `purchase_receipt` con su costo total y las capas de
+// costo. Es el residual que cierra WP-B11k (decisión de José): la lista de excepciones de abajo lo
+// fija tabla por tabla, para que una fuga nueva falle y para que cerrar B11k obligue a vaciarla.
 const REAL_TENANT_ID = "11111111-1111-1111-1111-111111111111";
 const JODA_API_TEST_PASSWORD = "cost-visibility-test-only";
 
@@ -31,6 +37,15 @@ const SMOKE_RECEIPT_ID = "88888888-8888-8888-8888-888888888888";
 // Sembrados por este archivo, con la superconexión.
 const DRAFT_RECEIPT_ID = "b11a0000-0000-0000-0000-0000000000d1";
 const COST_PATTERN = "(^|[^0-9a-z])(98700[0-9]{2}|131210|1496500)([^0-9a-z]|$)";
+
+// Las tablas y vistas donde el depósito sí encuentra un costo sembrado, todas por
+// `inventory.stock:read`. Cerrarlas es WP-B11k; mientras tanto, solo estas. Las capas de
+// `movement_cost_allocations` también las lee con ese permiso, pero el smoke no deja ninguna con
+// un monto marcador: el criterio de B11k las nombra igual.
+const WAREHOUSE_KNOWN_LEAKS: Record<string, string> = {
+  "app.inventory_lots": "WP-B11k: costo unitario, tipo de cambio y costo puesto del lote recibido",
+  "app.inventory_movements": "WP-B11k: total_cost_pyg del purchase_receipt y de las salidas",
+};
 
 interface Actor {
   userId: string;
@@ -66,6 +81,33 @@ describe("RN-VTA-13 y docs/security-spec.md §3.1 · el vendedor no obtiene un c
     const { rows } = await as(actor, sql);
     await api.query("ROLLBACK");
     return Number(rows[0].n);
+  }
+
+  // Lee CADA tabla y vista de `app` y `public` con la sesión del actor y devuelve las que tienen
+  // una fila con uno de los costos sembrados. Sin privilegio de lectura (42501) no es una fuga.
+  async function sweepLeaks(actor: Actor): Promise<{ relations: number; leaks: string[] }> {
+    const { rows: relations } = await db.client.query<{ name: string }>(
+      `SELECT n.nspname || '.' || c.relname AS name
+         FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname IN ('app', 'public') AND c.relkind IN ('r', 'v')
+        ORDER BY 1`,
+    );
+    const leaks: string[] = [];
+    for (const { name } of relations) {
+      await api.query("BEGIN");
+      await actAs(actor);
+      try {
+        const { rows } = await api.query(
+          `SELECT count(*) AS n FROM ${name} t WHERE to_jsonb(t)::text ~ $1`,
+          [COST_PATTERN],
+        );
+        if (Number(rows[0].n) > 0) leaks.push(name);
+      } catch (error) {
+        if ((error as { code?: string }).code !== "42501") throw error;
+      }
+      await api.query("ROLLBACK");
+    }
+    return { relations: relations.length, leaks };
   }
 
   async function seedRoleActor(n: string, code: string): Promise<Actor> {
@@ -165,30 +207,9 @@ describe("RN-VTA-13 y docs/security-spec.md §3.1 · el vendedor no obtiene un c
     });
 
     it("no encuentra ninguno de los costos sembrados en ninguna tabla ni vista legible de app y public", async () => {
-      const { rows: relations } = await db.client.query<{ name: string }>(
-        `SELECT n.nspname || '.' || c.relname AS name
-           FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname IN ('app', 'public') AND c.relkind IN ('r', 'v')
-          ORDER BY 1`,
-      );
-      const leaks: string[] = [];
-      for (const { name } of relations) {
-        await api.query("BEGIN");
-        await actAs(seller);
-        try {
-          const { rows } = await api.query(
-            `SELECT count(*) AS n FROM ${name} t WHERE to_jsonb(t)::text ~ $1`,
-            [COST_PATTERN],
-          );
-          if (Number(rows[0].n) > 0) leaks.push(name);
-        } catch (error) {
-          // Sin privilegio de lectura (42501): no es una fuga.
-          if ((error as { code?: string }).code !== "42501") throw error;
-        }
-        await api.query("ROLLBACK");
-      }
+      const { relations, leaks } = await sweepLeaks(seller);
 
-      expect({ relations: relations.length > 60, leaks }).toEqual({ relations: true, leaks: [] });
+      expect({ relations: relations > 60, leaks }).toEqual({ relations: true, leaks: [] });
     });
 
     it("el dueño sí ve los marcadores en las mismas tablas (control positivo del barrido)", async () => {
@@ -311,6 +332,45 @@ describe("RN-VTA-13 y docs/security-spec.md §3.1 · el vendedor no obtiene un c
       expect(rowCount).toBe(1);
     });
 
+    it("el barrido encuentra costos solo en las excepciones conocidas de WP-B11k", async () => {
+      const { relations, leaks } = await sweepLeaks(warehouse);
+
+      expect({ relations: relations > 60, leaks }).toEqual({
+        relations: true,
+        leaks: Object.keys(WAREHOUSE_KNOWN_LEAKS).sort(),
+      });
+    });
+
+    it.each([
+      [
+        "lotes con costo puesto",
+        "SELECT count(*) AS n FROM app.inventory_lots WHERE unit_landed_cost_pyg > 0",
+        5,
+      ],
+      [
+        "lotes cruzados con su línea de recepción contabilizada",
+        "SELECT count(*) AS n FROM app.inventory_lots WHERE goods_receipt_line_id IS NOT NULL",
+        1,
+      ],
+      [
+        "entradas purchase_receipt con costo total",
+        "SELECT count(*) AS n FROM app.inventory_movements WHERE movement_type = 'purchase_receipt' AND total_cost_pyg > 0",
+        4,
+      ],
+    ])("residual de WP-B11k, por inventory.stock:read: %s (%d)", async (_what, sql, expected) => {
+      expect(await countAs(warehouse, sql)).toBe(expected);
+    });
+
+    it("no registra una fila confirm: es de sales.order:write (42501)", async () => {
+      await expect(
+        as(
+          warehouse,
+          `INSERT INTO app.sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+           VALUES ('${REAL_TENANT_ID}', '${SMOKE_ORDER_ID}', '${SMOKE_LINE_ID}', 1000, 'confirm')`,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
+    });
+
     it("registra el COGS de un decant ejecutado sin RETURNING, y no lo lee", async () => {
       const inserted = await as(
         warehouse,
@@ -323,6 +383,23 @@ describe("RN-VTA-13 y docs/security-spec.md §3.1 · el vendedor no obtiene un c
         inserted: 1,
         visible: 0,
       });
+    });
+  });
+
+  describe("la fila backfill es solo de la migración 0053", () => {
+    it.each([
+      ["el dueño", () => owner],
+      ["el encargado", () => manager],
+      ["el vendedor", () => seller],
+      ["el depósito", () => warehouse],
+    ])("%s no la inserta (42501)", async (_who, actor) => {
+      await expect(
+        as(
+          actor(),
+          `INSERT INTO app.sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+           VALUES ('${REAL_TENANT_ID}', '${SMOKE_ORDER_ID}', '${SMOKE_LINE_ID}', 1000, 'backfill')`,
+        ),
+      ).rejects.toMatchObject({ code: "42501" });
     });
   });
 

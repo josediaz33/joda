@@ -157,8 +157,10 @@ BEGIN
   ON CONFLICT DO NOTHING;
 
   -- Depósito: mueve mercadería y no ve márgenes ni la orden de compra (sin `:read`). Con `:receive`
-  -- lee sus borradores de recepción y no las contabilizadas, que llevan precios (0053). A NIVEL DE
-  -- BASE sí lee los costos de lote y del ledger con `inventory.stock:read` (WP-B11k).
+  -- lee sus borradores de recepción y no la fila de las contabilizadas (0053). Eso NO le esconde
+  -- el precio de lo recibido: con `inventory.stock:read` lee, a nivel de base, el costo del lote
+  -- (cruzado con la línea de recepción), el del ledger y sus capas, y la ejecución de un decant le
+  -- devuelve el COGS (WP-B11k).
   INSERT INTO role_permissions (tenant_id, role_id, permission_code) VALUES
     (p_tenant, v_deposito, 'catalog.product:read'),
     (p_tenant, v_deposito, 'inventory.stock:read'),
