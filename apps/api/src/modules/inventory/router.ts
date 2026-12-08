@@ -2,6 +2,8 @@ import {
   adminMovementSchema,
   adminSerializedUnitSchema,
   createAdjustmentInput,
+  createSealedLotInput,
+  createSealedLotOutput,
   createSerializedUnitInput,
   listSerializedUnitsInput,
   listSerializedUnitsOutput,
@@ -62,6 +64,16 @@ export function createInventoryRouter(db: PrismaClient | null, deps: InventorySe
       .input(lotHistoryInput)
       .output(lotHistoryOutput)
       .query(({ ctx, input }) => inventoryService.getLotHistory(requireDb(db), ctx, input)),
+    // WP-C11b, caso borde 22. El alta de un lote sellado por ajuste corrige una apertura
+    // errónea: es un ajuste de inventario, así que pide `inventory.stock:adjust` (la
+    // política de INSERT de `inventory_lots` y de `inventory_movements` ya lo admite).
+    create: staffProcedure
+      .meta(ADJUST)
+      .input(createSealedLotInput)
+      .output(createSealedLotOutput)
+      .mutation(({ ctx, input }) =>
+        inventoryService.createSealedLot(requireDb(db), requireDeps(deps), ctx, input),
+      ),
     open: staffProcedure
       .meta(OPEN_BOTTLE)
       .input(openLotInput)

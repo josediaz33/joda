@@ -106,6 +106,9 @@ export interface InsertAdjustmentMovementInput {
   readonly totalCostPyg: bigint | null;
   readonly createdBy: string;
   readonly note: string;
+  /** El alta de un lote sellado por ajuste cita el lote abierto que corrige (WP-C11b). */
+  readonly referenceType?: string;
+  readonly referenceId?: string;
 }
 
 /** Movimiento de ajuste (RF-INV-04) — el único `movement_type` que esta sesión escribe; goods_receipt/sale/decant/etc. llegan con sus propios WP. */
@@ -124,6 +127,8 @@ export async function insertAdjustmentMovement(
       total_cost_pyg: input.totalCostPyg,
       created_by: input.createdBy,
       note: input.note,
+      reference_type: input.referenceType ?? null,
+      reference_id: input.referenceId ?? null,
     },
     select: { id: true },
   });
@@ -379,7 +384,8 @@ export async function findNominalVolumeMl(tx: TenantTx, productId: string): Prom
 export interface InsertLotInput {
   readonly tenantId: string;
   readonly variantId: string;
-  readonly parentLotId: string;
+  /** `null` en un lote sin padre: el alta por ajuste (WP-C11b) no deriva de otro lote. */
+  readonly parentLotId: string | null;
   readonly status: "available" | "open_for_decant";
   readonly qtyInitial: number;
   readonly uom: "unit" | "ml";
@@ -676,4 +682,98 @@ export async function releaseReturnedSerializedUnit(
     UPDATE app.serialized_units
        SET status = ${destination}::app.serial_status
      WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND status = 'returned'`;
+}
+
+// ---------------------------------------------------------------------
+// Alta de un lote sellado por ajuste — WP-C11b (caso borde 22, RN-LOT-03).
+// ---------------------------------------------------------------------
+/**
+ * Lo mínimo del lote abierto, leído SIN bloquear: de qué variante es y, con
+ * sus hijos de granel, qué variantes y lotes bloquear antes de decidir
+ * (RN-RES-07). El lote y su estado se releen ya bloqueados.
+ */
+export async function peekOpenedLotForRestoration(tx: TenantTx, lotId: string) {
+  const lot = await tx.inventory_lots.findFirst({
+    where: { id: lotId },
+    select: { variant_id: true },
+  });
+  if (!lot) return null;
+  const children = await tx.inventory_lots.findMany({
+    where: { parent_lot_id: lotId, uom: "ml" },
+    select: { id: true, variant_id: true },
+  });
+  return {
+    variantId: lot.variant_id,
+    childLotIds: children.map((child) => child.id),
+    childVariantIds: children.map((child) => child.variant_id),
+  };
+}
+
+const LOT_FOR_RESTORATION_INCLUDE = { product_variants: true, inventory_balances: true } as const;
+
+export type LotForRestorationRow = Prisma.inventory_lotsGetPayload<{
+  include: typeof LOT_FOR_RESTORATION_INCLUDE;
+}>;
+
+/** El lote abierto, con la variante de la que sale `is_serialized`. Se lee con las variantes y los lotes ya bloqueados. */
+export async function findLotForRestoration(
+  tx: TenantTx,
+  lotId: string,
+): Promise<LotForRestorationRow | null> {
+  return tx.inventory_lots.findFirst({
+    where: { id: lotId },
+    include: LOT_FOR_RESTORATION_INCLUDE,
+  });
+}
+
+export interface BulkChildrenState {
+  /** Cuántos lotes de granel hijos tiene: una apertura siempre deja uno. */
+  readonly lotCount: number;
+  /** Saldo (ml) sumado de los lotes de granel hijos. */
+  readonly onHand: number;
+  /** Algún hijo tiene un movimiento que no es la entrada de la apertura ni un ajuste. */
+  readonly wasUsed: boolean;
+}
+
+/**
+ * Estado de los granel hijos del lote abierto: su saldo y si se usaron de
+ * verdad. «Usar» es cualquier movimiento que no sea la entrada de la apertura
+ * (`transfer_in`) ni un ajuste: un decant, una merma, una venta o una
+ * devolución (`decant_consumption`, `waste`, `bom_consumption`, ...).
+ */
+export async function findBulkChildrenState(
+  tx: TenantTx,
+  openedLotId: string,
+): Promise<BulkChildrenState> {
+  const rows = await tx.$queryRaw<
+    { lot_count: number; on_hand: { toNumber(): number }; was_used: boolean }[]
+  >`
+    SELECT count(*)::int AS lot_count,
+           COALESCE(sum(b.on_hand), 0) AS on_hand,
+           COALESCE(bool_or(EXISTS (
+             SELECT 1 FROM app.inventory_movements m
+              WHERE m.lot_id = l.id
+                AND m.movement_type NOT IN ('transfer_in', 'adjustment'))), false) AS was_used
+      FROM app.inventory_lots l
+      JOIN app.inventory_balances b ON b.lot_id = l.id
+     WHERE l.parent_lot_id = ${openedLotId}::uuid AND l.uom = 'ml'`;
+  const row = rows[0];
+  return {
+    lotCount: row ? row.lot_count : 0,
+    onHand: row ? row.on_hand.toNumber() : 0,
+    wasUsed: row ? row.was_used : false,
+  };
+}
+
+export const LOT_RESTORATION_REFERENCE_TYPE = "lot_restoration";
+
+/** Frascos ya repuestos desde este lote abierto: la suma de los ajustes de alta que lo citan. */
+export async function sumRestoredUnits(tx: TenantTx, openedLotId: string): Promise<number> {
+  const rows = await tx.$queryRaw<{ restored: { toNumber(): number } }[]>`
+    SELECT COALESCE(sum(m.qty), 0) AS restored
+      FROM app.inventory_movements m
+     WHERE m.movement_type = 'adjustment'
+       AND m.reference_type = ${LOT_RESTORATION_REFERENCE_TYPE}
+       AND m.reference_id = ${openedLotId}::uuid`;
+  return rows[0] ? rows[0].restored.toNumber() : 0;
 }

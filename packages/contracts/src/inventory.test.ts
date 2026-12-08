@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   adminSerializedUnitSchema,
   createAdjustmentInput,
+  createSealedLotInput,
   createSerializedUnitInput,
   listSerializedUnitsInput,
   movementIdSchema,
@@ -287,5 +288,40 @@ describe("inventory — stockAvailabilitySchema (RF-INV-03, RN-SER-05: lo reteni
       }),
     ).toThrow();
     expect(() => stockAvailabilitySchema.parse({ ...base, totalCostPyg: "1" })).toThrow();
+  });
+});
+
+describe("inventory — createSealedLotInput (caso borde 22, WP-C11b: el costo no se declara)", () => {
+  const base = {
+    openedLotId: "11111111-1111-4111-a111-111111111111",
+    qty: 1,
+    reason: "Se abrió el frasco equivocado",
+  };
+
+  it("acepta el lote abierto por error, frascos enteros y un motivo", () => {
+    expect(() => createSealedLotInput.parse(base)).not.toThrow();
+  });
+
+  it("el motivo es obligatorio: vacío o solo espacios se rechaza", () => {
+    expect(() => createSealedLotInput.parse({ ...base, reason: "" })).toThrow();
+    expect(() => createSealedLotInput.parse({ ...base, reason: "   " })).toThrow();
+  });
+
+  it("la cantidad son frascos enteros y positivos: cero, negativa y decimales se rechazan", () => {
+    expect(() => createSealedLotInput.parse({ ...base, qty: 0 })).toThrow();
+    expect(() => createSealedLotInput.parse({ ...base, qty: -1 })).toThrow();
+    expect(() => createSealedLotInput.parse({ ...base, qty: 1.5 })).toThrow();
+  });
+
+  it("no acepta costo, variante, uom ni estado del cliente (.strict())", () => {
+    for (const extra of [
+      { unitLandedCostPyg: "1" },
+      { variantId: "11111111-1111-4111-a111-111111111112" },
+      { uom: "ml" },
+      { status: "available" },
+      { createdBy: "11111111-1111-4111-a111-111111111113" },
+    ]) {
+      expect(() => createSealedLotInput.parse({ ...base, ...extra })).toThrow();
+    }
   });
 });
