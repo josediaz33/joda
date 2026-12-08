@@ -6,12 +6,19 @@ type Api = Awaited<ReturnType<typeof apiAs>>;
 /** Marca de los pedidos que arma el humo de ventas: `drainSmokeSales` los reconoce por ella. */
 export const SMOKE_NOTE = "Humo e2e: venta de prueba";
 
+/**
+ * Marca del pedido de las señas (WP-E08c). Distinta de `SMOKE_NOTE` a propósito: `drainSmokeSales`
+ * solo lo cancela si quedó en borrador; el que espera el pago no lo toca, porque un pedido con una
+ * seña aplicada no se cancela ni se anula (RN-SEN, WP-C21b).
+ */
+export const DEPOSIT_SMOKE_NOTE = "Humo e2e: pedido de las señas (queda esperando el pago)";
+
 interface SaleOrderPage {
   items: Array<{ id: string; notes: string | null }>;
   nextCursor: string | null;
 }
 
-async function listByStatus(owner: Api, status: string) {
+async function listByStatus(owner: Api, status: string, notes: readonly string[] = [SMOKE_NOTE]) {
   const items: SaleOrderPage["items"] = [];
   let cursor: string | undefined;
   do {
@@ -23,7 +30,7 @@ async function listByStatus(owner: Api, status: string) {
     items.push(...page.items);
     cursor = page.nextCursor ?? undefined;
   } while (cursor);
-  return items.filter((order) => order.notes === SMOKE_NOTE);
+  return items.filter((order) => order.notes !== null && notes.includes(order.notes));
 }
 
 /**
@@ -34,8 +41,14 @@ async function listByStatus(owner: Api, status: string) {
 export async function drainSmokeSales(): Promise<number> {
   const owner = await apiAs("owner");
   let touched = 0;
-  for (const status of ["draft", "awaiting_payment"]) {
-    for (const order of await listByStatus(owner, status)) {
+  // El pedido de las señas que quedó en borrador (una corrida cortada entre crearlo y pasarlo a
+  // «esperando el pago») no tiene señas aplicadas: se cancela como los demás. El que ya espera el
+  // pago no se toca (`ensureDepositSmokeOrder`).
+  for (const [status, notes] of [
+    ["draft", [SMOKE_NOTE, DEPOSIT_SMOKE_NOTE]],
+    ["awaiting_payment", [SMOKE_NOTE]],
+  ] as const) {
+    for (const order of await listByStatus(owner, status, notes)) {
       await owner.mutation("sales.order.transition", { id: order.id, toStatus: "cancelled" });
       touched++;
     }
@@ -49,12 +62,6 @@ export async function drainSmokeSales(): Promise<number> {
   }
   return touched;
 }
-
-/**
- * Marca del pedido de las señas (WP-E08c). Distinta de `SMOKE_NOTE` a propósito: `drainSmokeSales`
- * no lo toca, porque un pedido con una seña aplicada no se cancela ni se anula (RN-SEN, WP-C21b).
- */
-export const DEPOSIT_SMOKE_NOTE = "Humo e2e: pedido de las señas (queda esperando el pago)";
 
 /** El frasco de la muestra que lleva el pedido de las señas: ningún otro humo lo usa. */
 const DEPOSIT_PRODUCT_NAME = "Baccarat Rouge 540 — Maison Francis Kurkdjian";

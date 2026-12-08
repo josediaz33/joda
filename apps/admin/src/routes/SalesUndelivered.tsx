@@ -8,7 +8,12 @@ import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../api";
 import { ReplanDialog } from "../components/sales/ReplanDialog";
 import { saleReadErrorMessage } from "../components/sales/salesErrors";
-import { dateOrDash, missingRefundPermissions, pygOrDash } from "../components/sales/salesView";
+import {
+  customerText,
+  dateOrDash,
+  missingRefundPermissions,
+  pygOrDash,
+} from "../components/sales/salesView";
 import { useSession } from "../session";
 
 function qtyText(line: AdminUndeliveredDecantSale): string {
@@ -43,9 +48,9 @@ export default function SalesUndelivered() {
   const lines = undelivered.data?.lines ?? [];
   // Una página de la API admite hasta MAX_PAGE_SIZE ids: más ventas sin entrega que eso no se
   // esperan (es una cola de excepciones); las que sobren se ven sin cliente ni importes.
-  const saleIds = canReadOrders
-    ? [...new Set(lines.map((line) => line.saleOrderId))].slice(0, MAX_PAGE_SIZE)
-    : [];
+  const distinctSaleIds = canReadOrders ? [...new Set(lines.map((line) => line.saleOrderId))] : [];
+  const saleIds = distinctSaleIds.slice(0, MAX_PAGE_SIZE);
+  const overCap = distinctSaleIds.length > MAX_PAGE_SIZE;
   const orders = useQuery({
     queryKey: ["sale-orders", "by-ids", saleIds],
     queryFn: () => api.listSaleOrders({ ids: saleIds, limit: saleIds.length }),
@@ -98,6 +103,12 @@ export default function SalesUndelivered() {
         )}
         {undelivered.data && lines.length === 0 && (
           <p className="text-text-secondary">No hay ventas cobradas sin entrega.</p>
+        )}
+        {overCap && (
+          <p className="mb-3 text-text-secondary">
+            Hay más de {MAX_PAGE_SIZE} ventas sin entrega: de las que pasan ese tope se muestran el
+            código y el decant, sin cliente, fecha de cobro ni total.
+          </p>
         )}
         {lines.length > 0 && (
           <div className="overflow-x-auto">
@@ -157,9 +168,7 @@ export default function SalesUndelivered() {
                       <td className="py-2 pr-4 text-right tabular-nums">{line.cancelledOrders}</td>
                       {canReadOrders && (
                         <>
-                          <td className="py-2 pr-4">
-                            {order ? (order.customerName ?? "Mostrador") : "—"}
-                          </td>
+                          <td className="py-2 pr-4">{order ? customerText(order) : "—"}</td>
                           <td className="py-2 pr-4">
                             {order ? dateOrDash(order.confirmedAt) : "—"}
                           </td>

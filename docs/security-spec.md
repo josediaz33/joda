@@ -306,7 +306,7 @@ Confirmar el pago elige de qué lotes sale la mercadería (RN-LOT-05) y a qué c
 
 #### Elegir el cliente y el reloj sin leer inventario (WP-E08c)
 
-Quien arma el pedido elige el cliente con `sales.customer.search` y la unidad serializada con `sales.serial.available`, los dos con `sales.order:write` (el `vendedor` no tiene `inventory.stock:read`, que es el de `inventory.serial.list`). Sus esquemas son propios (`saleCustomerOptionSchema`, `saleSerialUnitOptionSchema`, `.strict()`): ni lote, ni costo, ni estado, ni correo o teléfono del cliente, con su prueba de claves prohibidas. Sin ningún permiso de `sales.order`, 404; con solo `sales.order:read`, 403 (§9.2 de api-conventions). Lo que no cierra: `customers` y `serialized_units` siguen legibles por tenant en la base (WP-B25 y WP-C21h); la barrera es la capa 2. Decisiones provisionales en `docs/decisiones/WP-E08c.md`.
+Quien arma el pedido elige el cliente con `sales.customer.search` y la unidad serializada con `sales.serial.available`, los dos con `sales.order:write` (el `vendedor` no tiene `inventory.stock:read`, que es el de `inventory.serial.list`). Sus esquemas son propios (`saleCustomerOptionSchema`, `saleSerialUnitOptionSchema`, `.strict()`): ni lote, ni costo, ni estado, ni correo o teléfono del cliente, con su prueba de claves prohibidas. Sin ningún permiso de `sales.order`, 404; con solo `sales.order:read`, 403 (§9.2 de api-conventions). Lo que no cierra: `customers` sigue legible por tenant en la base (WP-B25) y `serialized_units` también (WP-C21h cierra solo sus escrituras; su lectura queda anotada en WP-B25); la barrera es la capa 2. El pedido trae `customerName`: si una política futura oculta el cliente, el pedido sale con `customerId` y sin nombre, y el admin lo muestra como «Cliente (sin datos visibles)», no como «Mostrador». Las bitácoras registran la ruta de cada petición sin el query string (§9): el texto buscado no queda en el log. Decisiones provisionales en `docs/decisiones/WP-E08c.md`.
 
 #### Órdenes de fraccionamiento (WP-B18c, `0046`)
 
@@ -518,6 +518,7 @@ Campos: `actor_id`, `audience`, `action`, `entity`, `entity_id`, `before`, `afte
 - No se almacenan datos de tarjeta, ni preferencias sensibles, ni historial de navegación asociado a la identidad.
 - Un cliente puede solicitar la eliminación de su cuenta: se anonimizan sus datos personales conservando los registros contables y fiscales, que tienen obligación legal de retención.
 - Las bitácoras no contienen datos personales más allá del identificador del actor.
+- El log de cada petición de la API registra la ruta **sin el query string** (`apps/api/src/requestLog.ts`, WP-E08c): una consulta de tRPC viaja por GET con su entrada en `?input=…`, y una búsqueda de clientes llevaría ahí un nombre o un documento. `requestLog.test.ts` falla si el texto buscado aparece en el log.
 
 ---
 

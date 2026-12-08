@@ -243,6 +243,36 @@ describe("RN-VTA-04 · un reloj serializado se vende eligiendo la unidad (WP-E08
     });
   });
 
+  it("con más unidades que una página, «Cargar más unidades» trae la siguiente con el cursor", async () => {
+    const SECOND = "99999999-9999-4999-a999-999999999998";
+    vi.mocked(api.listAvailableSerialUnits)
+      .mockResolvedValueOnce({
+        items: [{ id: UNIT, serialNumber: "F91W-001", warrantyUntil: null }],
+        nextCursor: "c1",
+      })
+      .mockResolvedValueOnce({
+        items: [{ id: SECOND, serialNumber: "F91W-002", warrantyUntil: null }],
+        nextCursor: null,
+      });
+    const user = userEvent.setup();
+    renderScreen(SELLER);
+
+    await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), WATCH_PRODUCT);
+    await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), WATCH_VARIANT);
+    await user.click(
+      await screen.findByRole("button", { name: "Cargar más unidades de la línea 1" }),
+    );
+
+    expect(await screen.findByRole("option", { name: "F91W-002" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "F91W-001" })).toBeTruthy();
+    expect(vi.mocked(api.listAvailableSerialUnits).mock.calls[1]![0]).toEqual({
+      variantId: WATCH_VARIANT,
+      limit: 200,
+      cursor: "c1",
+    });
+    expect(screen.queryByRole("button", { name: /Cargar más unidades/ })).toBeNull();
+  });
+
   it("sin unidad elegida no envía y lo marca en la línea; sin unidades disponibles, lo dice", async () => {
     vi.mocked(api.listAvailableSerialUnits).mockResolvedValue({ items: [], nextCursor: null });
     const user = userEvent.setup();

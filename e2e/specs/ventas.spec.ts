@@ -171,15 +171,19 @@ test.describe("el vendedor arma un pedido con cliente y reloj sin pegar identifi
     await page.getByRole("button", { name: "Crear pedido" }).click();
     expect((await created).ok()).toBe(true);
 
-    await expect(page.getByRole("heading", { name: /^Pedido / })).toBeVisible();
+    const heading = page.getByRole("heading", { name: /^Pedido / });
+    await expect(heading).toBeVisible();
+    const code = ((await heading.textContent()) ?? "").replace(/^Pedido /, "").trim();
     await expect(page.getByText(`Cliente: ${SAMPLE_CUSTOMER.fullName}`)).toBeVisible();
     await expect(page.getByRole("table", { name: "Líneas del pedido" })).toContainText(WATCH_SKU);
 
-    // La lista de pedidos muestra el nombre del cliente.
+    // La lista de pedidos muestra el nombre del cliente en la fila de ESTE pedido.
     await page.getByRole("link", { name: "Ventas" }).first().click();
-    await expect(page.getByRole("table", { name: "Pedidos de venta" })).toContainText(
-      SAMPLE_CUSTOMER.fullName,
-    );
+    const row = page
+      .getByRole("table", { name: "Pedidos de venta" })
+      .getByRole("row")
+      .filter({ has: page.getByRole("link", { name: code, exact: true }) });
+    await expect(row).toContainText(SAMPLE_CUSTOMER.fullName);
 
     // Por la API: el vendedor lee las unidades sin lote ni costo; el depósito no ve el procedimiento.
     const vendedor = await apiAs("vendedor");

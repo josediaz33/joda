@@ -2,6 +2,7 @@ import { PrismaClient } from "@joda/db";
 import { fastifyTRPCPlugin, type CreateFastifyContextOptions } from "@trpc/server/adapters/fastify";
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { encodeCursor } from "../../db/cursor.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
 import { router } from "../../trpc/trpc.js";
 import * as pickers from "./pickerService.js";
@@ -26,6 +27,7 @@ const ANA_MARIA = "95959595-9595-4595-a595-959595959592";
 const ANABEL_INACTIVE = "95959595-9595-4595-a595-959595959593";
 const ANA_FOREIGN = "95959595-9595-4595-a595-959595959594";
 const PERCENT = "95959595-9595-4595-a595-959595959595";
+const THOUSAND = "95959595-9595-4595-a595-959595959596";
 
 const V_WATCH = "96969696-9696-4696-a696-969696969691";
 const V_WATCH_2 = "96969696-9696-4696-a696-969696969692";
@@ -60,7 +62,7 @@ const otherCtx: sales.SalesContext = {
 };
 
 describe(
-  "WP-E08c · el cliente y el reloj del pedido, sin costos (RF-VTA-01, RN-SER-04, docs/api-conventions.md §7 y §9)",
+  "WP-E08c · el cliente y el reloj del pedido, sin costos (RF-VTA-01, RN-VTA-04, docs/api-conventions.md §7 y §9)",
   {
     timeout: 30_000,
   },
@@ -158,8 +160,9 @@ describe(
          ($2, $5, 'Ana María López', 'RUC', '80012345-6', NULL, NULL, true),
          ($3, $5, 'Anabel Baja', 'CI', '7654321', NULL, NULL, false),
          ($4, $6, 'Ana Ajena', 'CI', '1234568', NULL, NULL, true),
-         ($7, $5, 'Casa 100% Natural', NULL, NULL, NULL, NULL, true)`,
-        [ANA, ANA_MARIA, ANABEL_INACTIVE, ANA_FOREIGN, TENANT, OTHER_TENANT, PERCENT],
+         ($7, $5, 'Casa 100% Natural', NULL, NULL, NULL, NULL, true),
+         ($8, $5, 'Tienda 1000 Aromas', NULL, NULL, NULL, NULL, true)`,
+        [ANA, ANA_MARIA, ANABEL_INACTIVE, ANA_FOREIGN, TENANT, OTHER_TENANT, PERCENT, THOUSAND],
       );
 
       await seedVariant(TENANT, V_WATCH, "P-WATCH", true);
@@ -226,7 +229,7 @@ describe(
       expect((await pickers.searchCustomers(db, sellerCtx, { query: "n_" })).items).toEqual([]);
       expect((await pickers.searchCustomers(db, sellerCtx, { query: "%a" })).items).toEqual([]);
       expect((await pickers.searchCustomers(db, sellerCtx, { query: "a!" })).items).toEqual([]);
-      // Sin escapar, «100%» también encontraría el RUC 80012345-6 (contiene «100»).
+      // Con el `%` como comodín, «100%» encontraría también «Tienda 1000 Aromas»; escapado, solo el literal.
       const percent = await pickers.searchCustomers(db, sellerCtx, { query: "100%" });
       expect(percent.items.map((customer) => customer.id)).toEqual([PERCENT]);
       const one = await pickers.searchCustomers(db, sellerCtx, { query: "ana", limit: 1 });
@@ -238,7 +241,7 @@ describe(
       expect(foreign.items.map((customer) => customer.id)).toEqual([ANA_FOREIGN]);
     });
 
-    it("RN-SER-04 · las unidades vendibles son las `available` de la variante sin una reserva viva de nadie", async () => {
+    it("RN-VTA-04, RN-RES-03, RN-SER-05 · las unidades vendibles son las `available` de la variante sin una reserva viva de nadie", async () => {
       const page = await pickers.listAvailableSerialUnits(db, sellerCtx, { variantId: V_WATCH });
 
       expect(page.items).toEqual([
@@ -267,6 +270,17 @@ describe(
       await expect(
         pickers.listAvailableSerialUnits(db, sellerCtx, { variantId: V_WATCH, cursor: "x" }),
       ).rejects.toThrow("El cursor de paginación no es válido.");
+    });
+
+    it("un cursor de otra variante o de otro tenant se rechaza como cursor inválido, no como página vacía", async () => {
+      for (const unitId of [U_OTHER_VARIANT, U_FOREIGN]) {
+        await expect(
+          pickers.listAvailableSerialUnits(db, sellerCtx, {
+            variantId: V_WATCH,
+            cursor: encodeCursor(unitId),
+          }),
+        ).rejects.toThrow("El cursor de paginación no es válido.");
+      }
     });
 
     it("una variante de otro tenant o sin seriales devuelve la lista vacía", async () => {

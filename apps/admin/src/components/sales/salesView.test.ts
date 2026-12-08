@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  customerText,
   calendarDateOrDash,
   missingRefundPermissions,
   orderActions,
@@ -86,5 +87,18 @@ describe("frontend-spec.md §9 · los importes se escriben con formato de miles 
     expect(pygOrDash("1.5")).toBe("—");
     expect(calendarDateOrDash("2026-12-31")).toBe("31/12/2026");
     expect(calendarDateOrDash(null)).toBe("—");
+  });
+});
+
+describe("WP-E08c · el cliente del pedido: nombre, mostrador o no legible", () => {
+  const customerId = "55555555-5555-4555-a555-555555555555";
+
+  it("con nombre, el nombre; sin cliente, «Mostrador»", () => {
+    expect(customerText({ customerId, customerName: "Ana Benítez" })).toBe("Ana Benítez");
+    expect(customerText({ customerId: null, customerName: null })).toBe("Mostrador");
+  });
+
+  it("con cliente pero sin nombre legible no se confunde con una venta de mostrador", () => {
+    expect(customerText({ customerId, customerName: null })).toBe("Cliente (sin datos visibles)");
   });
 });

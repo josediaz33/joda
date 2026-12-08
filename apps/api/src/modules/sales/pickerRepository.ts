@@ -41,6 +41,23 @@ export async function searchActiveCustomers(
      LIMIT ${limit}`;
 }
 
+/**
+ * Si la unidad del cursor es de ESTA variante y de este tenant. Un cursor de otra variante o de otro
+ * tenant no es un punto de partida: el servicio lo rechaza en vez de devolver una página vacía.
+ */
+export async function isSerialUnitOfVariant(
+  tx: TenantTx,
+  tenantId: string,
+  variantId: string,
+  unitId: string,
+): Promise<boolean> {
+  const found = await tx.serialized_units.findFirst({
+    where: { id: unitId, tenant_id: tenantId, variant_id: variantId },
+    select: { id: true },
+  });
+  return found !== null;
+}
+
 export interface SerialUnitOptionRow {
   readonly id: string;
   readonly serial_number: string;

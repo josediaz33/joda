@@ -89,7 +89,8 @@ export function createSalesRouter(db: PrismaClient | null, deps: service.SalesSe
     }),
     // Lo que elige quien arma el pedido (WP-E08c): el cliente por buscador y el reloj de una lista.
     // El permiso es el de crear el pedido, no `inventory.stock:read`: el vendedor no lo tiene, y por
-    // eso la respuesta es un esquema propio, sin lote ni costo. Sin el permiso, 404 (no 403).
+    // eso la respuesta es un esquema propio, sin lote ni costo. Sin ningún permiso de `sales.order`,
+    // 404; con solo `sales.order:read`, 403 (regla de módulo, docs/api-conventions.md §9.2).
     customer: router({
       search: staffProcedure
         .meta(WRITE)

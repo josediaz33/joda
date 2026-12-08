@@ -151,6 +151,23 @@ describe("RN-FRA-03 · quien lee pedidos ve el cliente, el cobro y el total (WP-
     expect(api.listSaleOrders).toHaveBeenCalledWith({ ids: [SALE, otherSale], limit: 2 });
   });
 
+  it("WP-E08c · con más de 200 ventas pide las primeras 200 y avisa del tope", async () => {
+    const many = Array.from({ length: 201 }, (_, index) => ({
+      ...ROW,
+      saleOrderId: `33333333-3333-4333-a333-${String(index).padStart(12, "0")}`,
+      saleCode: `VTA-${index}`,
+      saleOrderLineId: `77777777-7777-4777-a777-${String(index).padStart(12, "0")}`,
+    }));
+    vi.mocked(api.listUndeliveredSales).mockResolvedValue({ lines: many });
+    renderScreen(OWNER);
+
+    expect(await screen.findByText(/Hay más de 200 ventas sin entrega/)).toBeTruthy();
+    await waitFor(() => expect(api.listSaleOrders).toHaveBeenCalledTimes(1));
+    const call = vi.mocked(api.listSaleOrders).mock.calls[0]![0];
+    expect(call.ids).toHaveLength(200);
+    expect(call.limit).toBe(200);
+  });
+
   it("el dueño va a reembolsar desde el pedido", async () => {
     renderScreen(OWNER);
 

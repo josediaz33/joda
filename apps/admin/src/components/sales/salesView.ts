@@ -128,3 +128,18 @@ export function parsePygText(text: string): string | null {
   const digits = text.replace(/[.\s]/g, "");
   return /^\d+$/.test(digits) ? digits : null;
 }
+
+/** Lo que se muestra cuando el pedido tiene cliente pero su nombre no llegó (la base no lo dejó leer). */
+export const UNREADABLE_CUSTOMER_LABEL = "Cliente (sin datos visibles)";
+/** Lo que se muestra cuando el pedido no tiene cliente: una venta de mostrador. */
+export const COUNTER_SALE_LABEL = "Mostrador";
+
+/**
+ * Quién es el cliente del pedido (WP-E08c). Un `customerId` sin `customerName` NO es una venta de
+ * mostrador: es un cliente cuyo nombre la base no dejó leer (si una política de `customers` por
+ * permiso, WP-B25, se lo oculta a quien mira). Se dice así en vez de confundirlo con «Mostrador».
+ */
+export function customerText(order: Pick<SaleOrderDto, "customerId" | "customerName">): string {
+  if (order.customerName !== null) return order.customerName;
+  return order.customerId === null ? COUNTER_SALE_LABEL : UNREADABLE_CUSTOMER_LABEL;
+}

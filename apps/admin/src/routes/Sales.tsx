@@ -5,7 +5,7 @@ import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
 import { Can } from "../Can";
 import { saleReadErrorMessage } from "../components/sales/salesErrors";
-import { dateOrDash, pygOrDash, STATUS_LABEL } from "../components/sales/salesView";
+import { customerText, dateOrDash, pygOrDash, STATUS_LABEL } from "../components/sales/salesView";
 
 const selectClass =
   "rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus";
@@ -120,7 +120,7 @@ export default function Sales() {
                       </Link>
                     </th>
                     <td className="py-2 pr-4">{STATUS_LABEL[order.status]}</td>
-                    <td className="py-2 pr-4">{order.customerName ?? "Mostrador"}</td>
+                    <td className="py-2 pr-4">{customerText(order)}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">
                       {pygOrDash(order.totalPyg)}
                     </td>

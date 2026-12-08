@@ -16,6 +16,12 @@ import * as pickerRepo from "./pickerRepository.js";
 // de una lista de las vendibles. El permiso es `sales.order:write` (en el router): el vendedor lo
 // tiene y no tiene `inventory.stock:read`, por eso estas lecturas no devuelven lote ni costo.
 
+const INVALID_CURSOR = appError(
+  "VALIDATION_INVALID_CURSOR",
+  400,
+  "El cursor de paginación no es válido.",
+);
+
 /** Hasta cuántos resultados devuelve la búsqueda si no se pide otro número. */
 const DEFAULT_CUSTOMER_RESULTS = 10;
 
@@ -47,14 +53,18 @@ export async function listAvailableSerialUnits(
   let afterId: string | undefined;
   if (input.cursor !== undefined) {
     const decoded = decodeCursor(input.cursor);
-    if (decoded === null) {
-      throw toTRPCError(
-        appError("VALIDATION_INVALID_CURSOR", 400, "El cursor de paginación no es válido."),
-      );
-    }
+    if (decoded === null) throw toTRPCError(INVALID_CURSOR);
     afterId = decoded;
   }
   return withTenantTx(db, ctx, async (tx) => {
+    // El cursor tiene que nombrar una unidad de esta variante y de este tenant (otro tenant o
+    // otra variante no son un punto de partida). Sin esto la página saldría vacía en silencio.
+    if (
+      afterId !== undefined &&
+      !(await pickerRepo.isSerialUnitOfVariant(tx, ctx.tenantId, input.variantId, afterId))
+    ) {
+      throw toTRPCError(INVALID_CURSOR);
+    }
     const rows = await pickerRepo.listAvailableSerialUnits(
       tx,
       ctx.tenantId,

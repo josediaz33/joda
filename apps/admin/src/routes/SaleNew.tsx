@@ -13,6 +13,9 @@ import { CustomerPicker } from "../components/sales/CustomerPicker";
 import { saleErrorMessage, saleReadErrorMessage } from "../components/sales/salesErrors";
 import { calendarDateOrDash, parsePygText, pygOrDash } from "../components/sales/salesView";
 
+/** Unidades vendibles por página: una variante rara vez tiene más, y si tiene se cargan las siguientes. */
+const SERIAL_PAGE_SIZE = 200;
+
 const inputClass =
   "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
 
@@ -327,12 +330,21 @@ function SaleLineEditor({
 }) {
   const number = index + 1;
   const variant = variants.find((item) => item.id === line.variantId);
-  const serials = useQuery({
+  // Las unidades vendibles, por páginas: si hay más, «Cargar más unidades» pide la siguiente.
+  const serials = useInfiniteQuery({
     queryKey: ["sale-new-serials", line.variantId],
-    queryFn: () => api.listAvailableSerialUnits({ variantId: line.variantId, limit: 200 }),
+    queryFn: ({ pageParam }) =>
+      api.listAvailableSerialUnits({
+        variantId: line.variantId,
+        limit: SERIAL_PAGE_SIZE,
+        ...(pageParam ? { cursor: pageParam } : {}),
+      }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
     enabled: Boolean(variant?.isSerialized),
     retry: false,
   });
+  const units = serials.data?.pages.flatMap((page) => page.items) ?? [];
   const prefix = `sale-line-${line.key}`;
 
   return (
@@ -422,11 +434,11 @@ function SaleLineEditor({
               <option value="">
                 {serials.isPending
                   ? "Cargando unidades…"
-                  : serials.data?.items.length === 0
+                  : units.length === 0
                     ? "No hay unidades disponibles"
                     : "Elegí una unidad disponible"}
               </option>
-              {serials.data?.items.map((unit) => (
+              {units.map((unit) => (
                 <option key={unit.id} value={unit.id}>
                   {unit.warrantyUntil
                     ? `${unit.serialNumber} · garantía hasta el ${calendarDateOrDash(unit.warrantyUntil)}`
@@ -434,6 +446,20 @@ function SaleLineEditor({
                 </option>
               ))}
             </select>
+            {serials.hasNextPage && (
+              <Button
+                className="mt-2"
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={serials.isFetchingNextPage}
+                onClick={() => void serials.fetchNextPage()}
+              >
+                {serials.isFetchingNextPage
+                  ? "Cargando…"
+                  : `Cargar más unidades de la línea ${number}`}
+              </Button>
+            )}
             {serials.isError && (
               <p role="alert" className="mt-1 text-sm text-error">
                 {saleReadErrorMessage(serials.error, "las unidades disponibles")}

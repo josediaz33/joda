@@ -265,7 +265,7 @@ export async function seedDecantFixtureSale(databaseUrl, { tenantId, createdBy, 
 /**
  * Un cliente de muestra (WP-E08c): el humo de ventas lo busca por nombre en el pedido y le
  * registra, aplica y devuelve una seña. No hay alta de clientes por la API (el módulo de clientes
- * es del bloque G): esto es SQL, como el stock recibido. Idempotente por documento; devuelve el id.
+ * llega con WP-E08e): esto es SQL, como el stock recibido. Idempotente por documento; devuelve el id.
  *
  * @param {string} databaseUrl
  * @param {{ tenantId: string; fullName: string; docType: string; docNumber: string }} customer
