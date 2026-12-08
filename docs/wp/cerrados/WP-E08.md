@@ -16,7 +16,7 @@ Venta de mostrador completa
 
 ## Resolución (resumen)
 
-**Resolución (E08, 2026-12-03; PR del bloque 3, sin migraciones).** RF-VTA-01…09, RN-VTA-02/03, RN-SEN-01/03, RN-FRA-03. Cuatro pantallas con carga diferida (`apps/admin/src/routes/`): `/ventas` (lista con filtro y paginación), `/ventas/nueva`, `/ventas/:id` y `/ventas/sin-entrega`.
+**Resolución (E08, 2026-12-03; PR [#140](https://github.com/josediaz33/joda/pull/140), sin migraciones).** RF-VTA-01…09, RN-VTA-02/03, RN-SEN-01/03, RN-FRA-03. Cuatro pantallas con carga diferida (`apps/admin/src/routes/`): `/ventas` (lista con filtro y paginación), `/ventas/nueva`, `/ventas/:id` y `/ventas/sin-entrega`.
 
 - **Pedido y reserva:** el borrador se arma con líneas (sin precios: los calcula el servidor, RN-VTA-01) y se reserva pasándolo a «esperando el pago»; el detalle muestra totales con IVA incluido, reservas con su vencimiento (`formatInstantDateTime`, nuevo en `packages/ui/format`) e historial.
 - **Cobrar, cancelar, borrar y anular:** cada acción según el estado (`orderActions`). Confirmar y anular llevan `Idempotency-Key` que se reutiliza al reintentar el mismo cuerpo; anular exige el motivo (sin precarga) y los cuatro permisos (`REFUND_PERMISSIONS`), si faltan el botón queda deshabilitado con la explicación.
