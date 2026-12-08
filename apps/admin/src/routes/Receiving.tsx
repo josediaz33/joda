@@ -191,7 +191,10 @@ function ReceiptForm({
 
   function update(lineId: string, patch: Partial<LineDraft>) {
     setSaved(null);
-    setLines((current) => ({ ...current, [lineId]: { ...EMPTY_LINE, ...current[lineId], ...patch } }));
+    setLines((current) => ({
+      ...current,
+      [lineId]: { ...EMPTY_LINE, ...current[lineId], ...patch },
+    }));
   }
 
   async function submit(event: FormEvent) {

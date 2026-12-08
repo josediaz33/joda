@@ -1,30 +1,52 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, configure, render, screen, within } from "@testing-library/react";
+import { cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
+import type { SourcingScenarioDto } from "@joda/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Sourcing from "./Sourcing";
 import { api } from "../api";
 
 vi.mock("../api", () => ({
-  api: { current: vi.fn() },
+  api: {
+    current: vi.fn(),
+    listSourcingScenarios: vi.fn(),
+    createSourcingScenario: vi.fn(),
+    convertSourcingScenario: vi.fn(),
+    listSuppliers: vi.fn(),
+  },
 }));
 
 configure({ asyncUtilTimeout: 8_000 });
 
 Element.prototype.scrollIntoView = () => {};
 
-function renderSourcing() {
+function renderSourcing(
+  permissions: readonly string[] = ["market.sourcing:read", "market.sourcing:write"],
+) {
+  vi.mocked(api.current).mockResolvedValue({
+    profile: {
+      id: "22222222-2222-4222-a222-222222222222",
+      email: "gerencia@jodaparfums.com",
+      fullName: "Gerencia",
+      mfaStatus: "satisfied",
+    },
+    permissions: [...permissions],
+  } as unknown as Awaited<ReturnType<typeof api.current>>);
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={queryClient}>
-      <Sourcing />
+      <MemoryRouter>
+        <Sourcing />
+      </MemoryRouter>
     </QueryClientProvider>,
   );
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(api.listSourcingScenarios).mockResolvedValue({ items: [], nextCursor: null });
   vi.mocked(api.current).mockResolvedValue({
     profile: {
       id: "22222222-2222-4222-a222-222222222222",
@@ -96,17 +118,18 @@ describe("RN-SRC-01/02 · WP-C16, vista previa de sourcing calculada en el clien
     },
   );
 
-  it("RF-SRC-04 · nunca ofrece una acción que afecte inventario o caja mientras no exista la API (WP-C16b)", async () => {
+  it("RF-SRC-05 · sin los permisos de compras no se ofrece convertir; con ellos, solo tras guardar", async () => {
     renderSourcing();
+    await screen.findByRole("button", { name: "Guardar escenario" });
+    expect(screen.queryByRole("button", { name: "Convertir en orden de compra" })).toBeNull();
+    cleanup();
 
-    const save = await screen.findByRole<HTMLButtonElement>("button", {
-      name: "Guardar escenario",
-    });
-    const convert = screen.getByRole<HTMLButtonElement>("button", {
+    renderSourcing(CONVERTER);
+    const convert = await screen.findByRole<HTMLButtonElement>("button", {
       name: "Convertir en orden de compra",
     });
-    expect(save.disabled).toBe(true);
     expect(convert.disabled).toBe(true);
+    expect(document.body.textContent).not.toMatch(/WP-C16b/);
   });
 });
 
@@ -232,5 +255,221 @@ describe("RF-SRC-02 · comparación línea por línea de la misma variante", () 
     expect(
       (within(row).getByLabelText("Precio del proveedor (centavos)") as HTMLInputElement).value,
     ).toBe("20000");
+  });
+});
+
+const SCENARIO_ID = "33333333-3333-4333-a333-333333333333";
+const SUPPLIER_ID = "55555555-5555-4555-a555-555555555555";
+const CONVERTER = [
+  "market.sourcing:read",
+  "market.sourcing:write",
+  "market.purchase_order:read",
+  "market.purchase_order:write",
+  "market.supplier:read",
+];
+
+function savedScenario(overrides: Partial<SourcingScenarioDto> = {}): SourcingScenarioDto {
+  return {
+    id: SCENARIO_ID,
+    name: "Reloj importado",
+    assumptions: {
+      freightTotalMinor: "2000",
+      freightCurrency: "USD",
+      freightMethod: "by_value",
+      tariffRate: 0.1,
+    },
+    convertedToPurchaseOrderId: null,
+    createdBy: "22222222-2222-4222-a222-222222222222",
+    createdAt: "2026-12-01T12:00:00.000Z",
+    lines: [
+      {
+        id: "77777777-7777-4777-a777-777777777777",
+        scenarioId: SCENARIO_ID,
+        supplierId: null,
+        variantId: VARIANT_ID,
+        variantLabel: null,
+        qty: "1",
+        unitPriceMinor: "30000",
+        currency: "USD",
+        fxAssumed: "7300",
+        leadTimeDays: null,
+        projectedLandedPyg: "2555000",
+        projectedPricePyg: "3500000",
+        projectedMarginPct: "19.700",
+      },
+    ],
+    ...overrides,
+  };
+}
+
+function apiError(appCode: string, message: string) {
+  return Object.assign(new Error(message), { data: { appCode } });
+}
+
+describe("RF-SRC-01/05 · WP-C16d: guardar y convertir contra la API (WP-E09)", () => {
+  beforeEach(() => {
+    vi.mocked(api.listSourcingScenarios).mockResolvedValue({ items: [], nextCursor: null });
+    vi.mocked(api.createSourcingScenario).mockResolvedValue(savedScenario());
+    vi.mocked(api.listSuppliers).mockResolvedValue({
+      items: [
+        {
+          id: SUPPLIER_ID,
+          code: "SUP-1",
+          name: "Distribuidora Oriente",
+          country: "AE",
+          defaultCurrency: "USD",
+          paymentTermsDays: 30,
+          leadTimeDays: 21,
+          isActive: true,
+          notes: null,
+          createdAt: "2026-12-01T12:00:00.000Z",
+          updatedAt: "2026-12-01T12:00:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    });
+  });
+
+  it("«Guardar» manda el escenario validado con createSourcingScenarioInput", async () => {
+    const user = userEvent.setup();
+    renderSourcing();
+
+    await fillWorkedExample(user);
+    await user.type(screen.getByLabelText("Nombre del escenario"), "Reloj importado");
+    await user.click(screen.getByRole("button", { name: "Guardar escenario" }));
+
+    await waitFor(() =>
+      expect(api.createSourcingScenario).toHaveBeenCalledWith({
+        name: "Reloj importado",
+        assumptions: {
+          freightTotalMinor: "2000",
+          freightCurrency: "USD",
+          freightMethod: "by_value",
+          tariffRate: 0.1,
+        },
+        lines: [
+          {
+            variantId: VARIANT_ID,
+            qty: "1",
+            unitPriceMinor: "30000",
+            currency: "USD",
+            fxAssumed: "7300",
+            vatRate: "iva_10",
+            projectedPricePyg: "3500000",
+          },
+        ],
+      }),
+    );
+    expect((await screen.findByRole("status")).textContent).toMatch(/Escenario guardado/);
+  });
+
+  it("sin nombre no guarda y lo pide", async () => {
+    const user = userEvent.setup();
+    renderSourcing();
+
+    await fillWorkedExample(user);
+    await user.click(screen.getByRole("button", { name: "Guardar escenario" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/Poné un nombre/);
+    expect(api.createSourcingScenario).not.toHaveBeenCalled();
+  });
+
+  it("guardado, «Convertir» crea la orden con Idempotency-Key y la reutiliza al reintentar", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.convertSourcingScenario)
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ purchaseOrderId: "44444444-4444-4444-a444-444444444444" });
+    renderSourcing(CONVERTER);
+
+    await fillWorkedExample(user);
+    await user.type(screen.getByLabelText("Nombre del escenario"), "Reloj importado");
+    await user.click(screen.getByRole("button", { name: "Guardar escenario" }));
+    const convert = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Convertir en orden de compra",
+    });
+    await waitFor(() => expect(convert.disabled).toBe(false));
+    await user.click(convert);
+
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Distribuidora Oriente (SUP-1)" });
+    await user.selectOptions(within(dialog).getByLabelText("Proveedor"), SUPPLIER_ID);
+    await user.type(within(dialog).getByLabelText("Código de la orden"), "OC-0100");
+    await user.click(within(dialog).getByRole("button", { name: "Crear orden de compra" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/reintentá desde acá/);
+    await user.click(within(dialog).getByRole("button", { name: "Crear orden de compra" }));
+
+    await waitFor(() => expect(api.convertSourcingScenario).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(api.convertSourcingScenario).mock.calls;
+    expect(first![0]).toEqual({
+      scenarioId: SCENARIO_ID,
+      supplierId: SUPPLIER_ID,
+      code: "OC-0100",
+    });
+    expect(second![1]).toBe(first![1]);
+    expect(await screen.findByText(/Orden de compra creada en borrador/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ver la orden" })).toBeTruthy();
+  });
+
+  it.each([
+    ["CONFLICT_SCENARIO_SUPPLIER_MISMATCH", /otro proveedor/],
+    ["CONFLICT_SCENARIO_ALREADY_CONVERTED", /ya se convirtió/],
+  ])("un %s al convertir se explica en español", async (code, expected) => {
+    const user = userEvent.setup();
+    vi.mocked(api.listSourcingScenarios).mockResolvedValue({
+      items: [savedScenario()],
+      nextCursor: null,
+    });
+    vi.mocked(api.convertSourcingScenario).mockRejectedValue(apiError(code, "Mensaje técnico."));
+    renderSourcing(CONVERTER);
+
+    await user.click(await screen.findByRole("button", { name: "Convertir en orden" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Distribuidora Oriente (SUP-1)" });
+    await user.selectOptions(within(dialog).getByLabelText("Proveedor"), SUPPLIER_ID);
+    await user.type(within(dialog).getByLabelText("Código de la orden"), "OC-0101");
+    await user.click(within(dialog).getByRole("button", { name: "Crear orden de compra" }));
+
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(expected);
+  });
+
+  it("un escenario con alternativas A y B pide elegir cuál convertir", async () => {
+    const user = userEvent.setup();
+    const base = savedScenario();
+    vi.mocked(api.listSourcingScenarios).mockResolvedValue({
+      items: [
+        savedScenario({
+          lines: [
+            { ...base.lines[0]!, variantLabel: "A" },
+            { ...base.lines[0]!, id: "77777777-7777-4777-a777-777777777778", variantLabel: "B" },
+          ],
+        }),
+      ],
+      nextCursor: null,
+    });
+    renderSourcing(CONVERTER);
+
+    await user.click(await screen.findByRole("button", { name: "Convertir en orden" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Crear orden de compra" }));
+    expect((await within(dialog).findByRole("alert")).textContent).toMatch(/Elegí qué alternativa/);
+    expect(api.convertSourcingScenario).not.toHaveBeenCalled();
+  });
+
+  it("la lista muestra la proyección guardada por el servidor y el escenario convertido no ofrece convertir", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.listSourcingScenarios).mockResolvedValue({
+      items: [
+        savedScenario({ convertedToPurchaseOrderId: "44444444-4444-4444-a444-444444444444" }),
+      ],
+      nextCursor: null,
+    });
+    renderSourcing(CONVERTER);
+
+    await user.click(await screen.findByRole("button", { name: "Reloj importado" }));
+    const table = await screen.findByRole("table", { name: /proyección guardada/ });
+    expect(within(table).getByText("Gs. 2.555.000")).toBeTruthy();
+    expect(within(table).getByText("19,7%")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Convertir en orden" })).toBeNull();
+    expect(screen.getByRole("link", { name: "en orden" })).toBeTruthy();
   });
 });

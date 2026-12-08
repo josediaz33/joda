@@ -51,7 +51,11 @@ export function isStalePurchasingError(cause: unknown): boolean {
  * `idempotent`: la acción lleva `Idempotency-Key` (contabilizar, convertir), así que reintentar con la
  * misma clave es seguro. Las demás no: ahí se pide revisar antes de repetir.
  */
-export function purchasingErrorMessage(cause: unknown, fallback: string, idempotent = false): string {
+export function purchasingErrorMessage(
+  cause: unknown,
+  fallback: string,
+  idempotent = false,
+): string {
   const code = appCodeOf(cause);
   if (code !== null && code in FIXED_MESSAGES) return FIXED_MESSAGES[code]!;
   const isBusinessCode =

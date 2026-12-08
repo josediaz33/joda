@@ -50,7 +50,10 @@ export function ActionDialog({
     event.preventDefault();
     if (submitting) return;
     setError("");
-    if (reasonLabel && (reason.trim() === "" || reasonSchema?.safeParse(reason).success === false)) {
+    if (
+      reasonLabel &&
+      (reason.trim() === "" || reasonSchema?.safeParse(reason).success === false)
+    ) {
       setReasonError("Escribí el motivo: queda en el historial de la orden.");
       reasonRef.current?.focus();
       return;

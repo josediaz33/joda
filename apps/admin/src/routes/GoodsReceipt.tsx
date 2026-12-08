@@ -236,8 +236,10 @@ function PostForm({
 
   const amounts = {
     fx: expenses.fx.trim() === "" ? "" : parseFxText(expenses.fx),
-    freight: expenses.freight.trim() === "" ? "0" : parseMinorText(expenses.freight, receipt.currency),
-    customs: expenses.customs.trim() === "" ? "0" : parseMinorText(expenses.customs, receipt.currency),
+    freight:
+      expenses.freight.trim() === "" ? "0" : parseMinorText(expenses.freight, receipt.currency),
+    customs:
+      expenses.customs.trim() === "" ? "0" : parseMinorText(expenses.customs, receipt.currency),
     other: expenses.other.trim() === "" ? "0" : parseMinorText(expenses.other, receipt.currency),
   };
   const manualMinor = Object.fromEntries(

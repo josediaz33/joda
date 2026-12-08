@@ -56,7 +56,12 @@ const ACTIONS: readonly PoAction[] = [
     permission: "market.purchase_order:write",
     needsReason: false,
   },
-  { to: "approved", label: "Aprobar", permission: "market.purchase_order:approve", needsReason: false },
+  {
+    to: "approved",
+    label: "Aprobar",
+    permission: "market.purchase_order:approve",
+    needsReason: false,
+  },
   {
     to: "draft",
     label: "Devolver a borrador",
@@ -129,7 +134,10 @@ export function moneyOrDash(minor: string, currency: PurchaseOrderDto["currency"
 }
 
 /** Un importe que escribió una persona en unidades mayores («140,50», «1.200») como unidades menores. */
-export function parseMinorText(text: string, currency: PurchaseOrderDto["currency"]): string | null {
+export function parseMinorText(
+  text: string,
+  currency: PurchaseOrderDto["currency"],
+): string | null {
   const trimmed = text.trim().replace(/\./g, "");
   if (trimmed === "") return null;
   if (currency === "PYG") return /^\d+$/.test(trimmed) ? String(BigInt(trimmed)) : null;
