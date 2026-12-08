@@ -2,10 +2,14 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { api } from "./api";
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("docs/api-conventions.md §1 · carga multipart de C09 (WP-E05)", () => {
-  it("manda campos antes del archivo por /media/products con la cookie de sesión", async () => {
+  it("manda campos antes del archivo por /media/products con la cookie de sesión y la cabecera CSRF", async () => {
+    vi.spyOn(document, "cookie", "get").mockReturnValue(`__Host-joda_csrf=${"t".repeat(43)}`);
     const fetchMock = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -36,7 +40,9 @@ describe("docs/api-conventions.md §1 · carga multipart de C09 (WP-E05)", () =>
       expect.objectContaining({ method: "POST", credentials: "include" }),
     );
     const init = fetchMock.mock.calls[0]![1] as RequestInit;
-    expect(init.headers).toBeUndefined();
+    // Sin content-type a mano: el navegador lo arma con el boundary del FormData.
+    expect(new Headers(init.headers).get("content-type")).toBeNull();
+    expect(new Headers(init.headers).get("x-csrf-token")).toBe("t".repeat(43));
     expect([...(init.body as FormData).keys()]).toEqual(["productId", "altText", "file"]);
   });
 });

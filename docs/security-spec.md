@@ -422,6 +422,13 @@ __Host-joda_a
 
 El prefijo `__Host-` impide que un subdominio comprometido sobrescriba la cookie.
 
+```
+__Host-joda_csrf
+  Secure · SameSite=Strict · Path=/ · sin Domain · legible por JavaScript (sin HttpOnly)
+```
+
+El token CSRF de doble envío (§5, WP-C26): 256 bits aleatorios que la API deja en toda respuesta a una petición que no lo trae. Toda petición que no sea `GET`/`HEAD`/`OPTIONS` —las mutaciones de tRPC, incluidos login y segundo factor, y la subida de medios— repite el valor en la cabecera `X-CSRF-Token`; la API compara ambos en tiempo constante y, si faltan o difieren, responde 403 `FORBIDDEN_CSRF` antes de resolver la sesión. Las mutaciones de tRPC se validan en `createContext` (`apps/api/src/trpc/context.ts`) y el resto de las rutas en un gancho de Fastify (`modules/auth/csrf.ts`). Decisiones: `docs/decisiones/WP-C26.md`.
+
 ### 4.2 Tokens
 
 - **Acceso:** 15 min, en memoria del servidor de sesión. Nunca en `localStorage`.

@@ -6,7 +6,7 @@ import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
-import { buildServer } from "../../index.js";
+import { buildTestServer } from "../../trpc/testCsrf.js";
 import { checkBruteForceGuard, recordFailedLoginAttempt } from "./bruteForceGuard.js";
 import type { AuthServiceDeps } from "./service.js";
 
@@ -104,7 +104,7 @@ describe("WP-C03 · sesión de personal (auth.session.login/refresh/logout)", ()
       clock,
       mfaEncryptionKey: Buffer.from("0".repeat(64), "hex"),
     };
-    app = buildServer(authDeps, SESSION_SECRET);
+    app = buildTestServer(authDeps, SESSION_SECRET);
   });
 
   afterEach(async () => {

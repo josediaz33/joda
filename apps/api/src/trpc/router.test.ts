@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildServer } from "../index.js";
+import { buildTestServer } from "./testCsrf.js";
 
 // No hay una RN-XXX que citar: WP-C01 es el esqueleto de transporte (tRPC
 // sobre Fastify, contexto de petición, mapeador de errores), no una regla de
@@ -10,7 +10,7 @@ import { buildServer } from "../index.js";
 // no solo que el router resuelve.
 describe("esqueleto de apps/api — tRPC montado sobre Fastify (docs/backlog.md WP-C01)", () => {
   it("un procedimiento de ejemplo responde tipado de punta a punta", async () => {
-    const app = buildServer();
+    const app = buildTestServer();
 
     // Una `query` de tRPC viaja por GET con el input codificado en el
     // query string (`input=<json>`), no en el body — %7B%7D es "{}".
@@ -28,7 +28,7 @@ describe("esqueleto de apps/api — tRPC montado sobre Fastify (docs/backlog.md 
   });
 
   it("un CHECK de PostgreSQL violado (23514) llega como error en español, 409, con requestId", async () => {
-    const app = buildServer();
+    const app = buildTestServer();
 
     const response = await app.inject({
       method: "POST",
@@ -49,7 +49,7 @@ describe("esqueleto de apps/api — tRPC montado sobre Fastify (docs/backlog.md 
   });
 
   it("un bug real (no un error de Postgres) nunca expone su mensaje original", async () => {
-    const app = buildServer();
+    const app = buildTestServer();
 
     const response = await app.inject({
       method: "POST",

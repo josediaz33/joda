@@ -24,6 +24,7 @@ import {
 import type { AuthServiceDeps } from "./modules/auth/service.js";
 import { registerMediaHttpRoutes } from "./modules/media/httpRoutes.js";
 import { buildMediaServer } from "./mediaServer.js";
+import { rejectNonTrpcWriteWithoutCsrf } from "./modules/auth/csrf.js";
 import { buildCreateContext } from "./trpc/context.js";
 import { createAppRouter, type AppRouter } from "./trpc/router.js";
 
@@ -52,6 +53,11 @@ export function buildServer(
   const app = Fastify({ logger: true });
 
   app.register(fastifyCookie, sessionCookieSecret ? { secret: sessionCookieSecret } : {});
+  // WP-C26: toda escritura fuera de /trpc exige el token CSRF (modules/auth/csrf.ts).
+  // En la raíz (alcanza a todas las rutas) y en `preParsing`: después de los
+  // `onRequest`, donde @fastify/cookie ya parseó `req.cookies`, y antes de
+  // leer el cuerpo.
+  app.addHook("preParsing", rejectNonTrpcWriteWithoutCsrf);
 
   app.get("/", async () => ({
     app: "@joda/api",

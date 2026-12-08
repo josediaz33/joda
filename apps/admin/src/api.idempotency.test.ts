@@ -1,8 +1,16 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "./api";
 
-afterEach(() => vi.unstubAllGlobals());
+// La API ya dejó la cookie CSRF (WP-C26): sin ella, la primera escritura haría antes una lectura para
+// pedirla. jsdom no acepta cookies `__Host-` desde http, así que se simula la lectura.
+beforeEach(() => {
+  vi.spyOn(document, "cookie", "get").mockReturnValue(`__Host-joda_csrf=${"t".repeat(43)}`);
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 // docs/api-conventions.md §5: una mutación irreversible acepta `Idempotency-Key`. La cabecera es de la
 // petición entera, así que la mutación con clave sale SOLA (sin batch) y las demás siguen agrupadas.

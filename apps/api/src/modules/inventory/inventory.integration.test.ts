@@ -11,7 +11,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
 import { requestWaitsForRowLock, waitForBlockedBackends } from "../../db/testLocks.js";
-import { buildServer } from "../../index.js";
+import { buildTestServer } from "../../trpc/testCsrf.js";
 import type { AuthServiceDeps } from "../auth/service.js";
 import { router } from "../../trpc/trpc.js";
 import * as catalogRepo from "../catalog/repository.js";
@@ -131,7 +131,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       clock: createManualClock(new Date("2099-01-01T12:00:00.000Z")),
       mfaEncryptionKey: MFA_ENCRYPTION_KEY,
     };
-    app = buildServer(authDeps, "0".repeat(32));
+    app = buildTestServer(authDeps, "0".repeat(32));
 
     const loginResponse = await app.inject({
       method: "POST",
@@ -2416,7 +2416,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       const pooled = new PrismaClient({
         datasourceUrl: jodaApiConnectionUrl(testDb.container, { connection_limit: "8" }),
       });
-      const pooledApp = buildServer({ ...authDeps, db: pooled }, "0".repeat(32));
+      const pooledApp = buildTestServer({ ...authDeps, db: pooled }, "0".repeat(32));
       try {
         const attempt = () =>
           pooledApp.inject({
@@ -2445,7 +2445,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       const pooled = new PrismaClient({
         datasourceUrl: jodaApiConnectionUrl(testDb.container, { connection_limit: "8" }),
       });
-      const pooledApp = buildServer({ ...authDeps, db: pooled }, "0".repeat(32));
+      const pooledApp = buildTestServer({ ...authDeps, db: pooled }, "0".repeat(32));
       try {
         const attempt = (openedLotId: string) =>
           pooledApp.inject({
@@ -2526,7 +2526,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       const pooled = new PrismaClient({
         datasourceUrl: jodaApiConnectionUrl(testDb.container, { connection_limit: "8" }),
       });
-      const pooledApp = buildServer({ ...authDeps, db: pooled }, "0".repeat(32));
+      const pooledApp = buildTestServer({ ...authDeps, db: pooled }, "0".repeat(32));
       try {
         for (let round = 0; round < 3; round++) {
           const bottle = await openedBottle();

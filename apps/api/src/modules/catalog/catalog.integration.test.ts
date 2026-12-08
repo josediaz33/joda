@@ -7,7 +7,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
 import { waitForBlockedBackends, withHeapPlansForApiRole } from "../../db/testLocks.js";
-import { buildServer } from "../../index.js";
+import { buildTestServer } from "../../trpc/testCsrf.js";
 import type { AuthServiceDeps } from "../auth/service.js";
 
 // Integración real contra Postgres (.claude/rules/testing.md: "nunca
@@ -189,7 +189,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
       clock: createManualClock(new Date("2026-01-01T12:00:00.000Z")),
       mfaEncryptionKey: MFA_ENCRYPTION_KEY,
     };
-    app = buildServer(authDeps, "0".repeat(32));
+    app = buildTestServer(authDeps, "0".repeat(32));
 
     const loginResponse = await app.inject({
       method: "POST",

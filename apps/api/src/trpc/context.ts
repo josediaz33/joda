@@ -1,7 +1,13 @@
 import type { StaffMfaStatus } from "@joda/domain";
 import type { CreateFastifyContextOptions } from "@trpc/server/adapters/fastify";
 import type { FastifyReply, FastifyRequest } from "fastify";
+import { toTRPCError } from "../middleware/errorMapper.js";
 import { readStaffSessionCookie } from "../modules/auth/cookie.js";
+import {
+  CSRF_REJECTED_ERROR,
+  isCsrfRequestValid,
+  issueCsrfCookieIfMissing,
+} from "../modules/auth/csrf.js";
 import { resolveRequestSession, type AuthServiceDeps } from "../modules/auth/service.js";
 
 // GLOSARIO.md "Audiencia (audience)" y el enum real de Postgres
@@ -73,6 +79,15 @@ export function buildCreateContext(deps: AuthServiceDeps | null) {
     req,
     res,
   }: Pick<CreateFastifyContextOptions, "req" | "res">): Promise<RequestContext> {
+    // WP-C26 (docs/security-spec.md §5): el token de doble envío se exige acá,
+    // antes de resolver la sesión y sin depender de `deps`, porque es el único
+    // paso por el que pasan TODAS las peticiones que escriben: las mutaciones
+    // de tRPC (incluidos login y segundo factor) y la subida de medios
+    // (modules/media/httpRoutes.ts arma su contexto con esta misma función).
+    // Primero se deja la cookie si falta, así el rechazo ya trae el token.
+    issueCsrfCookieIfMissing(req, res);
+    if (!isCsrfRequestValid(req)) throw toTRPCError(CSRF_REJECTED_ERROR);
+
     const base: RequestContext = {
       requestId: req.id,
       userId: null,
