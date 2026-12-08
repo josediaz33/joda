@@ -1982,6 +1982,113 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       expect(second.json().result.data).toEqual(first.json().result.data);
       expect(await releaseAudits(unitId)).toHaveLength(1);
     });
+
+    // WP-E08b: la cola de inspección que lee la pantalla del admin. El pedido anulado lo cubre
+    // apps/api/src/modules/sales/refund.integration.test.ts, con la venta y la anulación reales.
+    describe("WP-E08b · inventory.serial.returned: la cola global de unidades devueltas", () => {
+      async function listReturned(input: Record<string, unknown> = { limit: 100 }) {
+        return call<{ items: Array<Record<string, unknown>>; nextCursor: string | null }>(
+          "inventory.serial.returned",
+          input,
+        );
+      }
+
+      it("lista las unidades returned del tenant sin pedir serie, lote ni variante; solo las returned y sin claves de costo", async () => {
+        const { variantId, lotId, unitId, serial } = await returnedUnit();
+        const lotRow = await testDb.superuserClient.query(
+          "SELECT lot_code FROM app.inventory_lots WHERE id = $1",
+          [lotId],
+        );
+        const other = await createSerial(lotId, `${serial}-DISPONIBLE`);
+        const availableId = other.json().result.data.id as string;
+
+        const { items } = await listReturned();
+        const ids = items.map((item) => item.id);
+
+        expect(ids).toContain(unitId);
+        expect(ids).not.toContain(availableId);
+        expect(items.find((item) => item.id === unitId)).toEqual({
+          id: unitId,
+          serialNumber: serial,
+          variantId,
+          sku: expect.any(String),
+          productName: expect.any(String),
+          lotId,
+          lotCode: lotRow.rows[0].lot_code,
+          // Esta unidad llegó a `returned` por SQL directo: sin `return_in` no hay pedido que mostrar.
+          returnedOrderId: null,
+          returnedOrderCode: null,
+          returnedAt: null,
+        });
+      });
+
+      it("pagina con el cursor y rechaza un cursor ajeno y una clave de más (.strict())", async () => {
+        await returnedUnit();
+        await returnedUnit();
+
+        const first = await listReturned({ limit: 1 });
+        expect(first.items).toHaveLength(1);
+        expect(first.nextCursor).not.toBeNull();
+        const second = await listReturned({ limit: 1, cursor: first.nextCursor });
+        expect(second.items).toHaveLength(1);
+        expect(second.items[0]!.id).not.toBe(first.items[0]!.id);
+
+        const badCursor = await app.inject({
+          method: "GET",
+          url: `/trpc/inventory.serial.returned?input=${encodeURIComponent(JSON.stringify({ cursor: "no-es-un-cursor" }))}`,
+          headers: { cookie },
+        });
+        expect(badCursor.statusCode).toBe(400);
+        const extraKey = await app.inject({
+          method: "GET",
+          url: `/trpc/inventory.serial.returned?input=${encodeURIComponent(JSON.stringify({ status: "sold" }))}`,
+          headers: { cookie },
+        });
+        expect(extraKey.statusCode).toBe(400);
+      });
+
+      it("sin inventory.stock:adjust no se ve la cola: 403 para quien solo ve inventario, 404 para el vendedor y para quien no tiene nada", async () => {
+        await returnedUnit();
+        const appFor = (granted: string[]) => {
+          const instance = Fastify();
+          instance.register(fastifyTRPCPlugin, {
+            prefix: "/trpc",
+            trpcOptions: {
+              router: router({ inventory: createInventoryRouter(db, null) }),
+              createContext: ({ req, res }: CreateFastifyContextOptions) => ({
+                requestId: req.id,
+                userId: STAFF_OWNER_ID,
+                tenantId: TENANT_ID,
+                audience: "staff" as const,
+                sessionId: "00000000-0000-4000-8000-00000000e08b",
+                mfaStatus: "satisfied" as const,
+                grantedPermissions: new Set(granted),
+                req,
+                res,
+              }),
+            },
+          });
+          return instance;
+        };
+        const seller = appFor([
+          "catalog.product:read",
+          "sales.order:write",
+          "inventory.decant:plan",
+        ]);
+        const reader = appFor(["inventory.stock:read"]);
+        const nobody = appFor([]);
+        const url = `/trpc/inventory.serial.returned?input=${encodeURIComponent(JSON.stringify({}))}`;
+        try {
+          expect((await seller.inject({ method: "GET", url })).statusCode).toBe(404);
+          expect((await reader.inject({ method: "GET", url })).statusCode).toBe(403);
+          expect((await nobody.inject({ method: "GET", url })).statusCode).toBe(404);
+        } finally {
+          await seller.close();
+          await reader.close();
+          await nobody.close();
+        }
+      });
+    });
   });
 
   // -------------------------------------------------------------------

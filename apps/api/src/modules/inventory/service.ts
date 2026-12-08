@@ -7,6 +7,8 @@ import {
   type CreateSealedLotOutput,
   type CreateSerializedUnitInput,
   type ListSerializedUnitsInput,
+  type ListReturnedSerializedUnitsInput,
+  type ListReturnedSerializedUnitsOutput,
   type ListSerializedUnitsOutput,
   type LotHistory,
   type LotHistoryInput,
@@ -49,6 +51,7 @@ import * as reservationsRepo from "../reservations/repository.js";
 import {
   toAdminLot,
   toAdminMovement,
+  toAdminReturnedSerializedUnit,
   toAdminSerializedUnit,
   toStockAvailability,
 } from "./mappers.js";
@@ -854,6 +857,42 @@ export async function listSerializedUnits(
     const lastRow = page.at(-1);
     return {
       items: page.map(toAdminSerializedUnit),
+      nextCursor: hasMore && lastRow ? encodeCursor(lastRow.id) : null,
+    };
+  });
+}
+
+/**
+ * Cola de inspección (WP-E08b, caso borde 14, RN-SER-05): las unidades `returned` del tenant, con
+ * su lote y el pedido anulado que las devolvió. Solo lectura: liberar es `releaseSerializedUnit`.
+ */
+export async function listReturnedSerializedUnits(
+  db: PrismaClient,
+  ctx: RequestContext,
+  input: ListReturnedSerializedUnitsInput,
+): Promise<ListReturnedSerializedUnitsOutput> {
+  const session = requireStaffContext(ctx);
+  const limit = input.limit ?? DEFAULT_PAGE_SIZE;
+  let cursorId: string | undefined;
+  if (input.cursor !== undefined) {
+    const decoded = decodeCursor(input.cursor);
+    if (decoded === null) throw toTRPCError(INVALID_CURSOR_ERROR);
+    cursorId = decoded;
+  }
+
+  return withTenantTx(db, session, async (tx) => {
+    const rows = await repo.listReturnedSerializedUnits(tx, { cursorId, limit });
+    const hasMore = rows.length > limit;
+    const page = hasMore ? rows.slice(0, limit) : rows;
+    const origins = await repo.findReturnOriginsOfUnits(
+      tx,
+      session.tenantId,
+      page.map((row) => row.id),
+    );
+    const originByUnit = new Map(origins.map((origin) => [origin.serial_unit_id, origin]));
+    const lastRow = page.at(-1);
+    return {
+      items: page.map((row) => toAdminReturnedSerializedUnit(row, originByUnit.get(row.id))),
       nextCursor: hasMore && lastRow ? encodeCursor(lastRow.id) : null,
     };
   });
