@@ -7,7 +7,11 @@ import type { Client } from "pg";
 // `joda_api` (el rol con el que corre la API bajo prueba): un bloqueo del
 // superusuario de la prueba no es la petición que se espera ver detenida.
 
-const POLL_ATTEMPTS = 200;
+// Unos 4 s de sondeo (160 × 25 ms): a propósito MENOS que el `testTimeout` por defecto de
+// vitest (5 s), para que una espera que nunca llega falle con el mensaje de abajo y no con un
+// «Test timed out» que no dice qué faltó. Si se sube, hay que subir también el límite de las
+// pruebas que lo usan.
+const POLL_ATTEMPTS = 160;
 const POLL_INTERVAL_MS = 25;
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -23,7 +27,7 @@ export interface WaitForBlockedOptions {
  * Espera, mirando `pg_stat_activity`, a que haya `count` conexiones de
  * `joda_api` detenidas en un bloqueo (o la conexión `pid`, si se da). Sin esta
  * espera, comprobar «todavía no terminó» daría falso verde en una máquina lenta.
- * Si no ocurre en unos 5 s, falla.
+ * Si no ocurre en unos 4 s (antes del límite de 5 s de la prueba), falla con un mensaje claro.
  */
 export async function waitForBlockedBackends(
   client: Client,

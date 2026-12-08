@@ -15,7 +15,7 @@ Bajas de la revisión de WP-C13e (#129) que quedaron sin corregir: una prueba qu
 **Resolución (C13m, 2026-12-08, pruebas y documentación sin cambio de comportamiento).**
 
 - (a) El granel se siembra con 12 ml en vez de 12,5: quedan 1,8 ml, por debajo de los 2 ml del escenario, y la prueba sigue esperando el frasco abierto.
-- (b) Comentario «defensa sin prueba»: el trigger `app.init_lot_balance` (0018) crea la fila de `inventory_balances` al dar de alta el lote, y una prueba unitaria exigiría simular Prisma, que `.claude/rules/testing.md` prohíbe.
+- (b) Comentario «defensa sin prueba»: el trigger `app.init_lot_balance` (0009, función redefinida en 0018) crea la fila de `inventory_balances` al dar de alta el lote, y una prueba unitaria exigiría simular Prisma, que `.claude/rules/testing.md` prohíbe.
 - (c) y (d) `docs/wp/WP-C13j.md` reescrito: notas sin siglas y el «Verificable» suma el job de reservas vencidas, la prueba concurrente y el ajuste positivo sobre un lote `depleted` (a decidir por José).
 
-**PRs:** [rama chore/b3-liviano-pruebas-api](https://github.com/josediaz33/joda/pulls?q=head%3Achore%2Fb3-liviano-pruebas-api)
+**PRs:** [#145](https://github.com/josediaz33/joda/pull/145)

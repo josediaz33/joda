@@ -18,4 +18,4 @@ Observado en las corridas de C08g (2 de 5 corridas completas de `apps/api`, con 
 - No se partió: el caso es uno solo (la historia de transiciones que impide borrar) y partirlo duplicaría la preparación.
 - El resto del archivo sigue con los 5 s por defecto. Que el CI no la vuelva a mostrar en rojo por carga solo se comprueba con el tiempo: si reaparece, la causa ya no es el límite.
 
-**PRs:** [rama chore/b3-liviano-pruebas-api](https://github.com/josediaz33/joda/pulls?q=head%3Achore%2Fb3-liviano-pruebas-api)
+**PRs:** [#145](https://github.com/josediaz33/joda/pull/145)

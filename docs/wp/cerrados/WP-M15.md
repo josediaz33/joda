@@ -16,8 +16,8 @@ Hallazgo de las revisiones cruzadas de #94 y #98. `waitUntilABackendIsBlockedOnA
 
 - `apps/api/src/db/testLocks.ts` reúne los auxiliares: `waitForBlockedBackends` (cuenta solo backends de `joda_api`, o una conexión por `pid`), `withHeapPlansForApiRole` y `requestWaitsForRowLock` (lote o variante), que ya no duerme 500 ms fijos: espera por `pg_stat_activity`.
 - Se borraron las copias de `categoryTree`, `stockLocks`, `catalog`, `decant`, `inventory`, `market`, `receipts`, `reservations`, `sales`, `confirm`, `refund` y los dos bucles en línea de `sourcing` (que no fallaban si nunca había espera: ahora sí).
-- Un solo sondeo (200 intentos de 25 ms) reemplaza los cinco distintos (de 2 a 10 s).
+- Un solo sondeo (160 intentos de 25 ms, unos 4 s: menos que el límite de 5 s de vitest, para fallar con un mensaje claro) reemplaza los cinco distintos (de 2 a 10 s).
 - La prueba del `ORDER BY` con el heap forzado ya existe: `lockLotsOfVariant` pasó a `lockVariantsThenLots` en C18b, y `stockLocks.integration.test.ts` › «los lotes se toman por id ascendente aunque estén guardados al revés» corre con `withHeapPlansForApiRole`.
 - Los cuerpos de las pruebas no cambiaron: solo la llamada al auxiliar.
 
-**PRs:** [rama chore/b3-liviano-pruebas-api](https://github.com/josediaz33/joda/pulls?q=head%3Achore%2Fb3-liviano-pruebas-api)
+**PRs:** [#145](https://github.com/josediaz33/joda/pull/145)
