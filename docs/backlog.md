@@ -216,7 +216,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-M13](wp/WP-M13.md)            | Cabos documentales de la ronda 2 de la revisión cruzada… | B11f                     |
 | ☐      | [WP-M14](wp/WP-M14.md)            | Mensajes de validación de Zod en español en el admin     | E05, E05b                |
 | ☑      | [WP-M15](wp/cerrados/WP-M15.md)   | Extraer a un módulo común los auxiliares de las pruebas… | C08d, E05b               |
-| ☐      | [WP-M16](wp/WP-M16.md)            | Una prueba de market supera el tiempo límite de 5 s…     | M15                      |
+| ☑      | [WP-M16](wp/cerrados/WP-M16.md)   | Una prueba de market supera el tiempo límite de 5 s…     | M15                      |
 | ☐      | [WP-M17](wp/WP-M17.md)            | Probar el foco de las acciones del admin en un…          | E05b, C08e               |
 | ☑      | [WP-M18](wp/cerrados/WP-M18.md)   | Entorno local probable de punta a punta                  | C03, C04, C09, E04       |
 | ☐      | [WP-M19](wp/WP-M19.md)            | Que pnpm db:* lea .env.local                             | M18                      |

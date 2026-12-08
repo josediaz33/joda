@@ -269,6 +269,9 @@ describe("RF-MKT-01…03 · proveedores y órdenes de compra (RN-EST-01)", () =>
     ]);
   });
 
+  // WP-M16: cinco escrituras contra Postgres real y el primer arranque de Fastify con el
+  // router de market en este archivo. Bajo carga (otras suites y Docker compartido) superó
+  // los 5 s por defecto; el límite propio no relaja el del resto del archivo.
   it("RN-EST-01 · una orden que volvió de aprobación responde 409 y pide cancelarla al borrar", async () => {
     const supplier = await market.createSupplier(db, ctx, {
       code: "MKT-S-HISTORY",
@@ -315,7 +318,7 @@ describe("RF-MKT-01…03 · proveedores y órdenes de compra (RN-EST-01)", () =>
     } finally {
       await app.close();
     }
-  });
+  }, 20_000);
 
   it("docs/security-spec.md §3.1 · no confirma ni audita un DELETE que RLS ocultó", async () => {
     const supplier = await market.createSupplier(db, ctx, {
