@@ -550,7 +550,8 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
             (tx) =>
               tx.$executeRaw`UPDATE app.sourcing_scenarios SET converted_to_po_id = ${target}::uuid WHERE id = ${scenario.id}::uuid`,
           ),
-        ).rejects.toThrow();
+          // El rechazo es el de la guarda (check_violation, 23514), no otro error cualquiera.
+        ).rejects.toMatchObject({ code: "P2010", meta: { code: "23514" } });
       }
       expect(
         (await sourcing.getScenario(db, owner, scenario.id)).convertedToPurchaseOrderId,
@@ -816,6 +817,14 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
           payload: convertInput(scenario.id),
         });
         expect(onlyOrders.statusCode).toBe(403);
+        // También pide `market.supplier:read` siempre: solo con permisos de proveedores es 403.
+        granted = new Set(["market.supplier:read", "market.supplier:write"]);
+        const onlySuppliers = await app.inject({
+          method: "POST",
+          url: "/trpc/market.sourcing.convert",
+          payload: convertInput(scenario.id),
+        });
+        expect(onlySuppliers.statusCode).toBe(403);
         granted = new Set(["market.purchase_order:write"]);
         const orderOnlyCannotList = await app.inject({
           method: "GET",

@@ -75,10 +75,10 @@ export function createSourcingRouter(db: PrismaClient | null) {
       }),
     // Irreversible: acepta `Idempotency-Key` (docs/api-conventions.md §5). El servicio pide además
     // `market.purchase_order:write` y `:read`, porque la conversión crea una orden; por eso el gate
-    // cuenta también ese módulo: sin ningún permiso de `market.sourcing` ni de `market.purchase_order`
-    // es 404, con alguno de los dos y sin el exacto es 403 (api-conventions §9.2).
+    // cuenta también esos módulos (y `market.supplier`, porque pide `market.supplier:read` siempre):
+    // sin ningún permiso de los tres es 404, con alguno de los dos y sin el exacto es 403 (api-conventions §9.2).
     convert: staffProcedure
-      .meta({ ...WRITE, additionalPermissionModules: ["market.purchase_order"] })
+      .meta({ ...WRITE, additionalPermissionModules: ["market.purchase_order", "market.supplier"] })
       .input(convertSourcingScenarioInput)
       .output(convertSourcingScenarioOutput)
       .mutation(({ ctx, input }) =>
