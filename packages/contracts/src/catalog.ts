@@ -575,12 +575,17 @@ export const updateProductInput = z
   });
 export type UpdateProductInput = z.infer<typeof updateProductInput>;
 
+// WP-C08y · RN-CAT-07. Archivar exige `write` si el producto no está publicado, y
+// además `publish` si tiene `published_at` (sacarlo de la tienda es de quien publica).
+// El router pasa `canPublish` al servicio, que lo decide con una escritura condicional.
 export const archiveProductInput = z.object({ id: idSchema }).strict();
 export const byProductIdInput = z.object({ id: idSchema }).strict();
 
 // WP-C08e · RN-CAT-04. Pasar un borrador a activo tiene su procedimiento propio:
-// `status` no viaja por `update`. Exige `write`, y además `publish` si el producto
-// tiene `published_at`, porque activarlo lo muestra en la tienda.
+// `status` no viaja por `update`. Para un borrador exige `write`, y además `publish`
+// si tiene `published_at`, porque activarlo lo muestra en la tienda. Reactivar un
+// archivado (WP-C08q) va por el mismo procedimiento y pide solo `write`, aunque
+// conserve `published_at`: vuelve activo y sin publicar.
 export const activateProductInput = z.object({ id: idSchema }).strict();
 export type ActivateProductInput = z.infer<typeof activateProductInput>;
 

@@ -522,9 +522,8 @@ export async function activateProduct(
         after: { status: "active" },
         ...origin,
       });
-    } else if (await reactivate(tx, ctx, origin, input.id)) {
-      // Reactivado: ya quedó auditado.
-    } else {
+    } else if (!(await reactivate(tx, ctx, origin, input.id))) {
+      // Ni se activó ni se reactivó (la reactivación deja su propia entrada en la bitácora).
       const current = await repo.findProductRow(tx, { id: input.id });
       if (!current) throw toTRPCError(NOT_FOUND_ERROR);
       // Otro pedido lo reactivó y un tercero lo archivó de nuevo entre las dos escrituras.
