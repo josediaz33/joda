@@ -13,7 +13,8 @@ vi.mock("../api", () => ({
     current: vi.fn(),
     listSalesChannels: vi.fn(),
     listProducts: vi.fn(),
-    listSerials: vi.fn(),
+    listAvailableSerialUnits: vi.fn(),
+    searchSaleCustomers: vi.fn(),
     createSaleOrder: vi.fn(),
   },
 }));
@@ -24,7 +25,9 @@ Element.prototype.releasePointerCapture = () => {};
 Element.prototype.scrollIntoView = () => {};
 
 // WP-E08 · RN-VTA-01 (el servidor calcula el total: el pedido no manda precios), RN-VTA-04 (un reloj
-// serializado se vende eligiendo la unidad) y RF-VTA-01 (el pedido nace en borrador).
+// serializado se vende eligiendo la unidad) y RF-VTA-01 (el pedido nace en borrador). WP-E08c: el
+// cliente se busca por nombre o documento y el reloj se elige de una lista sin lote ni costo, también
+// para el vendedor (nada se pega a mano).
 
 const CHANNEL = "44444444-4444-4444-a444-444444444444";
 const PRODUCT = "11111111-1111-4111-a111-111111111111";
@@ -33,6 +36,7 @@ const WATCH_PRODUCT = "11111111-1111-4111-a111-111111111112";
 const WATCH_VARIANT = "22222222-2222-4222-a222-222222222223";
 const UNIT = "99999999-9999-4999-a999-999999999999";
 const ORDER_ID = "33333333-3333-4333-a333-333333333333";
+const CUSTOMER = "55555555-5555-4555-a555-555555555555";
 
 const SELLER = ["sales.order:read", "sales.order:write", "catalog.product:read"];
 
@@ -139,17 +143,53 @@ describe("RN-VTA-01 · el pedido no manda precios: el servidor calcula el total 
     expect(api.createSaleOrder).not.toHaveBeenCalled();
   });
 
-  it("un cliente que no es un identificador válido se rechaza antes de enviar", async () => {
+  it("WP-E08c · el cliente se busca por nombre y se elige de la lista: el pedido lleva su id", async () => {
+    vi.mocked(api.searchSaleCustomers).mockResolvedValue({
+      items: [{ id: CUSTOMER, fullName: "Ana Benítez", docType: "CI", docNumber: "1234567" }],
+    });
     const user = userEvent.setup();
     renderScreen(SELLER);
 
     await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), PRODUCT);
     await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), VARIANT);
-    await user.type(screen.getByLabelText("Cliente (opcional)"), "juan");
+    await user.type(screen.getByLabelText("Buscar cliente (opcional)"), "ana");
+    await user.click(
+      await screen.findByRole("button", { name: "Elegir a Ana Benítez · CI 1234567" }),
+    );
+    expect(screen.getByText("Ana Benítez · CI 1234567")).toBeTruthy();
+    expect(screen.queryByLabelText("Buscar cliente (opcional)")).toBeNull();
     await user.click(screen.getByRole("button", { name: "Crear pedido" }));
 
-    expect(await screen.findByText(/identificador válido \(UUID\)/)).toBeTruthy();
-    expect(api.createSaleOrder).not.toHaveBeenCalled();
+    await waitFor(() => expect(api.createSaleOrder).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.createSaleOrder).mock.calls[0]![0].customerId).toBe(CUSTOMER);
+    expect(api.searchSaleCustomers).toHaveBeenLastCalledWith({ query: "ana" });
+  });
+
+  it("WP-E08c · con menos de dos letras no busca, y «Cambiar el cliente» vuelve al buscador", async () => {
+    vi.mocked(api.searchSaleCustomers).mockResolvedValue({
+      items: [{ id: CUSTOMER, fullName: "Ana Benítez", docType: null, docNumber: null }],
+    });
+    const user = userEvent.setup();
+    renderScreen(SELLER);
+
+    const search = await screen.findByLabelText("Buscar cliente (opcional)");
+    await user.type(search, "a");
+    expect(await screen.findByText("Escribí al menos 2 caracteres.")).toBeTruthy();
+    expect(api.searchSaleCustomers).not.toHaveBeenCalled();
+
+    await user.type(search, "n");
+    await user.click(await screen.findByRole("button", { name: "Elegir a Ana Benítez" }));
+    await user.click(screen.getByRole("button", { name: "Cambiar el cliente" }));
+    expect((screen.getByLabelText("Buscar cliente (opcional)") as HTMLInputElement).value).toBe("");
+  });
+
+  it("WP-E08c · si ningún cliente coincide, lo dice", async () => {
+    vi.mocked(api.searchSaleCustomers).mockResolvedValue({ items: [] });
+    const user = userEvent.setup();
+    renderScreen(SELLER);
+
+    await user.type(await screen.findByLabelText("Buscar cliente (opcional)"), "zzz");
+    expect(await screen.findByText("Ningún cliente coincide.")).toBeTruthy();
   });
 
   it("muestra el mensaje de la API cuando rechaza el pedido y deja crear de nuevo", async () => {
@@ -174,48 +214,48 @@ describe("RN-VTA-01 · el pedido no manda precios: el servidor calcula el total 
   });
 });
 
-describe("RN-VTA-04 · un reloj serializado se vende eligiendo la unidad (WP-E08)", () => {
-  it("quien puede leer el inventario elige la unidad de una lista de las disponibles", async () => {
-    vi.mocked(api.listSerials).mockResolvedValue({
-      items: [{ id: UNIT, serialNumber: "F91W-001" }],
+describe("RN-VTA-04 · un reloj serializado se vende eligiendo la unidad (WP-E08, WP-E08c)", () => {
+  it("el vendedor, sin permiso de inventario, elige la unidad de la lista de las vendibles", async () => {
+    vi.mocked(api.listAvailableSerialUnits).mockResolvedValue({
+      items: [{ id: UNIT, serialNumber: "F91W-001", warrantyUntil: "2027-12-31" }],
       nextCursor: null,
-    } as Awaited<ReturnType<typeof api.listSerials>>);
-    const user = userEvent.setup();
-    renderScreen([...SELLER, "inventory.stock:read"]);
-
-    await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), WATCH_PRODUCT);
-    await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), WATCH_VARIANT);
-    await user.selectOptions(
-      await screen.findByLabelText("Unidad serializada de la línea 1"),
-      UNIT,
-    );
-    await user.click(screen.getByRole("button", { name: "Crear pedido" }));
-
-    await waitFor(() => expect(api.createSaleOrder).toHaveBeenCalledTimes(1));
-    expect(vi.mocked(api.createSaleOrder).mock.calls[0]![0].lines).toEqual([
-      { variantId: WATCH_VARIANT, qty: "1", serialUnitId: UNIT },
-    ]);
-    expect(api.listSerials).toHaveBeenCalledWith({
-      variantId: WATCH_VARIANT,
-      status: "available",
-      limit: 100,
     });
-  });
-
-  it("el vendedor, que no lista unidades, pega el identificador y no se consulta el inventario", async () => {
     const user = userEvent.setup();
     renderScreen(SELLER);
 
     await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), WATCH_PRODUCT);
     await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), WATCH_VARIANT);
     const field = await screen.findByLabelText("Unidad serializada de la línea 1");
-    expect(field.tagName).toBe("INPUT");
+    expect(field.tagName).toBe("SELECT");
+    expect(
+      await screen.findByRole("option", { name: /^F91W-001 · garantía hasta el/ }),
+    ).toBeTruthy();
+    await user.selectOptions(field, UNIT);
     await user.click(screen.getByRole("button", { name: "Crear pedido" }));
 
-    expect((await screen.findByText(/Pegá el identificador de la unidad/)).textContent).toContain(
-      "tu rol no puede listar las unidades",
+    await waitFor(() => expect(api.createSaleOrder).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.createSaleOrder).mock.calls[0]![0].lines).toEqual([
+      { variantId: WATCH_VARIANT, qty: "1", serialUnitId: UNIT },
+    ]);
+    expect(api.listAvailableSerialUnits).toHaveBeenCalledWith({
+      variantId: WATCH_VARIANT,
+      limit: 200,
+    });
+  });
+
+  it("sin unidad elegida no envía y lo marca en la línea; sin unidades disponibles, lo dice", async () => {
+    vi.mocked(api.listAvailableSerialUnits).mockResolvedValue({ items: [], nextCursor: null });
+    const user = userEvent.setup();
+    renderScreen(SELLER);
+
+    await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), WATCH_PRODUCT);
+    await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), WATCH_VARIANT);
+    expect(await screen.findByRole("option", { name: "No hay unidades disponibles" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Crear pedido" }));
+
+    expect((await screen.findByText("Elegí la unidad que se vende.")).getAttribute("role")).toBe(
+      "alert",
     );
-    expect(api.listSerials).not.toHaveBeenCalled();
     expect(api.createSaleOrder).not.toHaveBeenCalled();
   });
 });

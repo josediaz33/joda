@@ -1,4 +1,7 @@
+import { SAMPLE_CUSTOMER } from "../../scripts/dev/lib/sampleData.mjs";
 import { apiAs } from "./api";
+
+type Api = Awaited<ReturnType<typeof apiAs>>;
 
 /** Marca de los pedidos que arma el humo de ventas: `drainSmokeSales` los reconoce por ella. */
 export const SMOKE_NOTE = "Humo e2e: venta de prueba";
@@ -8,7 +11,7 @@ interface SaleOrderPage {
   nextCursor: string | null;
 }
 
-async function listByStatus(owner: Awaited<ReturnType<typeof apiAs>>, status: string) {
+async function listByStatus(owner: Api, status: string) {
   const items: SaleOrderPage["items"] = [];
   let cursor: string | undefined;
   do {
@@ -45,4 +48,95 @@ export async function drainSmokeSales(): Promise<number> {
     touched++;
   }
   return touched;
+}
+
+/**
+ * Marca del pedido de las señas (WP-E08c). Distinta de `SMOKE_NOTE` a propósito: `drainSmokeSales`
+ * no lo toca, porque un pedido con una seña aplicada no se cancela ni se anula (RN-SEN, WP-C21b).
+ */
+export const DEPOSIT_SMOKE_NOTE = "Humo e2e: pedido de las señas (queda esperando el pago)";
+
+/** El frasco de la muestra que lleva el pedido de las señas: ningún otro humo lo usa. */
+const DEPOSIT_PRODUCT_NAME = "Baccarat Rouge 540 — Maison Francis Kurkdjian";
+const DEPOSIT_VARIANT_SKU = "BR540-70";
+
+/** El id del cliente de muestra (scripts/dev/lib/sampleData.mjs), buscándolo como lo haría la pantalla. */
+export async function sampleCustomerId(client?: Api): Promise<string> {
+  const api = client ?? (await apiAs("owner"));
+  const { items }: { items: Array<{ id: string; docNumber: string | null }> } = await api.query(
+    "sales.customer.search",
+    { query: SAMPLE_CUSTOMER.docNumber },
+  );
+  const found = items.find((customer) => customer.docNumber === SAMPLE_CUSTOMER.docNumber);
+  if (!found) throw new Error("Falta el cliente de muestra: corré pnpm dev:setup.");
+  return found.id;
+}
+
+async function findVariantId(owner: Api, productName: string, sku: string): Promise<string> {
+  let cursor: string | undefined;
+  do {
+    const page: {
+      items: Array<{ name: string; variants: Array<{ id: string; sku: string }> }>;
+      nextCursor: string | null;
+    } = await owner.query("catalog.product.list", { limit: 100, ...(cursor ? { cursor } : {}) });
+    const variant = page.items
+      .find((product) => product.name === productName)
+      ?.variants.find((item) => item.sku === sku);
+    if (variant) return variant.id;
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  throw new Error(`Falta la variante ${sku} de la muestra: corré pnpm dev:setup.`);
+}
+
+/**
+ * El pedido del cliente de muestra sobre el que el humo registra, aplica y devuelve una seña.
+ * Aplicar exige un pedido esperando el pago, y un pedido con una seña aplicada ya no se cancela ni
+ * se anula: por eso es UNO solo y se reutiliza entre corridas (cada corrida le aplica Gs. 1.000 de
+ * un total de Gs. 2.450.000). Su reserva vence a las 24 horas y el frasco vuelve al disponible; el
+ * pedido queda esperando el pago. Si no existe, se arma por la API (la pantalla de pedido nuevo la
+ * cubre el humo del vendedor).
+ */
+export async function ensureDepositSmokeOrder(): Promise<{ orderId: string; customerId: string }> {
+  const owner = await apiAs("owner");
+  const customerId = await sampleCustomerId(owner);
+  let cursor: string | undefined;
+  do {
+    const page: SaleOrderPage = await owner.query("sales.order.list", {
+      limit: 100,
+      customerId,
+      status: "awaiting_payment",
+      ...(cursor ? { cursor } : {}),
+    });
+    const existing = page.items.find((order) => order.notes === DEPOSIT_SMOKE_NOTE);
+    if (existing) return { orderId: existing.id, customerId };
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+
+  const variantId = await findVariantId(owner, DEPOSIT_PRODUCT_NAME, DEPOSIT_VARIANT_SKU);
+  const channels: { items: Array<{ id: string; code: string }> } = await owner.query(
+    "sales.channel.list",
+    undefined,
+  );
+  const channel = channels.items.find((item) => item.code === "presencial");
+  if (!channel) throw new Error("Falta el canal presencial: corré pnpm dev:setup.");
+  const created: { id: string } = await owner.mutation("sales.order.create", {
+    channelId: channel.id,
+    customerId,
+    notes: DEPOSIT_SMOKE_NOTE,
+    lines: [{ variantId, qty: "1" }],
+  });
+  await owner.mutation("sales.order.transition", { id: created.id, toStatus: "awaiting_payment" });
+  return { orderId: created.id, customerId };
+}
+
+/** El id de la seña del cliente que lleva estas notas (las del humo son únicas por corrida). */
+export async function depositIdByNotes(customerId: string, notes: string): Promise<string> {
+  const owner = await apiAs("owner");
+  const page: { items: Array<{ id: string; notes: string | null }> } = await owner.query(
+    "sales.deposit.list",
+    { customerId, limit: 100 },
+  );
+  const found = page.items.find((deposit) => deposit.notes === notes);
+  if (!found) throw new Error(`No aparece la seña «${notes}».`);
+  return found.id;
 }

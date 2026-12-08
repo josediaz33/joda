@@ -12,7 +12,7 @@ vi.mock("../api", () => ({
   api: {
     current: vi.fn(),
     listUndeliveredSales: vi.fn(),
-    saleOrderById: vi.fn(),
+    listSaleOrders: vi.fn(),
     planDecantOrder: vi.fn(),
   },
 }));
@@ -23,8 +23,9 @@ Element.prototype.releasePointerCapture = () => {};
 Element.prototype.scrollIntoView = () => {};
 
 // WP-E08, WP-C13i · RN-EST-03 y RN-FRA-03: una venta cobrada cuyo decant quedó sin orden activa se
-// replanifica o se reembolsa. La API no trae cliente ni importes; se unen desde el pedido solo con
-// `sales.order:read` (el depósito no la tiene). docs/security-spec.md §2.1.
+// replanifica o se reembolsa. La API no trae cliente ni importes; se unen desde los pedidos solo con
+// `sales.order:read` (el depósito no la tiene), en una sola consulta por ids (WP-E08c).
+// docs/security-spec.md §2.1.
 
 const SALE = "33333333-3333-4333-a333-333333333333";
 const LINE = "77777777-7777-4777-a777-777777777777";
@@ -72,12 +73,18 @@ function renderScreen(permissions: readonly string[]) {
 
 beforeEach(() => {
   vi.mocked(api.listUndeliveredSales).mockResolvedValue({ lines: [ROW] });
-  vi.mocked(api.saleOrderById).mockResolvedValue({
-    id: SALE,
-    customerId: "55555555-5555-4555-a555-555555555555",
-    totalPyg: "190000",
-    confirmedAt: "2026-12-01T15:00:00.000Z",
-  } as SaleOrderDto);
+  vi.mocked(api.listSaleOrders).mockResolvedValue({
+    items: [
+      {
+        id: SALE,
+        customerId: "55555555-5555-4555-a555-555555555555",
+        customerName: "Ana Benítez",
+        totalPyg: "190000",
+        confirmedAt: "2026-12-01T15:00:00.000Z",
+      } as SaleOrderDto,
+    ],
+    nextCursor: null,
+  });
 });
 
 afterEach(() => {
@@ -95,7 +102,7 @@ describe("RN-FRA-03 · el depósito ve la venta cobrada sin entrega pero no el c
     expect(within(table).getByText("2 unidades")).toBeTruthy();
     expect(within(table).queryByRole("columnheader", { name: "Cliente" })).toBeNull();
     expect(within(table).queryByRole("columnheader", { name: "Total" })).toBeNull();
-    expect(api.saleOrderById).not.toHaveBeenCalled();
+    expect(api.listSaleOrders).not.toHaveBeenCalled();
     expect(within(table).queryByRole("link", { name: "VTA-0007" })).toBeNull();
   });
 
@@ -118,9 +125,30 @@ describe("RN-FRA-03 · quien lee pedidos ve el cliente, el cobro y el total (WP-
 
     const table = await screen.findByRole("table", { name: "Ventas cobradas sin entrega" });
     expect(await within(table).findByText("Gs. 190.000")).toBeTruthy();
-    expect(within(table).getByText("Con cliente")).toBeTruthy();
+    expect(within(table).getByText("Ana Benítez")).toBeTruthy();
     expect(within(table).getByText("01/12/2026")).toBeTruthy();
     expect(within(table).getByRole("link", { name: "VTA-0007" })).toBeTruthy();
+  });
+
+  it("WP-E08c · trae los pedidos de todas las filas en UNA consulta por ids, no uno por venta", async () => {
+    const otherSale = "33333333-3333-4333-a333-333333333334";
+    vi.mocked(api.listUndeliveredSales).mockResolvedValue({
+      lines: [
+        ROW,
+        { ...ROW, saleOrderLineId: "77777777-7777-4777-a777-777777777778" },
+        {
+          ...ROW,
+          saleOrderId: otherSale,
+          saleCode: "VTA-0008",
+          saleOrderLineId: "77777777-7777-4777-a777-777777777779",
+        },
+      ],
+    });
+    renderScreen(OWNER);
+
+    expect(await screen.findAllByText("Ana Benítez")).toHaveLength(2);
+    expect(api.listSaleOrders).toHaveBeenCalledTimes(1);
+    expect(api.listSaleOrders).toHaveBeenCalledWith({ ids: [SALE, otherSale], limit: 2 });
   });
 
   it("el dueño va a reembolsar desde el pedido", async () => {

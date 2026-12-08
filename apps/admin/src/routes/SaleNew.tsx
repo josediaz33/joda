@@ -1,12 +1,17 @@
 import { useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createSaleOrderInput, type AdminProduct, type AdminVariant } from "@joda/contracts";
+import {
+  createSaleOrderInput,
+  type AdminProduct,
+  type AdminVariant,
+  type SaleCustomerOptionDto,
+} from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
+import { CustomerPicker } from "../components/sales/CustomerPicker";
 import { saleErrorMessage, saleReadErrorMessage } from "../components/sales/salesErrors";
-import { parsePygText, pygOrDash } from "../components/sales/salesView";
-import { useSession } from "../session";
+import { calendarDateOrDash, parsePygText, pygOrDash } from "../components/sales/salesView";
 
 const inputClass =
   "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
@@ -25,8 +30,6 @@ interface LineErrors {
   serial?: string;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function newLine(key: number): LineDraft {
   return { key, productId: "", variantId: "", qty: "1", serialUnitId: "" };
 }
@@ -35,19 +38,18 @@ function newLine(key: number): LineDraft {
 // la variante en el servidor, y el total lo calcula él (RN-VTA-01). Lo que se elige acá es qué se vende,
 // cuántas unidades y, para un reloj, cuál unidad. Exige `sales.order:write`; el catálogo que se ofrece
 // exige `catalog.product:read`. Los envíos se validan con `createSaleOrderInput` de `packages/contracts`.
+// WP-E08c: el cliente se elige con un buscador y el reloj de la lista de unidades vendibles
+// (`sales.serial.available`, con el mismo `sales.order:write`: sin lote ni costo). Nada se pega a mano.
 export default function SaleNew() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const session = useSession();
-  const canListSerials = session.data?.permissions.includes("inventory.stock:read") ?? false;
   const nextKey = useRef(1);
   const [channelId, setChannelId] = useState("");
-  const [customerId, setCustomerId] = useState("");
+  const [customer, setCustomer] = useState<SaleCustomerOptionDto | null>(null);
   const [discountText, setDiscountText] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<LineDraft[]>([newLine(0)]);
   const [channelError, setChannelError] = useState("");
-  const [customerError, setCustomerError] = useState("");
   const [discountError, setDiscountError] = useState("");
   const [lineErrors, setLineErrors] = useState<Record<number, LineErrors>>({});
   const [error, setError] = useState("");
@@ -91,10 +93,6 @@ export default function SaleNew() {
     let firstProblem = false;
 
     const nextChannelError = effectiveChannelId ? "" : "Elegí el canal de venta.";
-    const nextCustomerError =
-      customerId.trim() === "" || UUID.test(customerId.trim())
-        ? ""
-        : "El cliente tiene que ser un identificador válido (UUID) o quedar vacío.";
     const nextDiscountError =
       discountText.trim() !== "" && discount === null
         ? "El descuento son guaraníes: solo dígitos."
@@ -108,10 +106,8 @@ export default function SaleNew() {
       } else if (variant?.isSerialized && line.qty.trim() !== "1") {
         problems.qty = "Un reloj serializado se vende de a una unidad.";
       }
-      if (variant?.isSerialized && !UUID.test(line.serialUnitId.trim())) {
-        problems.serial = canListSerials
-          ? "Elegí la unidad que se vende."
-          : "Pegá el identificador de la unidad (UUID): tu rol no puede listar las unidades.";
+      if (variant?.isSerialized && line.serialUnitId === "") {
+        problems.serial = "Elegí la unidad que se vende.";
       }
       if (problems.variant || problems.qty || problems.serial) {
         found[line.key] = problems;
@@ -119,20 +115,19 @@ export default function SaleNew() {
       }
     }
     setChannelError(nextChannelError);
-    setCustomerError(nextCustomerError);
     setDiscountError(nextDiscountError);
     setLineErrors(found);
-    if (nextChannelError || nextCustomerError || nextDiscountError || firstProblem) return;
+    if (nextChannelError || nextDiscountError || firstProblem) return;
 
     const parsed = createSaleOrderInput.safeParse({
       channelId: effectiveChannelId,
-      customerId: customerId.trim() === "" ? null : customerId.trim(),
+      customerId: customer?.id ?? null,
       ...(discount !== null && discount !== "0" ? { discountPyg: discount } : {}),
       notes: notes.trim() === "" ? null : notes,
       lines: lines.map((line) => ({
         variantId: line.variantId,
         qty: line.qty.trim(),
-        ...(line.serialUnitId.trim() === "" ? {} : { serialUnitId: line.serialUnitId.trim() }),
+        ...(line.serialUnitId === "" ? {} : { serialUnitId: line.serialUnitId }),
       })),
     });
     if (!parsed.success) {
@@ -211,35 +206,7 @@ export default function SaleNew() {
                 </p>
               )}
             </div>
-            <div>
-              <label htmlFor="sale-customer" className="mb-1 block font-semibold">
-                Cliente (opcional)
-              </label>
-              <input
-                id="sale-customer"
-                type="text"
-                autoComplete="off"
-                className={inputClass}
-                value={customerId}
-                aria-invalid={customerError ? true : undefined}
-                aria-describedby={
-                  customerError ? "sale-customer-hint sale-customer-error" : "sale-customer-hint"
-                }
-                onChange={(event) => {
-                  setCustomerId(event.target.value);
-                  setCustomerError("");
-                }}
-              />
-              <p id="sale-customer-hint" className="mt-1 text-sm text-text-secondary">
-                Una venta de mostrador puede ir sin cliente; las señas lo exigen. Todavía no hay
-                buscador de clientes: se pega su identificador.
-              </p>
-              {customerError && (
-                <p id="sale-customer-error" role="alert" className="mt-1 text-sm text-error">
-                  {customerError}
-                </p>
-              )}
-            </div>
+            <CustomerPicker selected={customer} onSelect={setCustomer} />
           </div>
 
           <fieldset className="space-y-4">
@@ -252,7 +219,6 @@ export default function SaleNew() {
                 catalog={catalog}
                 variants={variantsOf(line.productId)}
                 errors={lineErrors[line.key] ?? {}}
-                canListSerials={canListSerials}
                 canRemove={lines.length > 1}
                 onChange={(patch) => patchLine(line.key, patch)}
                 onRemove={() =>
@@ -346,7 +312,6 @@ function SaleLineEditor({
   catalog,
   variants,
   errors,
-  canListSerials,
   canRemove,
   onChange,
   onRemove,
@@ -356,7 +321,6 @@ function SaleLineEditor({
   catalog: readonly AdminProduct[];
   variants: readonly AdminVariant[];
   errors: LineErrors;
-  canListSerials: boolean;
   canRemove: boolean;
   onChange: (patch: Partial<LineDraft>) => void;
   onRemove: () => void;
@@ -365,8 +329,8 @@ function SaleLineEditor({
   const variant = variants.find((item) => item.id === line.variantId);
   const serials = useQuery({
     queryKey: ["sale-new-serials", line.variantId],
-    queryFn: () => api.listSerials({ variantId: line.variantId, status: "available", limit: 100 }),
-    enabled: Boolean(variant?.isSerialized) && canListSerials,
+    queryFn: () => api.listAvailableSerialUnits({ variantId: line.variantId, limit: 200 }),
+    enabled: Boolean(variant?.isSerialized),
     retry: false,
   });
   const prefix = `sale-line-${line.key}`;
@@ -447,35 +411,33 @@ function SaleLineEditor({
             <label htmlFor={`${prefix}-serial`} className="mb-1 block">
               Unidad serializada de la línea {number}
             </label>
-            {canListSerials ? (
-              <select
-                id={`${prefix}-serial`}
-                className={inputClass}
-                value={line.serialUnitId}
-                aria-invalid={errors.serial ? true : undefined}
-                aria-describedby={errors.serial ? `${prefix}-serial-error` : undefined}
-                onChange={(event) => onChange({ serialUnitId: event.target.value })}
-              >
-                <option value="">
-                  {serials.isPending ? "Cargando unidades…" : "Elegí una unidad disponible"}
+            <select
+              id={`${prefix}-serial`}
+              className={inputClass}
+              value={line.serialUnitId}
+              aria-invalid={errors.serial ? true : undefined}
+              aria-describedby={errors.serial ? `${prefix}-serial-error` : undefined}
+              onChange={(event) => onChange({ serialUnitId: event.target.value })}
+            >
+              <option value="">
+                {serials.isPending
+                  ? "Cargando unidades…"
+                  : serials.data?.items.length === 0
+                    ? "No hay unidades disponibles"
+                    : "Elegí una unidad disponible"}
+              </option>
+              {serials.data?.items.map((unit) => (
+                <option key={unit.id} value={unit.id}>
+                  {unit.warrantyUntil
+                    ? `${unit.serialNumber} · garantía hasta el ${calendarDateOrDash(unit.warrantyUntil)}`
+                    : unit.serialNumber}
                 </option>
-                {serials.data?.items.map((unit) => (
-                  <option key={unit.id} value={unit.id}>
-                    {unit.serialNumber}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <input
-                id={`${prefix}-serial`}
-                type="text"
-                autoComplete="off"
-                className={inputClass}
-                value={line.serialUnitId}
-                aria-invalid={errors.serial ? true : undefined}
-                aria-describedby={errors.serial ? `${prefix}-serial-error` : undefined}
-                onChange={(event) => onChange({ serialUnitId: event.target.value })}
-              />
+              ))}
+            </select>
+            {serials.isError && (
+              <p role="alert" className="mt-1 text-sm text-error">
+                {saleReadErrorMessage(serials.error, "las unidades disponibles")}
+              </p>
             )}
             {errors.serial && (
               <p id={`${prefix}-serial-error`} role="alert" className="mt-1 text-sm text-error">

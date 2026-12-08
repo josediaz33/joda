@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MAX_PAGE_SIZE } from "@joda/contracts";
 import type { AdminUndeliveredDecantSale } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { formatQuantity } from "@joda/ui/format/quantity";
@@ -18,11 +19,12 @@ function qtyText(line: AdminUndeliveredDecantSale): string {
   }
 }
 
-// RN-EST-03, RN-FRA-03, WP-C13i y WP-E08. Las ventas COBRADAS cuya línea de decant quedó sin orden activa
+// RN-EST-03, RN-FRA-03, WP-C13i, WP-E08 y WP-E08c. Las ventas COBRADAS cuya línea de decant quedó sin orden activa
 // (se canceló y no se replanificó): lo que hay que atender. Cada una se replanifica
 // (`inventory.decant:plan`) o se reembolsa (`sales.order:refund` más tres permisos de lectura). La API no
-// trae cliente, fecha de cobro ni importes: se unen desde el pedido SOLO si quien mira tiene
-// `sales.order:read` (el depósito no lo tiene y ve la fila igual). Nada de costos.
+// trae cliente, fecha de cobro ni importes: se unen desde los pedidos SOLO si quien mira tiene
+// `sales.order:read` (el depósito no lo tiene y ve la fila igual), en UNA consulta por ids
+// (`sales.order.list`, WP-E08c), no una por venta. Nada de costos.
 export default function SalesUndelivered() {
   const queryClient = useQueryClient();
   const session = useSession();
@@ -39,17 +41,18 @@ export default function SalesUndelivered() {
     retry: false,
   });
   const lines = undelivered.data?.lines ?? [];
-  const saleIds = canReadOrders ? [...new Set(lines.map((line) => line.saleOrderId))] : [];
-  const orders = useQueries({
-    queries: saleIds.map((saleId) => ({
-      queryKey: ["sale-order", saleId],
-      queryFn: () => api.saleOrderById(saleId),
-      retry: false,
-    })),
+  // Una página de la API admite hasta MAX_PAGE_SIZE ids: más ventas sin entrega que eso no se
+  // esperan (es una cola de excepciones); las que sobren se ven sin cliente ni importes.
+  const saleIds = canReadOrders
+    ? [...new Set(lines.map((line) => line.saleOrderId))].slice(0, MAX_PAGE_SIZE)
+    : [];
+  const orders = useQuery({
+    queryKey: ["sale-orders", "by-ids", saleIds],
+    queryFn: () => api.listSaleOrders({ ids: saleIds, limit: saleIds.length }),
+    enabled: saleIds.length > 0,
+    retry: false,
   });
-  const orderById = new Map(
-    orders.flatMap((query) => (query.data ? [[query.data.id, query.data] as const] : [])),
-  );
+  const orderById = new Map((orders.data?.items ?? []).map((order) => [order.id, order] as const));
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
@@ -155,7 +158,7 @@ export default function SalesUndelivered() {
                       {canReadOrders && (
                         <>
                           <td className="py-2 pr-4">
-                            {order ? (order.customerId ? "Con cliente" : "Mostrador") : "—"}
+                            {order ? (order.customerName ?? "Mostrador") : "—"}
                           </td>
                           <td className="py-2 pr-4">
                             {order ? dateOrDash(order.confirmedAt) : "—"}

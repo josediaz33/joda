@@ -7,6 +7,8 @@ import {
   customerDepositSchema,
   listCustomerDepositsInput,
   listCustomerDepositsOutput,
+  listAvailableSerialUnitsInput,
+  listAvailableSerialUnitsOutput,
   listSaleOrdersInput,
   listSaleOrdersOutput,
   listSalesChannelsOutput,
@@ -15,6 +17,8 @@ import {
   removeSaleOrderOutput,
   saleOrderByIdInput,
   saleOrderSchema,
+  searchSaleCustomersInput,
+  searchSaleCustomersOutput,
   transitionSaleOrderInput,
   unlinkCustomerDepositInput,
 } from "@joda/contracts";
@@ -24,6 +28,7 @@ import { buildIdempotencyRequest } from "../../middleware/idempotency.js";
 import { router, staffProcedure } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
 import * as depositService from "./depositService.js";
+import * as pickerService from "./pickerService.js";
 import * as service from "./service.js";
 
 function requireDb(db: PrismaClient | null): PrismaClient {
@@ -81,6 +86,25 @@ export function createSalesRouter(db: PrismaClient | null, deps: service.SalesSe
         .meta(READ)
         .output(listSalesChannelsOutput)
         .query(({ ctx }) => service.listChannels(requireDb(db), staff(ctx))),
+    }),
+    // Lo que elige quien arma el pedido (WP-E08c): el cliente por buscador y el reloj de una lista.
+    // El permiso es el de crear el pedido, no `inventory.stock:read`: el vendedor no lo tiene, y por
+    // eso la respuesta es un esquema propio, sin lote ni costo. Sin el permiso, 404 (no 403).
+    customer: router({
+      search: staffProcedure
+        .meta(WRITE)
+        .input(searchSaleCustomersInput)
+        .output(searchSaleCustomersOutput)
+        .query(({ ctx, input }) => pickerService.searchCustomers(requireDb(db), staff(ctx), input)),
+    }),
+    serial: router({
+      available: staffProcedure
+        .meta(WRITE)
+        .input(listAvailableSerialUnitsInput)
+        .output(listAvailableSerialUnitsOutput)
+        .query(({ ctx, input }) =>
+          pickerService.listAvailableSerialUnits(requireDb(db), staff(ctx), input),
+        ),
     }),
     order: router({
       list: staffProcedure

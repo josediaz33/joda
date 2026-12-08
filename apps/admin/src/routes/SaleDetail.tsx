@@ -175,6 +175,7 @@ export default function SaleDetail() {
         {data.confirmedAt ? ` · Cobrado el ${dateOrDash(data.confirmedAt)}` : ""}
         {data.cancelledAt ? ` · Cancelado el ${dateOrDash(data.cancelledAt)}` : ""}
       </p>
+      <p className="mt-2">Cliente: {data.customerName ?? "Mostrador (sin cliente)"}</p>
       {data.notes && <p className="mt-2">Notas: {data.notes}</p>}
 
       <Can perform="sales.order:write">

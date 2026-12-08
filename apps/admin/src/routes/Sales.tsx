@@ -120,7 +120,7 @@ export default function Sales() {
                       </Link>
                     </th>
                     <td className="py-2 pr-4">{STATUS_LABEL[order.status]}</td>
-                    <td className="py-2 pr-4">{order.customerId ? "Con cliente" : "Mostrador"}</td>
+                    <td className="py-2 pr-4">{order.customerName ?? "Mostrador"}</td>
                     <td className="py-2 pr-4 text-right tabular-nums">
                       {pygOrDash(order.totalPyg)}
                     </td>

@@ -56,6 +56,7 @@ function order(overrides: Partial<SaleOrderDto> = {}): SaleOrderDto {
     id: ORDER_ID,
     channelId: CHANNEL,
     customerId: null,
+    customerName: null,
     code: "VTA-0001",
     status: "draft",
     subtotalPyg: "1450000",

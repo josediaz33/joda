@@ -8,6 +8,8 @@ import type { TenantTx } from "../../db/withTenantTx.js";
 const ORDER_INCLUDE = {
   sale_order_lines: { omit: { cogs_pyg: true }, orderBy: { position: "asc" as const } },
   sale_order_transitions: { orderBy: { id: "asc" as const } },
+  // Solo el nombre (WP-E08c): la lista y el detalle lo muestran. Ni el correo ni el teléfono.
+  customers: { select: { full_name: true } },
 } as const;
 const ORDER_OMIT = { cogs_pyg: true } as const;
 
@@ -107,10 +109,16 @@ export const listOrders = (
     limit: number;
     status?: SaleOrderStatus;
     customerId?: string;
+    ids?: readonly string[];
   },
 ) =>
   tx.sale_orders.findMany({
-    where: { tenant_id: input.tenantId, status: input.status, customer_id: input.customerId },
+    where: {
+      tenant_id: input.tenantId,
+      status: input.status,
+      customer_id: input.customerId,
+      ...(input.ids && { id: { in: [...input.ids] } }),
+    },
     orderBy: [{ created_at: "desc" }, { id: "desc" }],
     ...(input.cursor && { cursor: { id: input.cursor }, skip: 1 }),
     take: input.limit + 1,

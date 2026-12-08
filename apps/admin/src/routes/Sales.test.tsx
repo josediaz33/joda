@@ -69,6 +69,25 @@ describe("RF-VTA-01…03 · la lista de pedidos del mostrador (WP-E08)", () => {
     expect(/cogs|costo|margen/i.test(document.body.textContent ?? "")).toBe(false);
   });
 
+  it("WP-E08c · muestra el nombre del cliente, y «Mostrador» si no tiene", async () => {
+    vi.mocked(api.listSaleOrders).mockResolvedValue({
+      items: [
+        {
+          ...ORDER("VTA-0001", "draft"),
+          customerId: "55555555-5555-4555-a555-555555555555",
+          customerName: "Ana Benítez",
+        },
+        { ...ORDER("VTA-0002", "paid"), customerName: null },
+      ],
+      nextCursor: null,
+    });
+    renderScreen(["sales.order:read"]);
+
+    const table = await screen.findByRole("table", { name: "Pedidos de venta" });
+    expect(within(table).getByText("Ana Benítez")).toBeTruthy();
+    expect(within(table).getByText("Mostrador")).toBeTruthy();
+  });
+
   it("filtra por estado pidiéndolo a la API", async () => {
     const user = userEvent.setup();
     renderScreen(["sales.order:read"]);

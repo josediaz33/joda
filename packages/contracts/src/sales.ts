@@ -7,7 +7,12 @@
 // migración 0037). El costo se agrega a una proyección propia, con su permiso,
 // cuando se decida qué ve cada rol de una venta.
 import { z } from "zod";
-import { paginatedOutputSchema, paginationInputSchema, pygAmountSchema } from "./shared/index.js";
+import {
+  MAX_PAGE_SIZE,
+  paginatedOutputSchema,
+  paginationInputSchema,
+  pygAmountSchema,
+} from "./shared/index.js";
 
 const uuid = z.uuid();
 
@@ -95,6 +100,8 @@ export const saleOrderSchema = z
     id: uuid,
     channelId: uuid,
     customerId: uuid.nullable(),
+    /** El nombre del cliente (WP-E08c): la lista y el detalle lo muestran sin otra consulta. `null` si es de mostrador. */
+    customerName: z.string().nullable(),
     code: z.string(),
     status: saleOrderStatus,
     subtotalPyg: pygAmountSchema,
@@ -152,7 +159,15 @@ export const saleOrderByIdInput = z.object({ id: uuid }).strict();
 export const removeSaleOrderOutput = z.object({ ok: z.literal(true) }).strict();
 
 export const listSaleOrdersInput = paginationInputSchema
-  .extend({ status: saleOrderStatus.optional(), customerId: uuid.optional() })
+  .extend({
+    status: saleOrderStatus.optional(),
+    customerId: uuid.optional(),
+    /**
+     * Solo estos pedidos (WP-E08c): quien tiene una lista de ventas (las cobradas sin entrega) trae
+     * sus pedidos en UNA consulta y no uno por fila. Como mucho una página.
+     */
+    ids: z.array(uuid).min(1).max(MAX_PAGE_SIZE).optional(),
+  })
   .strict();
 export type ListSaleOrdersInput = z.infer<typeof listSaleOrdersInput>;
 export const listSaleOrdersOutput = paginatedOutputSchema(saleOrderSchema);
@@ -225,3 +240,72 @@ export type SalesChannelDto = z.infer<typeof salesChannelSchema>;
 
 /** Sin paginar: un tenant tiene un puñado de canales (presencial, web, redes). Sin entrada: lista los del tenant de la sesión. */
 export const listSalesChannelsOutput = z.object({ items: z.array(salesChannelSchema) }).strict();
+
+// ---------------------------------------------------------------------
+// Lecturas de quien arma el pedido (WP-E08c). Las pide `sales.order:write`: el
+// vendedor elige el cliente y el reloj sin `inventory.stock:read`. Por eso son
+// esquemas PROPIOS, no el administrativo de inventario con campos opcionales:
+// ni costo ni lote ni nada que deje reconstruir un costo (el lote lleva el
+// costo puesto, y quien tiene su id lo cruza con el ledger).
+// ---------------------------------------------------------------------
+
+export const MIN_CUSTOMER_SEARCH_LENGTH = 2;
+export const MAX_CUSTOMER_SEARCH_LENGTH = 100;
+export const MAX_CUSTOMER_SEARCH_RESULTS = 20;
+
+/** Busca por nombre o por número de documento, sin distinguir mayúsculas. Solo clientes activos. */
+export const searchSaleCustomersInput = z
+  .object({
+    query: z.string().trim().min(MIN_CUSTOMER_SEARCH_LENGTH).max(MAX_CUSTOMER_SEARCH_LENGTH),
+    limit: z.number().int().min(1).max(MAX_CUSTOMER_SEARCH_RESULTS).optional(),
+  })
+  .strict();
+export type SearchSaleCustomersInput = z.infer<typeof searchSaleCustomersInput>;
+
+/**
+ * Un cliente tal como lo ve quien arma el pedido: lo justo para reconocerlo. Sin correo ni
+ * teléfono (decisión provisional de WP-E08c, docs/decisiones/WP-E08c.md): el documento ya
+ * distingue a dos clientes con el mismo nombre.
+ */
+export const saleCustomerOptionSchema = z
+  .object({
+    id: uuid,
+    fullName: z.string(),
+    /** CI, RUC o pasaporte, como se cargó; `null` si no tiene. */
+    docType: z.string().nullable(),
+    docNumber: z.string().nullable(),
+  })
+  .strict();
+export type SaleCustomerOptionDto = z.infer<typeof saleCustomerOptionSchema>;
+
+export const searchSaleCustomersOutput = z
+  .object({ items: z.array(saleCustomerOptionSchema) })
+  .strict();
+export type SearchSaleCustomersOutput = z.infer<typeof searchSaleCustomersOutput>;
+
+/** Las unidades vendibles de UNA variante serializada. */
+export const listAvailableSerialUnitsInput = z
+  .object({
+    variantId: uuid,
+    cursor: z.string().optional(),
+    limit: z.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
+  })
+  .strict();
+export type ListAvailableSerialUnitsInput = z.infer<typeof listAvailableSerialUnitsInput>;
+
+/**
+ * Una unidad serializada que se puede vender: `available` y sin una reserva viva de nadie. Sin
+ * lote, sin costo, sin estado (siempre es `available`) y sin la línea de venta.
+ */
+export const saleSerialUnitOptionSchema = z
+  .object({
+    id: uuid,
+    serialNumber: z.string(),
+    /** `date` de Postgres: AAAA-MM-DD; `null` si no tiene garantía cargada. */
+    warrantyUntil: z.string().nullable(),
+  })
+  .strict();
+export type SaleSerialUnitOptionDto = z.infer<typeof saleSerialUnitOptionSchema>;
+
+export const listAvailableSerialUnitsOutput = paginatedOutputSchema(saleSerialUnitOptionSchema);
+export type ListAvailableSerialUnitsOutput = z.infer<typeof listAvailableSerialUnitsOutput>;

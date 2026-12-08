@@ -1,4 +1,10 @@
-import { findStaffId, findTenantId, seedDecantFixtureSale, seedReceivedLots } from "./database.mjs";
+import {
+  findStaffId,
+  findTenantId,
+  seedDecantFixtureSale,
+  seedReceivedLots,
+  seedSampleCustomer,
+} from "./database.mjs";
 import { DEV_USERS, devUserFor } from "./devUsers.mjs";
 import { log } from "./process.mjs";
 import { createTrpcClient, signInWithMfa } from "./trpcClient.mjs";
@@ -9,7 +15,8 @@ import { createTrpcClient, signInWithMfa } from "./trpcClient.mjs";
 // todavía y se siembran por SQL, el mecanismo más fiel disponible, registrados
 // en docs/runbooks/entorno-local.md:
 //   - el tenant y el personal (no hay quien llame a la API sin un usuario);
-//   - el stock recibido (WP-C15, recepciones, está pendiente).
+//   - el stock recibido (WP-C15, recepciones, está pendiente);
+//   - un cliente de muestra (WP-E08c: no hay alta de clientes por la API).
 // Re-ejecutable: cada paso busca antes de crear.
 
 const USD_FX = 7300;
@@ -25,6 +32,12 @@ export const DECANT_FIXTURE_SALE_CODE = "DEV-FRACC-01";
  * lote REAL de la variante AVENTUS-GRANEL; un decant de Aventus lo consumiría por FIFO.
  */
 export const INVENTORY_FIXTURE_BULK_LOT_CODE = "DEV-E2E-AVENTUS-GRANEL-01";
+/** El cliente de muestra (WP-E08c): el humo de ventas lo busca por nombre y le registra una seña. */
+export const SAMPLE_CUSTOMER = {
+  fullName: "Ana Benítez (muestra)",
+  docType: "CI",
+  docNumber: "4567890",
+};
 /** El lote sellado de Aventus (4 frascos): el humo de inventario llega hasta el diálogo de la apertura y NO lo confirma. */
 export const INVENTORY_FIXTURE_SEALED_LOT_CODE = "DEV-AVENTUS-01";
 
@@ -392,6 +405,9 @@ export async function seedSampleData({ apiUrl, databaseUrl }) {
     createdBy: ownerStaffId,
     code: DECANT_FIXTURE_SALE_CODE,
   });
+
+  // --- Cliente de muestra (SQL: no hay alta de clientes por la API, WP-E08c) -------
+  await seedSampleCustomer(databaseUrl, { tenantId, ...SAMPLE_CUSTOMER });
 
   // --- Inventario por la API ----------------------------------------------
   // Unidades serializadas del Casio (RN-SER-04: la variante la deriva el lote).

@@ -262,6 +262,30 @@ export async function seedDecantFixtureSale(databaseUrl, { tenantId, createdBy, 
   });
 }
 
+/**
+ * Un cliente de muestra (WP-E08c): el humo de ventas lo busca por nombre en el pedido y le
+ * registra, aplica y devuelve una seña. No hay alta de clientes por la API (el módulo de clientes
+ * es del bloque G): esto es SQL, como el stock recibido. Idempotente por documento; devuelve el id.
+ *
+ * @param {string} databaseUrl
+ * @param {{ tenantId: string; fullName: string; docType: string; docNumber: string }} customer
+ */
+export async function seedSampleCustomer(databaseUrl, { tenantId, fullName, docType, docNumber }) {
+  return withSuperuser(databaseUrl, async (client) => {
+    const existing = await client.query(
+      "SELECT id FROM app.customers WHERE tenant_id = $1 AND doc_number = $2",
+      [tenantId, docNumber],
+    );
+    if (existing.rowCount && existing.rowCount > 0) return existing.rows[0].id;
+    const inserted = await client.query(
+      `INSERT INTO app.customers (tenant_id, full_name, doc_type, doc_number)
+       VALUES ($1, $2, $3, $4) RETURNING id`,
+      [tenantId, fullName, docType, docNumber],
+    );
+    return inserted.rows[0].id;
+  });
+}
+
 /** @param {string} databaseUrl */
 export async function findTenantId(databaseUrl) {
   return withSuperuser(databaseUrl, async (client) => {

@@ -143,7 +143,13 @@ function pricingFailure(error: SaleOrderPricingError): ApiError {
 export async function listOrders(
   db: PrismaClient,
   ctx: TenantTxContext,
-  input: { cursor?: string; limit?: number; status?: SaleOrderStatus; customerId?: string },
+  input: {
+    cursor?: string;
+    limit?: number;
+    status?: SaleOrderStatus;
+    customerId?: string;
+    ids?: readonly string[];
+  },
 ) {
   const limit = input.limit ?? DEFAULT_PAGE_SIZE;
   const cursor = cursorId(input.cursor);
@@ -154,6 +160,7 @@ export async function listOrders(
       limit,
       status: input.status,
       customerId: input.customerId,
+      ids: input.ids,
     });
     // La página son `limit` pedidos (la fila de más solo dice si hay otra): las reservas de esos.
     const reservations = await listOrderReservations(
