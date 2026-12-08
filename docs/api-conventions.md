@@ -53,7 +53,7 @@ market.purchaseOrder.receive  market.sourcing.compare
 accounting.journal.list       accounting.period.close
 ```
 
-_`market.sourcing.compare` de este ejemplo todavía no existe_ (WP-C16b: la comparación de escenarios sigue en el cliente, ver `docs/decisiones-provisionales.md`; WP-C16e la expone). Los procedimientos de sourcing que sí existen son `market.sourcing.{list,byId,create,remove,convert}`.
+_`market.sourcing.compare` de este ejemplo todavía no existe_ (WP-C16b: la comparación de escenarios sigue en el cliente, ver `docs/decisiones/WP-C16b.md`; WP-C16e la expone). Los procedimientos de sourcing que sí existen son `market.sourcing.{list,byId,create,remove,convert}`.
 
 **Verbos permitidos:** `list`, `byId`, `create`, `update`, `archive`, más verbos de dominio cuando la acción no es un CRUD (`confirm`, `cancel`, `receive`, `execute`, `apply`, `close`, `open`).
 

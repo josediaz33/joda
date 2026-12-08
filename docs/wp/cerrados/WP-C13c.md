@@ -20,5 +20,5 @@ Cancelar una orden de fraccionamiento (RN-EST-03)
 - **Cancelar una venta cancela sus órdenes abiertas** (`transitionOrder`), en un solo bloqueo ascendente con las reservas del propio pedido; una `done` traba el pedido (409, WP-C19g) y sin `inventory.decant:plan` es 403.
 - **B-5 (#124):** la FK pasa a `(línea, pedido, tenant)` y un CHECK impide línea sin pedido; `trg_decant_wo_status_guard`: `done` y `cancelled` terminales, y una orden con movimientos no se cancela (409 `CONFLICT_DECANT_ORDER_HAS_MOVEMENTS`). Se corrigió el invariante 147 (cancelaba la `done` del smoke).
 - **B-9 (C19b):** prueba de la guarda de M-1 con una política RESTRICTIVE que oculta `sale_order_lines`: ejecutar y cancelar dan error y no cambian nada. **B-10:** la nota de arriba es criterio de aceptación.
-- **Decisiones provisionales** (permiso, motivo, consumo parcial, cascada, FK): `docs/decisiones-provisionales.md`. Cinco mutaciones sobre las guardas nuevas, las cinco detectadas.
+- **Decisiones provisionales** (permiso, motivo, consumo parcial, cascada, FK): `docs/decisiones/WP-C13c.md`. Cinco mutaciones sobre las guardas nuevas, las cinco detectadas.
 - **Fuera de alcance:** anular una venta con órdenes (C21b), destrabar el pedido con una `done` (C19g), el humo e2e (E07e) y la acción de la cola (E07b).

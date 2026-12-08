@@ -20,7 +20,7 @@ RF-VTA-09; los movimientos originales quedan intactos
 - **Reloj serializado (caso borde 14):** la unidad vuelve en `returned`, suelta de la línea; liberarla tras inspección es WP-C21d.
 - **409 sin escribir:** orden de fraccionamiento no cancelada, pendiente, en curso o ejecutada (caso borde 13, WP-C21b); asientos, señas, cobros o documentos fiscales (WP-C21c); sellado ya abierto; unidad que ya no figura vendida; salida sin línea o COGS que no cierra (datos viejos o ETL).
 - **Permisos:** el vendedor recibe 403 (mismo módulo); además `inventory.stock:read` y `accounting.journal:read`, cada uno probado por separado.
-- **Decisiones provisionales:** cinco filas de C21 en `docs/decisiones-provisionales.md`.
+- **Decisiones provisionales:** cinco filas de C21 en `docs/decisiones/WP-C21.md`.
 - **Pruebas:** 30 de integración como `joda_api`, 22 invariantes de base nuevos (uno por campo del espejo y por forma de capa), contrato y permisos; mutaciones sobre cada guarda nueva, todas detectadas.
 
 **PRs:** #125

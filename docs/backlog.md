@@ -235,7 +235,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-M30](wp/WP-M30.md)            | apps/storefront/next-env.d.ts versionado lo modifica…    | —                        |
 | ☑      | [WP-M31](wp/cerrados/WP-M31.md)   | Dieta de contexto: el backlog pasa a índice + un…        | —                        |
 | ☐      | [WP-M32](wp/WP-M32.md)            | Backlog por debajo de 40 KB (límite de WP-M31)           | —                        |
-| ☐      | [WP-M33](wp/WP-M33.md)            | Decisiones provisionales por debajo de 60 KB             | —                        |
+| ☑      | [WP-M33](wp/cerrados/WP-M33.md)   | Decisiones provisionales por debajo de 60 KB             | —                        |
 
 ## Bloque D — Migración
 

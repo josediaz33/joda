@@ -1343,7 +1343,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
   // `allocation_policy = 'serial'` (RN-LOT-05: la unidad se elige explícitamente). Misma
   // herencia que `is_serialized` (E05c): vive en el servicio, no en la base. Lo demás que
   // prueba este bloque (los rechazos, `updateVariant`, la propagación) es provisional:
-  // docs/decisiones-provisionales.md.
+  // docs/decisiones/WP-E05d.md.
   describe("WP-E05d · allocation_policy de la variante de un reloj (RN-LOT-05, RN-SER-02)", () => {
     async function storedVariants(productId: string) {
       const result = await testDb.superuserClient.query<{

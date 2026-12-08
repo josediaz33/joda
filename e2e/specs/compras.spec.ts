@@ -20,7 +20,7 @@ import {
 // siempre y cambiaría el stock de los demás specs. El humo llega hasta la confirmación con el costo
 // puesto recalculado en vivo y vuelve atrás; contabilizar lo cubren las pruebas de componente del admin
 // y las de integración de la API (`market.receipt.post`). Mismo criterio que la apertura de frasco
-// (e2e/specs/inventario.spec.ts), registrado en docs/decisiones-provisionales.md.
+// (e2e/specs/inventario.spec.ts), registrado en docs/decisiones/WP-E09.md.
 
 function nav(page: Page, name: string) {
   return page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name });

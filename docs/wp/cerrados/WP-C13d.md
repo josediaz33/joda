@@ -19,5 +19,5 @@ Sobre `decantAvailability` de A07 (RN-FRA-06: granel 114,65 ml, decant de 10 ml 
 - **Los insumos cuentan solo los lotes `available`**, con el mismo cálculo que `plan` (`loadBomAvailability`, extraído de `createPlannedWorkOrder`). Lo reservado por otras órdenes no se ofrece, y cancelar lo devuelve.
 - **Dominio:** `decantAvailabilityBreakdown`, `largestBulkAvailable` y `availabilityState` (cobertura 100 %); `decantAvailability` de A07 delega sin cambiar su comportamiento.
 - **Contratos:** `adminDecantAvailabilitySchema` y `publicDecantAvailabilitySchema` (solo `variantId` y `state`, con test de claves prohibidas). Todavía no hay procedimiento público: el storefront lo consumirá cuando exista.
-- **Decisiones provisionales** (granel, permiso, qué variantes): `docs/decisiones-provisionales.md`.
+- **Decisiones provisionales** (granel, permiso, qué variantes): `docs/decisiones/WP-C13d.md`.
 - **Fuera de alcance:** vista de catálogo con la disponibilidad para el storefront, y decants para stock (C13b).

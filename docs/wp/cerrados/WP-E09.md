@@ -21,6 +21,6 @@ Costo puesto y margen recalculados **en vivo** al cargar flete, antes de confirm
 - **Formato:** `formatMoneyMinor` y `formatDecimal` en `packages/ui/format/money.ts`. Lo que se escribe sigue la convención con que se muestra (coma decimal, punto solo de miles); lo ambiguo («140.50») se rechaza y el importe interpretado se ve al lado del campo.
 - **Pruebas:** 78 nuevas del admin (vista, errores, cuatro pantallas, Sourcing y guardas de `App`), 5 de dominio y 5 de formato; humo `e2e/specs/compras.spec.ts` (transiciones, recepción del depósito, vista previa sin contabilizar, guardar escenario), con limpieza en `afterEach`.
 - **Fuera de alcance:** E09b (alta de proveedores y órdenes manuales), E09c (selector de variante y borrar escenario en sourcing), C15g (`Idempotency-Key` al crear el borrador; hoy un resultado incierto relee la lista y avisa). E06c sigue abierto: es de inventario.
-- **Decisiones provisionales:** tres filas de E09 en `docs/decisiones-provisionales.md`.
+- **Decisiones provisionales:** tres filas de E09 en `docs/decisiones/WP-E09.md`.
 
 **PRs:** #146
