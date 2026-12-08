@@ -954,7 +954,23 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(inMl.json().error.data.appCode).toBe("VALIDATION_SERIALIZED_REQUIRES_UNIT");
   });
 
-  it("WP-E05c · las variantes de un accesorio no heredan nada: lo que se manda se respeta (RN-SER-02)", async () => {
+  // WP-C08u: guarda el caso legítimo frente al de arriba. La restricción es de la
+  // serie, no del reloj: uno sin serie sigue aceptando una variante en ml.
+  it("WP-C08u · una variante en ml de un reloj sin serie se acepta y nace sin serie (RN-SER-02)", async () => {
+    const watch = await createWatchProduct("ml-c08u", false);
+    const inMl = await mutateOk<{ isSerialized: boolean; uom: string }>("catalog.variant.create", {
+      productId: watch.id,
+      sku: "RELOJ-ML-C08U",
+      variantType: "bulk",
+      uom: "ml",
+      sizeMl: null,
+      pricePyg: "0",
+    });
+    expect(inMl.uom).toBe("ml");
+    expect(inMl.isSerialized).toBe(false);
+  });
+
+  it("WP-E05c · las variantes en unidades de un accesorio no heredan nada: lo que se manda se respeta (RN-SER-02)", async () => {
     const category = await mutateOk<{ id: string }>("catalog.category.create", {
       slug: "accesorios-e05c",
       name: "Accesorios",
@@ -1070,13 +1086,14 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
   // WP-C08i. `resolveIsSerialized` solo mira la unidad de medida cuando el producto
   // es un reloj con serie; en cualquier otro producto devolvía lo que mandaba el
   // cliente, y el CHECK `NOT is_serialized OR uom = 'unit'` de 0003 llegaba como un
-  // error interno. El granel y el decant se miden en ml y no se serializan.
-  it("WP-C08i · isSerialized: true sobre una variante en ml de un producto que no es reloj se rechaza con un 400 claro y sin cambios (RN-SER-02)", async () => {
-    const category = await createCategory("perfumeria-c08i");
+  // error interno. El granel y el decant se miden en ml y no se serializan. WP-C08u:
+  // un caso por variante, para que un fallo diga cuál.
+  async function createPerfumeWithMlVariants(suffix: string) {
+    const category = await createCategory(`perfumeria-${suffix}`);
     const perfume = await mutateOk<{ id: string }>("catalog.product.create", {
       kind: "perfume",
-      slug: "perfume-c08i",
-      name: "Perfume C08i",
+      slug: `perfume-${suffix}`,
+      name: `Perfume ${suffix}`,
       categoryIds: [category.id],
       primaryCategoryId: category.id,
       perfumeDetails: {
@@ -1092,9 +1109,10 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         evaporationMlYear: 0.5,
       },
     });
+    const sku = suffix.toUpperCase();
     const sealed = await mutateOk<{ id: string }>("catalog.variant.create", {
       productId: perfume.id,
-      sku: "PERFUME-C08I-SELLADO",
+      sku: `${sku}-SELLADO`,
       variantType: "sealed",
       uom: "unit",
       sizeMl: 125,
@@ -1102,7 +1120,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     });
     const bulk = await mutateOk<{ id: string }>("catalog.variant.create", {
       productId: perfume.id,
-      sku: "PERFUME-C08I-GRANEL",
+      sku: `${sku}-GRANEL`,
       variantType: "bulk",
       uom: "ml",
       sizeMl: null,
@@ -1110,7 +1128,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     });
     const decant = await mutateOk<{ id: string }>("catalog.variant.create", {
       productId: perfume.id,
-      sku: "PERFUME-C08I-DECANT-10",
+      sku: `${sku}-DECANT-10`,
       variantType: "decant",
       uom: "ml",
       sizeMl: 10,
@@ -1118,31 +1136,44 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
       productionMode: "made_to_order",
       sourceVariantId: bulk.id,
     });
+    return { sealed, bulk, decant };
+  }
 
-    for (const variant of [bulk, decant]) {
-      const response = await mutate("catalog.variant.update", {
-        id: variant.id,
-        isSerialized: true,
-      });
-      expect(response.statusCode).toBe(400);
-      expect(response.json().error.data.appCode).toBe("VALIDATION_SERIALIZED_REQUIRES_UNIT");
+  it("WP-C08i · isSerialized: true sobre el granel de un perfume se rechaza con un 400 claro y sin cambios (RN-SER-02)", async () => {
+    const { bulk } = await createPerfumeWithMlVariants("c08i-granel");
 
-      const after = await call<{ isSerialized: boolean }>("catalog.variant.byId", {
-        id: variant.id,
-      });
-      expect(after.isSerialized).toBe(false);
-    }
+    const response = await mutate("catalog.variant.update", { id: bulk.id, isSerialized: true });
 
-    // Control: el rechazo es por la unidad de medida, no por el producto. Una variante
-    // en unidades de un perfume sí se serializa.
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.data.appCode).toBe("VALIDATION_SERIALIZED_REQUIRES_UNIT");
+    const after = await call<{ isSerialized: boolean }>("catalog.variant.byId", { id: bulk.id });
+    expect(after.isSerialized).toBe(false);
+  });
+
+  it("WP-C08i · isSerialized: true sobre un decant de un perfume se rechaza con un 400 claro y sin cambios (RN-SER-02)", async () => {
+    const { decant } = await createPerfumeWithMlVariants("c08i-decant");
+
+    const response = await mutate("catalog.variant.update", { id: decant.id, isSerialized: true });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.data.appCode).toBe("VALIDATION_SERIALIZED_REQUIRES_UNIT");
+    const after = await call<{ isSerialized: boolean }>("catalog.variant.byId", { id: decant.id });
+    expect(after.isSerialized).toBe(false);
+  });
+
+  // Control: el rechazo es por la unidad de medida, no por el producto.
+  it("WP-C08i · isSerialized: true sobre una variante en unidades de un perfume se acepta (RN-SER-02)", async () => {
+    const { sealed } = await createPerfumeWithMlVariants("c08i-sellado");
+
     const serialized = await mutateOk<{ isSerialized: boolean }>("catalog.variant.update", {
       id: sealed.id,
       isSerialized: true,
     });
+
     expect(serialized.isSerialized).toBe(true);
   });
 
-  it("WP-C08f · las variantes de un accesorio se serializan y se desserializan al actualizar: no heredan nada (RN-SER-02)", async () => {
+  it("WP-C08f · las variantes en unidades de un accesorio se serializan y se desserializan al actualizar: no heredan nada (RN-SER-02)", async () => {
     const category = await mutateOk<{ id: string }>("catalog.category.create", {
       slug: "accesorios-c08f",
       name: "Accesorios",

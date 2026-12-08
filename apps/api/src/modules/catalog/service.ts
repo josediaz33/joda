@@ -818,6 +818,12 @@ const BULK_VARIANT_EXISTS_ERROR = appError(
 // producto, no solo para un reloj: un `decant` o un `bulk` se miden en ml y no se
 // serializan, y sin este chequeo `isSerialized: true` sobre ellos llegaba a la base
 // y salía como un error interno (500).
+//
+// Dónde sale este 400 (WP-C08u): en `updateVariant`, para cualquier producto, y en
+// el alta de una variante en ml de un reloj con serie (el valor heredado no lo ve
+// Zod). En el alta de otro producto con `isSerialized: true` explícito responde
+// antes el refine de `createVariantInput` (400 `BAD_REQUEST`), y la rama de
+// `inherited === null` de `resolveIsSerialized` queda como defensa en profundidad.
 function serializedRequiresUnitError(message: string) {
   return toTRPCError(appError("VALIDATION_SERIALIZED_REQUIRES_UNIT", 400, message));
 }
