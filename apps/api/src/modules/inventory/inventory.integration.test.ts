@@ -2411,7 +2411,8 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
           settled = true;
           return response;
         });
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        // Sin espera fija: se sondea hasta ver a la petición detenida en un bloqueo de fila.
+        await waitUntilABackendIsBlockedOnALock();
         expect(settled).toBe(false);
         await testDb.superuserClient.query("COMMIT");
         released = true;
@@ -2470,7 +2471,9 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       }
     });
 
-    it("RN-RES-07 · el alta contra la apertura de OTRO frasco de la misma variante, con varias conexiones: las dos terminan, sin interbloqueo ni deriva", async () => {
+    it("RN-RES-07 · el alta contra la apertura de OTRO frasco de la misma variante, con varias conexiones: las dos terminan sin error ni deriva (humo, no detector del orden)", async () => {
+      // Sin sincronización entre las dos peticiones: puede que no se crucen nunca, así que esta
+      // prueba no detecta un orden de bloqueo equivocado. Eso lo prueban las tres de arriba.
       const pooled = new PrismaClient({
         datasourceUrl: jodaApiConnectionUrl(testDb.container, { connection_limit: "8" }),
       });
@@ -2506,6 +2509,36 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
         await pooledApp.close();
         await pooled.$disconnect();
       }
+    });
+
+    it("caso borde 22 con separación (caso borde 21): de un lote de tres se repone el frasco abierto por el id de su lote de una unidad; el lote original no es una apertura", async () => {
+      const { sealedVariantId } = await createSealedAndBulkVariants();
+      const originalId = await seedSealedLot(sealedVariantId, {
+        qtyInitial: 3,
+        unitCostPyg: 1_496_500,
+      });
+      const opened = await mutateOk<OpenedLot>("inventory.lot.open", { lotId: originalId });
+      expect((await writeOffBulk(opened.bulkLot.id)).statusCode).toBe(200);
+
+      const byOriginal = await restore(originalId);
+      const byUnit = await restore(opened.openedSealedLot.id);
+
+      expect(byOriginal.statusCode).toBe(409);
+      expect(byOriginal.json().error.data.appCode).toBe("CONFLICT_LOT_NOT_OPEN");
+      expect(byUnit.statusCode).toBe(200);
+      expect((byUnit.json().result.data as Restored).lot).toMatchObject({
+        variantId: sealedVariantId,
+        qtyInitial: 1,
+        onHand: 1,
+        unitLandedCostPyg: "1496500",
+      });
+      expect(await call("inventory.stock.available", { variantId: sealedVariantId })).toMatchObject(
+        {
+          onHand: 3,
+          available: 3,
+        },
+      );
+      expect(await driftRows()).toBe(0);
     });
 
     it("una apertura siempre deja un granel: un lote sin granel hijo (ni saldo) no es una apertura que corregir, 409", async () => {
