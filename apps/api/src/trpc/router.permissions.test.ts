@@ -105,6 +105,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "inventory.decant.plan",
       "inventory.decant.start",
       "inventory.decant.undeliveredSales",
+      "inventory.lot.create",
       "inventory.lot.history",
       "inventory.lot.open",
       "inventory.serial.create",
@@ -161,6 +162,16 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
 
     expect(procedures["inventory.lot.open"]?._def.meta?.permission).toBe(
       "inventory.decant:execute",
+    );
+  });
+
+  // WP-C11b: el alta de un lote sellado por ajuste es un ajuste de inventario; la base ya la
+  // admite con este permiso (`lots_insert` de 0030 y `movements_insert` de 0034).
+  it("inventory.lot.create exige inventory.stock:adjust (caso borde 22, WP-C11b)", () => {
+    const procedures = flattenProcedures(createAppRouter(null));
+
+    expect(procedures["inventory.lot.create"]?._def.meta?.permission).toBe(
+      "inventory.stock:adjust",
     );
   });
 

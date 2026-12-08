@@ -47,7 +47,7 @@ Procedimientos tRPC: `<módulo>.<recurso>.<acción>`.
 catalog.product.list          catalog.product.byId       catalog.product.create
 inventory.stock.available     inventory.lot.open         inventory.adjustment.create
 inventory.decant.plan         inventory.decant.start     inventory.decant.execute
-inventory.decant.list         inventory.decant.cancel
+inventory.decant.list         inventory.decant.cancel    inventory.lot.create
 sales.order.confirm           sales.order.cancel         sales.order.refund
 market.purchaseOrder.receive  market.sourcing.compare
 accounting.journal.list       accounting.period.close

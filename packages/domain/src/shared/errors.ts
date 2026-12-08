@@ -122,6 +122,13 @@ export class InvalidLotOpeningInputError extends DomainError {
   }
 }
 
+/** planSealedLotRestoration() (inventory/sealedLotRestoration.ts, caso borde 22) con una cantidad que no son frascos enteros y positivos: argumento fuera de rango, no un fallo que el negocio contemple. */
+export class InvalidSealedLotRestorationInputError extends DomainError {
+  constructor(message: string) {
+    super("INVALID_SEALED_LOT_RESTORATION_INPUT", message);
+  }
+}
+
 /** planSerializedUnitRegistration() (inventory/serializedUnit.ts, RN-SER-03) con una capacidad que no son unidades enteras de al menos 1, o con unidades ya registradas negativas o no enteras: argumento fuera de rango, no un fallo que el negocio contemple. */
 export class InvalidSerializedUnitInputError extends DomainError {
   constructor(message: string) {

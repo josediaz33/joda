@@ -315,3 +315,34 @@ export const serializedUnitHistoryOutput = z
   .object({ unit: adminSerializedUnitSchema, movements: z.array(adminMovementSchema) })
   .strict();
 export type SerializedUnitHistory = z.infer<typeof serializedUnitHistoryOutput>;
+
+// ---------------------------------------------------------------------
+// Alta de un lote sellado por ajuste — caso borde 22, RN-LOT-03 (WP-C11b).
+// Una apertura registrada por error no se revierte (un sellado abierto es
+// terminal): se da de baja el granel con `inventory.adjustment.create` y se
+// repone el frasco con esto. El costo NO se declara: el lote nuevo hereda el
+// del lote abierto, así que un ajuste no puede inventar valor de inventario.
+// El lote nuevo es de la misma variante y del mismo producto: tampoco se
+// acepta del cliente. Nada se acepta salvo cuál fue el lote abierto por
+// error, cuántos frascos se reponen y el motivo.
+// ---------------------------------------------------------------------
+export const MAX_SEALED_LOT_RESTORATION_REASON_LENGTH = 500;
+
+export const createSealedLotInput = z
+  .object({
+    openedLotId: idSchema,
+    qty: z.number().int().positive(),
+    // Obligatorio: queda en el ledger (`inventory_movements.note`) y en la auditoría.
+    reason: z
+      .string()
+      .trim()
+      .min(1, "El motivo del ajuste es obligatorio")
+      .max(MAX_SEALED_LOT_RESTORATION_REASON_LENGTH),
+  })
+  .strict();
+export type CreateSealedLotInput = z.infer<typeof createSealedLotInput>;
+
+export const createSealedLotOutput = z
+  .object({ lot: adminLotSchema, movement: adminMovementSchema })
+  .strict();
+export type CreateSealedLotOutput = z.infer<typeof createSealedLotOutput>;
