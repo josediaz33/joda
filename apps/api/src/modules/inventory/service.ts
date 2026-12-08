@@ -865,6 +865,7 @@ export async function listSerializedUnits(
 /**
  * Cola de inspección (WP-E08b, caso borde 14, RN-SER-05): las unidades `returned` del tenant, con
  * su lote y el pedido anulado que las devolvió. Solo lectura: liberar es `releaseSerializedUnit`.
+ * Orden: por alta de la unidad, no por fecha de devolución (el porqué, en el repositorio).
  */
 export async function listReturnedSerializedUnits(
   db: PrismaClient,

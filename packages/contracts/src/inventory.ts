@@ -304,7 +304,7 @@ export const adminReturnedSerializedUnitSchema = z
     // la unidad quedó `returned` por un camino sin pedido (hoy la API no tiene otro).
     returnedOrderId: idSchema.nullable(),
     returnedOrderCode: z.string().nullable(),
-    returnedAt: z.string().nullable(),
+    returnedAt: z.iso.datetime().nullable(),
   })
   .strict();
 export type AdminReturnedSerializedUnit = z.infer<typeof adminReturnedSerializedUnitSchema>;

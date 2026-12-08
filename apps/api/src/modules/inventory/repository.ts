@@ -617,7 +617,13 @@ export type ReturnedSerializedUnitRow = Prisma.serialized_unitsGetPayload<{
   select: typeof RETURNED_UNIT_SELECT;
 }>;
 
-/** Las unidades `returned` del tenant, de la más nueva a la más vieja (mismo orden y cursor que `listSerializedUnits`). */
+/**
+ * Las unidades `returned` del tenant, por fecha de ALTA de la unidad (`created_at` descendente, `id`
+ * de desempate), no por fecha de devolución: es el mismo orden y el mismo cursor (un id) que
+ * `listSerializedUnits`, estable entre páginas. Ordenar por el último `return_in` pediría un cursor
+ * compuesto (fecha de devolución, id) y tratar aparte las unidades sin `return_in`; la pantalla muestra
+ * la fecha de devolución en su columna, y la cola de un comercio de este tamaño entra en una página.
+ */
 export async function listReturnedSerializedUnits(
   tx: TenantTx,
   filter: { readonly cursorId: string | undefined; readonly limit: number },

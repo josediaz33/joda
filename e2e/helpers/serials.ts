@@ -38,7 +38,7 @@ async function presencialChannelId(owner: Api): Promise<string> {
   return channel.id;
 }
 
-async function paidInspectionSales(owner: Api): Promise<string[]> {
+async function inspectionSales(owner: Api, status: string): Promise<string[]> {
   const ids: string[] = [];
   let cursor: string | undefined;
   do {
@@ -47,7 +47,7 @@ async function paidInspectionSales(owner: Api): Promise<string[]> {
       nextCursor: string | null;
     } = await owner.query("sales.order.list", {
       limit: 100,
-      status: "paid",
+      status,
       ...(cursor ? { cursor } : {}),
     });
     ids.push(...page.items.filter((o) => o.notes === INSPECTION_SALE_NOTE).map((o) => o.id));
@@ -57,13 +57,20 @@ async function paidInspectionSales(owner: Api): Promise<string[]> {
 }
 
 /**
- * Deja el reloj del humo como lo sembró la muestra: anula la venta que una corrida cortada dejó
- * cobrada y libera a `available` la unidad que quedó devuelta. Idempotente. Si una corrida la dejó
- * en otro destino (cuarentena, dañada…), no hay camino de la API para volverla: se avisa.
+ * Deja el reloj del humo como lo sembró la muestra, venga de donde venga la corrida cortada:
+ * cancela los pedidos del humo en borrador o esperando el pago (sueltan la reserva del reloj, que si
+ * no la venta siguiente choca con `CONFLICT_SERIAL_UNIT_RESERVED`), anula los cobrados y libera a
+ * `available` la unidad que quedó devuelta. Idempotente. Si una corrida la dejó en otro destino
+ * (cuarentena, dañada…), no hay camino de la API para volverla: se avisa.
  */
 export async function restoreInspectionFixture(): Promise<void> {
   const owner = await apiAs("owner");
-  for (const id of await paidInspectionSales(owner)) {
+  for (const status of ["draft", "awaiting_payment"]) {
+    for (const id of await inspectionSales(owner, status)) {
+      await owner.mutation("sales.order.transition", { id, toStatus: "cancelled" });
+    }
+  }
+  for (const id of await inspectionSales(owner, "paid")) {
     await owner.mutation("sales.order.refund", {
       id,
       reason: "Humo e2e: limpieza de la venta del reloj a inspeccionar",
