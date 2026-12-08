@@ -182,10 +182,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
           [STAFF_OWNER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|owner-c08" }],
           [STAFF_WRITER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|writer-c08g" }],
           [STAFF_READER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|reader-c08e" }],
-          [
-            STAFF_PUBLISHER_EMAIL,
-            { password: STAFF_PASSWORD, authSubject: "auth|publisher-c08w" },
-          ],
+          [STAFF_PUBLISHER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|publisher-c08w" }],
         ]),
       ),
       clock: createManualClock(new Date("2026-01-01T12:00:00.000Z")),
@@ -2314,11 +2311,11 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(fetched.sourceVariantId).toBe(bulk.id);
   });
 
-  it("docs/api-conventions.md §8.4 · actualizar el origen de una variante con el granel propio se acepta, y null lo quita", async () => {
+  // WP-C08z: reenviar el mismo granel como origen lo cubre «el granel del mismo producto
+  // sigue siendo un origen válido» (RN-CAT-06); acá queda solo quitarlo con null.
+  it("docs/api-conventions.md §8.4 · null quita el origen de una variante y la deja en stock", async () => {
     const product = await createAccessory("c08b-variante-origen-propio");
-    // El índice único de 0028 permite un solo granel por producto, y desde WP-C08m el origen
-    // tiene que ser ese granel: no hay un segundo origen válido al que mover la variante.
-    const firstSource = await mutateOk<{ id: string }>("catalog.variant.create", {
+    const source = await mutateOk<{ id: string }>("catalog.variant.create", {
       productId: product.id,
       sku: "C08B-ORIGEN-1",
       variantType: "bulk",
@@ -2334,19 +2331,14 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
       sizeMl: 10,
       pricePyg: "285000",
       productionMode: "made_to_order",
-      sourceVariantId: firstSource.id,
+      sourceVariantId: source.id,
     });
 
-    const moved = await mutateOk<{ sourceVariantId: string | null }>("catalog.variant.update", {
-      id: decant.id,
-      sourceVariantId: firstSource.id,
-    });
     const cleared = await mutateOk<{ sourceVariantId: string | null; productionMode: string }>(
       "catalog.variant.update",
       { id: decant.id, productionMode: "stocked", sourceVariantId: null },
     );
 
-    expect(moved.sourceVariantId).toBe(firstSource.id);
     expect(cleared.sourceVariantId).toBeNull();
     expect(cleared.productionMode).toBe("stocked");
   });
@@ -2380,41 +2372,46 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     };
   }
 
-  it("RN-CAT-06 · el origen de una variante bajo pedido tiene que ser de su mismo producto: 400 al crear y al actualizar, y no se crea ni se cambia nada", async () => {
+  // WP-C08z: un caso por vía (alta y actualización), sin ordenar ni buscar en la lista.
+  it("RN-CAT-06 · el origen de una variante bajo pedido tiene que ser de su mismo producto: al crear, 400 y no se crea", async () => {
     const own = await createProductWithBulk("c08m-propio");
     const other = await createProductWithBulk("c08m-otro");
-    const decant = await mutateOk<{ id: string }>(
-      "catalog.variant.create",
-      decantPayload(own.product.id, "C08M-DECANT", own.bulk.id),
-    );
 
     const created = await mutate(
       "catalog.variant.create",
       decantPayload(own.product.id, "C08M-DECANT-AJENO", other.bulk.id),
     );
+
+    expect(created.statusCode).toBe(400);
+    expect(created.json().error.data.appCode).toBe("VALIDATION_SOURCE_VARIANT_OTHER_PRODUCT");
+    expect(created.json().error.message).toBe(
+      "El origen de una variante bajo pedido tiene que ser una variante del mismo producto.",
+    );
+    const variants = await call<{ sku: string }[]>("catalog.variant.list", {
+      productId: own.product.id,
+    });
+    expect(variants.map((variant) => variant.sku)).toEqual(["C08M-PROPIO-GRANEL"]);
+  });
+
+  it("RN-CAT-06 · el origen de una variante bajo pedido tiene que ser de su mismo producto: al actualizar, 400 y conserva el suyo", async () => {
+    const own = await createProductWithBulk("c08m-propio-upd");
+    const other = await createProductWithBulk("c08m-otro-upd");
+    const decant = await mutateOk<{ id: string }>(
+      "catalog.variant.create",
+      decantPayload(own.product.id, "C08M-DECANT", own.bulk.id),
+    );
+
     const updated = await mutate("catalog.variant.update", {
       id: decant.id,
       sourceVariantId: other.bulk.id,
     });
 
-    for (const response of [created, updated]) {
-      expect(response.statusCode).toBe(400);
-      expect(response.json().error.data.appCode).toBe("VALIDATION_SOURCE_VARIANT_OTHER_PRODUCT");
-      expect(response.json().error.message).toBe(
-        "El origen de una variante bajo pedido tiene que ser una variante del mismo producto.",
-      );
-    }
-    const variants = await call<{ sku: string; sourceVariantId: string | null }[]>(
-      "catalog.variant.list",
-      { productId: own.product.id },
-    );
-    expect(variants.map((variant) => variant.sku).sort()).toEqual([
-      "C08M-DECANT",
-      "C08M-PROPIO-GRANEL",
-    ]);
-    expect(variants.find((variant) => variant.sku === "C08M-DECANT")?.sourceVariantId).toBe(
-      own.bulk.id,
-    );
+    expect(updated.statusCode).toBe(400);
+    expect(updated.json().error.data.appCode).toBe("VALIDATION_SOURCE_VARIANT_OTHER_PRODUCT");
+    const fetched = await call<{ sourceVariantId: string | null }>("catalog.variant.byId", {
+      id: decant.id,
+    });
+    expect(fetched.sourceVariantId).toBe(own.bulk.id);
   });
 
   it("RN-CAT-06 · una variante no puede ser su propio origen: 400 y conserva el suyo", async () => {
@@ -2437,7 +2434,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(fetched.sourceVariantId).toBe(own.bulk.id);
   });
 
-  it("RN-CAT-06 · el origen tiene que ser el granel: un sellado, un insumo, un tester o un decant del mismo producto se rechazan al crear y al actualizar, y el origen no cambia", async () => {
+  it("RN-CAT-06 · el origen tiene que ser el granel: un sellado del mismo producto se rechaza al crear, y un insumo, un tester o un decant al actualizar; el origen no cambia", async () => {
     const own = await createProductWithBulk("c08m-no-granel");
     const variant = (sku: string, variantType: string, uom: string, sizeMl: number | null) =>
       mutateOk<{ id: string }>("catalog.variant.create", {
