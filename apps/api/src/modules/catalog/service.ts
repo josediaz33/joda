@@ -879,7 +879,7 @@ function resolveIsSerialized(
 
 // WP-E05d, decisión de José: la variante de un reloj con `requires_serial` nace con
 // `allocation_policy = 'serial'` (RN-LOT-05: la unidad se elige explícitamente). Esa es la
-// única parte decidida. Lo demás es provisional (docs/decisiones-provisionales.md): que sea
+// única parte decidida. Lo demás es provisional (docs/decisiones/WP-E05d.md): que sea
 // la misma herencia que `is_serialized` (en el servicio, no en la base, desde la misma
 // lectura del producto, `readInheritedSerial`) y que se rechace lo que la contradice, en
 // los dos sentidos (otra política en un reloj con serie; `serial` en uno sin serie).

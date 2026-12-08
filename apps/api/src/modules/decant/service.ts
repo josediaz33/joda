@@ -1562,7 +1562,7 @@ export async function listUndeliveredDecantSales(
  * mirar con las variantes y los lotes bloqueados (RN-RES-07) y puede rechazar lo que acá
  * se vio disponible si otra orden se adelantó.
  *
- * **«Granel disponible»** (decisión de WP-C13d, `docs/decisiones-provisionales.md`): el
+ * **«Granel disponible»** (decisión de WP-C13d, `docs/decisiones/WP-C13d.md`): el
  * frasco abierto con más libre, no la suma de los abiertos, porque `plan` exige que UN
  * frasco alcance solo (`largestBulkAvailable`). Lo libre de un frasco es su saldo menos
  * lo que otras órdenes reservaron atado a él (`app.list_decant_plan_lots`, que no

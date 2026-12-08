@@ -46,7 +46,7 @@ const WRITE = { permission: "market.sourcing:write" } as const;
 /**
  * Sourcing (WP-C16b, RF-SRC-01/02/05), montado en `market.sourcing.*`. Sin esquema público: costos y
  * márgenes de proveedor son solo administrativos. La comparación (`market.sourcing.compare`) sigue en
- * el cliente: ver docs/decisiones-provisionales.md.
+ * el cliente: ver docs/decisiones/WP-C16b.md.
  */
 export function createSourcingRouter(db: PrismaClient | null) {
   return router({

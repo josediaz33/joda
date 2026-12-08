@@ -14,7 +14,7 @@ Caso borde 22 de `docs/domain-rules.md`: una apertura registrada por error no se
 
 **Resolución (C11b, 2026-12-04, sin migración).** `inventory.lot.create` da de alta el lote sellado que corrige una apertura errónea (caso borde 22), después de dar de baja el granel con `inventory.adjustment.create`.
 
-- **Decisiones (ver `docs/decisiones-provisionales.md`):** permiso `inventory.stock:adjust` más `inventory.stock:read` (la respuesta lleva costos; 403 sin él); el costo se hereda del frasco abierto, no se declara; solo vale con el granel en cero y sin uso.
+- **Decisiones (ver `docs/decisiones/WP-C11b.md`):** permiso `inventory.stock:adjust` más `inventory.stock:read` (la respuesta lleva costos; 403 sin él); el costo se hereda del frasco abierto, no se declara; solo vale con el granel en cero y sin uso.
 - **Contrato:** `{ openedLotId, qty, reason }` `.strict()` (sin costo, variante ni uom); responde `{ lot, movement }`. Con `Idempotency-Key` y auditoría `inventory.lot.create`.
 - **Dominio:** `planSealedLotRestoration` (pura): estado abierto, variante no serializada, el propio lote en cero (`OPENED_LOT_WITH_STOCK`), al menos un granel hijo (`BULK_MISSING`), granel usado, granel con saldo y tope de frascos abiertos (suma de altas previas).
 - **Ledger:** lote nuevo `available`, sin padre, con `received_at` del original (FIFO) y los cuatro campos de moneda copiados; entrada `adjustment` positiva con `total_cost_pyg`, `reference_type = 'lot_restoration'`. Una entrada no registra capas.

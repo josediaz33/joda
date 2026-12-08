@@ -24,4 +24,4 @@ Venta de mostrador completa
 - **Cobradas sin entrega:** lista de `inventory.decant.undeliveredSales`; cliente, fecha de cobro y total se unen desde el pedido SOLO con `sales.order:read`; el depósito ve la fila y el aviso, replanifica (`inventory.decant.plan`) pero no reembolsa.
 - **COGS:** no se muestra ni se pide (B11g sigue abierto); una prueba lo verifica.
 - **Pruebas:** 4 archivos de pantalla y `salesView` en el admin (+50 pruebas), `formatInstantDateTime` en `packages/ui` y `e2e/specs/ventas.spec.ts` (3 tests; el humo completo pasa 28/28 con puertos propios).
-- **Fuera de alcance → WP nuevos:** E08c (elegir cliente y unidad serializada, hoy se pegan como UUID; el humo de señas), E08d (total estimado antes de crear). La inspección de relojes devueltos sigue siendo E08b. Decisiones provisionales en `docs/decisiones-provisionales.md` (E08).
+- **Fuera de alcance → WP nuevos:** E08c (elegir cliente y unidad serializada, hoy se pegan como UUID; el humo de señas), E08d (total estimado antes de crear). La inspección de relojes devueltos sigue siendo E08b. Decisiones provisionales en `docs/decisiones/WP-E08.md` (E08).

@@ -21,7 +21,7 @@ import { loginAs } from "../helpers/login";
 //     lote de granel, y la API todavía no recibe mercadería (WP-C15) para fabricar uno por corrida.
 //     El humo llega hasta el diálogo de confirmación, comprueba que no se envía sin la confirmación
 //     explícita y cancela; la ejecución real la cubren las pruebas de componente del admin y las de
-//     integración de la API (`inventory.lot.open`). Decisión registrada en docs/decisiones-provisionales.md.
+//     integración de la API (`inventory.lot.open`). Decisión registrada en docs/decisiones/WP-E06.md.
 
 const BULK_LOT_NAME = INVENTORY_FIXTURE_BULK_LOT_CODE;
 

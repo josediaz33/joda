@@ -111,7 +111,7 @@ export function computeManualHoldExpiresAt(
  * 24 h por defecto), decisión de José del 2026-10-29. Es el único caso que la
  * tabla de TTL por medio no cubre y el único que existe hoy, porque todavía no
  * hay pagos (WP-C18b; interpretación provisional en
- * `docs/decisiones-provisionales.md`). En cuanto el medio se registre, manda la
+ * `docs/decisiones/WP-C18a.md`). En cuanto el medio se registre, manda la
  * tabla de `computeReservationExpiresAt` y esto deja de aplicar.
  */
 export const ORDER_PENDING_PAYMENT_DEFAULT_TTL_HOURS = 24;
@@ -145,7 +145,7 @@ export function computeOrderPendingPaymentExpiresAt(startedAt: Date, ttlHours: n
  * NOT NULL y un plan que quedara sin ejecutar no puede retener stock para
  * siempre, así que lleva el tope de una retención del personal (30 días,
  * RN-RES-02). Decisión provisional de WP-C18b: ninguna regla escrita fija
- * cuánto dura (`docs/decisiones-provisionales.md`).
+ * cuánto dura (`docs/decisiones/WP-C18b.md`).
  */
 export function computeDecantHoldExpiresAt(startedAt: Date): number {
   return startedAt.getTime() + MANUAL_HOLD_MAX_DAYS * DAY_MS;

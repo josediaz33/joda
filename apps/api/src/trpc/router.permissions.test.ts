@@ -223,7 +223,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
   });
 
   // WP-C21d: la inspección de un reloj devuelto es un ajuste de inventario. Permiso provisional
-  // (docs/decisiones-provisionales.md): dueño, encargado y depósito; el vendedor, 404.
+  // (docs/decisiones/WP-C21d.md): dueño, encargado y depósito; el vendedor, 404.
   it("RN-SER-05 · inventory.serial.release exige inventory.stock:adjust", () => {
     const procedures = flattenProcedures(createAppRouter(null));
 

@@ -197,7 +197,7 @@ export function createSalesRouter(db: PrismaClient | null, deps: service.SalesSe
           depositService.unlinkDeposit(requireDb(db), staff(ctx), input.id),
         ),
       // Devolver plata exige LOS DOS permisos: `sales.order:refund` acá y `accounting.deposit:write`
-      // en el servicio (decisión provisional de WP-C20, docs/decisiones-provisionales.md).
+      // en el servicio (decisión provisional de WP-C20, docs/decisiones/WP-C20.md).
       refund: staffProcedure
         .meta(REFUND)
         .input(refundCustomerDepositInput)

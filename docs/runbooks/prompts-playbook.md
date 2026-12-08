@@ -98,7 +98,7 @@ Un «bloque» es una lista ordenada de WPs que José entrega de una vez y que av
 4. **Correcciones: las hace el MISMO subagente de desarrollo**, retomado con `SendMessage` (ya tiene el contexto de por qué cada cosa quedó como quedó). El revisor hace una ronda acotada a los commits nuevos.
 5. **Máximo 3 rondas en CRÍTICO y 2 en NORMAL.** Si tras la última persiste un bloqueante, el WP queda **BLOQUEADO**: se registra y se sigue con el siguiente. Las bajas triviales se corrigen; las demás van al backlog como WP con ID libre, verificado en `origin/main` y en las ramas remotas.
 6. **El merge lo hace el orquestador** desde la carpeta principal: `gh pr merge <n> --merge`, sin `--delete-branch`. Después se borran la rama remota, el worktree y los contenedores del WP, y se corre `git pull --ff-only`. `main` está protegida (1 aprobación requerida y la única cuenta es la autora): `--admin` solo se usa si José lo autorizó explícitamente para ese bloque.
-7. **Decisiones de negocio: el bloque no se detiene.** Se elige la opción más restrictiva y fácil de revertir y se registra en `docs/decisiones-provisionales.md` (WP · pregunta · opción elegida · alternativa · cómo revertir), dentro del PR.
+7. **Decisiones de negocio: el bloque no se detiene.** Se elige la opción más restrictiva y fácil de revertir y se registra como fila en `docs/decisiones/WP-<id>.md` (WP · pregunta · opción elegida · alternativa · cómo revertir), más la fila del WP en el índice `docs/decisiones-provisionales.md`, dentro del PR (`pnpm check:decisiones` lo verifica).
 8. **Paradas duras** (las únicas razones para detener un bloque): CI de `main` en rojo que el bloque no causó; hacen falta credenciales o cuentas externas; una acción destructiva fuera de los worktrees del bloque; un cambio que debilite RLS, permisos o el manejo de secretos.
 
 **Reanudación: archivo de estado fuera del repo.** El orquestador mantiene `../joda-wt/ESTADO-<bloque>.md` (junto a los worktrees, nunca dentro de un repo ni versionado) y lo actualiza después de cada paso que cambia algo (PR abierto, revisión recibida, ronda cerrada, merge). Si la sesión del orquestador se corta, una sesión nueva retoma leyendo ese archivo y `gh pr list`, sin reconstruir nada de memoria. Contenido mínimo:
@@ -144,7 +144,8 @@ Respondé siempre en español. Mensajes cortos: el detalle vive en el PR.
    reservado al bloque; no se tocan los de desarrollo (55432, 6379) ni los de otros.
 5. Sin líneas de atribución en commits ni en la descripción del PR.
 6. Decisiones de negocio: no parar; opción más restrictiva y reversible,
-   registrada en docs/decisiones-provisionales.md dentro del PR.
+   registrada en docs/decisiones/WP-<id>.md (con su fila en el índice
+   docs/decisiones-provisionales.md) dentro del PR.
 7. Paradas duras (las de §8.2).
 8. docs/backlog.md es un índice: una fila por WP con celdas cortas (Prettier
    re-alinea la tabla entera si una celda excede el ancho). Al cerrar un WP:
@@ -193,4 +194,4 @@ El agente `auditor-bloque` (el modelo más fuerte) audita `git diff <SHA_INICIO>
 | NORMAL  | `desarrollo` (sonnet, `high`)                           | `revisor` (sonnet, `medium`)        | 2           | Un WP, un PR.                                                |
 | LIVIANO | `mecanico` (haiku, `low`) o `desarrollo` si toca código | `revisor` solo si toca código       | 1           | Agrupado por módulo: un PR con hasta 6 WPs o ~400 líneas.    |
 
-Auditoría de cierre de bloque: `auditor-bloque` (opus, `medium`). La definición de cada agente (modelo, esfuerzo, herramientas) está en `.claude/agents/`. `haiku`/`low` aplica al desarrollo de lo LIVIANO sin lógica; el revisor de un WP LIVIANO que toca código sigue en `sonnet`/`medium` (interpretación provisional, registrada en `docs/decisiones-provisionales.md`).
+Auditoría de cierre de bloque: `auditor-bloque` (opus, `medium`). La definición de cada agente (modelo, esfuerzo, herramientas) está en `.claude/agents/`. `haiku`/`low` aplica al desarrollo de lo LIVIANO sin lógica; el revisor de un WP LIVIANO que toca código sigue en `sonnet`/`medium` (interpretación provisional, registrada en `docs/decisiones/WP-M28.md`).

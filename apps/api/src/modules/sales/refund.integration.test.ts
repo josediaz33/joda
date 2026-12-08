@@ -1100,7 +1100,7 @@ describe(
       });
 
       // WP-C21d, pregunta 2: una devolución no repone el saldo de un lote que no se vende. Decisión
-      // provisional (docs/decisiones-provisionales.md): se rechaza, no vuelve a otro lote.
+      // provisional (docs/decisiones/WP-C21d.md): se rechaza, no vuelve a otro lote.
       it.each(["quarantine", "damaged", "depleted"] as const)(
         "un lote que pasó a %s después de la venta no recibe la devolución: 409, nada cambia y el saldo queda como estaba",
         async (lotStatus) => {

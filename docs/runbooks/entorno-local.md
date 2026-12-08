@@ -81,12 +81,12 @@ Los contenedores de las pruebas automáticas (Testcontainers usa puertos aleator
 
 ## 4. Usuarios de prueba
 
-| Rol        | Correo               | Contraseña              | Qué ve                                                                                                                                                         |
-| ---------- | -------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `owner`    | `owner@joda.test`    | `JodaDev-owner-2026`    | Todo: catálogo, contabilidad, sourcing.                                                                                                                        |
-| `manager`  | `manager@joda.test`  | `JodaDev-manager-2026`  | Todo salvo gestión de usuarios.                                                                                                                                |
-| `vendedor` | `vendedor@joda.test` | `JodaDev-vendedor-2026` | Catálogo en lectura. Sin contabilidad, sourcing ni costos.                                                                                                     |
-| `deposito` | `deposito@joda.test` | `JodaDev-deposito-2026` | Ve costos de lote y del historial (hoy `inventory.stock:read` los incluye): pregunta ABIERTA para José, ver `docs/decisiones-provisionales.md` (E06) y WP-C28. |
+| Rol        | Correo               | Contraseña              | Qué ve                                                                                                                                                  |
+| ---------- | -------------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner`    | `owner@joda.test`    | `JodaDev-owner-2026`    | Todo: catálogo, contabilidad, sourcing.                                                                                                                 |
+| `manager`  | `manager@joda.test`  | `JodaDev-manager-2026`  | Todo salvo gestión de usuarios.                                                                                                                         |
+| `vendedor` | `vendedor@joda.test` | `JodaDev-vendedor-2026` | Catálogo en lectura. Sin contabilidad, sourcing ni costos.                                                                                              |
+| `deposito` | `deposito@joda.test` | `JodaDev-deposito-2026` | Ve costos de lote y del historial (hoy `inventory.stock:read` los incluye): pregunta ABIERTA para José, ver `docs/decisiones/WP-E06.md` (E06) y WP-C28. |
 
 **Segundo factor (TOTP).** El personal lo tiene obligatorio (WP-C04), así que después de la contraseña el admin pide un código de 6 dígitos. El setup inscribe el de los cuatro usuarios **con un secreto al azar por máquina** (no hay un código de desarrollo común: lo genera la API al inscribir y queda en `.data/dev/totp-secrets.json` (lo genera `pnpm dev:setup`; no está en el repo), ignorado por git). Para sacar el código:
 
