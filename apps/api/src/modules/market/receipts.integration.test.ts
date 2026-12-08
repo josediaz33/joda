@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { uuidGenerator } from "../../adapters/uuidGenerator.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { waitForBlockedBackends } from "../../db/testLocks.js";
 import { hashIdempotencyRequestBody } from "../../middleware/idempotency.js";
 import { router } from "../../trpc/trpc.js";
 import { createMarketRouter } from "./router.js";
@@ -572,19 +573,6 @@ describe("RF-MKT-04…07 · recepciones de compra: borrador del depósito y cont
     ).toBe(1);
   });
 
-  /** Cuántas conexiones de joda_api esperan un bloqueo ahora mismo. */
-  async function waitForBlockedBackends(count: number): Promise<void> {
-    for (let attempt = 0; attempt < 150; attempt++) {
-      await q("SELECT pg_stat_clear_snapshot()");
-      const blocked = await q<{ n: number }>(
-        "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-      );
-      if (blocked.rows[0]!.n >= count) return;
-      await new Promise((resolve) => setTimeout(resolve, 40));
-    }
-    throw new Error(`nunca hubo ${count} conexión(es) esperando un bloqueo`);
-  }
-
   it("RN-RES-07 · dos recepciones de líneas distintas contabilizadas a la vez dejan la orden en received", async () => {
     // Sin el bloqueo de la orden, cada una calcula el estado sin ver lo que la otra recibe y la
     // última en confirmar deja la orden en partially_received con todo recibido.
@@ -676,7 +664,7 @@ describe("RF-MKT-04…07 · recepciones de compra: borrador del depósito y cont
           { purchaseOrderLineId: byVariant.get(V_PLAIN)!, qtyReceived: "1" },
         ]),
       ]);
-      await waitForBlockedBackends(1);
+      await waitForBlockedBackends(testDb.superuserClient);
       await expect(
         q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [V_PLAIN2]),
       ).resolves.toBeDefined();

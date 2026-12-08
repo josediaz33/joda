@@ -6,6 +6,7 @@ import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { waitForBlockedBackends, withHeapPlansForApiRole } from "../../db/testLocks.js";
 import { buildServer } from "../../index.js";
 import type { AuthServiceDeps } from "../auth/service.js";
 
@@ -396,48 +397,6 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(samePlace).toMatchObject({ parentId: parent.id, path: "mv-padre/mv-hija" });
   });
 
-  // Concurrencia (.claude/rules/api.md). Cada prueba retiene una fila desde
-  // otra conexión y espera, mirando `pg_stat_activity`, a que la petición
-  // quede detenida en un bloqueo: sin esa espera, comprobar «todavía no
-  // terminó» daría falso verde en una máquina lenta.
-  async function waitUntilABackendIsBlockedOnALock(): Promise<void> {
-    for (let attempt = 0; attempt < 100; attempt++) {
-      // Dentro de una transacción, pg_stat_activity devuelve la foto del primer
-      // acceso: sin descartarla nunca se ve el cambio.
-      await testDb.superuserClient.query("SELECT pg_stat_clear_snapshot()");
-      const blocked = await testDb.superuserClient.query(
-        `SELECT count(*)::int AS n FROM pg_stat_activity
-         WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid()`,
-      );
-      if (blocked.rows[0].n > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error("la petición nunca quedó esperando un bloqueo");
-  }
-
-  /**
-   * Fuerza para `joda_api` el recorrido del heap (sin índice) y lo devuelve a su
-   * estado. Bajo RLS el plan normal recorre el índice de la clave primaria y ya
-   * entrega las filas ordenadas por `id`, así que sin esto un `ORDER BY` de
-   * menos no se nota. `ALTER ROLE ... SET` solo vale para conexiones nuevas: hay
-   * que reconectar el pool, al entrar y al salir.
-   */
-  async function withHeapPlansForApiRole(body: () => Promise<void>): Promise<void> {
-    const settings = ["enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"];
-    try {
-      for (const setting of settings) {
-        await testDb.superuserClient.query(`ALTER ROLE joda_api SET ${setting} = off`);
-      }
-      await db.$disconnect();
-      await body();
-    } finally {
-      for (const setting of settings) {
-        await testDb.superuserClient.query(`ALTER ROLE joda_api RESET ${setting}`);
-      }
-      await db.$disconnect();
-    }
-  }
-
   it("RF-CAT-03 · dos movimientos cruzados no arman un ciclo: el segundo espera, lee el árbol del primero y se rechaza", async () => {
     const a = await createCategory("mv-cruz-a");
     const b = await createCategory("mv-cruz-b");
@@ -454,7 +413,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         [a.id, b.id],
       );
       pending = mutate("catalog.category.update", { id: a.id, parentId: b.id });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
       const response = await pending;
@@ -494,7 +453,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         [child.id],
       );
       pending = mutate("catalog.category.update", { id: child.id, parentId: parent.id });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
 
@@ -530,7 +489,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         slug: "mv-alta-hija",
         name: "Hija",
       });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
       const response = await pending;
@@ -562,7 +521,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     );
     let status = 0;
 
-    await withHeapPlansForApiRole(async () => {
+    await withHeapPlansForApiRole(testDb.superuserClient, db, async () => {
       await testDb.superuserClient.query("BEGIN");
       let released = false;
       let pending: ReturnType<typeof mutate> | undefined;
@@ -573,7 +532,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
           [lowestId],
         );
         pending = mutate("catalog.category.update", { id: left.id, parentId: null });
-        await waitUntilABackendIsBlockedOnALock();
+        await waitForBlockedBackends(testDb.superuserClient);
         // ...y el movimiento, que espera por ella, todavía no tiene la de id más
         // alto: NOWAIT la consigue. Con el orden del heap ya la tendría tomada y
         // esto falla (55P03).
@@ -1850,7 +1809,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     try {
       await hold();
       pending = request();
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       committed = true;
       return await pending;
@@ -2724,7 +2683,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         [product.id],
       );
       pending = mutate("catalog.product.publish", { id: product.id });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
       const response = await pending;
@@ -2758,7 +2717,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         [product.id],
       );
       pending = mutate("catalog.product.unpublish", { id: product.id });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
 
@@ -2792,7 +2751,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         [variant.id],
       );
       pending = mutate("catalog.variant.setVisibility", { id: variant.id, onlineVisible: true });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
 
@@ -3658,7 +3617,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         [product.id],
       );
       pending = mutateAs(writerCookie, "catalog.product.activate", { id: product.id });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
       const response = await pending;
@@ -3689,7 +3648,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         [product.id],
       );
       pending = mutate("catalog.product.activate", { id: product.id });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
       const response = await pending;

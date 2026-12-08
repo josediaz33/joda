@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { releaseExpiredReservations } from "../../jobs/releaseExpiredReservations.js";
 import { uuidGenerator } from "../../adapters/uuidGenerator.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { waitForBlockedBackends } from "../../db/testLocks.js";
 import { withTenantTx } from "../../db/withTenantTx.js";
 import type { RequestContext } from "../../trpc/context.js";
 import * as decant from "../decant/service.js";
@@ -228,21 +229,6 @@ describe(
       return rows.rows;
     }
 
-    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-    /** Espera a que `count` conexiones de `joda_api` estén detenidas en un bloqueo de fila. */
-    async function waitForBlockedBackends(count: number): Promise<void> {
-      for (let attempt = 0; attempt < 150; attempt++) {
-        await q("SELECT pg_stat_clear_snapshot()");
-        const blocked = await q<{ n: number }>(
-          "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-        );
-        if (blocked.rows[0]!.n >= count) return;
-        await sleep(40);
-      }
-      throw new Error(`nunca hubo ${count} conexión(es) esperando un bloqueo`);
-    }
-
     /**
      * Compuerta determinista: retiene la variante con el superusuario, arranca `first` y
      * `second` esperando a que cada uno quede detenido, y recién entonces la suelta. Con el
@@ -261,9 +247,9 @@ describe(
       try {
         await q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [gateVariantId]);
         const one = first();
-        await waitForBlockedBackends(1);
+        await waitForBlockedBackends(testDb.superuserClient);
         const two = second();
-        await waitForBlockedBackends(2);
+        await waitForBlockedBackends(testDb.superuserClient, { count: 2 });
         await q("COMMIT");
         gateOpen = false;
         return await Promise.allSettled([one, two]);

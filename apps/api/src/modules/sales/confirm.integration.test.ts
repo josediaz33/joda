@@ -8,6 +8,7 @@ import { uuidGenerator } from "../../adapters/uuidGenerator.js";
 import type { IdempotencyRequest } from "../../db/withIdempotentTx.js";
 import { withTenantTx } from "../../db/withTenantTx.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { waitForBlockedBackends } from "../../db/testLocks.js";
 import { API_IDEMPOTENCY_SCOPE, hashIdempotencyRequestBody } from "../../middleware/idempotency.js";
 import { router } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
@@ -82,8 +83,6 @@ describe(
       text: string,
       values: unknown[] = [],
     ) => testDb.superuserClient.query<Row>(text, values);
-
-    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     // -------------------------------------------------------------------
     // Siembra
@@ -384,18 +383,6 @@ describe(
     const isHeld = async (table: "product_variants" | "inventory_lots", id: string) =>
       !(await canLock(table, id));
 
-    async function waitForBlockedBackends(count: number): Promise<void> {
-      for (let attempt = 0; attempt < 200; attempt++) {
-        await q("SELECT pg_stat_clear_snapshot()");
-        const blocked = await q<{ n: number }>(
-          "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-        );
-        if (blocked.rows[0]!.n >= count) return;
-        await sleep(40);
-      }
-      throw new Error(`nunca hubo ${count} conexión(es) esperando un bloqueo`);
-    }
-
     /**
      * Retiene `gateSql` con el superusuario, arranca `first` y `second` en ese orden de
      * llegada (esperando a que cada uno quede bloqueado), suelta la compuerta y devuelve
@@ -412,9 +399,9 @@ describe(
       try {
         await q(gateSql, gateValues);
         const one = first();
-        await waitForBlockedBackends(1);
+        await waitForBlockedBackends(testDb.superuserClient);
         const two = second();
-        await waitForBlockedBackends(2);
+        await waitForBlockedBackends(testDb.superuserClient, { count: 2 });
         await q("COMMIT");
         gateOpen = false;
         return await Promise.allSettled([one, two]);
@@ -438,7 +425,7 @@ describe(
       try {
         await q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [variantId]);
         const running = Promise.allSettled([path()]);
-        await waitForBlockedBackends(1);
+        await waitForBlockedBackends(testDb.superuserClient);
         await whileWaiting();
         await q("COMMIT");
         gateOpen = false;

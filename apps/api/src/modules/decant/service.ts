@@ -1167,6 +1167,10 @@ async function closeBulkLotIfAtResidue(
   if (!fresh?.inventory_balances) {
     // El lote se bloqueó y se movió en esta misma transacción: sin saldo no hay con qué decidir, y
     // tomarlo por 0 cerraría el frasco sin movimiento. Se revierte todo.
+    // Defensa sin prueba (WP-C13m): inalcanzable, porque el trigger `app.init_lot_balance`
+    // (migración 0009, función redefinida en 0018) crea la fila de `inventory_balances` al dar de
+    // alta el lote, y una prueba unitaria exigiría simular Prisma, que .claude/rules/testing.md
+    // prohíbe.
     throw new Error(
       `no se pudo releer el saldo del granel ${bulk.id} al ejecutar la orden ${workOrderId}`,
     );

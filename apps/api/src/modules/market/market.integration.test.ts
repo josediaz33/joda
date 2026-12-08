@@ -1,9 +1,9 @@
 import { PrismaClient } from "@joda/db";
 import { fastifyTRPCPlugin, type CreateFastifyContextOptions } from "@trpc/server/adapters/fastify";
 import Fastify from "fastify";
-import type { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { waitForBlockedBackends } from "../../db/testLocks.js";
 import { purchaseOrderByIdInput } from "@joda/contracts";
 import { withTenantTx } from "../../db/withTenantTx.js";
 import { router, staffProcedure } from "../../trpc/trpc.js";
@@ -29,17 +29,6 @@ const ctx: market.MarketContext = {
   sessionId: SESSION,
   auditMeta: { ip: "127.0.0.1", userAgent: "market-test", requestId: "req-market-test" },
 };
-
-async function waitForApiRowLock(client: Client): Promise<void> {
-  for (let attempt = 0; attempt < 100; attempt++) {
-    const result = await client.query<{ waiting: number }>(
-      "SELECT count(*)::int AS waiting FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-    );
-    if (result.rows[0]!.waiting > 0) return;
-    await new Promise((resolve) => setTimeout(resolve, 20));
-  }
-  throw new Error("La edición concurrente no esperó el bloqueo de la fila.");
-}
 
 describe("RF-MKT-01…03 · proveedores y órdenes de compra (RN-EST-01)", () => {
   let testDb: TestDb;
@@ -165,7 +154,7 @@ describe("RF-MKT-01…03 · proveedores y órdenes de compra (RN-EST-01)", () =>
         [supplier.id],
       );
       pending = market.updateSupplier(db, ctx, { id: supplier.id, country: "PY" });
-      await waitForApiRowLock(testDb.superuserClient);
+      await waitForBlockedBackends(testDb.superuserClient);
     } finally {
       await testDb.superuserClient.query("COMMIT");
     }
@@ -280,6 +269,9 @@ describe("RF-MKT-01…03 · proveedores y órdenes de compra (RN-EST-01)", () =>
     ]);
   });
 
+  // WP-M16: cinco escrituras contra Postgres real y el primer arranque de Fastify con el
+  // router de market en este archivo. Bajo carga (otras suites y Docker compartido) superó
+  // los 5 s por defecto; el límite propio no relaja el del resto del archivo.
   it("RN-EST-01 · una orden que volvió de aprobación responde 409 y pide cancelarla al borrar", async () => {
     const supplier = await market.createSupplier(db, ctx, {
       code: "MKT-S-HISTORY",
@@ -326,7 +318,7 @@ describe("RF-MKT-01…03 · proveedores y órdenes de compra (RN-EST-01)", () =>
     } finally {
       await app.close();
     }
-  });
+  }, 20_000);
 
   it("docs/security-spec.md §3.1 · no confirma ni audita un DELETE que RLS ocultó", async () => {
     const supplier = await market.createSupplier(db, ctx, {

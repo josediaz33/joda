@@ -9,6 +9,7 @@ import Fastify from "fastify";
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { waitForBlockedBackends } from "../../db/testLocks.js";
 import { withTenantTx } from "../../db/withTenantTx.js";
 import { hashIdempotencyRequestBody } from "../../middleware/idempotency.js";
 import { router } from "../../trpc/trpc.js";
@@ -626,14 +627,7 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
           V_UNIT_A,
         ]);
         const pending = create({ lines: [{ ...watchLine, variantId: V_UNIT_B }, watchLine] });
-        for (let attempt = 0; attempt < 150; attempt++) {
-          await q("SELECT pg_stat_clear_snapshot()");
-          const waiting = await q<{ n: number }>(
-            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-          );
-          if (waiting.rows[0]!.n > 0) break;
-          await new Promise((resolve) => setTimeout(resolve, 40));
-        }
+        await waitForBlockedBackends(testDb.superuserClient);
         await other.query("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [
           V_UNIT_B,
         ]);
@@ -661,14 +655,7 @@ describe("RF-SRC-01…05 · escenarios de sourcing: persistencia y conversión e
           V_UNIT_A,
         ]);
         const pending = convert(scenario.id);
-        for (let attempt = 0; attempt < 150; attempt++) {
-          await q("SELECT pg_stat_clear_snapshot()");
-          const waiting = await q<{ n: number }>(
-            "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-          );
-          if (waiting.rows[0]!.n > 0) break;
-          await new Promise((resolve) => setTimeout(resolve, 40));
-        }
+        await waitForBlockedBackends(testDb.superuserClient);
         // El otro camino sigue en orden ascendente: pide la B con la A ya tomada.
         await other.query("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [
           V_UNIT_B,

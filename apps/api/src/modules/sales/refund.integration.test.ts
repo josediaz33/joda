@@ -5,6 +5,7 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { IdempotencyRequest } from "../../db/withIdempotentTx.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { waitForBlockedBackends } from "../../db/testLocks.js";
 import { API_IDEMPOTENCY_SCOPE, hashIdempotencyRequestBody } from "../../middleware/idempotency.js";
 import type { RequestContext } from "../../trpc/context.js";
 import { router } from "../../trpc/trpc.js";
@@ -75,8 +76,6 @@ describe(
       text: string,
       values: unknown[] = [],
     ) => testDb.superuserClient.query<Row>(text, values);
-
-    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     // -------------------------------------------------------------------
     // Siembra
@@ -400,18 +399,6 @@ describe(
       }
     }
 
-    async function waitForBlockedBackends(count: number): Promise<void> {
-      for (let attempt = 0; attempt < 200; attempt++) {
-        await q("SELECT pg_stat_clear_snapshot()");
-        const blocked = await q<{ n: number }>(
-          "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-        );
-        if (blocked.rows[0]!.n >= count) return;
-        await sleep(40);
-      }
-      throw new Error(`nunca hubo ${count} conexión(es) esperando un bloqueo`);
-    }
-
     /** Retiene la variante, arranca `path`, y cuando ya espera corre `whileWaiting` y suelta. */
     async function pathWaitingOnVariant(
       variantId: string,
@@ -423,7 +410,7 @@ describe(
       try {
         await q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [variantId]);
         const running = Promise.allSettled([path()]);
-        await waitForBlockedBackends(1);
+        await waitForBlockedBackends(testDb.superuserClient);
         await whileWaiting();
         await q("COMMIT");
         gateOpen = false;
@@ -1268,7 +1255,7 @@ describe(
             ]);
           },
           async () => {
-            await waitForBlockedBackends(2);
+            await waitForBlockedBackends(testDb.superuserClient, { count: 2 });
           },
         );
 

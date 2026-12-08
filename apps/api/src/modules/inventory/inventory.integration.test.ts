@@ -10,6 +10,7 @@ import { Client } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { requestWaitsForRowLock, waitForBlockedBackends } from "../../db/testLocks.js";
 import { buildServer } from "../../index.js";
 import type { AuthServiceDeps } from "../auth/service.js";
 import { router } from "../../trpc/trpc.js";
@@ -924,61 +925,6 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
     return variant.id;
   }
 
-  /**
-   * Prueba que `request` toma el bloqueo del lote ANTES de leer. Otra
-   * transacción tiene el lote con `FOR NO KEY UPDATE`: la petición tiene que
-   * quedarse esperando mientras dure, y completarse recién al soltarlo.
-   *
-   * Es `NO KEY UPDATE` y no `UPDATE` a propósito: el `INSERT` de una unidad
-   * toma `FOR KEY SHARE` sobre el lote por la FK, y `FOR UPDATE` lo haría
-   * esperar ahí aunque la petición no hubiera tomado su propio bloqueo (lo
-   * verifiqué sacándolo). Con `NO KEY UPDATE` la FK no espera, así que solo
-   * una petición que bloquea el lote antes de contar queda detenida. Dos
-   * peticiones simultáneas no alcanzan como prueba: se ordenan solas.
-   * Devuelve el status HTTP con el que terminó.
-   */
-  async function requestWaitsForLotLock(
-    lotId: string,
-    request: () => Promise<{ statusCode: number }>,
-  ): Promise<number> {
-    await testDb.superuserClient.query("BEGIN");
-    let released = false;
-    try {
-      await testDb.superuserClient.query(
-        "SELECT id FROM app.inventory_lots WHERE id = $1 FOR NO KEY UPDATE",
-        [lotId],
-      );
-      let settled = false;
-      const pending = request().then((response) => {
-        settled = true;
-        return response;
-      });
-      await new Promise((resolve) => setTimeout(resolve, 500));
-      expect(settled).toBe(false);
-      await testDb.superuserClient.query("COMMIT");
-      released = true;
-      return (await pending).statusCode;
-    } finally {
-      if (!released) await testDb.superuserClient.query("ROLLBACK");
-    }
-  }
-
-  /** Espera a que una petición quede detenida en un bloqueo de fila: sin esto, sondear «todavía no terminó» daría falso verde. */
-  async function waitUntilABackendIsBlockedOnALock(): Promise<void> {
-    for (let attempt = 0; attempt < 40; attempt++) {
-      // Dentro de una transacción, pg_stat_activity devuelve la foto del primer
-      // acceso: sin descartarla nunca se ve el cambio.
-      await testDb.superuserClient.query("SELECT pg_stat_clear_snapshot()");
-      const blocked = await testDb.superuserClient.query(
-        `SELECT count(*)::int AS n FROM pg_stat_activity
-         WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid()`,
-      );
-      if (blocked.rows[0].n > 0) return;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error("la petición nunca quedó esperando un bloqueo");
-  }
-
   type SerialUnit = import("@joda/contracts").AdminSerializedUnit;
 
   function createSerial(lotId: string, serialNumber: string, extra: Record<string, unknown> = {}) {
@@ -1133,7 +1079,12 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
     await createSerial(lotId, "SN-LOCK-1");
     await createSerial(lotId, "SN-LOCK-2");
 
-    const statusCode = await requestWaitsForLotLock(lotId, () => createSerial(lotId, "SN-LOCK-3"));
+    const statusCode = await requestWaitsForRowLock(
+      testDb.superuserClient,
+      "inventory_lots",
+      lotId,
+      () => createSerial(lotId, "SN-LOCK-3"),
+    );
 
     expect(statusCode).toBe(200);
   });
@@ -1448,7 +1399,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
         [TENANT_ID, variant.id, lotId],
       );
       pending = mutate("catalog.variant.update", { id: variant.id, isSerialized: false });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
       const response = await pending;
@@ -1494,7 +1445,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
         id: productId,
         watchDetails: { requiresSerial: false },
       });
-      await waitUntilABackendIsBlockedOnALock();
+      await waitForBlockedBackends(testDb.superuserClient);
       await testDb.superuserClient.query("COMMIT");
       released = true;
       const response = await pending;
@@ -1770,7 +1721,12 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
     it("RN-RES-07 · la liberación toma la variante ANTES que el lote y la unidad: con el lote tomado por otra transacción, espera", async () => {
       const { lotId, unitId } = await returnedUnit();
 
-      const statusCode = await requestWaitsForLotLock(lotId, () => release(unitId, "available"));
+      const statusCode = await requestWaitsForRowLock(
+        testDb.superuserClient,
+        "inventory_lots",
+        lotId,
+        () => release(unitId, "available"),
+      );
 
       expect(statusCode).toBe(200);
     });
@@ -1813,7 +1769,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
           settled = true;
           return response;
         });
-        await waitUntilABackendIsBlockedOnALock();
+        await waitForBlockedBackends(testDb.superuserClient);
         expect(settled).toBe(false);
         await whileWaiting();
         await testDb.superuserClient.query("COMMIT");
@@ -2321,7 +2277,12 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       const bottle = await openedBottle();
       await writeOffBulk(bottle.bulkLotId);
 
-      const statusCode = await requestWaitsForLotLock(bottle.lotId, () => restore(bottle.lotId));
+      const statusCode = await requestWaitsForRowLock(
+        testDb.superuserClient,
+        "inventory_lots",
+        bottle.lotId,
+        () => restore(bottle.lotId),
+      );
 
       expect(statusCode).toBe(200);
     });
@@ -2330,8 +2291,11 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       const bottle = await openedBottle();
       await writeOffBulk(bottle.bulkLotId);
 
-      const statusCode = await requestWaitsForLotLock(bottle.bulkLotId, () =>
-        restore(bottle.lotId),
+      const statusCode = await requestWaitsForRowLock(
+        testDb.superuserClient,
+        "inventory_lots",
+        bottle.bulkLotId,
+        () => restore(bottle.lotId),
       );
 
       expect(statusCode).toBe(200);
@@ -2394,40 +2358,15 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       }
     });
 
-    /** Retiene el bloqueo de una variante desde otra transacción y comprueba que la petición ESPERA. */
-    async function requestWaitsForVariantLock(
-      variantId: string,
-      request: () => Promise<{ statusCode: number }>,
-    ): Promise<number> {
-      await testDb.superuserClient.query("BEGIN");
-      let released = false;
-      try {
-        await testDb.superuserClient.query(
-          "SELECT id FROM app.product_variants WHERE id = $1 FOR NO KEY UPDATE",
-          [variantId],
-        );
-        let settled = false;
-        const pending = request().then((response) => {
-          settled = true;
-          return response;
-        });
-        // Sin espera fija: se sondea hasta ver a la petición detenida en un bloqueo de fila.
-        await waitUntilABackendIsBlockedOnALock();
-        expect(settled).toBe(false);
-        await testDb.superuserClient.query("COMMIT");
-        released = true;
-        return (await pending).statusCode;
-      } finally {
-        if (!released) await testDb.superuserClient.query("ROLLBACK");
-      }
-    }
-
     it("RN-RES-07 · el alta bloquea la variante del sellado: con ella tomada por otra transacción, espera", async () => {
       const bottle = await openedBottle();
       await writeOffBulk(bottle.bulkLotId);
 
-      const statusCode = await requestWaitsForVariantLock(bottle.sealedVariantId, () =>
-        restore(bottle.lotId),
+      const statusCode = await requestWaitsForRowLock(
+        testDb.superuserClient,
+        "product_variants",
+        bottle.sealedVariantId,
+        () => restore(bottle.lotId),
       );
 
       expect(statusCode).toBe(200);
@@ -2437,8 +2376,11 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
       const bottle = await openedBottle();
       await writeOffBulk(bottle.bulkLotId);
 
-      const statusCode = await requestWaitsForVariantLock(bottle.bulkVariantId, () =>
-        restore(bottle.lotId),
+      const statusCode = await requestWaitsForRowLock(
+        testDb.superuserClient,
+        "product_variants",
+        bottle.bulkVariantId,
+        () => restore(bottle.lotId),
       );
 
       expect(statusCode).toBe(200);
@@ -2456,7 +2398,7 @@ describe("módulo inventario · WP-C10 (RF-INV-03…05), WP-C11 (RF-INV-08) y WP
           [bottle.sealedVariantId],
         );
         const pending = restore(bottle.lotId);
-        await waitUntilABackendIsBlockedOnALock();
+        await waitForBlockedBackends(testDb.superuserClient);
         // Si el alta ya tuviera los lotes mientras espera la variante, esto es un interbloqueo
         // (40P01): Postgres lo detecta y aborta a uno de los dos.
         await testDb.superuserClient.query(

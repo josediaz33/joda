@@ -8,6 +8,11 @@ import { Client } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import {
+  requestWaitsForRowLock,
+  waitForBlockedBackends,
+  withHeapPlansForApiRole,
+} from "../../db/testLocks.js";
 import { buildServer } from "../../index.js";
 import { withTenantTx } from "../../db/withTenantTx.js";
 import type { AuthServiceDeps } from "../auth/service.js";
@@ -618,82 +623,6 @@ describe(
       const planned = await planOk(scenario);
       await startOk(planned.order.id);
       return planned.order.id;
-    }
-
-    /**
-     * Retiene el bloqueo del lote desde otra conexión, dispara la petición y
-     * comprueba que NO termina mientras dure; al soltarlo, termina. Devuelve el
-     * status con el que terminó. Es `NO KEY UPDATE` y no `UPDATE` a propósito:
-     * el `INSERT` de un movimiento toma `FOR KEY SHARE` sobre el lote por la
-     * FK, y `FOR UPDATE` lo haría esperar ahí aunque la petición no hubiera
-     * tomado su propio bloqueo. Con `NO KEY UPDATE` la FK no espera, así que solo
-     * una petición que bloquea el lote antes de leer queda detenida. Dos
-     * peticiones simultáneas no alcanzan como prueba: se ordenan solas (y el
-     * `CHECK` de saldo no negativo las haría fallar igual).
-     */
-    async function requestWaitsForLotLock(
-      lotId: string,
-      request: () => Promise<{ statusCode: number }>,
-    ): Promise<number> {
-      await testDb.superuserClient.query("BEGIN");
-      let released = false;
-      try {
-        await testDb.superuserClient.query(
-          "SELECT id FROM app.inventory_lots WHERE id = $1 FOR NO KEY UPDATE",
-          [lotId],
-        );
-        let settled = false;
-        const pending = request().then((response) => {
-          settled = true;
-          return response;
-        });
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        expect(settled).toBe(false);
-        await testDb.superuserClient.query("COMMIT");
-        released = true;
-        return (await pending).statusCode;
-      } finally {
-        if (!released) await testDb.superuserClient.query("ROLLBACK");
-      }
-    }
-
-    /** Espera a que una petición quede detenida en un bloqueo de fila: sin esto, sondear "antes de que llegue" daría un falso verde. */
-    async function waitUntilABackendIsBlockedOnALock(): Promise<void> {
-      for (let attempt = 0; attempt < 100; attempt++) {
-        // Dentro de una transacción, pg_stat_activity devuelve la foto del primer
-        // acceso (stats_fetch_consistency = cache): sin descartarla nunca se ve el cambio.
-        await testDb.superuserClient.query("SELECT pg_stat_clear_snapshot()");
-        const blocked = await testDb.superuserClient.query(
-          `SELECT count(*)::int AS n FROM pg_stat_activity
-          WHERE wait_event_type = 'Lock' AND pid <> pg_backend_pid()`,
-        );
-        if (blocked.rows[0].n > 0) return;
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-      throw new Error("la petición nunca quedó esperando un bloqueo");
-    }
-
-    /**
-     * Fuerza para `joda_api` el recorrido del heap (sin índice) y lo devuelve a su
-     * estado. Bajo RLS el plan normal recorre `inventory_lots_id_tenant_key` y ya
-     * entrega las filas ordenadas por `id`, así que sin esto un `ORDER BY` de
-     * menos no se nota. `ALTER ROLE ... SET` solo vale para conexiones nuevas: hay
-     * que reconectar el pool, al entrar y al salir.
-     */
-    async function withHeapPlansForApiRole(body: () => Promise<void>): Promise<void> {
-      const settings = ["enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"];
-      try {
-        for (const setting of settings) {
-          await testDb.superuserClient.query(`ALTER ROLE joda_api SET ${setting} = off`);
-        }
-        await db.$disconnect();
-        await body();
-      } finally {
-        for (const setting of settings) {
-          await testDb.superuserClient.query(`ALTER ROLE joda_api RESET ${setting}`);
-        }
-        await db.$disconnect();
-      }
     }
 
     function errorCode(response: { json(): { error: { data: { appCode: string } } } }): string {
@@ -1781,7 +1710,12 @@ describe(
         await seedSupplies(scenario);
         const orderId = await plannedAndStarted(scenario);
 
-        const status = await requestWaitsForLotLock(bulkLotId, () => execute(orderId, 0.35));
+        const status = await requestWaitsForRowLock(
+          testDb.superuserClient,
+          "inventory_lots",
+          bulkLotId,
+          () => execute(orderId, 0.35),
+        );
 
         expect(status).toBe(200);
         expect(await onHand(bulkLotId)).toBe("104.300");
@@ -1815,7 +1749,7 @@ describe(
         const orderId = await plannedAndStarted(scenario);
         let status = 0;
 
-        await withHeapPlansForApiRole(async () => {
+        await withHeapPlansForApiRole(testDb.superuserClient, db, async () => {
           await testDb.superuserClient.query("BEGIN");
           let released = false;
           let pending: Promise<{ statusCode: number }> | undefined;
@@ -1826,7 +1760,7 @@ describe(
               [lowestLotId],
             );
             pending = execute(orderId, 0.35);
-            await waitUntilABackendIsBlockedOnALock();
+            await waitForBlockedBackends(testDb.superuserClient);
             // ...y la ejecución, que espera por él, todavía no tiene el granel: NOWAIT
             // lo consigue. Con el orden del heap ya lo tendría tomado y esto falla (55P03).
             await testDb.superuserClient.query(
@@ -2226,7 +2160,7 @@ describe(
             [retiredVariantId],
           );
           pending = execute(orderId, 0.35);
-          await waitUntilABackendIsBlockedOnALock();
+          await waitForBlockedBackends(testDb.superuserClient);
           // ...y la ejecución, que lo espera, todavía no tiene el granel ni los insumos del
           // BOM de hoy. Con el componente retirado tomado AL FINAL ya los tendría (y quien
           // lo retiene y pida uno de ellos se interbloquearía con ella).
@@ -2684,7 +2618,7 @@ describe(
             [scenario.saleOrderId],
           );
           pending = cancelOrder(orderId);
-          await waitUntilABackendIsBlockedOnALock();
+          await waitForBlockedBackends(testDb.superuserClient);
           // ...y la cancelación, que lo espera, todavía no tiene la orden ni las variantes del granel
           // y los insumos. Con otro orden, quien tiene el pedido y pide la orden se interbloquea con ella.
           expect(await isHeldByAnother("decant_work_orders", orderId)).toBe(false);
@@ -2812,7 +2746,7 @@ describe(
             id: scenario.saleOrderId,
             toStatus: "cancelled",
           });
-          await waitUntilABackendIsBlockedOnALock();
+          await waitForBlockedBackends(testDb.superuserClient);
           expect(await isHeldByAnother("product_variants", scenario.bulkVariantId)).toBe(false);
           expect(await isHeldByAnother("product_variants", scenario.vialVariantId)).toBe(false);
           expect(await isHeldByAnother("product_variants", scenario.labelVariantId)).toBe(false);
@@ -3253,7 +3187,7 @@ describe(
             [saleOrderId],
           );
           pending = execute(orderId, 0.35);
-          await waitUntilABackendIsBlockedOnALock();
+          await waitForBlockedBackends(testDb.superuserClient);
           await setSaleStatus(saleOrderId, newStatus);
           await testDb.superuserClient.query("COMMIT");
           released = true;
@@ -3994,8 +3928,10 @@ describe(
 
       it("un producto sin perfume_details no tiene umbral: la ejecución sigue y el frasco no se cierra ni se da de baja nada", async () => {
         const scenario = await createScenario();
+        // Quedan 1,8 ml: con los 2 ml del escenario el frasco SÍ se cerraría. Solo la falta
+        // del dato lo deja abierto (WP-C13m).
         const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
-          qty: 12.5,
+          qty: 12,
           unitCostPyg: 11_972,
         });
         await seedSupplies(scenario);

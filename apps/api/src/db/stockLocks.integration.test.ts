@@ -13,6 +13,7 @@ import {
   shareLockVariantsAscending,
 } from "./stockLocks.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "./testDb.js";
+import { waitForBlockedBackends, withHeapPlansForApiRole } from "./testLocks.js";
 import { withTenantTx, type TenantTx } from "./withTenantTx.js";
 
 // RN-RES-07 · el orden de bloqueo único, con Postgres real y concurrencia de
@@ -75,8 +76,6 @@ describe(
       text: string,
       values: unknown[] = [],
     ) => testDb.superuserClient.query<Row>(text, values);
-
-    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
     function requestContext(who: sales.SalesContext): RequestContext {
       return {
@@ -186,30 +185,6 @@ describe(
       return !(await canLock("FOR UPDATE", table, id));
     }
 
-    async function waitForBlockedBackends(count: number): Promise<void> {
-      for (let attempt = 0; attempt < 150; attempt++) {
-        await q("SELECT pg_stat_clear_snapshot()");
-        const blocked = await q<{ n: number }>(
-          "SELECT count(*)::int AS n FROM pg_stat_activity WHERE usename = 'joda_api' AND wait_event_type = 'Lock'",
-        );
-        if (blocked.rows[0]!.n >= count) return;
-        await sleep(40);
-      }
-      throw new Error(`nunca hubo ${count} conexión(es) esperando un bloqueo`);
-    }
-
-    async function withHeapPlansForApiRole(body: () => Promise<void>): Promise<void> {
-      const settings = ["enable_indexscan", "enable_bitmapscan", "enable_indexonlyscan"];
-      try {
-        for (const setting of settings) await q(`ALTER ROLE joda_api SET ${setting} = off`);
-        await db.$disconnect();
-        await body();
-      } finally {
-        for (const setting of settings) await q(`ALTER ROLE joda_api RESET ${setting}`);
-        await db.$disconnect();
-      }
-    }
-
     /**
      * Una transacción de `joda_api` que toma los bloqueos y se queda ahí hasta que la prueba
      * la suelta. Devuelve cuándo ya los tiene, los ids que quedaron bloqueados y cómo soltarla.
@@ -254,9 +229,9 @@ describe(
       try {
         await q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [gateVariantId]);
         const one = first();
-        await waitForBlockedBackends(1);
+        await waitForBlockedBackends(testDb.superuserClient);
         const two = second();
-        await waitForBlockedBackends(2);
+        await waitForBlockedBackends(testDb.superuserClient, { count: 2 });
         await q("COMMIT");
         gateOpen = false;
         return await Promise.allSettled([one, two]);
@@ -283,7 +258,7 @@ describe(
         await q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [gateVariantId]);
         // Se observa desde el principio: si `whileWaiting` falla, el camino igual termina al soltar.
         const running = Promise.allSettled([path()]);
-        await waitForBlockedBackends(1);
+        await waitForBlockedBackends(testDb.superuserClient);
         await whileWaiting();
         await q("COMMIT");
         gateOpen = false;
@@ -382,7 +357,7 @@ describe(
           const pending = withTenantTx(db, ownerCtx, (tx) =>
             lockVariantsThenLots(tx, TENANT, { variantIds: [W_LOW], lotIds: [lotId] }),
           );
-          await waitForBlockedBackends(1);
+          await waitForBlockedBackends(testDb.superuserClient);
 
           // Esperando el lote, ya tiene la variante: quien viniera por el lote primero se cruzaría.
           expect(await isHeld("product_variants", W_LOW)).toBe(true);
@@ -396,7 +371,7 @@ describe(
       });
 
       it("las variantes se toman por id ascendente aunque lleguen al revés y estén guardadas al revés: esperando la de id bajo, no tiene la de id alto", async () => {
-        await withHeapPlansForApiRole(async () => {
+        await withHeapPlansForApiRole(testDb.superuserClient, db, async () => {
           await q("BEGIN");
           let released = false;
           try {
@@ -404,7 +379,7 @@ describe(
             const pending = withTenantTx(db, ownerCtx, (tx) =>
               lockVariantsThenLots(tx, TENANT, { variantIds: [W_HIGH, W_LOW] }),
             );
-            await waitForBlockedBackends(1);
+            await waitForBlockedBackends(testDb.superuserClient);
 
             // Sin el `ORDER BY`, el heap la entrega primero y la tendría tomada.
             expect(await isHeld("product_variants", W_HIGH)).toBe(false);
@@ -421,7 +396,7 @@ describe(
       it("los lotes se toman por id ascendente aunque estén guardados al revés", async () => {
         const lotHigh = await seedLot(W_HIGH, "unit", 3, "ffffffff-0000-4000-8000-0000000000f1");
         const lotLow = await seedLot(W_LOW, "unit", 3, "00000000-0000-4000-8000-0000000000f2");
-        await withHeapPlansForApiRole(async () => {
+        await withHeapPlansForApiRole(testDb.superuserClient, db, async () => {
           await q("BEGIN");
           let released = false;
           try {
@@ -429,7 +404,7 @@ describe(
             const pending = withTenantTx(db, ownerCtx, (tx) =>
               lockVariantsThenLots(tx, TENANT, { variantIds: [], lotIds: [lotHigh, lotLow] }),
             );
-            await waitForBlockedBackends(1);
+            await waitForBlockedBackends(testDb.superuserClient);
 
             expect(await isHeld("inventory_lots", lotHigh)).toBe(false);
 
@@ -553,7 +528,7 @@ describe(
             },
             deps,
           );
-          await waitForBlockedBackends(1);
+          await waitForBlockedBackends(testDb.superuserClient);
 
           await q("SELECT id FROM app.product_variants WHERE id = $1 FOR UPDATE", [W_HIGH]);
           await q("COMMIT");

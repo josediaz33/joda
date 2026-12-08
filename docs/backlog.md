@@ -144,6 +144,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C13j](wp/WP-C13j.md)          | Residuo del frasco: evaluarlo al ajustar y al cancelar   | C13e                     |
 | ☐      | [WP-C13k](wp/WP-C13k.md)          | Cascada de órdenes: segunda sonda NOWAIT                 | C13c                     |
 | ☐      | [WP-C13l](wp/WP-C13l.md)          | Avanzar una venta de paid con decants sin cumplir        | C13i                     |
+| ☑      | [WP-C13m](wp/cerrados/WP-C13m.md) | Bajas de la revisión de #129: pruebas y notas de C13j    | C13e                     |
 | ☑      | [WP-C14](wp/cerrados/WP-C14.md)   | Módulo compras: proveedores, órdenes, máquina de estados | C02, A08                 |
 | ☑      | [WP-C15](wp/cerrados/WP-C15.md)   | Módulo compras: recepciones con prorrateo y lotes        | C14, A05, B11d           |
 | ☐      | [WP-C15b](wp/WP-C15b.md)          | Reabrir o renegociar una orden enviada (decisión José)   | C15                      |
@@ -215,8 +216,8 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-M12](wp/WP-M12.md)            | Chequeo mecánico de migraciones consecutivas e…          | B03                      |
 | ☐      | [WP-M13](wp/WP-M13.md)            | Cabos documentales de la ronda 2 de la revisión cruzada… | B11f                     |
 | ☐      | [WP-M14](wp/WP-M14.md)            | Mensajes de validación de Zod en español en el admin     | E05, E05b                |
-| ☐      | [WP-M15](wp/WP-M15.md)            | Extraer a un módulo común los auxiliares de las pruebas… | C08d, E05b               |
-| ☐      | [WP-M16](wp/WP-M16.md)            | Una prueba de market supera el tiempo límite de 5 s…     | M15                      |
+| ☑      | [WP-M15](wp/cerrados/WP-M15.md)   | Extraer a un módulo común los auxiliares de las pruebas… | C08d, E05b               |
+| ☑      | [WP-M16](wp/cerrados/WP-M16.md)   | Una prueba de market supera el tiempo límite de 5 s…     | M15                      |
 | ☐      | [WP-M17](wp/WP-M17.md)            | Probar el foco de las acciones del admin en un…          | E05b, C08e               |
 | ☑      | [WP-M18](wp/cerrados/WP-M18.md)   | Entorno local probable de punta a punta                  | C03, C04, C09, E04       |
 | ☐      | [WP-M19](wp/WP-M19.md)            | Que pnpm db:* lea .env.local                             | M18                      |
