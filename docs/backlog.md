@@ -121,7 +121,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☑      | [WP-C08u](wp/cerrados/WP-C08u.md) | Pulido de WP-C08i: hallazgos no bloqueantes de la…       | C08i                     |
 | ☐      | [WP-C08v](wp/WP-C08v.md)          | Un CHECK violado por el cliente tipado de Prisma sale…   | C06, C08                 |
 | ☐      | [WP-C08w](wp/WP-C08w.md)          | Pulido de WP-C08k: hallazgos no bloqueantes de la…       | C08k                     |
-| ☐      | [WP-C08x](wp/WP-C08x.md)          | Pulido de WP-C08n: hallazgos no bloqueantes de la…       | C08n                     |
+| ☑      | [WP-C08x](wp/cerrados/WP-C08x.md) | Pulido de WP-C08n: hallazgos no bloqueantes de la…       | C08n                     |
 | ☐      | [WP-C08y](wp/WP-C08y.md)          | Pulido de WP-C08q: hallazgos no bloqueantes de la…       | C08q                     |
 | ☐      | [WP-C08z](wp/WP-C08z.md)          | Pulido de WP-C08m: hallazgos no bloqueantes de la…       | C08m                     |
 | ☐      | [WP-C08aa](wp/WP-C08aa.md)        | Pulido de WP-C08y: hallazgos no bloqueantes de la…       | C08y                     |

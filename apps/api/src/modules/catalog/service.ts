@@ -674,6 +674,12 @@ export async function publishProduct(
     } else {
       // Sin cambios: o ya estaba publicado, o lo archivaron mientras esperaba. Sin fecha
       // de publicación solo queda lo segundo.
+      //
+      // Supuesto (WP-C08x): vale con dos actores. Con tres en la ventana de un viaje a la
+      // base (otro publica y un tercero despublica antes de esta relectura) el producto
+      // queda sin fecha y sin archivar, y la respuesta es un 409 «archivado» equivocado;
+      // reintentar lo publica. Cerrarlo de verdad es bloquear la fila al inicio (`FOR NO
+      // KEY UPDATE`), un cambio de concurrencia que queda fuera de este pulido.
       const current = await repo.findProductRow(tx, { id: input.id });
       if (current && current.published_at === null) throw toTRPCError(PUBLISH_ARCHIVED_ERROR);
     }

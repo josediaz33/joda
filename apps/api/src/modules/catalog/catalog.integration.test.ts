@@ -2891,26 +2891,41 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(await auditActions(product.id)).toEqual([]);
   });
 
-  it("RN-CAT-03 · una variante visible sin precio y otra con precio pero oculta no alcanzan: tiene que ser la misma variante; con una que cumple las dos, se publica sin imagen", async () => {
+  // WP-C08x: el rechazo y el éxito, en casos separados para que un fallo diga cuál.
+  it("RN-CAT-03 · una variante visible sin precio y otra con precio pero oculta no alcanzan: tiene que ser la misma variante (409 y sigue sin publicar)", async () => {
     const product = await createAccessory("c08n-no-misma-variante");
     const free = await mutateOk<{ id: string }>(
       "catalog.variant.create",
       unitVariantPayload(product.id, "C08N-GRATIS", { pricePyg: "0" }),
     );
-    const priced = await mutateOk<{ id: string }>(
+    await mutateOk(
       "catalog.variant.create",
       unitVariantPayload(product.id, "C08N-CON-PRECIO", { pricePyg: "100000" }),
     );
     await mutateOk("catalog.variant.setVisibility", { id: free.id, onlineVisible: true });
 
     const rejected = await mutate("catalog.product.publish", { id: product.id });
+
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json().error.data.appCode).toBe("CONFLICT_PRODUCT_WITHOUT_SELLABLE_VARIANT");
+    const fetched = await call<{ publishedAt: string | null }>("catalog.product.byId", {
+      id: product.id,
+    });
+    expect(fetched.publishedAt).toBeNull();
+  });
+
+  it("RN-CAT-03 · con una variante visible y con precio, se publica sin imagen", async () => {
+    const product = await createAccessory("c08n-misma-variante");
+    const priced = await mutateOk<{ id: string }>(
+      "catalog.variant.create",
+      unitVariantPayload(product.id, "C08N-VISIBLE-CON-PRECIO", { pricePyg: "100000" }),
+    );
     await mutateOk("catalog.variant.setVisibility", { id: priced.id, onlineVisible: true });
+
     const published = await mutateOk<{ publishedAt: string | null }>("catalog.product.publish", {
       id: product.id,
     });
 
-    expect(rejected.statusCode).toBe(409);
-    expect(rejected.json().error.data.appCode).toBe("CONFLICT_PRODUCT_WITHOUT_SELLABLE_VARIANT");
     expect(published.publishedAt).toBe(PUBLISH_CLOCK_ISO);
   });
 
@@ -2932,29 +2947,34 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(activeResult).toMatchObject({ publishedAt: PUBLISH_CLOCK_ISO, status: "active" });
   });
 
-  it("RN-CAT-03 · un producto archivado no se publica, ni siquiera si conservó published_at: 409 y la fecha no cambia", async () => {
-    const neverPublished = await createPublishableAccessory("c08n-archivado");
-    const wasPublished = await createPublishableAccessory("c08n-archivado-publicado");
-    await mutateOk("catalog.product.publish", { id: wasPublished.id });
-    await mutateOk("catalog.product.archive", { id: neverPublished.id });
-    await mutateOk("catalog.product.archive", { id: wasPublished.id });
+  it("RN-CAT-03 · un producto archivado que nunca se publicó no se publica: 409, sigue sin fecha y sin bitácora", async () => {
+    const product = await createPublishableAccessory("c08n-archivado");
+    await mutateOk("catalog.product.archive", { id: product.id });
 
-    const first = await mutate("catalog.product.publish", { id: neverPublished.id });
-    const second = await mutate("catalog.product.publish", { id: wasPublished.id });
+    const response = await mutate("catalog.product.publish", { id: product.id });
 
-    for (const response of [first, second]) {
-      expect(response.statusCode).toBe(409);
-      expect(response.json().error.data.appCode).toBe("CONFLICT_PRODUCT_ARCHIVED");
-    }
-    const never = await call<{ publishedAt: string | null }>("catalog.product.byId", {
-      id: neverPublished.id,
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.data.appCode).toBe("CONFLICT_PRODUCT_ARCHIVED");
+    const fetched = await call<{ publishedAt: string | null }>("catalog.product.byId", {
+      id: product.id,
     });
-    const was = await call<{ publishedAt: string | null }>("catalog.product.byId", {
-      id: wasPublished.id,
+    expect(fetched.publishedAt).toBeNull();
+    expect(await auditActions(product.id)).toEqual([]);
+  });
+
+  it("RN-CAT-03 · un producto archivado que conservó published_at no se republica: 409 y la fecha no cambia", async () => {
+    const product = await createPublishableAccessory("c08n-archivado-publicado");
+    await mutateOk("catalog.product.publish", { id: product.id });
+    await mutateOk("catalog.product.archive", { id: product.id });
+
+    const response = await mutate("catalog.product.publish", { id: product.id });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.data.appCode).toBe("CONFLICT_PRODUCT_ARCHIVED");
+    const fetched = await call<{ publishedAt: string | null }>("catalog.product.byId", {
+      id: product.id,
     });
-    expect(never.publishedAt).toBeNull();
-    expect(was.publishedAt).toBe(PUBLISH_CLOCK_ISO);
-    expect(await auditActions(neverPublished.id)).toEqual([]);
+    expect(fetched.publishedAt).toBe(PUBLISH_CLOCK_ISO);
   });
 
   it(
