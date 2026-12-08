@@ -267,9 +267,9 @@ El desempate entre dos líneas con ganancia EXACTAMENTE igual es determinístico
 
 - **Qué líneas pasan.** Con `variantLabel`, las líneas de esa alternativa. Sin él, todas, solo si el escenario no compara más de una (todas con la misma etiqueta o todas sin ella); si compara más de una, se rechaza y se devuelven las etiquetas. Una línea sin etiqueta junto a otras con etiqueta cuenta como otra alternativa.
 - **Una sola moneda y un solo fx.** La orden tiene una moneda (la de las líneas elegidas y la del flete) y un `fx_rate_to_pyg` estimado: si las líneas elegidas asumieron fx distintos o monedas distintas, se rechaza.
-- **Flete.** La suma de lo que el escenario le asignó a las líneas elegidas: el reparto de RN-COS-02 sobre TODAS las líneas, el mismo de la proyección (con `by_volume` o `manual`, que necesitan datos por línea que el escenario no guarda, falla). La suma de las alternativas vuelve a ser el flete total.
-- **Arancel.** El ad valorem de RN-SRC-01 de las líneas elegidas, redondeado por línea con `Money.times` (la única función de redondeo, RN-DIN-02), va a `customs_minor`. `other_costs_minor` queda en 0.
-- **Un solo proveedor.** La orden es de un proveedor: si una línea elegida trae el suyo (`supplier_id`) y difiere del de la orden, `apps/api` rechaza (409); las líneas sin proveedor sirven para cualquiera (decisión provisional de C16b).
+- **Flete.** La suma de lo que el escenario le asignó a las líneas elegidas: el reparto de RN-COS-02 sobre TODAS las líneas, el mismo de la proyección (con `by_volume` o `manual`, que necesitan datos por línea que el escenario no guarda, falla). La suma de las alternativas vuelve a ser el flete total. **Confirmado por José, 2026-12-08** (C16b).
+- **Arancel.** El ad valorem de RN-SRC-01 de las líneas elegidas, redondeado por línea con `Money.times` (la única función de redondeo, RN-DIN-02), va a `customs_minor`. `other_costs_minor` queda en 0. **Confirmado por José, 2026-12-08** (C16b).
+- **Un solo proveedor.** La orden es de un proveedor: si una línea elegida trae el suyo (`supplier_id`) y difiere del de la orden, `apps/api` rechaza (409); las líneas sin proveedor sirven para cualquiera. **Confirmado por José, 2026-12-08** (C16b).
 - **Una sola conversión.** `converted_to_po_id` es una FK de la cabeza del escenario: se escribe una vez (`0052`, invariantes 261 a 263) y no se reconvierte ni se convierte la otra alternativa. El escenario convertido no se borra y la orden de origen no se borra, se cancela (decisiones provisionales de C16b).
 
 **Ejemplo (continúa RN-SRC-01).** Dos alternativas del mismo reloj, A a USD 300 y B a USD 200, flete USD 20 por valor, arancel 10%, fx 7.300. El flete se reparte 30.000/50.000 y 20.000/50.000 (en centavos): convertir A lleva flete USD 12 y arancel USD 30; convertir B, flete USD 8 y arancel USD 20. Costo puesto de A: (300 + 12 + 30) × 7.300 = Gs. 2.496.600.
@@ -472,6 +472,12 @@ Ante empate, desempata el `id` ascendente.
 
 ---
 
+### RN-LOT-06 · Residuo al reponer un frasco sellado desde su granel
+
+**CONFIRMADA por José, 2026-12-08** (WP-C11b). Con un costo que no divide al volumen, la baja del granel (a su costo por ml redondeado) y el alta del sellado (el costo entero del frasco) no coinciden. **No se corrige**: queda un residuo de a lo sumo la mitad de los ml en guaraníes por ciclo (1 Gs. en el granel a 0 ml con 1.496.501 sobre 100 ml), fijado por una prueba. Corregirlo exige que la baja valúe el costo exacto del lote, lo que cambia el ajuste existente.
+
+---
+
 ## RN-SER — Unidades serializadas
 
 Un reloj de USD 800 no es "cantidad = 1": lleva número de serie, garantía y su propia trazabilidad de venta. Cada reloj es una fila de `serialized_units`, atada al lote que lo trajo (WP-C12, RF-INV-10).
@@ -520,7 +526,7 @@ Lo mismo vale para `stock_reservations` (WP-C18a, `0040`): el lote y la unidad s
 - **Es un cambio de estado, no un movimiento.** El saldo del lote ya incluye al reloj desde la anulación y la vista decide si cuenta: no se escribe ningún movimiento ni capa de costo, y `v_balance_drift` no cambia. **Dar de baja contable una unidad `damaged`** (la pérdida) **no está hecho**: queda retenida, pero su costo sigue en el saldo del lote hasta WP-C21f, y **no se ajusta a mano** (se descontaría dos veces, del saldo y de `held`).
 - **Orden de bloqueo** (RN-RES-07): la variante, el lote y al final la fila de la unidad (`FOR UPDATE`), y recién con todo tomado se relee el estado.
 - **Quién:** `inventory.stock:adjust` (dueño, encargado y depósito; el vendedor, 404: no tiene nada del módulo de stock), el mismo permiso que el alta suelta de una unidad. **Decisión provisional** (`docs/decisiones-provisionales.md`): el permiso «de quien inspecciona» no está decidido por José.
-- **Lo que impone la base** (`0049`, invariantes 243 a 247): el disponible descuenta lo retenido en las dos vistas, `returned` solo se entra desde `sold` y solo se sale a esos cuatro destinos (ni de vuelta a `sold` ni a `reserved`), y una devolución que revierte una salida no entra a un lote en `quarantine`, `damaged` o `depleted` (RN-VTA-03; es el respaldo en la base de una decisión de negocio provisional, y solo cubre devoluciones con `reverses_movement_id`: un `return_in` suelto no lo limita). Los estados `quarantine`, `damaged` y `refurbished` también quedan fuera del disponible aunque la unidad no haya pasado por `returned`: «vendible» es `available`.
+- **Lo que impone la base** (`0049`, invariantes 243 a 247): el disponible descuenta lo retenido en las dos vistas, `returned` solo se entra desde `sold` y solo se sale a esos cuatro destinos (ni de vuelta a `sold` ni a `reserved`), y una devolución que revierte una salida no entra a un lote en `quarantine`, `damaged` o `depleted` (RN-VTA-03; es el respaldo en la base de una decisión de negocio provisional, y solo cubre devoluciones con `reverses_movement_id`: un `return_in` suelto no lo limita). Los estados `quarantine`, `damaged` y `refurbished` también quedan fuera del disponible aunque la unidad no haya pasado por `returned`: «vendible» es `available`. **Confirmado por José, 2026-12-08** (C21d): descuentan del disponible `returned`, `quarantine`, `damaged` y `refurbished`; `reserved` no, porque ningún código la escribe.
 - **Por ahora `quarantine`, `damaged` y `refurbished` son destinos sin salida:** ningún procedimiento las vuelve a `available` (WP-C21g).
 
 ### Cómo se cargan y cómo se venden
