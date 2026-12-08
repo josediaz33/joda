@@ -12,6 +12,6 @@ Alta, renombrado y reubicación de categorías, con orden entre hermanos y visib
 
 ## Resolución (resumen)
 
-**Resolución (E05b, 2026-10-09).** Pantalla `/categorias` del admin (`routes/Categories.tsx`, enlace "Categorías" para quien tiene `catalog.product:read`; las acciones, para `catalog.product:write`, el mismo permiso de las demás mutaciones de categoría). Árbol en profundidad con alta de raíz y de […]
+**Resolución (E05b, 2026-10-09).** Pantalla `/categorias` del admin (`routes/Categories.tsx`, enlace "Categorías" para quien tiene `catalog.product:read`; las acciones, para `catalog.product:write`, el mismo permiso de las demás mutaciones de categoría; desde WP-C08k, Mostrar/Ocultar pide además `catalog.product:publish`, RN-CAT-05). Árbol en profundidad con alta de raíz y de […]
 
 _Texto completo (1 nota(s)): `git show 0eb6316:docs/backlog.md`, líneas 1123–1123._

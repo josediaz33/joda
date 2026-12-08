@@ -331,7 +331,7 @@ La tienda ve un producto cuando está `active` **y** publicado (`published_at` n
 
 Decisión de José del 2026-10-12 (WP-C08k). **Implementado:** hasta WP-C08k, `catalog.category.update` exigía `catalog.product:write` también para `isVisible`.
 
-- **Mostrar u ocultar** una categoría (cambiar `isVisible`) exige `catalog.product:publish`. **Renombrar o mover** (`name`, `position`, `parentId`, `seo`) exige `catalog.product:write`. Un pedido que haga las dos cosas exige las dos.
+- **Mostrar u ocultar** una categoría (cambiar `isVisible`) exige `catalog.product:publish` **además de** `catalog.product:write`: el procedimiento declara `write`, así que quien tiene `publish` sin `write` recibe 403 en el middleware, antes del servicio (WP-C08w). **Renombrar o mover** (`name`, `position`, `parentId`, `seo`) exige `catalog.product:write`.
 - **Cambiar** quiere decir cambiar el valor: mandar `isVisible` con el que la categoría ya tiene no muestra ni oculta nada y no pide `publish`. Sin el permiso, 403 `FORBIDDEN_INSUFFICIENT_PERMISSION` y no se cambia nada de lo que venía en el pedido: el rechazo ocurre antes de mover o escribir. Quien no puede publicar **nunca escribe `is_visible`**: si mandó el valor que ya tiene, se descarta del UPDATE, así una visibilidad que otro pedido cambió mientras su escritura esperaba no la pisa.
 - **Alta.** Crear una categoría sigue siendo de `write`; la visibilidad con la que nace no es un cambio de una categoría existente. José no lo trató (derivación del desarrollo).
 - El admin muestra el control de mostrar/ocultar solo a quien tiene `catalog.product:publish` (como el de Publicar de un producto).

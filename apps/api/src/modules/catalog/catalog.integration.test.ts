@@ -26,6 +26,10 @@ const STAFF_WRITER_EMAIL = "escritor@jodaparfums.com";
 // WP-C08e: un usuario que solo puede leer el catálogo (rol estándar `vendedor`).
 const STAFF_READER_ID = "99999999-9999-4999-a999-999999999994";
 const STAFF_READER_EMAIL = "lector@jodaparfums.com";
+// WP-C08w: el caso inverso del escritor, `read` y `publish` sin `write`, para probar que
+// mostrar u ocultar una categoría exige `publish` además de `write` (RN-CAT-05).
+const STAFF_PUBLISHER_ID = "99999999-9999-4999-a999-999999999995";
+const STAFF_PUBLISHER_EMAIL = "publicador@jodaparfums.com";
 const STAFF_PASSWORD = "correcta";
 const MFA_ENCRYPTION_KEY = Buffer.from("1".repeat(64), "hex");
 const PLACEHOLDER_MFA_SECRET = "placeholder-nunca-se-descifra-en-este-test";
@@ -137,6 +141,27 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
       [TENANT_ID, STAFF_WRITER_ID, writerRole.rows[0].id],
     );
 
+    await testDb.superuserClient.query(
+      `INSERT INTO app.staff_users
+         (id, tenant_id, auth_subject, email, full_name, is_active, mfa_enrolled, mfa_secret_encrypted)
+       VALUES ($1, $2, 'auth|publisher-c08w', $3, 'Test Publisher', true, true, $4)`,
+      [STAFF_PUBLISHER_ID, TENANT_ID, STAFF_PUBLISHER_EMAIL, PLACEHOLDER_MFA_SECRET],
+    );
+    const publisherRole = await testDb.superuserClient.query(
+      `INSERT INTO app.roles (tenant_id, code, name)
+       VALUES ($1, 'test_publicar_sin_escribir', 'Publicar sin escribir (test)') RETURNING id`,
+      [TENANT_ID],
+    );
+    await testDb.superuserClient.query(
+      `INSERT INTO app.role_permissions (tenant_id, role_id, permission_code)
+       VALUES ($1, $2, 'catalog.product:read'), ($1, $2, 'catalog.product:publish')`,
+      [TENANT_ID, publisherRole.rows[0].id],
+    );
+    await testDb.superuserClient.query(
+      `INSERT INTO app.staff_user_roles (tenant_id, staff_user_id, role_id) VALUES ($1, $2, $3)`,
+      [TENANT_ID, STAFF_PUBLISHER_ID, publisherRole.rows[0].id],
+    );
+
     db = new PrismaClient({ datasourceUrl: jodaApiConnectionUrl(testDb.container) });
     redisContainer = await new RedisContainer("redis:7").start();
   }, 120_000);
@@ -157,6 +182,10 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
           [STAFF_OWNER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|owner-c08" }],
           [STAFF_WRITER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|writer-c08g" }],
           [STAFF_READER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|reader-c08e" }],
+          [
+            STAFF_PUBLISHER_EMAIL,
+            { password: STAFF_PASSWORD, authSubject: "auth|publisher-c08w" },
+          ],
         ]),
       ),
       clock: createManualClock(new Date("2026-01-01T12:00:00.000Z")),
@@ -3297,6 +3326,22 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
 
     expect(hidden.isVisible).toBe(false);
     expect(shown.isVisible).toBe(true);
+  });
+
+  // WP-C08w: el procedimiento declara `write`, así que `publish` solo no alcanza; el
+  // rechazo sale del middleware, antes del servicio.
+  it("RN-CAT-05 · quien tiene publish sin write no puede ocultar una categoría: 403 y sigue visible", async () => {
+    const category = await createCategory("c08w-publish-sin-write");
+    const publisherCookie = await loginPastMfa(STAFF_PUBLISHER_EMAIL);
+
+    const response = await mutateAs(publisherCookie, "catalog.category.update", {
+      id: category.id,
+      isVisible: false,
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error.data.appCode).toBe("FORBIDDEN_INSUFFICIENT_PERMISSION");
+    expect(await categoryState(category.id)).toMatchObject({ isVisible: true });
   });
 
   it(
