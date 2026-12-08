@@ -12,4 +12,4 @@ Pulido de WP-C08y: hallazgos no bloqueantes de la revisión de #111
 
 ## Avance
 
-**2026-12-08, [#PRNUM](https://github.com/josediaz33/joda/pull/PRNUM).** Hecho junto con el ítem (1) de WP-C08y: (4) `archiveProductInput` documenta el permiso condicional y `docs/api-conventions.md` §9.3 cita `catalog.product.archive`. Sigue abierto lo demás: (1) auditoría, (2) y (3) carreras y pruebas de permisos, (5) control de permisos del patch (nivel CRÍTICO) y (6) para confirmar con José.
+**2026-12-08, [#144](https://github.com/josediaz33/joda/pull/144).** Hecho junto con el ítem (1) de WP-C08y: (4) `archiveProductInput` documenta el permiso condicional y `docs/api-conventions.md` §9.3 cita `catalog.product.archive`. Sigue abierto lo demás: (1) auditoría, (2) y (3) carreras y pruebas de permisos, (5) control de permisos del patch (nivel CRÍTICO) y (6) para confirmar con José.

@@ -23,4 +23,4 @@ Hallazgos no bloqueantes de la revisión de #102, solo redacción: (a) RN-CAT-05
 - (m) Ya resuelto por WP-M31: el índice acorta los títulos, y el de WP-C08r no ensancha la columna.
 - (n) El ítem 3 de WP-C08s aclara que es solo el mensaje del commit.
 
-**PRs:** [#PRNUM](https://github.com/josediaz33/joda/pull/PRNUM)
+**PRs:** [#144](https://github.com/josediaz33/joda/pull/144)

@@ -19,4 +19,4 @@ Pulido de WP-C08i: hallazgos no bloqueantes de la revisión de #103
 - (c) La prueba de C08i se separó en tres casos (granel, decant y el control en unidades), con un ayudante que arma el perfume.
 - (d) La resolución cerrada de C08f ya no tiene esa frase; la que quedaba estaba en los títulos de dos pruebas de accesorios, que ahora dicen «variantes en unidades».
 
-**PRs:** [#PRNUM](https://github.com/josediaz33/joda/pull/PRNUM)
+**PRs:** [#144](https://github.com/josediaz33/joda/pull/144)

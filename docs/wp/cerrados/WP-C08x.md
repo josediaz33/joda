@@ -18,4 +18,4 @@ Pulido de WP-C08n: hallazgos no bloqueantes de la revisión de #106
 - (2) Se tomó la primera de las dos opciones del criterio: el supuesto de dos actores quedó escrito en `publishProduct` (`service.ts`), con el caso de tres actores (409 «archivado» equivocado que se arregla reintentando) y la salida de verdad (`FOR NO KEY UPDATE` al inicio). No se cambió la concurrencia: el bloqueo es un cambio de nivel CRÍTICO y no hace falta para cumplir el criterio.
 - (3) «Misma variante» quedó en dos casos (el rechazo, que además comprueba que sigue sin publicar, y el éxito sin imagen) y la de archivados en otros dos (nunca publicado y publicado que conservó la fecha), sin `for`.
 
-**PRs:** [#PRNUM](https://github.com/josediaz33/joda/pull/PRNUM)
+**PRs:** [#144](https://github.com/josediaz33/joda/pull/144)
