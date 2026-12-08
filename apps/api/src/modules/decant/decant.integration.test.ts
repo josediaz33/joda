@@ -3928,8 +3928,10 @@ describe(
 
       it("un producto sin perfume_details no tiene umbral: la ejecución sigue y el frasco no se cierra ni se da de baja nada", async () => {
         const scenario = await createScenario();
+        // Quedan 1,8 ml: con los 2 ml del escenario el frasco SÍ se cerraría. Solo la falta
+        // del dato lo deja abierto (WP-C13m).
         const bulkLotId = await seedBulkLot(scenario.bulkVariantId, {
-          qty: 12.5,
+          qty: 12,
           unitCostPyg: 11_972,
         });
         await seedSupplies(scenario);

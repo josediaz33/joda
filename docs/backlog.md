@@ -144,6 +144,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C13j](wp/WP-C13j.md)          | Residuo del frasco: evaluarlo al ajustar y al cancelar   | C13e                     |
 | ☐      | [WP-C13k](wp/WP-C13k.md)          | Cascada de órdenes: segunda sonda NOWAIT                 | C13c                     |
 | ☐      | [WP-C13l](wp/WP-C13l.md)          | Avanzar una venta de paid con decants sin cumplir        | C13i                     |
+| ☑      | [WP-C13m](wp/cerrados/WP-C13m.md) | Bajas de la revisión de #129: pruebas y notas de C13j    | C13e                     |
 | ☑      | [WP-C14](wp/cerrados/WP-C14.md)   | Módulo compras: proveedores, órdenes, máquina de estados | C02, A08                 |
 | ☑      | [WP-C15](wp/cerrados/WP-C15.md)   | Módulo compras: recepciones con prorrateo y lotes        | C14, A05, B11d           |
 | ☐      | [WP-C15b](wp/WP-C15b.md)          | Reabrir o renegociar una orden enviada (decisión José)   | C15                      |
