@@ -116,17 +116,18 @@ export async function updateProductRow(
 /**
  * WP-C08g. `published_at` solo se escribe acá y en `unpublishProductRow`:
  * `updateProductRow` no lo recibe, para que `catalog.product.update` (que exige
- * `write`) no pueda publicar. La escritura es condicional (`published_at IS NULL`)
- * y dice si cambió algo: con dos pedidos simultáneos, el segundo espera el bloqueo de
- * la fila, vuelve a evaluar la condición, no encuentra nada que cambiar y no pisa la
- * fecha del primero ni deja otra entrada en la bitácora.
+ * `write`) no pueda publicar. La escritura es condicional (`published_at IS NULL` y,
+ * desde WP-C08n, `status` distinto de `archived`) y dice si cambió algo: con dos
+ * pedidos simultáneos, el segundo espera el bloqueo de la fila, vuelve a evaluar la
+ * condición, no encuentra nada que cambiar y no pisa la fecha del primero ni deja otra
+ * entrada en la bitácora. Si otro pedido archivó el producto mientras esta escritura
+ * esperaba, tampoco cambia nada: un archivado no queda publicado.
  */
 export async function publishProductRow(
   tx: TenantTx,
   id: string,
   publishedAt: Date,
 ): Promise<boolean> {
-  // WP-C08n: tampoco un archivado, si otro pedido lo archivó mientras esta escritura esperaba.
   const { count } = await tx.products.updateMany({
     where: { id, published_at: null, status: { not: "archived" } },
     data: { published_at: publishedAt },

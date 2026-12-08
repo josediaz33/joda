@@ -26,6 +26,10 @@ const STAFF_WRITER_EMAIL = "escritor@jodaparfums.com";
 // WP-C08e: un usuario que solo puede leer el catálogo (rol estándar `vendedor`).
 const STAFF_READER_ID = "99999999-9999-4999-a999-999999999994";
 const STAFF_READER_EMAIL = "lector@jodaparfums.com";
+// WP-C08w: el caso inverso del escritor, `read` y `publish` sin `write`, para probar que
+// mostrar u ocultar una categoría exige `publish` además de `write` (RN-CAT-05).
+const STAFF_PUBLISHER_ID = "99999999-9999-4999-a999-999999999995";
+const STAFF_PUBLISHER_EMAIL = "publicador@jodaparfums.com";
 const STAFF_PASSWORD = "correcta";
 const MFA_ENCRYPTION_KEY = Buffer.from("1".repeat(64), "hex");
 const PLACEHOLDER_MFA_SECRET = "placeholder-nunca-se-descifra-en-este-test";
@@ -137,6 +141,27 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
       [TENANT_ID, STAFF_WRITER_ID, writerRole.rows[0].id],
     );
 
+    await testDb.superuserClient.query(
+      `INSERT INTO app.staff_users
+         (id, tenant_id, auth_subject, email, full_name, is_active, mfa_enrolled, mfa_secret_encrypted)
+       VALUES ($1, $2, 'auth|publisher-c08w', $3, 'Test Publisher', true, true, $4)`,
+      [STAFF_PUBLISHER_ID, TENANT_ID, STAFF_PUBLISHER_EMAIL, PLACEHOLDER_MFA_SECRET],
+    );
+    const publisherRole = await testDb.superuserClient.query(
+      `INSERT INTO app.roles (tenant_id, code, name)
+       VALUES ($1, 'test_publicar_sin_escribir', 'Publicar sin escribir (test)') RETURNING id`,
+      [TENANT_ID],
+    );
+    await testDb.superuserClient.query(
+      `INSERT INTO app.role_permissions (tenant_id, role_id, permission_code)
+       VALUES ($1, $2, 'catalog.product:read'), ($1, $2, 'catalog.product:publish')`,
+      [TENANT_ID, publisherRole.rows[0].id],
+    );
+    await testDb.superuserClient.query(
+      `INSERT INTO app.staff_user_roles (tenant_id, staff_user_id, role_id) VALUES ($1, $2, $3)`,
+      [TENANT_ID, STAFF_PUBLISHER_ID, publisherRole.rows[0].id],
+    );
+
     db = new PrismaClient({ datasourceUrl: jodaApiConnectionUrl(testDb.container) });
     redisContainer = await new RedisContainer("redis:7").start();
   }, 120_000);
@@ -157,6 +182,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
           [STAFF_OWNER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|owner-c08" }],
           [STAFF_WRITER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|writer-c08g" }],
           [STAFF_READER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|reader-c08e" }],
+          [STAFF_PUBLISHER_EMAIL, { password: STAFF_PASSWORD, authSubject: "auth|publisher-c08w" }],
         ]),
       ),
       clock: createManualClock(new Date("2026-01-01T12:00:00.000Z")),
@@ -954,7 +980,23 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(inMl.json().error.data.appCode).toBe("VALIDATION_SERIALIZED_REQUIRES_UNIT");
   });
 
-  it("WP-E05c · las variantes de un accesorio no heredan nada: lo que se manda se respeta (RN-SER-02)", async () => {
+  // WP-C08u: guarda el caso legítimo frente al de arriba. La restricción es de la
+  // serie, no del reloj: uno sin serie sigue aceptando una variante en ml.
+  it("WP-C08u · una variante en ml de un reloj sin serie se acepta y nace sin serie (RN-SER-02)", async () => {
+    const watch = await createWatchProduct("ml-c08u", false);
+    const inMl = await mutateOk<{ isSerialized: boolean; uom: string }>("catalog.variant.create", {
+      productId: watch.id,
+      sku: "RELOJ-ML-C08U",
+      variantType: "bulk",
+      uom: "ml",
+      sizeMl: null,
+      pricePyg: "0",
+    });
+    expect(inMl.uom).toBe("ml");
+    expect(inMl.isSerialized).toBe(false);
+  });
+
+  it("WP-E05c · las variantes en unidades de un accesorio no heredan nada: lo que se manda se respeta (RN-SER-02)", async () => {
     const category = await mutateOk<{ id: string }>("catalog.category.create", {
       slug: "accesorios-e05c",
       name: "Accesorios",
@@ -1070,13 +1112,14 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
   // WP-C08i. `resolveIsSerialized` solo mira la unidad de medida cuando el producto
   // es un reloj con serie; en cualquier otro producto devolvía lo que mandaba el
   // cliente, y el CHECK `NOT is_serialized OR uom = 'unit'` de 0003 llegaba como un
-  // error interno. El granel y el decant se miden en ml y no se serializan.
-  it("WP-C08i · isSerialized: true sobre una variante en ml de un producto que no es reloj se rechaza con un 400 claro y sin cambios (RN-SER-02)", async () => {
-    const category = await createCategory("perfumeria-c08i");
+  // error interno. El granel y el decant se miden en ml y no se serializan. WP-C08u:
+  // un caso por variante, para que un fallo diga cuál.
+  async function createPerfumeWithMlVariants(suffix: string) {
+    const category = await createCategory(`perfumeria-${suffix}`);
     const perfume = await mutateOk<{ id: string }>("catalog.product.create", {
       kind: "perfume",
-      slug: "perfume-c08i",
-      name: "Perfume C08i",
+      slug: `perfume-${suffix}`,
+      name: `Perfume ${suffix}`,
       categoryIds: [category.id],
       primaryCategoryId: category.id,
       perfumeDetails: {
@@ -1092,9 +1135,10 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
         evaporationMlYear: 0.5,
       },
     });
+    const sku = suffix.toUpperCase();
     const sealed = await mutateOk<{ id: string }>("catalog.variant.create", {
       productId: perfume.id,
-      sku: "PERFUME-C08I-SELLADO",
+      sku: `${sku}-SELLADO`,
       variantType: "sealed",
       uom: "unit",
       sizeMl: 125,
@@ -1102,7 +1146,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     });
     const bulk = await mutateOk<{ id: string }>("catalog.variant.create", {
       productId: perfume.id,
-      sku: "PERFUME-C08I-GRANEL",
+      sku: `${sku}-GRANEL`,
       variantType: "bulk",
       uom: "ml",
       sizeMl: null,
@@ -1110,7 +1154,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     });
     const decant = await mutateOk<{ id: string }>("catalog.variant.create", {
       productId: perfume.id,
-      sku: "PERFUME-C08I-DECANT-10",
+      sku: `${sku}-DECANT-10`,
       variantType: "decant",
       uom: "ml",
       sizeMl: 10,
@@ -1118,31 +1162,44 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
       productionMode: "made_to_order",
       sourceVariantId: bulk.id,
     });
+    return { sealed, bulk, decant };
+  }
 
-    for (const variant of [bulk, decant]) {
-      const response = await mutate("catalog.variant.update", {
-        id: variant.id,
-        isSerialized: true,
-      });
-      expect(response.statusCode).toBe(400);
-      expect(response.json().error.data.appCode).toBe("VALIDATION_SERIALIZED_REQUIRES_UNIT");
+  it("WP-C08i · isSerialized: true sobre el granel de un perfume se rechaza con un 400 claro y sin cambios (RN-SER-02)", async () => {
+    const { bulk } = await createPerfumeWithMlVariants("c08i-granel");
 
-      const after = await call<{ isSerialized: boolean }>("catalog.variant.byId", {
-        id: variant.id,
-      });
-      expect(after.isSerialized).toBe(false);
-    }
+    const response = await mutate("catalog.variant.update", { id: bulk.id, isSerialized: true });
 
-    // Control: el rechazo es por la unidad de medida, no por el producto. Una variante
-    // en unidades de un perfume sí se serializa.
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.data.appCode).toBe("VALIDATION_SERIALIZED_REQUIRES_UNIT");
+    const after = await call<{ isSerialized: boolean }>("catalog.variant.byId", { id: bulk.id });
+    expect(after.isSerialized).toBe(false);
+  });
+
+  it("WP-C08i · isSerialized: true sobre un decant de un perfume se rechaza con un 400 claro y sin cambios (RN-SER-02)", async () => {
+    const { decant } = await createPerfumeWithMlVariants("c08i-decant");
+
+    const response = await mutate("catalog.variant.update", { id: decant.id, isSerialized: true });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json().error.data.appCode).toBe("VALIDATION_SERIALIZED_REQUIRES_UNIT");
+    const after = await call<{ isSerialized: boolean }>("catalog.variant.byId", { id: decant.id });
+    expect(after.isSerialized).toBe(false);
+  });
+
+  // Control: el rechazo es por la unidad de medida, no por el producto.
+  it("WP-C08i · isSerialized: true sobre una variante en unidades de un perfume se acepta (RN-SER-02)", async () => {
+    const { sealed } = await createPerfumeWithMlVariants("c08i-sellado");
+
     const serialized = await mutateOk<{ isSerialized: boolean }>("catalog.variant.update", {
       id: sealed.id,
       isSerialized: true,
     });
+
     expect(serialized.isSerialized).toBe(true);
   });
 
-  it("WP-C08f · las variantes de un accesorio se serializan y se desserializan al actualizar: no heredan nada (RN-SER-02)", async () => {
+  it("WP-C08f · las variantes en unidades de un accesorio se serializan y se desserializan al actualizar: no heredan nada (RN-SER-02)", async () => {
     const category = await mutateOk<{ id: string }>("catalog.category.create", {
       slug: "accesorios-c08f",
       name: "Accesorios",
@@ -2254,11 +2311,11 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(fetched.sourceVariantId).toBe(bulk.id);
   });
 
-  it("docs/api-conventions.md §8.4 · actualizar el origen de una variante con el granel propio se acepta, y null lo quita", async () => {
+  // WP-C08z: reenviar el mismo granel como origen lo cubre «el granel del mismo producto
+  // sigue siendo un origen válido» (RN-CAT-06); acá queda solo quitarlo con null.
+  it("docs/api-conventions.md §8.4 · null quita el origen de una variante y la deja en stock", async () => {
     const product = await createAccessory("c08b-variante-origen-propio");
-    // El índice único de 0028 permite un solo granel por producto, y desde WP-C08m el origen
-    // tiene que ser ese granel: no hay un segundo origen válido al que mover la variante.
-    const firstSource = await mutateOk<{ id: string }>("catalog.variant.create", {
+    const source = await mutateOk<{ id: string }>("catalog.variant.create", {
       productId: product.id,
       sku: "C08B-ORIGEN-1",
       variantType: "bulk",
@@ -2274,19 +2331,14 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
       sizeMl: 10,
       pricePyg: "285000",
       productionMode: "made_to_order",
-      sourceVariantId: firstSource.id,
+      sourceVariantId: source.id,
     });
 
-    const moved = await mutateOk<{ sourceVariantId: string | null }>("catalog.variant.update", {
-      id: decant.id,
-      sourceVariantId: firstSource.id,
-    });
     const cleared = await mutateOk<{ sourceVariantId: string | null; productionMode: string }>(
       "catalog.variant.update",
       { id: decant.id, productionMode: "stocked", sourceVariantId: null },
     );
 
-    expect(moved.sourceVariantId).toBe(firstSource.id);
     expect(cleared.sourceVariantId).toBeNull();
     expect(cleared.productionMode).toBe("stocked");
   });
@@ -2320,41 +2372,46 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     };
   }
 
-  it("RN-CAT-06 · el origen de una variante bajo pedido tiene que ser de su mismo producto: 400 al crear y al actualizar, y no se crea ni se cambia nada", async () => {
+  // WP-C08z: un caso por vía (alta y actualización), sin ordenar ni buscar en la lista.
+  it("RN-CAT-06 · el origen de una variante bajo pedido tiene que ser de su mismo producto: al crear, 400 y no se crea", async () => {
     const own = await createProductWithBulk("c08m-propio");
     const other = await createProductWithBulk("c08m-otro");
-    const decant = await mutateOk<{ id: string }>(
-      "catalog.variant.create",
-      decantPayload(own.product.id, "C08M-DECANT", own.bulk.id),
-    );
 
     const created = await mutate(
       "catalog.variant.create",
       decantPayload(own.product.id, "C08M-DECANT-AJENO", other.bulk.id),
     );
+
+    expect(created.statusCode).toBe(400);
+    expect(created.json().error.data.appCode).toBe("VALIDATION_SOURCE_VARIANT_OTHER_PRODUCT");
+    expect(created.json().error.message).toBe(
+      "El origen de una variante bajo pedido tiene que ser una variante del mismo producto.",
+    );
+    const variants = await call<{ sku: string }[]>("catalog.variant.list", {
+      productId: own.product.id,
+    });
+    expect(variants.map((variant) => variant.sku)).toEqual(["C08M-PROPIO-GRANEL"]);
+  });
+
+  it("RN-CAT-06 · el origen de una variante bajo pedido tiene que ser de su mismo producto: al actualizar, 400 y conserva el suyo", async () => {
+    const own = await createProductWithBulk("c08m-propio-upd");
+    const other = await createProductWithBulk("c08m-otro-upd");
+    const decant = await mutateOk<{ id: string }>(
+      "catalog.variant.create",
+      decantPayload(own.product.id, "C08M-DECANT", own.bulk.id),
+    );
+
     const updated = await mutate("catalog.variant.update", {
       id: decant.id,
       sourceVariantId: other.bulk.id,
     });
 
-    for (const response of [created, updated]) {
-      expect(response.statusCode).toBe(400);
-      expect(response.json().error.data.appCode).toBe("VALIDATION_SOURCE_VARIANT_OTHER_PRODUCT");
-      expect(response.json().error.message).toBe(
-        "El origen de una variante bajo pedido tiene que ser una variante del mismo producto.",
-      );
-    }
-    const variants = await call<{ sku: string; sourceVariantId: string | null }[]>(
-      "catalog.variant.list",
-      { productId: own.product.id },
-    );
-    expect(variants.map((variant) => variant.sku).sort()).toEqual([
-      "C08M-DECANT",
-      "C08M-PROPIO-GRANEL",
-    ]);
-    expect(variants.find((variant) => variant.sku === "C08M-DECANT")?.sourceVariantId).toBe(
-      own.bulk.id,
-    );
+    expect(updated.statusCode).toBe(400);
+    expect(updated.json().error.data.appCode).toBe("VALIDATION_SOURCE_VARIANT_OTHER_PRODUCT");
+    const fetched = await call<{ sourceVariantId: string | null }>("catalog.variant.byId", {
+      id: decant.id,
+    });
+    expect(fetched.sourceVariantId).toBe(own.bulk.id);
   });
 
   it("RN-CAT-06 · una variante no puede ser su propio origen: 400 y conserva el suyo", async () => {
@@ -2377,7 +2434,7 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(fetched.sourceVariantId).toBe(own.bulk.id);
   });
 
-  it("RN-CAT-06 · el origen tiene que ser el granel: un sellado, un insumo, un tester o un decant del mismo producto se rechazan al crear y al actualizar, y el origen no cambia", async () => {
+  it("RN-CAT-06 · el origen tiene que ser el granel: un sellado del mismo producto se rechaza al crear, y un insumo, un tester o un decant al actualizar; el origen no cambia", async () => {
     const own = await createProductWithBulk("c08m-no-granel");
     const variant = (sku: string, variantType: string, uom: string, sizeMl: number | null) =>
       mutateOk<{ id: string }>("catalog.variant.create", {
@@ -2831,26 +2888,41 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(await auditActions(product.id)).toEqual([]);
   });
 
-  it("RN-CAT-03 · una variante visible sin precio y otra con precio pero oculta no alcanzan: tiene que ser la misma variante; con una que cumple las dos, se publica sin imagen", async () => {
+  // WP-C08x: el rechazo y el éxito, en casos separados para que un fallo diga cuál.
+  it("RN-CAT-03 · una variante visible sin precio y otra con precio pero oculta no alcanzan: tiene que ser la misma variante (409 y sigue sin publicar)", async () => {
     const product = await createAccessory("c08n-no-misma-variante");
     const free = await mutateOk<{ id: string }>(
       "catalog.variant.create",
       unitVariantPayload(product.id, "C08N-GRATIS", { pricePyg: "0" }),
     );
-    const priced = await mutateOk<{ id: string }>(
+    await mutateOk(
       "catalog.variant.create",
       unitVariantPayload(product.id, "C08N-CON-PRECIO", { pricePyg: "100000" }),
     );
     await mutateOk("catalog.variant.setVisibility", { id: free.id, onlineVisible: true });
 
     const rejected = await mutate("catalog.product.publish", { id: product.id });
+
+    expect(rejected.statusCode).toBe(409);
+    expect(rejected.json().error.data.appCode).toBe("CONFLICT_PRODUCT_WITHOUT_SELLABLE_VARIANT");
+    const fetched = await call<{ publishedAt: string | null }>("catalog.product.byId", {
+      id: product.id,
+    });
+    expect(fetched.publishedAt).toBeNull();
+  });
+
+  it("RN-CAT-03 · con una variante visible y con precio, se publica sin imagen", async () => {
+    const product = await createAccessory("c08n-misma-variante");
+    const priced = await mutateOk<{ id: string }>(
+      "catalog.variant.create",
+      unitVariantPayload(product.id, "C08N-VISIBLE-CON-PRECIO", { pricePyg: "100000" }),
+    );
     await mutateOk("catalog.variant.setVisibility", { id: priced.id, onlineVisible: true });
+
     const published = await mutateOk<{ publishedAt: string | null }>("catalog.product.publish", {
       id: product.id,
     });
 
-    expect(rejected.statusCode).toBe(409);
-    expect(rejected.json().error.data.appCode).toBe("CONFLICT_PRODUCT_WITHOUT_SELLABLE_VARIANT");
     expect(published.publishedAt).toBe(PUBLISH_CLOCK_ISO);
   });
 
@@ -2872,29 +2944,34 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(activeResult).toMatchObject({ publishedAt: PUBLISH_CLOCK_ISO, status: "active" });
   });
 
-  it("RN-CAT-03 · un producto archivado no se publica, ni siquiera si conservó published_at: 409 y la fecha no cambia", async () => {
-    const neverPublished = await createPublishableAccessory("c08n-archivado");
-    const wasPublished = await createPublishableAccessory("c08n-archivado-publicado");
-    await mutateOk("catalog.product.publish", { id: wasPublished.id });
-    await mutateOk("catalog.product.archive", { id: neverPublished.id });
-    await mutateOk("catalog.product.archive", { id: wasPublished.id });
+  it("RN-CAT-03 · un producto archivado que nunca se publicó no se publica: 409, sigue sin fecha y sin bitácora", async () => {
+    const product = await createPublishableAccessory("c08n-archivado");
+    await mutateOk("catalog.product.archive", { id: product.id });
 
-    const first = await mutate("catalog.product.publish", { id: neverPublished.id });
-    const second = await mutate("catalog.product.publish", { id: wasPublished.id });
+    const response = await mutate("catalog.product.publish", { id: product.id });
 
-    for (const response of [first, second]) {
-      expect(response.statusCode).toBe(409);
-      expect(response.json().error.data.appCode).toBe("CONFLICT_PRODUCT_ARCHIVED");
-    }
-    const never = await call<{ publishedAt: string | null }>("catalog.product.byId", {
-      id: neverPublished.id,
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.data.appCode).toBe("CONFLICT_PRODUCT_ARCHIVED");
+    const fetched = await call<{ publishedAt: string | null }>("catalog.product.byId", {
+      id: product.id,
     });
-    const was = await call<{ publishedAt: string | null }>("catalog.product.byId", {
-      id: wasPublished.id,
+    expect(fetched.publishedAt).toBeNull();
+    expect(await auditActions(product.id)).toEqual([]);
+  });
+
+  it("RN-CAT-03 · un producto archivado que conservó published_at no se republica: 409 y la fecha no cambia", async () => {
+    const product = await createPublishableAccessory("c08n-archivado-publicado");
+    await mutateOk("catalog.product.publish", { id: product.id });
+    await mutateOk("catalog.product.archive", { id: product.id });
+
+    const response = await mutate("catalog.product.publish", { id: product.id });
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json().error.data.appCode).toBe("CONFLICT_PRODUCT_ARCHIVED");
+    const fetched = await call<{ publishedAt: string | null }>("catalog.product.byId", {
+      id: product.id,
     });
-    expect(never.publishedAt).toBeNull();
-    expect(was.publishedAt).toBe(PUBLISH_CLOCK_ISO);
-    expect(await auditActions(neverPublished.id)).toEqual([]);
+    expect(fetched.publishedAt).toBe(PUBLISH_CLOCK_ISO);
   });
 
   it(
@@ -3266,6 +3343,22 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
 
     expect(hidden.isVisible).toBe(false);
     expect(shown.isVisible).toBe(true);
+  });
+
+  // WP-C08w: el procedimiento declara `write`, así que `publish` solo no alcanza; el
+  // rechazo sale del middleware, antes del servicio.
+  it("RN-CAT-05 · quien tiene publish sin write no puede ocultar una categoría: 403 y sigue visible", async () => {
+    const category = await createCategory("c08w-publish-sin-write");
+    const publisherCookie = await loginPastMfa(STAFF_PUBLISHER_EMAIL);
+
+    const response = await mutateAs(publisherCookie, "catalog.category.update", {
+      id: category.id,
+      isVisible: false,
+    });
+
+    expect(response.statusCode).toBe(403);
+    expect(response.json().error.data.appCode).toBe("FORBIDDEN_INSUFFICIENT_PERMISSION");
+    expect(await categoryState(category.id)).toMatchObject({ isVisible: true });
   });
 
   it(
