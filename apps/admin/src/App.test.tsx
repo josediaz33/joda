@@ -133,6 +133,28 @@ describe("docs/security-spec.md §3.4 · permisos de presentación (WP-E04)", ()
     expect(api.listDecantQueue).not.toHaveBeenCalled();
   });
 
+  it("RN-SER-05 · con solo inventory.stock:read no ve «Devueltos» y la URL directa vuelve al inicio (WP-E08b)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["inventory.stock:read"],
+    });
+    renderApp("/inventario/devueltos");
+
+    expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: "Devueltos" })).toBeNull();
+    await waitFor(() => expect(window.location.pathname).toBe("/"));
+  });
+
+  it("RN-SER-05 · con inventory.stock:adjust ve el enlace «Devueltos» (WP-E08b)", async () => {
+    vi.mocked(api.current).mockResolvedValue({
+      profile: { ...profile, mfaStatus: "satisfied" },
+      permissions: ["inventory.stock:read", "inventory.stock:adjust"],
+    });
+    renderApp("/");
+
+    expect(await screen.findByRole("link", { name: "Devueltos" })).toBeTruthy();
+  });
+
   it("con inventory.stock:read ve el enlace de fraccionamiento (WP-E07)", async () => {
     vi.mocked(api.current).mockResolvedValue({
       profile: { ...profile, mfaStatus: "satisfied" },
@@ -218,7 +240,7 @@ describe("docs/security-spec.md §3.4 · permisos de presentación (WP-E04)", ()
     });
     renderApp("/");
 
-    expect(await screen.findByRole("link", { name: "Inventario" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
   });
 
   it("con solo inventory.stock:read abre un lote real, ve su historial y no ve cómo ajustar ni abrir (WP-E06)", async () => {

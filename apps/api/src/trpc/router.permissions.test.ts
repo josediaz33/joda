@@ -112,6 +112,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "inventory.serial.history",
       "inventory.serial.list",
       "inventory.serial.release",
+      "inventory.serial.returned",
       "inventory.stock.available",
       "market.purchaseOrder.approve",
       "market.purchaseOrder.byId",
@@ -228,6 +229,15 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
     const procedures = flattenProcedures(createAppRouter(null));
 
     expect(procedures["inventory.serial.release"]?._def.meta?.permission).toBe(
+      "inventory.stock:adjust",
+    );
+  });
+
+  // WP-E08b: la cola de inspección es de quien puede liberar (docs/decisiones/WP-E08b.md).
+  it("RN-SER-05 · inventory.serial.returned exige el mismo permiso que liberar (inventory.stock:adjust)", () => {
+    const procedures = flattenProcedures(createAppRouter(null));
+
+    expect(procedures["inventory.serial.returned"]?._def.meta?.permission).toBe(
       "inventory.stock:adjust",
     );
   });

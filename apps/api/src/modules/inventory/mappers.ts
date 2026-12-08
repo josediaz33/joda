@@ -1,6 +1,7 @@
 import type {
   AdminLot,
   AdminMovement,
+  AdminReturnedSerializedUnit,
   AdminSerializedUnit,
   MoneyDto,
   StockAvailability,
@@ -8,8 +9,10 @@ import type {
 import type {
   LotWithBalanceRow,
   MovementRow,
+  ReturnedSerializedUnitRow,
   SerializedUnitRow,
   StockAvailabilityRow,
+  UnitReturnOrigin,
 } from "./repository.js";
 
 // Fila de base → DTO (docs/api-conventions.md §1, mismo criterio que
@@ -87,5 +90,24 @@ export function toAdminSerializedUnit(row: SerializedUnitRow): AdminSerializedUn
     soldOrderLineId: row.sold_order_line_id,
     notes: row.notes,
     createdAt: row.created_at.toISOString(),
+  };
+}
+
+/** Unidad de la cola de inspección (WP-E08b) con el `return_in` que la devolvió, si lo hay. */
+export function toAdminReturnedSerializedUnit(
+  row: ReturnedSerializedUnitRow,
+  origin: UnitReturnOrigin | undefined,
+): AdminReturnedSerializedUnit {
+  return {
+    id: row.id,
+    serialNumber: row.serial_number,
+    variantId: row.variant_id,
+    sku: row.product_variants.sku,
+    productName: row.product_variants.products.name,
+    lotId: row.lot_id,
+    lotCode: row.inventory_lots?.lot_code ?? null,
+    returnedOrderId: origin?.order_id ?? null,
+    returnedOrderCode: origin?.order_code ?? null,
+    returnedAt: origin ? origin.occurred_at.toISOString() : null,
   };
 }

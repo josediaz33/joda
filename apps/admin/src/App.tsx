@@ -16,6 +16,7 @@ const Sourcing = lazy(() => import("./routes/Sourcing"));
 const Decants = lazy(() => import("./routes/Decants"));
 const Inventory = lazy(() => import("./routes/Inventory"));
 const InventoryLot = lazy(() => import("./routes/InventoryLot"));
+const ReturnedSerials = lazy(() => import("./routes/ReturnedSerials"));
 const Sales = lazy(() => import("./routes/Sales"));
 const SaleNew = lazy(() => import("./routes/SaleNew"));
 const SaleDetail = lazy(() => import("./routes/SaleDetail"));
@@ -87,6 +88,10 @@ function SessionBoundary() {
               <Link to="/inventario">Inventario</Link>
               <Link to="/fraccionamiento">Fraccionamiento</Link>
             </Can>
+            {/* La inspección de relojes devueltos es de quien puede liberarlos (WP-E08b). */}
+            <Can perform="inventory.stock:adjust">
+              <Link to="/inventario/devueltos">Devueltos</Link>
+            </Can>
             <Can perform="sales.order:read">
               <Link to="/ventas">Ventas</Link>
             </Can>
@@ -152,6 +157,14 @@ function SessionBoundary() {
             element={
               <Guard perform="inventory.stock:read">
                 <Inventory />
+              </Guard>
+            }
+          />
+          <Route
+            path="/inventario/devueltos"
+            element={
+              <Guard perform="inventory.stock:adjust">
+                <ReturnedSerials />
               </Guard>
             }
           />

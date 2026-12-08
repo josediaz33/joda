@@ -278,6 +278,42 @@ export const releaseSerializedUnitInput = z
   .strict();
 export type ReleaseSerializedUnitInput = z.infer<typeof releaseSerializedUnitInput>;
 
+// Cola de inspección de relojes devueltos (WP-E08b, caso borde 14, RN-SER-05). La lista GLOBAL de
+// unidades `returned` del tenant, con lo que necesita quien inspecciona para decidir el destino: la
+// serie, el lote y el pedido anulado que la devolvió. Procedimiento propio y no un criterio más de
+// `listSerializedUnitsInput`: ese exige serie, lote o variante a propósito (sin ellos sería un listado
+// de todas las unidades), y esta lista está acotada por estado. Sin costos: ni del lote ni del pedido.
+export const listReturnedSerializedUnitsInput = z
+  .object({
+    cursor: z.string().optional(),
+    limit: z.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
+  })
+  .strict();
+export type ListReturnedSerializedUnitsInput = z.infer<typeof listReturnedSerializedUnitsInput>;
+
+export const adminReturnedSerializedUnitSchema = z
+  .object({
+    id: idSchema,
+    serialNumber: z.string(),
+    variantId: idSchema,
+    sku: z.string(),
+    productName: z.string(),
+    lotId: idSchema.nullable(),
+    lotCode: z.string().nullable(),
+    // El pedido anulado que la devolvió y cuándo (el `return_in` más reciente de la unidad). Nulos si
+    // la unidad quedó `returned` por un camino sin pedido (hoy la API no tiene otro).
+    returnedOrderId: idSchema.nullable(),
+    returnedOrderCode: z.string().nullable(),
+    returnedAt: z.iso.datetime().nullable(),
+  })
+  .strict();
+export type AdminReturnedSerializedUnit = z.infer<typeof adminReturnedSerializedUnitSchema>;
+
+export const listReturnedSerializedUnitsOutput = paginatedOutputSchema(
+  adminReturnedSerializedUnitSchema,
+);
+export type ListReturnedSerializedUnitsOutput = z.infer<typeof listReturnedSerializedUnitsOutput>;
+
 // Se consulta por UNO de tres criterios: un número de serie exacto, un lote
 // o una variante. Sin ninguno sería un listado de todas las unidades del
 // tenant, y con dos, ambiguo.

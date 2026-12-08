@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  adminReturnedSerializedUnitSchema,
   adminSerializedUnitSchema,
   createAdjustmentInput,
   createSealedLotInput,
   createSerializedUnitInput,
+  listReturnedSerializedUnitsInput,
   listSerializedUnitsInput,
   movementIdSchema,
   openLotInput,
@@ -323,5 +325,36 @@ describe("inventory — createSealedLotInput (caso borde 22, WP-C11b: el costo n
     ]) {
       expect(() => createSealedLotInput.parse({ ...base, ...extra })).toThrow();
     }
+  });
+});
+
+describe("inventory — cola de inspección de unidades devueltas (WP-E08b, RN-SER-05)", () => {
+  it("listReturnedSerializedUnitsInput no pide serie, lote ni variante: la lista ya está acotada a returned", () => {
+    expect(() => listReturnedSerializedUnitsInput.parse({})).not.toThrow();
+    expect(() =>
+      listReturnedSerializedUnitsInput.parse({ limit: 50, cursor: "abc" }),
+    ).not.toThrow();
+  });
+
+  it("rechaza claves de más, incluido otro estado (.strict()): la cola es solo de returned", () => {
+    expect(() => listReturnedSerializedUnitsInput.parse({ status: "sold" })).toThrow();
+    expect(() =>
+      listReturnedSerializedUnitsInput.parse({ variantId: "11111111-1111-4111-a111-111111111111" }),
+    ).toThrow();
+  });
+
+  it("adminReturnedSerializedUnitSchema solo expone la serie, el lote y el pedido anulado: ninguna clave de costo, precio ni proveedor", () => {
+    expect(Object.keys(adminReturnedSerializedUnitSchema.shape).sort()).toEqual([
+      "id",
+      "lotCode",
+      "lotId",
+      "productName",
+      "returnedAt",
+      "returnedOrderCode",
+      "returnedOrderId",
+      "serialNumber",
+      "sku",
+      "variantId",
+    ]);
   });
 });

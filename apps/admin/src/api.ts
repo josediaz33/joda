@@ -19,6 +19,8 @@ import {
   lotHistoryOutput,
   adminMovementSchema,
   openLotOutput,
+  adminSerializedUnitSchema,
+  listReturnedSerializedUnitsOutput,
   listSerializedUnitsOutput,
   listSalesChannelsOutput,
   listSaleOrdersOutput,
@@ -52,7 +54,9 @@ import {
   type ExecuteDecantInput,
   type CreateAdjustmentInput,
   type OpenLotInput,
+  type ListReturnedSerializedUnitsInput,
   type ListSerializedUnitsInput,
+  type ReleaseSerializedUnitInput,
   listSuppliersOutput,
   listPurchaseOrdersOutput,
   purchaseOrderSchema,
@@ -159,6 +163,14 @@ export const api = {
     ),
   listSerials: async (input: ListSerializedUnitsInput) =>
     listSerializedUnitsOutput.parse(await trpc.query("inventory.serial.list", input)),
+  // WP-E08b. La cola de inspección de relojes devueltos y la liberación (irreversible: lleva
+  // `Idempotency-Key`). Ninguna de las dos respuestas trae costos.
+  listReturnedSerials: async (input: ListReturnedSerializedUnitsInput) =>
+    listReturnedSerializedUnitsOutput.parse(await trpc.query("inventory.serial.returned", input)),
+  releaseSerial: async (input: ReleaseSerializedUnitInput, idempotencyKey: string) =>
+    adminSerializedUnitSchema.parse(
+      await trpc.mutation("inventory.serial.release", input, { context: { idempotencyKey } }),
+    ),
   // WP-E08. Ventas: pedido, reserva (pasar a `awaiting_payment`), confirmación, anulación y señas.
   // Lo irreversible (confirmar, anular, registrar/aplicar/devolver una seña) lleva `Idempotency-Key`:
   // reintentar con la MISMA clave no repite el efecto si el primer envío sí llegó. Ninguna respuesta

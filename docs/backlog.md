@@ -265,7 +265,7 @@
 | ☐      | [WP-E07e](wp/WP-E07e.md)          | Humo de fraccionamiento repetible: el drenaje cancela    | E07c, C13c    |
 | ☐      | [WP-E07f](wp/WP-E07f.md)          | Mostrar en el admin que la ejecución cerró el frasco     | E07, C13e     |
 | ☑      | [WP-E08](wp/cerrados/WP-E08.md)   | Módulo ventas en el admin                                | C17–C21, E04  |
-| ☐      | [WP-E08b](wp/WP-E08b.md)          | Inspección de relojes devueltos en el admin              | C21d, E08     |
+| ☑      | [WP-E08b](wp/cerrados/WP-E08b.md) | Inspección de relojes devueltos en el admin              | C21d, E08     |
 | ☐      | [WP-E08c](wp/WP-E08c.md)          | Pedido: elegir cliente y unidad serializada              | E08           |
 | ☐      | [WP-E08d](wp/WP-E08d.md)          | Pedido: total estimado antes de crear                    | E08           |
 | ☑      | [WP-E09](wp/cerrados/WP-E09.md)   | Módulo compras y sourcing en el admin                    | C14–C16, E04  |

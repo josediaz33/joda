@@ -602,6 +602,73 @@ export async function listSerializedUnits(
   });
 }
 
+// Cola de inspección — WP-E08b. Solo se seleccionan columnas sin costo: ni el lote ni la variante
+// se traen enteros (`unit_cost_minor`, `landed_cost_pyg`, `price_pyg` no salen de la base).
+const RETURNED_UNIT_SELECT = {
+  id: true,
+  serial_number: true,
+  variant_id: true,
+  lot_id: true,
+  inventory_lots: { select: { lot_code: true } },
+  product_variants: { select: { sku: true, products: { select: { name: true } } } },
+} as const;
+
+export type ReturnedSerializedUnitRow = Prisma.serialized_unitsGetPayload<{
+  select: typeof RETURNED_UNIT_SELECT;
+}>;
+
+/**
+ * Las unidades `returned` del tenant, por fecha de ALTA de la unidad (`created_at` descendente, `id`
+ * de desempate), no por fecha de devolución: es el mismo orden y el mismo cursor (un id) que
+ * `listSerializedUnits`, estable entre páginas. Ordenar por el último `return_in` pediría un cursor
+ * compuesto (fecha de devolución, id) y tratar aparte las unidades sin `return_in`; la pantalla muestra
+ * la fecha de devolución en su columna, y la cola de un comercio de este tamaño entra en una página.
+ */
+export async function listReturnedSerializedUnits(
+  tx: TenantTx,
+  filter: { readonly cursorId: string | undefined; readonly limit: number },
+): Promise<ReturnedSerializedUnitRow[]> {
+  return tx.serialized_units.findMany({
+    where: { status: "returned" },
+    select: RETURNED_UNIT_SELECT,
+    orderBy: [{ created_at: "desc" }, { id: "desc" }],
+    ...(filter.cursorId && { cursor: { id: filter.cursorId }, skip: 1 }),
+    take: filter.limit + 1,
+  });
+}
+
+export interface UnitReturnOrigin {
+  readonly serial_unit_id: string;
+  readonly occurred_at: Date;
+  readonly order_id: string | null;
+  readonly order_code: string | null;
+}
+
+/**
+ * Por cada unidad, su `return_in` más reciente y el pedido que anuló (la reversión copia
+ * `reference_type = 'sale_order'` y `reference_id` de la salida, WP-C21). Sin costos: ni el del
+ * movimiento ni los importes del pedido. Una unidad sin `return_in` no tiene fila.
+ */
+export async function findReturnOriginsOfUnits(
+  tx: TenantTx,
+  tenantId: string,
+  serialUnitIds: readonly string[],
+): Promise<UnitReturnOrigin[]> {
+  if (serialUnitIds.length === 0) return [];
+  return tx.$queryRaw<UnitReturnOrigin[]>`
+    SELECT DISTINCT ON (m.serial_unit_id)
+           m.serial_unit_id, m.occurred_at, o.id AS order_id, o.code AS order_code
+      FROM app.inventory_movements m
+      LEFT JOIN app.sale_orders o
+        ON m.reference_type = 'sale_order'
+       AND o.id = m.reference_id
+       AND o.tenant_id = m.tenant_id
+     WHERE m.tenant_id = ${tenantId}::uuid
+       AND m.movement_type = 'return_in'
+       AND m.serial_unit_id = ANY(${[...serialUnitIds]}::uuid[])
+     ORDER BY m.serial_unit_id, m.occurred_at DESC, m.id DESC`;
+}
+
 /** Movimientos que mencionan la unidad, en orden de ocurrencia. */
 export async function listMovementsBySerialUnit(
   tx: TenantTx,

@@ -1221,6 +1221,71 @@ describe(
         expect(row.rows[0]!.status).toBe("returned");
       });
 
+      // WP-E08b: la cola de inspección (`inventory.serial.returned`) que lee la pantalla del admin.
+      const listReturned = (who: sales.SalesContext = ownerCtx) =>
+        inventoryService.listReturnedSerializedUnits(
+          db,
+          {
+            audience: "staff",
+            userId: who.userId,
+            tenantId: who.tenantId,
+            sessionId: who.sessionId,
+            requestId: "req-returned",
+            req: { ip: "127.0.0.1", headers: {} },
+          } as unknown as RequestContext,
+          { limit: 100 },
+        );
+
+      it("WP-E08b · la cola de inspección lista la unidad anulada con su serie, su lote y el pedido que la devolvió, sin costos; al liberarla sale de la cola", async () => {
+        const { variant, lot, unit, orderId } = await watchSold("SN-E08B-COLA");
+        expect((await listReturned()).items.map((item) => item.id)).not.toContain(unit);
+        await refund(orderId);
+        const facts = await q<{
+          sku: string;
+          lot_code: string | null;
+          returned_at: Date;
+          order_code: string;
+        }>(
+          `SELECT v.sku::text AS sku, l.lot_code, m.occurred_at AS returned_at, o.code AS order_code
+             FROM app.serialized_units u
+             JOIN app.product_variants v ON v.id = u.variant_id
+             JOIN app.inventory_lots l ON l.id = u.lot_id
+             JOIN app.inventory_movements m
+               ON m.serial_unit_id = u.id AND m.movement_type = 'return_in'
+             JOIN app.sale_orders o ON o.id = m.reference_id
+            WHERE u.id = $1`,
+          [unit],
+        );
+        const expected = facts.rows[0]!;
+
+        const queued = (await listReturned()).items.find((item) => item.id === unit);
+
+        expect(queued).toEqual({
+          id: unit,
+          serialNumber: "SN-E08B-COLA",
+          variantId: variant,
+          sku: expected.sku,
+          productName: expect.any(String),
+          lotId: lot,
+          lotCode: expected.lot_code,
+          returnedOrderId: orderId,
+          returnedOrderCode: expected.order_code,
+          returnedAt: expected.returned_at.toISOString(),
+        });
+
+        await releaseUnit(unit, ownerCtx, "quarantine");
+
+        expect((await listReturned()).items.map((item) => item.id)).not.toContain(unit);
+      });
+
+      it("WP-E08b · la cola de inspección es del tenant: el de otro tenant no ve la unidad devuelta", async () => {
+        const { unit, orderId } = await watchSold("SN-E08B-TENANT");
+        await refund(orderId);
+
+        expect((await listReturned()).items.map((item) => item.id)).toContain(unit);
+        expect((await listReturned(otherCtx)).items.map((item) => item.id)).not.toContain(unit);
+      });
+
       it("humo de concurrencia · anular una venta de otra unidad del mismo lote e inspeccionar esta a la vez: las dos terminan, sin interbloqueo ni 500 (el ORDEN de bloqueo lo prueban las sondas NOWAIT de inventory.integration.test.ts)", async () => {
         const variant = await seedVariant({
           kind: "watch",

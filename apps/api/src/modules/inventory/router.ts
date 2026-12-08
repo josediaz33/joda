@@ -5,6 +5,8 @@ import {
   createSealedLotInput,
   createSealedLotOutput,
   createSerializedUnitInput,
+  listReturnedSerializedUnitsInput,
+  listReturnedSerializedUnitsOutput,
   listSerializedUnitsInput,
   listSerializedUnitsOutput,
   lotHistoryInput,
@@ -109,6 +111,15 @@ export function createInventoryRouter(db: PrismaClient | null, deps: InventorySe
       .output(adminSerializedUnitSchema)
       .mutation(({ ctx, input }) =>
         inventoryService.releaseSerializedUnit(requireDb(db), requireDeps(deps), ctx, input),
+      ),
+    // WP-E08b. La cola de inspección es de quien puede liberar: el mismo permiso que `release`
+    // (docs/decisiones/WP-E08b.md). Quien solo lee stock sigue consultando por serie, lote o variante.
+    returned: staffProcedure
+      .meta(ADJUST)
+      .input(listReturnedSerializedUnitsInput)
+      .output(listReturnedSerializedUnitsOutput)
+      .query(({ ctx, input }) =>
+        inventoryService.listReturnedSerializedUnits(requireDb(db), ctx, input),
       ),
     list: staffProcedure
       .meta(READ)
