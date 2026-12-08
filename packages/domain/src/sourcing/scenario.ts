@@ -106,8 +106,6 @@ function projectLine(
   tariffRate: Percentage,
   marginThresholdPct: number,
 ): ScenarioLineProjection {
-  assertPositivePrice(line.projectedPricePyg);
-
   const supplierPrice = line.unitPrice.times(line.qty.value);
   const tariff = supplierPrice.times(tariffRate.value);
   const lineLandedPyg = computeLandedCost({

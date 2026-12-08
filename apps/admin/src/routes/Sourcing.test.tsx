@@ -473,3 +473,69 @@ describe("RF-SRC-01/05 · WP-C16d: guardar y convertir contra la API (WP-E09)", 
     expect(screen.getByRole("link", { name: "en orden" })).toBeTruthy();
   });
 });
+
+describe("docs/api-conventions.md §5 · claves de idempotencia y resultados inciertos en sourcing (WP-E09)", () => {
+  beforeEach(() => {
+    vi.mocked(api.listSourcingScenarios).mockResolvedValue({
+      items: [savedScenario()],
+      nextCursor: null,
+    });
+    vi.mocked(api.listSuppliers).mockResolvedValue({
+      items: [
+        {
+          id: SUPPLIER_ID,
+          code: "SUP-1",
+          name: "Distribuidora Oriente",
+          country: "AE",
+          defaultCurrency: "USD",
+          paymentTermsDays: 30,
+          leadTimeDays: 21,
+          isActive: true,
+          notes: null,
+          createdAt: "2026-12-01T12:00:00.000Z",
+          updatedAt: "2026-12-01T12:00:00.000Z",
+        },
+      ],
+      nextCursor: null,
+    });
+  });
+
+  it("cambiar el cuerpo después de un error incierto genera una clave nueva: es otra operación", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.convertSourcingScenario)
+      .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+      .mockResolvedValueOnce({ purchaseOrderId: "44444444-4444-4444-a444-444444444444" });
+    renderSourcing(CONVERTER);
+
+    await user.click(await screen.findByRole("button", { name: "Convertir en orden" }));
+    const dialog = await screen.findByRole("dialog");
+    await within(dialog).findByRole("option", { name: "Distribuidora Oriente (SUP-1)" });
+    await user.selectOptions(within(dialog).getByLabelText("Proveedor"), SUPPLIER_ID);
+    await user.type(within(dialog).getByLabelText("Código de la orden"), "OC-0200");
+    await user.click(within(dialog).getByRole("button", { name: "Crear orden de compra" }));
+    await within(dialog).findByRole("alert");
+    await user.type(within(dialog).getByLabelText("Código de la orden"), "B");
+    await user.click(within(dialog).getByRole("button", { name: "Crear orden de compra" }));
+
+    await waitFor(() => expect(api.convertSourcingScenario).toHaveBeenCalledTimes(2));
+    const [first, second] = vi.mocked(api.convertSourcingScenario).mock.calls;
+    expect(second![0]).toMatchObject({ code: "OC-0200B" });
+    expect(second![1]).not.toBe(first![1]);
+  });
+
+  it("si guardar falla sin saber si llegó, relee los guardados y avisa que puede estar guardado", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createSourcingScenario).mockRejectedValue(new TypeError("Failed to fetch"));
+    renderSourcing();
+
+    await fillWorkedExample(user);
+    await user.type(screen.getByLabelText("Nombre del escenario"), "Reloj importado");
+    const before = vi.mocked(api.listSourcingScenarios).mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Guardar escenario" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/puede que sí/);
+    await waitFor(() =>
+      expect(vi.mocked(api.listSourcingScenarios).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+});

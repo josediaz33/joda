@@ -5,6 +5,7 @@ import {
   canPostReceipt,
   parseFxText,
   parseMinorText,
+  parseQuantityText,
   previewReceipt,
   purchaseOrderActions,
   type ReceiptPreviewInput,
@@ -74,25 +75,46 @@ describe("docs/security-spec.md §2.1 · qué acciones de compras ofrece cada ro
   });
 });
 
-describe("RN-DIN-01 · importes y tipo de cambio escritos por una persona", () => {
-  it("unidades mayores con coma decimal pasan a unidades menores", () => {
+describe("RN-DIN-01 · los números que escribe una persona siguen la convención con la que se muestran (es-PY)", () => {
+  it("coma decimal y punto solo de miles: «140,5» y «1.200» en USD", () => {
     expect(parseMinorText("140,5", "USD")).toBe("14050");
+    expect(parseMinorText("140,50", "USD")).toBe("14050");
     expect(parseMinorText("1.200", "USD")).toBe("120000");
+    expect(parseMinorText("1.200,75", "USD")).toBe("120075");
     expect(parseMinorText("35", "USD")).toBe("3500");
     expect(parseMinorText("150.000", "PYG")).toBe("150000");
-    expect(parseMinorText("1,234", "USD")).toBeNull();
-    expect(parseMinorText("abc", "USD")).toBeNull();
-    expect(parseMinorText("", "USD")).toBeNull();
-    expect(parseMinorText("1,5", "PYG")).toBeNull();
   });
 
-  it("el tipo de cambio acepta punto de miles y coma decimal", () => {
+  it("un punto que no separa grupos de tres dígitos es ambiguo y se rechaza, no se lee como miles", () => {
+    expect(parseMinorText("140.50", "USD")).toBeNull();
+    expect(parseMinorText("12.5", "USD")).toBeNull();
+    expect(parseMinorText("1.5", "USD")).toBeNull();
+    expect(parseMinorText("1.20.000", "USD")).toBeNull();
+  });
+
+  it("rechaza más decimales que los de la moneda, texto y vacío", () => {
+    expect(parseMinorText("1,234", "USD")).toBeNull();
+    expect(parseMinorText("1,5", "PYG")).toBeNull();
+    expect(parseMinorText("abc", "USD")).toBeNull();
+    expect(parseMinorText("", "USD")).toBeNull();
+  });
+
+  it("el tipo de cambio sigue la misma convención", () => {
     expect(parseFxText("7300")).toBe("7300");
     expect(parseFxText("7.300")).toBe("7300");
     expect(parseFxText("7.300,25")).toBe("7300.25");
-    expect(parseFxText("7300.5")).toBe("7300.5");
+    expect(parseFxText("7300.5")).toBeNull();
     expect(parseFxText("0")).toBeNull();
+    expect(parseFxText("0,00")).toBeNull();
     expect(parseFxText("x")).toBeNull();
+  });
+
+  it("la cantidad recibida también: «1.000» son mil, como muestra formatQuantity", () => {
+    expect(parseQuantityText("1.000")).toBe("1000");
+    expect(parseQuantityText("12,5")).toBe("12.5");
+    expect(parseQuantityText("6")).toBe("6");
+    expect(parseQuantityText("1.5")).toBeNull();
+    expect(parseQuantityText("1,2345")).toBeNull();
   });
 });
 

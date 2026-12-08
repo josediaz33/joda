@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatMoneyMinor, formatPyg } from "./money";
+import { formatDecimal, formatMoneyMinor, formatPyg } from "./money";
 
 describe("frontend-spec.md §4 · presentación de guaraníes", () => {
   it("usa el prefijo y los puntos exigidos, con espacio normal", () => {
@@ -18,7 +18,7 @@ describe("frontend-spec.md §4 · presentación de guaraníes", () => {
   });
 });
 
-describe("frontend-spec.md §4 · importes de compra en moneda extranjera (WP-E09)", () => {
+describe("WP-E09 · importes de compra en moneda extranjera, desde el formateo compartido (frontend-spec.md §4, format/)", () => {
   it("presenta centavos con dos decimales, coma decimal y puntos de miles", () => {
     expect(formatMoneyMinor("14000", "USD")).toBe("USD 140,00");
     expect(formatMoneyMinor("123456789", "BRL")).toBe("BRL 1.234.567,89");
@@ -35,5 +35,20 @@ describe("frontend-spec.md §4 · importes de compra en moneda extranjera (WP-E0
   it("rechaza strings que no son unidades menores enteras", () => {
     expect(() => formatMoneyMinor("1.5", "USD")).toThrow(RangeError);
     expect(() => formatMoneyMinor("", "USD")).toThrow(RangeError);
+  });
+});
+
+describe("WP-E09 · tipos de cambio en es-PY, desde el formateo compartido (frontend-spec.md §4, format/)", () => {
+  it("agrupa los miles con punto y usa coma decimal, sin ceros de más", () => {
+    expect(formatDecimal("7300")).toBe("7.300");
+    expect(formatDecimal("7300.25000000")).toBe("7.300,25");
+    expect(formatDecimal("1.00000000")).toBe("1");
+    expect(formatDecimal("0.5")).toBe("0,5");
+    expect(formatDecimal("-1234.5")).toBe("-1.234,5");
+  });
+
+  it("rechaza lo que no es un decimal con punto", () => {
+    expect(() => formatDecimal("7.300,25")).toThrow(RangeError);
+    expect(() => formatDecimal("")).toThrow(RangeError);
   });
 });

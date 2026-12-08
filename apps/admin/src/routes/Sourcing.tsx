@@ -32,6 +32,7 @@ import { api } from "../api";
 import { Can } from "../Can";
 import { useSession } from "../session";
 import { purchasingErrorMessage } from "../components/purchasing/purchasingErrors";
+import { isUncertainOutcome } from "../components/inventory/inventoryErrors";
 import { canConvertScenario } from "../components/purchasing/purchasingView";
 import { SavedScenarios } from "../components/purchasing/SavedScenarios";
 
@@ -332,6 +333,17 @@ export default function Sourcing() {
       setSaveState({ status: "saved", scenario, fingerprint });
       await queryClient.invalidateQueries({ queryKey: ["sourcing-scenarios"] });
     } catch (cause) {
+      if (isUncertainOutcome(cause)) {
+        // Guardar no lleva Idempotency-Key: si la respuesta se perdió, pudo guardarse. Se relee la
+        // lista de guardados para que la persona lo vea antes de guardarlo otra vez.
+        setSaveState({
+          status: "error",
+          message:
+            "No sabemos si el escenario se guardó: puede que sí. Revisá «Escenarios guardados» antes de reintentar.",
+        });
+        await queryClient.invalidateQueries({ queryKey: ["sourcing-scenarios"] });
+        return;
+      }
       setSaveState({
         status: "error",
         message: purchasingErrorMessage(cause, "No se pudo guardar el escenario."),

@@ -289,7 +289,53 @@ describe("RN-REC-02 · frontend-spec.md §8.7: costo puesto y margen en vivo al 
     renderScreen(POSTER);
 
     expect((await screen.findAllByText("Contabilizada")).length).toBeGreaterThan(0);
-    expect(screen.getByText("7300")).toBeTruthy();
+    expect(screen.getByText("7.300")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Revisar y contabilizar" })).toBeNull();
+  });
+});
+
+describe("RN-DIN-01 · los importes se leen como se muestran, y lo interpretado se ve al lado (WP-E09)", () => {
+  it("«140,50» es USD 140,50; «140.50» es ambiguo: se marca y no se proyecta ni se envía", async () => {
+    const user = userEvent.setup();
+    renderScreen(POSTER);
+
+    await user.type(await screen.findByLabelText(/Tipo de cambio real/), "7.300,5");
+    expect(screen.getByText("= Gs. 7.300,5 por USD")).toBeTruthy();
+    const freight = screen.getByLabelText("Flete (USD)");
+    await user.type(freight, "140,50");
+    expect(screen.getByText("= USD 140,50")).toBeTruthy();
+
+    await user.clear(freight);
+    await user.type(freight, "140.50");
+    expect(freight.getAttribute("aria-invalid")).toBe("true");
+    expect(screen.getAllByText(/coma para los decimales/).length).toBeGreaterThan(0);
+    expect(projectedCell("LAYTON-125", 3)).toBe("—");
+    await user.click(screen.getByRole("button", { name: "Revisar y contabilizar" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(api.postReceipt).not.toHaveBeenCalled();
+  });
+
+  it("el aviso de que la recepción ya no es borrador queda en pantalla después de releerla", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.postReceipt).mockRejectedValue(
+      apiError("CONFLICT_RECEIPT_NOT_DRAFT", "Mensaje técnico."),
+    );
+    renderScreen(POSTER);
+
+    await user.type(await screen.findByLabelText(/Tipo de cambio real/), "7300");
+    await user.click(screen.getByRole("button", { name: "Revisar y contabilizar" }));
+    vi.mocked(api.goodsReceiptById).mockResolvedValue(
+      receipt({ status: "posted", fxRateToPyg: "7300", postedAt: "2026-12-02T12:00:00.000Z" }),
+    );
+    await user.click(
+      within(await screen.findByRole("dialog")).getByRole("button", { name: "Contabilizar" }),
+    );
+
+    await screen.findByRole("table", { name: "Líneas de la recepción" });
+    expect(
+      screen
+        .getAllByRole("alert")
+        .some((node) => /ya fue contabilizada/.test(node.textContent ?? "")),
+    ).toBe(true);
   });
 });

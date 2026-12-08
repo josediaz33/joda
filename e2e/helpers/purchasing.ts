@@ -2,6 +2,13 @@ import { apiAs } from "./api";
 
 // Compras del humo (WP-E09). Todo lo que un spec crea lleva el prefijo `E2E-` y un sufijo único por
 // corrida, y se deshace o se cierra al terminar: así el humo se puede repetir sin que choquen códigos.
+//
+// LO QUE QUEDA EN LA BASE POR CORRIDA (nada de eso toca stock, caja ni asientos):
+//   - una orden de compra CANCELADA (`E2E-OC-…`), con su historial: una orden con historial no se
+//     borra (RN-EST-01);
+//   - dos borradores de recepción CANCELADOS (`E2E-REC-…`) de la orden de muestra: el de la pantalla
+//     del depósito y el de la vista previa del dueño;
+//   - nada de sourcing: el escenario no convertido se borra.
 
 /** Prefijo de lo que crea el humo de compras (órdenes, recepciones y escenarios). */
 export const PURCHASING_PREFIX = "E2E-";

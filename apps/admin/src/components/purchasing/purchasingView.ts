@@ -8,7 +8,7 @@ import {
   type FreightError,
   type VatRate,
 } from "@joda/domain";
-import { formatMoneyMinor } from "@joda/ui/format/money";
+import { formatDecimal, formatMoneyMinor } from "@joda/ui/format/money";
 import { formatQuantity } from "@joda/ui/format/quantity";
 
 // Lo que el admin sabe decir de una compra sin tocar la API (WP-E09): etiquetas, qué transiciones
@@ -97,7 +97,10 @@ export function purchaseOrderActions(
   );
 }
 
-/** Convertir un escenario crea una orden: el servicio pide además estos permisos (WP-C16b). */
+/**
+ * Convertir un escenario crea una orden: el servicio pide además estos permisos (WP-C16b).
+ * `market.sourcing:read`, que el servicio también pide, ya lo exige el `Guard` de `/sourcing`.
+ */
 export const CONVERT_PERMISSIONS: readonly PermissionCode[] = [
   "market.sourcing:write",
   "market.purchase_order:write",
@@ -133,29 +136,59 @@ export function moneyOrDash(minor: string, currency: PurchaseOrderDto["currency"
   }
 }
 
-/** Un importe que escribió una persona en unidades mayores («140,50», «1.200») como unidades menores. */
+/** Un tipo de cambio de la API («7300.25») como «7.300,25», o «—» si no hay o no es un decimal. */
+export function fxOrDash(value: string | null): string {
+  if (value === null) return "—";
+  try {
+    return formatDecimal(value);
+  } catch {
+    return "—";
+  }
+}
+
+// Números que escribe una persona, con UNA convención en todo el módulo, la misma con la que se
+// muestran (packages/ui/format, es-PY): coma decimal y punto SOLO como separador de grupos de tres
+// dígitos («1.200», «7.300,25», «1.000 ml»). Cualquier otro punto («140.50», «1.5») es ambiguo y se
+// rechaza en vez de adivinarlo.
+
+/** Lo que se le dice a la persona cuando un número no sigue la convención. */
+export const DECIMAL_HINT =
+  "Usá coma para los decimales (140,50) y punto solo para los miles (1.200).";
+
+/**
+ * Un número escrito en es-PY como decimal canónico con punto («7.300,25» → «7300.25»), o `null` si
+ * no sigue la convención o tiene más de `maxFractionDigits` decimales.
+ */
+export function parseDecimalText(text: string, maxFractionDigits: number): string | null {
+  const match = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,(\d+))?$/.exec(text.trim());
+  if (!match) return null;
+  const fraction = match[2];
+  if (fraction !== undefined && fraction.length > maxFractionDigits) return null;
+  const whole = match[1]!.replace(/\./g, "");
+  return fraction === undefined ? whole : `${whole}.${fraction}`;
+}
+
+/** Un importe en unidades mayores («140,50», «1.200») como unidades menores de la moneda. */
 export function parseMinorText(
   text: string,
   currency: PurchaseOrderDto["currency"],
 ): string | null {
-  const trimmed = text.trim().replace(/\./g, "");
-  if (trimmed === "") return null;
-  if (currency === "PYG") return /^\d+$/.test(trimmed) ? String(BigInt(trimmed)) : null;
-  const match = /^(\d+)(?:,(\d{1,2}))?$/.exec(trimmed);
-  if (!match) return null;
-  return String(BigInt(match[1]!) * 100n + BigInt((match[2] ?? "").padEnd(2, "0")));
+  const decimal = parseDecimalText(text, currency === "PYG" ? 0 : 2);
+  if (decimal === null) return null;
+  if (currency === "PYG") return String(BigInt(decimal));
+  const [whole, fraction = ""] = decimal.split(".");
+  return String(BigInt(whole!) * 100n + BigInt(fraction.padEnd(2, "0")));
 }
 
-/** Un tipo de cambio escrito con coma o punto decimal («7.300», «7300,5») como el string del contrato. */
+/** Un tipo de cambio («7.300», «7.300,25») como el string del contrato; positivo, hasta 8 decimales. */
 export function parseFxText(text: string): string | null {
-  const trimmed = text.trim();
-  // Con coma decimal, los puntos son de miles; sin coma, un punto seguido de tres dígitos también.
-  const normalized = trimmed.includes(",")
-    ? trimmed.replace(/\./g, "").replace(",", ".")
-    : /^\d{1,3}(\.\d{3})+$/.test(trimmed)
-      ? trimmed.replace(/\./g, "")
-      : trimmed;
-  return /^(?!0+(?:\.0+)?$)\d+(?:\.\d{1,8})?$/.test(normalized) ? normalized : null;
+  const decimal = parseDecimalText(text, 8);
+  return decimal !== null && /[1-9]/.test(decimal) ? decimal : null;
+}
+
+/** Una cantidad recibida («6», «1.000», «12,5») como el string del contrato; hasta 3 decimales. */
+export function parseQuantityText(text: string): string | null {
+  return parseDecimalText(text, 3);
 }
 
 // ---------------------------------------------------------------------

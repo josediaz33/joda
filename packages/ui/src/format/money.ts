@@ -18,7 +18,8 @@ export function formatPyg(minor: string): string {
 }
 
 /** Monedas con dos decimales en su unidad menor (centavos): las de una compra en el exterior. */
-export type ForeignCurrency = "USD" | "BRL" | "ARS";
+export const FOREIGN_CURRENCIES = ["USD", "BRL", "ARS"] as const;
+export type ForeignCurrency = (typeof FOREIGN_CURRENCIES)[number];
 
 /**
  * Importe en unidades menores de cualquier moneda del sistema (`amount_minor`, string desde la API).
@@ -34,4 +35,16 @@ export function formatMoneyMinor(minor: string, currency: "PYG" | ForeignCurrenc
   const digits = (negative ? minor.slice(1) : minor).replace(/^0+(?=\d)/, "").padStart(3, "0");
   const whole = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
   return `${negative ? "-" : ""}${currency} ${whole},${digits.slice(-2)}`;
+}
+
+/**
+ * Un decimal de la API con punto («7300.25», un tipo de cambio) en es-PY: «7.300,25». Sin ceros de
+ * más a la derecha. Solo presenta: no redondea ni convierte.
+ */
+export function formatDecimal(value: string): string {
+  const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+  if (!match) throw new RangeError("El decimal debe ser un string con punto decimal.");
+  const whole = match[2]!.replace(/^0+(?=\d)/, "").replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  const fraction = (match[3] ?? "").replace(/0+$/, "");
+  return `${match[1]}${whole}${fraction ? `,${fraction}` : ""}`;
 }

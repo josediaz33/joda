@@ -15,6 +15,9 @@ describe("RF-MKT-06 / RF-SRC-05 · los conflictos de compras se explican en espa
     ["CONFLICT_SCENARIO_ALREADY_CONVERTED", /ya se convirtió en una orden/],
     ["FORBIDDEN_INSUFFICIENT_PERMISSION", /no tiene permiso/],
     ["NOT_FOUND", /no está disponible/],
+    ["VALIDATION_SCENARIO_LABEL_REQUIRED", /elegí cuál convertir/],
+    ["VALIDATION_SCENARIO_MIXED_FX", /un solo tipo de cambio estimado/],
+    ["VALIDATION_SCENARIO_MIXED_CURRENCY", /una sola moneda/],
   ])("%s tiene un mensaje propio", (code, expected) => {
     expect(purchasingErrorMessage(apiError(code), "Falló.")).toMatch(expected);
   });

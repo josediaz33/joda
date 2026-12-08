@@ -248,3 +248,48 @@ describe("RF-MKT-04/05 · el depósito carga el borrador sin ver precios (WP-E09
     );
   });
 });
+
+describe("RN-DIN-01 y docs/api-conventions.md §5 · cantidades y resultados inciertos del borrador (WP-E09)", () => {
+  it("«1.000» son mil (como se muestra) y «1.5» se rechaza sin enviar nada", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createReceiptDraft).mockResolvedValue(draft());
+    renderScreen();
+
+    await searchOrder(user);
+    const qty = await screen.findByLabelText("Cantidad recibida de LAYTON-125 (unidades)");
+    await user.type(screen.getByLabelText("Código de la recepción"), "REM-1");
+    await user.type(qty, "1.5");
+    await user.click(screen.getByRole("button", { name: "Guardar borrador" }));
+    expect((await screen.findByRole("alert")).textContent).toMatch(/coma para los decimales/);
+    expect(api.createReceiptDraft).not.toHaveBeenCalled();
+
+    await user.clear(qty);
+    await user.type(qty, "1.000");
+    await user.click(screen.getByRole("button", { name: "Guardar borrador" }));
+    await waitFor(() =>
+      expect(vi.mocked(api.createReceiptDraft).mock.calls[0]![0].lines).toEqual([
+        { purchaseOrderLineId: LINE_A, qtyReceived: "1000" },
+      ]),
+    );
+  });
+
+  it("si guardar falla sin saber si llegó, relee los borradores y avisa que puede estar guardado", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createReceiptDraft).mockRejectedValue(new TypeError("Failed to fetch"));
+    renderScreen();
+
+    await searchOrder(user);
+    await user.type(
+      await screen.findByLabelText("Cantidad recibida de LAYTON-125 (unidades)"),
+      "1",
+    );
+    await user.type(screen.getByLabelText("Código de la recepción"), "REM-1");
+    const before = vi.mocked(api.listReceiptDrafts).mock.calls.length;
+    await user.click(screen.getByRole("button", { name: "Guardar borrador" }));
+
+    expect((await screen.findByRole("alert")).textContent).toMatch(/puede que sí/);
+    await waitFor(() =>
+      expect(vi.mocked(api.listReceiptDrafts).mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+});

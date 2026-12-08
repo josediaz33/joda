@@ -23,6 +23,8 @@ vi.mock("./api", () => ({
     variantById: vi.fn(),
     listReceiptDrafts: vi.fn(),
     listPurchaseOrders: vi.fn(),
+    purchaseOrderById: vi.fn(),
+    goodsReceiptById: vi.fn(),
   },
 }));
 
@@ -447,4 +449,22 @@ describe("RF-MKT-04 · el depósito recibe sin ver órdenes ni precios (WP-E09)"
     expect(screen.queryByRole("link", { name: "Recepción" })).toBeNull();
     expect(api.listReceiptDrafts).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["/compras/44444444-4444-4444-a444-444444444444", "purchaseOrderById"],
+    ["/compras/recepciones/88888888-8888-4888-a888-888888888888", "goodsReceiptById"],
+  ] as const)(
+    "sin market.purchase_order:read, %s vuelve al inicio y no consulta la API (el depósito no ve precios)",
+    async (path, method) => {
+      vi.mocked(api.current).mockResolvedValue({
+        profile: { ...profile, mfaStatus: "satisfied" },
+        permissions: ["market.purchase_order:receive"],
+      });
+      renderApp(path);
+
+      expect(await screen.findByRole("heading", { name: "Buen día, Vendedor" })).toBeTruthy();
+      await waitFor(() => expect(window.location.pathname).toBe("/"));
+      expect(api[method]).not.toHaveBeenCalled();
+    },
+  );
 });

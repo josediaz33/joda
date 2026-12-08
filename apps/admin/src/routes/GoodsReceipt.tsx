@@ -23,6 +23,8 @@ import {
   FREIGHT_METHOD_LABEL,
   RECEIPT_STATUS_LABEL,
   canPostReceipt,
+  DECIMAL_HINT,
+  fxOrDash,
   moneyOrDash,
   parseFxText,
   parseMinorText,
@@ -75,6 +77,9 @@ export default function GoodsReceipt() {
       ? withOrderPrices(receipt.data, order.data)
       : receipt.data;
   const variants = useVariants(data?.lines.map((line) => line.variantId) ?? []);
+
+  // El aviso de que otra persona ya contabilizó o canceló sobrevive a la relectura, que desmonta el formulario.
+  const [notice, setNotice] = useState("");
 
   async function refresh() {
     await Promise.all([
@@ -131,7 +136,7 @@ export default function GoodsReceipt() {
           <>
             <div>
               <dt className="text-sm text-text-secondary">Tipo de cambio real</dt>
-              <dd className="tabular-nums">{data.fxRateToPyg ?? "—"}</dd>
+              <dd className="tabular-nums">{fxOrDash(data.fxRateToPyg)}</dd>
             </div>
             <div>
               <dt className="text-sm text-text-secondary">Contabilizada</dt>
@@ -145,6 +150,11 @@ export default function GoodsReceipt() {
         )}
       </dl>
       {data.notes && <p className="mt-4 max-w-3xl text-text-secondary">{data.notes}</p>}
+      {notice && (
+        <p role="alert" className="mt-4 text-error">
+          {notice}
+        </p>
+      )}
 
       {data.status === "draft" && canPostReceipt(permissions) ? (
         <PostForm
@@ -155,6 +165,10 @@ export default function GoodsReceipt() {
             return variant ? { pricePyg: variant.pricePyg, vatRate: variant.vatRate } : null;
           }}
           onPosted={refresh}
+          onStale={(message) => {
+            setNotice(message);
+            void refresh();
+          }}
         />
       ) : (
         <ReceiptLines receipt={data} nameOf={nameOf} />
@@ -241,6 +255,7 @@ function PostForm({
   nameOf,
   saleOf,
   onPosted,
+  onStale,
 }: {
   receipt: GoodsReceiptDto;
   nameOf: (variantId: string) => string;
@@ -248,6 +263,8 @@ function PostForm({
     variantId: string,
   ) => { pricePyg: string; vatRate: "iva_10" | "iva_5" | "exenta" } | null;
   onPosted: () => Promise<void>;
+  /** La API dijo que el borrador ya no es borrador: el aviso se muestra fuera del formulario. */
+  onStale: (message: string) => void;
 }) {
   const isPyg = receipt.currency === "PYG";
   const [expenses, setExpenses] = useState<Expenses>({
@@ -278,13 +295,25 @@ function PostForm({
     }),
   );
 
+  const manualInvalid = receipt.lines.some(
+    (line) => (expenses.manual[line.id] ?? "").trim() !== "" && manualMinor[line.id] === null,
+  );
+
   // Se recalcula en cada render: es aritmética pura y barata (frontend-spec.md §8.8).
   const preview: ReceiptPreview = (() => {
-    if (amounts.freight === null || amounts.customs === null || amounts.other === null) {
-      return { status: "error", message: "Un gasto no es un importe válido." };
+    if (
+      amounts.freight === null ||
+      amounts.customs === null ||
+      amounts.other === null ||
+      manualInvalid
+    ) {
+      return { status: "error", message: `Un gasto no es un importe válido. ${DECIMAL_HINT}` };
     }
     if (amounts.fx === null) {
-      return { status: "error", message: "El tipo de cambio no es un número válido." };
+      return {
+        status: "error",
+        message: `El tipo de cambio no es un número válido. ${DECIMAL_HINT}`,
+      };
     }
     return previewReceipt({
       currency: receipt.currency,
@@ -351,55 +380,41 @@ function PostForm({
       </p>
       <form className="mt-4 space-y-6" noValidate onSubmit={review}>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <div>
-            <label htmlFor="post-fx" className="mb-1 block font-semibold">
-              Tipo de cambio real (Gs. por {receipt.currency})
-            </label>
-            <input
-              id="post-fx"
-              className={inputClass}
-              inputMode="decimal"
-              value={expenses.fx}
-              disabled={isPyg}
-              onChange={(event) => setField({ fx: event.target.value })}
-            />
-          </div>
-          <div>
-            <label htmlFor="post-freight" className="mb-1 block font-semibold">
-              Flete ({unit})
-            </label>
-            <input
-              id="post-freight"
-              className={inputClass}
-              inputMode="decimal"
-              value={expenses.freight}
-              onChange={(event) => setField({ freight: event.target.value })}
-            />
-          </div>
-          <div>
-            <label htmlFor="post-customs" className="mb-1 block font-semibold">
-              Despacho ({unit})
-            </label>
-            <input
-              id="post-customs"
-              className={inputClass}
-              inputMode="decimal"
-              value={expenses.customs}
-              onChange={(event) => setField({ customs: event.target.value })}
-            />
-          </div>
-          <div>
-            <label htmlFor="post-other" className="mb-1 block font-semibold">
-              Otros gastos ({unit})
-            </label>
-            <input
-              id="post-other"
-              className={inputClass}
-              inputMode="decimal"
-              value={expenses.other}
-              onChange={(event) => setField({ other: event.target.value })}
-            />
-          </div>
+          <ParsedField
+            id="post-fx"
+            label={`Tipo de cambio real (Gs. por ${receipt.currency})`}
+            value={expenses.fx}
+            disabled={isPyg}
+            interpreted={
+              amounts.fx === null
+                ? null
+                : amounts.fx === ""
+                  ? ""
+                  : `Gs. ${fxOrDash(amounts.fx)} por ${receipt.currency}`
+            }
+            onChange={(fx) => setField({ fx })}
+          />
+          <ParsedField
+            id="post-freight"
+            label={`Flete (${unit})`}
+            value={expenses.freight}
+            interpreted={interpretedAmount(expenses.freight, amounts.freight, receipt.currency)}
+            onChange={(freight) => setField({ freight })}
+          />
+          <ParsedField
+            id="post-customs"
+            label={`Despacho (${unit})`}
+            value={expenses.customs}
+            interpreted={interpretedAmount(expenses.customs, amounts.customs, receipt.currency)}
+            onChange={(customs) => setField({ customs })}
+          />
+          <ParsedField
+            id="post-other"
+            label={`Otros gastos (${unit})`}
+            value={expenses.other}
+            interpreted={interpretedAmount(expenses.other, amounts.other, receipt.currency)}
+            onChange={(other) => setField({ other })}
+          />
           <div>
             <label htmlFor="post-method" className="mb-1 block font-semibold">
               Prorrateo
@@ -468,6 +483,12 @@ function PostForm({
                           className={inputClass}
                           inputMode="decimal"
                           aria-label={`Gastos de la línea ${name}`}
+                          aria-invalid={
+                            (expenses.manual[line.id] ?? "").trim() !== "" &&
+                            manualMinor[line.id] === null
+                              ? true
+                              : undefined
+                          }
                           value={expenses.manual[line.id] ?? ""}
                           onChange={(event) =>
                             setField({
@@ -524,9 +545,68 @@ function PostForm({
           totalLandedCostPyg={preview.totalLandedCostPyg}
           onClose={() => setConfirming(null)}
           onPosted={onPosted}
+          onStale={onStale}
         />
       )}
     </section>
+  );
+}
+
+/** Lo que la pantalla entendió de un importe: «» vacío, `null` inválido, o el importe formateado. */
+function interpretedAmount(
+  text: string,
+  minor: string | null,
+  currency: GoodsReceiptDto["currency"],
+): string | null {
+  if (text.trim() === "") return "";
+  return minor === null ? null : moneyOrDash(minor, currency);
+}
+
+/**
+ * Un campo numérico que muestra al lado cómo se interpretó lo escrito (RN-DIN-01: coma decimal, punto
+ * solo de miles), o por qué no se acepta. Así «140.50» no pasa en silencio por USD 14.050,00.
+ */
+function ParsedField({
+  id,
+  label,
+  value,
+  interpreted,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  /** «» sin dato, `null` inválido, o el texto de lo interpretado. */
+  interpreted: string | null;
+  disabled?: boolean;
+  onChange: (value: string) => void;
+}) {
+  const invalid = interpreted === null;
+  return (
+    <div>
+      <label htmlFor={id} className="mb-1 block font-semibold">
+        {label}
+      </label>
+      <input
+        id={id}
+        className={inputClass}
+        inputMode="decimal"
+        value={value}
+        disabled={disabled}
+        aria-invalid={invalid ? true : undefined}
+        aria-describedby={interpreted === "" ? undefined : `${id}-hint`}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {interpreted !== "" && (
+        <p
+          id={`${id}-hint`}
+          className={`mt-1 text-sm ${invalid ? "text-error" : "text-text-secondary"}`}
+        >
+          {invalid ? DECIMAL_HINT : `= ${interpreted}`}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -536,12 +616,14 @@ function ConfirmPostDialog({
   totalLandedCostPyg,
   onClose,
   onPosted,
+  onStale,
 }: {
   receiptCode: string;
   input: ReturnType<typeof postReceiptInput.parse>;
   totalLandedCostPyg: string;
   onClose: () => void;
   onPosted: () => Promise<void>;
+  onStale: (message: string) => void;
 }) {
   // La clave nace al abrir la confirmación y se REUTILIZA al reintentar: el cuerpo no cambia acá.
   const keyRef = useRef(newIdempotencyKey());
@@ -557,8 +639,9 @@ function ConfirmPostDialog({
       await onPosted();
       onClose();
     } catch (cause) {
-      setError(purchasingErrorMessage(cause, "No se pudo contabilizar la recepción.", true));
-      if (isStalePurchasingError(cause)) await onPosted();
+      const message = purchasingErrorMessage(cause, "No se pudo contabilizar la recepción.", true);
+      setError(message);
+      if (isStalePurchasingError(cause)) onStale(message);
     } finally {
       setSubmitting(false);
     }

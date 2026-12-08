@@ -245,8 +245,6 @@ export const api = {
     ),
   listSourcingScenarios: async () =>
     listSourcingScenariosOutput.parse(await trpc.query("market.sourcing.list", { limit: 200 })),
-  sourcingScenarioById: async (id: string) =>
-    sourcingScenarioSchema.parse(await trpc.query("market.sourcing.byId", { id })),
   createSourcingScenario: async (input: CreateSourcingScenarioInput) =>
     sourcingScenarioSchema.parse(await trpc.mutation("market.sourcing.create", input)),
   // Convertir crea la orden de compra: irreversible, lleva `Idempotency-Key`.

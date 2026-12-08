@@ -14,7 +14,13 @@ import {
   purchasingErrorMessage,
   purchasingReadErrorMessage,
 } from "../components/purchasing/purchasingErrors";
-import { PO_STATUS_LABEL, quantityOrDash } from "../components/purchasing/purchasingView";
+import {
+  DECIMAL_HINT,
+  PO_STATUS_LABEL,
+  parseQuantityText,
+  quantityOrDash,
+} from "../components/purchasing/purchasingView";
+import { isUncertainOutcome } from "../components/inventory/inventoryErrors";
 import { useVariants } from "../components/purchasing/useVariants";
 import { dateOrDash, shortId } from "../components/sales/salesView";
 
@@ -200,6 +206,15 @@ function ReceiptForm({
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (submitting) return;
+    // RN-DIN-01: la cantidad se escribe como se muestra («1.000» son mil); un punto ambiguo se rechaza.
+    const ambiguous = order.lines.some((line) => {
+      const qty = lines[line.id]?.qty.trim() ?? "";
+      return qty !== "" && parseQuantityText(qty) === null;
+    });
+    if (ambiguous) {
+      setErrors([`Una cantidad recibida no es válida. ${DECIMAL_HINT}`]);
+      return;
+    }
     const filled = order.lines.flatMap((line) => {
       const draft = lines[line.id];
       if (!draft || draft.qty.trim() === "") return [];
@@ -207,7 +222,7 @@ function ReceiptForm({
       return [
         {
           purchaseOrderLineId: line.id,
-          qtyReceived: draft.qty.trim().replace(",", "."),
+          qtyReceived: parseQuantityText(draft.qty)!,
           ...(draft.batchCode.trim() && { batchCode: draft.batchCode.trim() }),
           ...(draft.expiryAt && { expiryAt: draft.expiryAt }),
           ...(serials.length > 0 && { serialNumbers: serials }),
@@ -245,6 +260,15 @@ function ReceiptForm({
       setLines({});
       await onSaved();
     } catch (cause) {
+      if (isUncertainOutcome(cause)) {
+        // Crear el borrador no lleva Idempotency-Key (WP-C15g): si la respuesta se perdió, pudo
+        // guardarse. Se relee la lista para que la persona lo vea antes de cargarlo otra vez.
+        setErrors([
+          "No sabemos si el borrador se guardó: puede que sí. Revisá la lista de borradores de abajo antes de reintentar.",
+        ]);
+        await onSaved();
+        return;
+      }
       setErrors([purchasingErrorMessage(cause, "No se pudo guardar el borrador.")]);
       if (isStalePurchasingError(cause)) await onSaved();
     } finally {

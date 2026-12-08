@@ -156,9 +156,13 @@ describe("RF-MKT-01…03 · la lista de órdenes de compra (WP-E09)", () => {
 
 describe("RN-EST-01 · el detalle ofrece las transiciones de la máquina según los permisos (WP-E09)", () => {
   it("muestra líneas con precio de proveedor y el historial", async () => {
+    vi.mocked(api.purchaseOrderById).mockResolvedValue(order({ expectedAt: "2026-12-20" }));
     renderAt(`/compras/${ORDER_ID}`, ["market.purchase_order:read"]);
 
     expect(await screen.findByRole("heading", { name: "Orden OC-0001" })).toBeTruthy();
+    // Tipo de cambio y fecha con packages/ui/format, no crudos.
+    expect(screen.getByText("7.300")).toBeTruthy();
+    expect(screen.getByText("20/12/2026")).toBeTruthy();
     const lines = screen.getByRole("table", { name: "Líneas de la orden" });
     expect(within(lines).getByText("USD 140,00")).toBeTruthy();
     expect(within(lines).getByText("6 unidades")).toBeTruthy();

@@ -10,6 +10,7 @@ import { purchasingReadErrorMessage } from "../components/purchasing/purchasingE
 import {
   FREIGHT_METHOD_LABEL,
   PO_STATUS_LABEL,
+  fxOrDash,
   RECEIPT_STATUS_LABEL,
   moneyOrDash,
   purchaseOrderActions,
@@ -17,7 +18,12 @@ import {
   type PoAction,
 } from "../components/purchasing/purchasingView";
 import { useVariants } from "../components/purchasing/useVariants";
-import { dateOrDash, dateTimeOrDash, shortId } from "../components/sales/salesView";
+import {
+  calendarDateOrDash,
+  dateOrDash,
+  dateTimeOrDash,
+  shortId,
+} from "../components/sales/salesView";
 
 const DESCRIPTIONS: Record<PoAction["to"], string> = {
   pending_approval: "La orden queda esperando que alguien con permiso de aprobación la revise.",
@@ -93,11 +99,11 @@ export default function PurchaseOrderDetail() {
         </div>
         <div>
           <dt className="text-sm text-text-secondary">Tipo de cambio estimado</dt>
-          <dd className="tabular-nums">{data.fxRateToPyg ?? "—"}</dd>
+          <dd className="tabular-nums">{fxOrDash(data.fxRateToPyg)}</dd>
         </div>
         <div>
           <dt className="text-sm text-text-secondary">Llegada esperada</dt>
-          <dd>{data.expectedAt ?? "—"}</dd>
+          <dd>{calendarDateOrDash(data.expectedAt)}</dd>
         </div>
         <div>
           <dt className="text-sm text-text-secondary">Flete estimado</dt>

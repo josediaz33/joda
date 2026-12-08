@@ -151,6 +151,7 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR.
 | ☐      | [WP-C15d](wp/WP-C15d.md)          | Recepción: editar el borrador y código generado          | C15                      |
 | ☐      | [WP-C15e](wp/WP-C15e.md)          | Recepción: el proveedor entrega de menos                 | C15                      |
 | ☐      | [WP-C15f](wp/WP-C15f.md)          | Recepción: cordura del fx y tope de los gastos           | C15                      |
+| ☐      | [WP-C15g](wp/WP-C15g.md)          | Recepción: Idempotency-Key al crear el borrador          | C15                      |
 | ☑      | [WP-C16](wp/cerrados/WP-C16.md)   | Módulo sourcing: escenarios y comparación                | C14, A05                 |
 | ☑      | [WP-C16b](wp/cerrados/WP-C16b.md) | Módulo sourcing: persistencia y conversión a orden de…   | C16, C14                 |
 | ☐      | [WP-C16c](wp/WP-C16c.md)          | Pulido de la vista previa de sourcing                    | C16                      |
