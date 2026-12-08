@@ -1341,18 +1341,21 @@ describe(
       }
     });
 
-    it("migración 0037 · el costo de lo vendido no sale en el pedido que lee el vendedor sembrado", async () => {
+    it("migración 0053 (WP-B11g) · el costo de lo vendido no sale en el pedido que lee el vendedor sembrado", async () => {
       const order = await sales.createOrder(
         db,
         ctx,
         { channelId: CHANNEL, lines: [oneLine(V_TEN)] },
         deps,
       );
-      // El costo lo escribe WP-C19 al confirmar; acá se deja a mano para ver que no viaja.
-      await q("UPDATE app.sale_orders SET cogs_pyg = 123456 WHERE id = $1", [order.id]);
-      await q("UPDATE app.sale_order_lines SET cogs_pyg = 123456 WHERE sale_order_id = $1", [
-        order.id,
-      ]);
+      // El costo lo escribe WP-C19 al confirmar (en `sale_cogs_entries`, 0053); acá se deja a mano
+      // para ver que no viaja.
+      await q(
+        `INSERT INTO app.sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+         SELECT tenant_id, sale_order_id, id, 123456, 'confirm' FROM app.sale_order_lines
+          WHERE sale_order_id = $1`,
+        [order.id],
+      );
 
       const read = await sales.getOrder(db, sellerCtx, order.id);
       const listed = (await sales.listOrders(db, sellerCtx, {})).items.find(

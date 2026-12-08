@@ -349,10 +349,12 @@ INSERT INTO inventory_movements (tenant_id, lot_id, variant_id, qty, uom,
    'decant_work_order', 'dddddddd-0000-0000-0000-000000000001',
    '22222222-2222-2222-2222-222222222222');
 
--- COGS real del decant: líquido + merma + insumos = 131.210 Gs.
-UPDATE sale_order_lines SET cogs_pyg = 131210
- WHERE id = 'cccccccc-0000-0000-0000-00000000000a';
-UPDATE sale_orders SET cogs_pyg = 131210, status = 'paid', confirmed_at = now()
+-- COGS real del decant: líquido + merma + insumos = 131.210 Gs. Vive en
+-- sale_cogs_entries (WP-B11g, 0053), no en las columnas `cogs_pyg` de la venta.
+INSERT INTO sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+VALUES ('11111111-1111-1111-1111-111111111111', 'cccccccc-0000-0000-0000-000000000001',
+        'cccccccc-0000-0000-0000-00000000000a', 131210, 'decant');
+UPDATE sale_orders SET status = 'paid', confirmed_at = now()
  WHERE id = 'cccccccc-0000-0000-0000-000000000001';
 
 UPDATE stock_reservations SET released_at = now()
@@ -424,12 +426,15 @@ SELECT ml_expected, waste_expected, waste_actual, actual_over_expected
 
 \echo '--- Margen real del decant (con insumos y merma incluidos)'
 SELECT l.line_total_pyg                        AS precio_pyg,
-       l.cogs_pyg                              AS costo_pyg,
+       c.cogs_pyg                              AS costo_pyg,
        l.vat_pyg                               AS iva_pyg,
-       l.line_total_pyg - l.vat_pyg - l.cogs_pyg AS margen_pyg,
-       round(100.0 * (l.line_total_pyg - l.vat_pyg - l.cogs_pyg)
+       l.line_total_pyg - l.vat_pyg - c.cogs_pyg AS margen_pyg,
+       round(100.0 * (l.line_total_pyg - l.vat_pyg - c.cogs_pyg)
              / NULLIF(l.line_total_pyg - l.vat_pyg, 0), 1) AS margen_pct
   FROM sale_order_lines l
+  CROSS JOIN LATERAL (SELECT COALESCE(sum(e.cogs_pyg), 0) AS cogs_pyg
+                        FROM sale_cogs_entries e
+                       WHERE e.sale_order_line_id = l.id) c
  WHERE l.id = 'cccccccc-0000-0000-0000-00000000000a';
 
 \echo '--- Balance de sumas y saldos'

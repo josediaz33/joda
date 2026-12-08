@@ -1413,11 +1413,11 @@ export async function executeWorkOrder(
     }
 
     // RN-FRA-04 · el costo de un decant bajo pedido se asienta ahora (la confirmación
-    // dejó su línea en cero, RN-VTA-07): se suma al de la línea y al del pedido en la
+    // dejó su línea sin COGS, RN-VTA-07): se suma al de la línea (y con él al del pedido) en la
     // misma transacción. Una orden sin línea de venta no tiene a quién sumárselo (la guarda
     // de arriba ya rechazó la que tiene línea y no pedido: `saleOrderId` no es null acá si hay línea).
     if (saleOrderId !== null && order.sale_order_line_id !== null) {
-      await repo.addCogsToSaleLineAndOrder(
+      await repo.addCogsToSaleLine(
         tx,
         session.tenantId,
         saleOrderId,

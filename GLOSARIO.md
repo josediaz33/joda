@@ -193,9 +193,9 @@ La venta. Estados: `draft → awaiting_payment → paid → preparing → ready 
 
 Adelanto del cliente sobre una compra futura. **Es un pasivo, no un ingreso**: es plata que se debe, no que se ganó. Se acredita a `2.1.02.001 Señas de clientes` y se aplica explícitamente a un pedido. Ver ADR-013.
 
-### COGS (`cogs_pyg`)
+### COGS (`sale_cogs_entries.cogs_pyg`)
 
-_Cost of goods sold_, el **costo de la mercadería vendida**. Para un decant incluye líquido + merma + insumos, calculado sobre el landed cost real de ese frasco.
+_Cost of goods sold_, el **costo de la mercadería vendida**. Para un decant incluye líquido + merma + insumos, calculado sobre el landed cost real de ese frasco. Vive en `sale_cogs_entries` (filas que solo se agregan; el de una línea es su suma) y lo lee `sales.cogs:read` (WP-B11g); `sale_orders.cogs_pyg` y `sale_order_lines.cogs_pyg` quedan en cero hasta su contract (WP-B11i).
 
 ### RMA (`returns`)
 

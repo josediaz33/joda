@@ -1,6 +1,6 @@
 # WP-B11g — El costo de lo vendido y los snapshots de costo no los…
 
-**Estado:** ☐ pendiente (diseño decidido, sin implementar) · **Bloque:** B · **Depende de:** B11f · [Índice](../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** B · **Depende de:** B11f · [Índice](../../backlog.md)
 
 ## Paquete
 
@@ -23,4 +23,17 @@ Lo que tiene que cumplir la implementación (otro PR, CRÍTICO: migración, RLS,
 
 **Recepciones de compra (hallazgo de la revisión de WP-C15, 2026-12-04).** `goods_receipts` y `goods_receipt_lines` ya no las lee el vendedor (`0050`), pero el costo de una recepción contabilizada (costo puesto, gastos prorrateados, flete y despacho) sigue legible por otras vías: `unposted_events.payload` (el evento `receipt.posted`, con `landed_cost_pyg`, `supplier_payable_pyg` y `freight_paid_pyg`), `audit_log.after` de `market.receipt.post` y `idempotency_keys.response` de esa mutación. La prueba como `joda_api` con el vendedor de arriba tiene que cubrirlas también.
 
-**Requisito previo (compuerta) de:** cualquier lectura o reporte de margen o de COGS (WP-C22 en adelante, cualquier panel de ventas o margen que lea COGS, WP-E11) y WP-F02. Quedó anotado en cada uno. **Este WP sigue abierto (☐)**: lo decidido es el diseño, no la implementación.
+**Requisito previo (compuerta) de:** cualquier lectura o reporte de margen o de COGS (WP-C22 en adelante, cualquier panel de ventas o margen que lea COGS, WP-E11) y WP-F02. Quedó anotado en cada uno. Cumplida con este cierre: un reporte de margen lee `sale_cogs_entries` con `sales.cogs:read`.
+
+## Resolución (resumen)
+
+**Resuelto en `0053_sale_cogs_read_permission.sql` (PR #**PR**, 2026-12-08).**
+
+- **COGS:** tabla `sale_cogs_entries` (tenant, FK compuesta línea+pedido, filas que solo se agregan: `confirm`, `decant`, `refund`, `backfill`; signo por CHECK). SELECT: audiencia `staff` y `sales.cogs:read` (owner y manager). INSERT por origen con su permiso; sin UPDATE ni DELETE. `cogs_pyg` de la venta se copió y quedó fijo en cero por CHECK (contract: WP-B11i).
+- **C19, decant y anulación** escriben filas sin `RETURNING` (`insertSaleCogsEntries`); la identidad «pedido = Σ líneas» es la forma de la tabla y desaparece `CONFLICT_REFUND_COGS_MISMATCH`.
+- **Snapshots:** `audit_log` se lee con `settings.audit:read` (solo owner, provisional); `idempotency_keys`, solo su autor (`created_by`); `unposted_events`, con `accounting.journal:read`. La API audita y deja eventos con `createMany`.
+- **Depósito:** con `:receive` y sin `:read` ve solo recepciones no contabilizadas (sin precios).
+- **Pruebas:** `cost_visibility.test.ts` (como `joda_api`: el vendedor no obtiene un costo de ninguna tabla ni vista legible; el depósito ve solo su borrador) e invariantes 248 (ajustado) y 265 a 274.
+- **Fuera:** WP-B11i (contract), WP-B11j (COGS contra capas), WP-B11k (costos de lote del depósito).
+
+**PRs:** #**PR**

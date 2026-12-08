@@ -1253,8 +1253,8 @@ describe(
 
         expect(response.statusCode).toBe(200);
         const totals = await testDb.superuserClient.query(
-          `SELECT o.cogs_pyg::text AS order_cogs,
-                  (SELECT sum(l.cogs_pyg)::text FROM app.sale_order_lines l WHERE l.sale_order_id = o.id) AS lines_cogs,
+          `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS order_cogs,
+                  (SELECT sum(e.cogs_pyg)::text FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id) AS lines_cogs,
                   (SELECT sum(a.total_cost_pyg)::text
                      FROM app.movement_cost_allocations a
                      JOIN app.inventory_movements m ON m.id = a.movement_id
@@ -1287,8 +1287,8 @@ describe(
 
         expect(executed.cogs).toBe("131210");
         const sale = await testDb.superuserClient.query(
-          `SELECT o.cogs_pyg::text AS order_cogs,
-                  (SELECT COALESCE(sum(cogs_pyg), 0)::text FROM app.sale_order_lines WHERE sale_order_id = o.id) AS lines_cogs
+          `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS order_cogs,
+                  (SELECT COALESCE(sum(e.cogs_pyg), 0)::text FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id) AS lines_cogs
              FROM app.sale_orders o WHERE o.id = $1`,
           [scenario.saleOrderId],
         );
@@ -1308,7 +1308,7 @@ describe(
         });
 
         const sale = await testDb.superuserClient.query(
-          `SELECT o.cogs_pyg::text AS order_cogs, l.cogs_pyg::text AS line_cogs, l.id AS line_id
+          `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS order_cogs, (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_line_id = l.id)::text AS line_cogs, l.id AS line_id
              FROM app.sale_orders o JOIN app.sale_order_lines l ON l.sale_order_id = o.id
             WHERE o.id = $1`,
           [scenario.saleOrderId],
@@ -2360,7 +2360,7 @@ describe(
         expect((await execute(orderId, 0.35)).statusCode).toBe(200);
         const movementsBefore = await movementCount();
         const lineCogs = await testDb.superuserClient.query(
-          `SELECT cogs_pyg::text FROM app.sale_orders WHERE id = $1`,
+          `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS cogs_pyg FROM app.sale_orders o WHERE o.id = $1`,
           [scenario.saleOrderId],
         );
 
@@ -2376,7 +2376,7 @@ describe(
         expect(
           (
             await testDb.superuserClient.query(
-              `SELECT cogs_pyg::text FROM app.sale_orders WHERE id = $1`,
+              `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS cogs_pyg FROM app.sale_orders o WHERE o.id = $1`,
               [scenario.saleOrderId],
             )
           ).rows,
@@ -2800,7 +2800,7 @@ describe(
         expect(
           (
             await testDb.superuserClient.query(
-              `SELECT cogs_pyg::text AS cogs FROM app.sale_orders WHERE id = $1`,
+              `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS cogs FROM app.sale_orders o WHERE o.id = $1`,
               [scenario.saleOrderId],
             )
           ).rows[0].cogs,
@@ -3163,7 +3163,7 @@ describe(
 
       async function saleCogs(saleOrderId: string): Promise<string> {
         const result = await testDb.superuserClient.query(
-          `SELECT cogs_pyg::text AS cogs FROM app.sale_orders WHERE id = $1`,
+          `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS cogs FROM app.sale_orders o WHERE o.id = $1`,
           [saleOrderId],
         );
         return result.rows[0].cogs;
@@ -3656,7 +3656,7 @@ describe(
 
       async function saleOrderCogs(saleOrderId: string): Promise<string> {
         const result = await testDb.superuserClient.query(
-          `SELECT cogs_pyg::text AS cogs FROM app.sale_orders WHERE id = $1`,
+          `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS cogs FROM app.sale_orders o WHERE o.id = $1`,
           [saleOrderId],
         );
         return result.rows[0].cogs;

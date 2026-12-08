@@ -6856,8 +6856,10 @@ END $$;
 
 -- 248 ─ `goods_receipts` y `goods_receipt_lines` se leen con `market.purchase_order:read` o
 -- `:receive` y con nada más: el vendedor (que no tiene ninguno) no ve ni una fila, y el
--- dueño, el depósito y un rol que solo lee órdenes sí. Antes de 0050 se leían por tenant y con
--- ellas se reconstruía el costo de lo que entró (decisión de José, 2026-10-08).
+-- dueño y un rol que solo lee órdenes sí. Antes de 0050 se leían por tenant y con
+-- ellas se reconstruía el costo de lo que entró (decisión de José, 2026-10-08). Desde 0053
+-- (WP-B11g) el depósito, con `:receive` y sin `:read`, ve solo lo que no está contabilizado:
+-- el borrador que se crea acá (con su línea) y no la recepción posteada del smoke, con precios.
 SELECT pg_temp.expect_fail_like(248, 'goods_receipts y sus líneas: solo :read o :receive las leen',
   $$DO $x$
     DECLARE
@@ -6873,12 +6875,24 @@ SELECT pg_temp.expect_fail_like(248, 'goods_receipts y sus líneas: solo :read o
       PERFORM pg_temp.b18_actor('deposito', 2481);
       PERFORM pg_temp.b18_actor('owner', 2482);
       PERFORM pg_temp.b18_actor('solo-lee-oc-248', 2483);
+      INSERT INTO app.goods_receipts (id, tenant_id, purchase_order_id, code, received_by)
+      VALUES ('c1500000-0000-0000-0000-000000002480', '11111111-1111-1111-1111-111111111111',
+              '77777777-7777-7777-7777-777777777777', 'REC-INV-248',
+              '22222222-2222-2222-2222-222222222222');
+      INSERT INTO app.goods_receipt_lines (tenant_id, goods_receipt_id, purchase_order_line_id,
+                                           variant_id, qty_received, uom, unit_price_minor)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'c1500000-0000-0000-0000-000000002480',
+              '77777777-0000-0000-0000-000000000001', '55555555-0000-0000-0000-000000000001',
+              1, 'unit', 0);
+      IF NOT EXISTS (SELECT 1 FROM app.goods_receipts WHERE status = 'posted') THEN
+        RAISE EXCEPTION 'FALLO el smoke no tiene una recepción contabilizada';
+      END IF;
       FOREACH v_tabla IN ARRAY ARRAY['goods_receipts', 'goods_receipt_lines'] LOOP
         IF pg_temp.c15_rows(v_tabla, 248) <> 0 THEN
           RAISE EXCEPTION 'FALLO el vendedor lee %', v_tabla;
         END IF;
-        IF pg_temp.c15_rows(v_tabla, 2481) < 1 THEN
-          RAISE EXCEPTION 'FALLO el depósito (:receive) no lee %', v_tabla;
+        IF pg_temp.c15_rows(v_tabla, 2481) <> 1 THEN
+          RAISE EXCEPTION 'FALLO el depósito (:receive) no ve solo el borrador en %', v_tabla;
         END IF;
         IF pg_temp.c15_rows(v_tabla, 2482) < 1 THEN
           RAISE EXCEPTION 'FALLO el dueño no lee %', v_tabla;
@@ -7543,6 +7557,263 @@ SELECT pg_temp.expect_fail_like(264, 'La orden de origen de un escenario no se b
     END $x$
   $$,
   '%sourcing_scenarios_converted_to_po_id_fkey%');
+
+-- ─────────────────────────────────────────────────────────────────────
+-- WP-B11g (0053_sale_cogs_read_permission.sql): el costo de lo vendido y los
+-- snapshots de costo no los lee el vendedor, y el depósito no lee las recepciones
+-- contabilizadas. El COGS vive en `sale_cogs_entries` (lectura `sales.cogs:read`,
+-- solo dueño y encargado); `cogs_pyg` de la venta queda fijo en cero hasta su
+-- contract (WP-B11i); `audit_log` se lee con `settings.audit:read` (solo el dueño),
+-- `idempotency_keys` solo por quien la escribió y `unposted_events` con
+-- `accounting.journal:read`. Los actores son de `b18_actor` (265xx) y leen como
+-- `joda_api` con `b11g_ctx`. La prueba de punta a punta, con las formas de cada
+-- rol, está en `test/integration/cost_visibility.test.ts`.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- Fija el contexto de sesión del actor `p_actor` de `b18_actor` y pasa a `joda_api`.
+-- Quien la llama hace `RESET ROLE` (o termina el bloque con una excepción).
+CREATE OR REPLACE FUNCTION pg_temp.b11g_ctx(p_actor int) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  SET LOCAL ROLE joda_api;
+  PERFORM set_config('app.user_id', ('b1800000-0000-0000-0000-' || lpad(p_actor::text, 12, '0')), true),
+          set_config('app.tenant_id', '11111111-1111-1111-1111-111111111111', true),
+          set_config('app.audience', 'staff', true),
+          set_config('app.session_id', ('b1850000-0000-0000-0000-' || lpad(p_actor::text, 12, '0')), true);
+END $$;
+
+-- Un número que el actor obtiene leyendo como `joda_api` (una consulta de una fila y una columna).
+CREATE OR REPLACE FUNCTION pg_temp.b11g_scalar(p_sql text, p_actor int)
+RETURNS bigint LANGUAGE plpgsql AS $$
+DECLARE
+  v bigint;
+BEGIN
+  PERFORM pg_temp.b11g_ctx(p_actor);
+  EXECUTE p_sql INTO v;
+  RESET ROLE;
+  RETURN v;
+END $$;
+
+-- 265 ─ La forma de `sale_cogs_entries`: una sola política de lectura, que exige la audiencia
+-- `staff` y `sales.cogs:read`; ninguna permisiva FOR ALL (cubriría la lectura); y `joda_api` sin
+-- UPDATE ni DELETE (el COGS se corrige con otra fila, nunca reescribiendo una).
+SELECT pg_temp.expect_true(265, 'sale_cogs_entries: lectura con sales.cogs:read y staff, sin FOR ALL, sin UPDATE ni DELETE',
+  (SELECT count(*) FROM pg_policy p
+    WHERE p.polrelid = 'app.sale_cogs_entries'::regclass AND p.polpermissive AND p.polcmd = 'r') = 1
+  AND EXISTS (SELECT 1 FROM pg_policy p
+               WHERE p.polrelid = 'app.sale_cogs_entries'::regclass AND p.polpermissive AND p.polcmd = 'r'
+                 AND pg_get_expr(p.polqual, p.polrelid) LIKE '%sales.cogs:read%'
+                 AND pg_get_expr(p.polqual, p.polrelid) LIKE '%app.audience%staff%')
+  AND NOT EXISTS (SELECT 1 FROM pg_policy p
+                   WHERE p.polrelid = 'app.sale_cogs_entries'::regclass AND p.polpermissive
+                     AND p.polcmd IN ('*', 'w', 'd'))
+  AND NOT has_table_privilege('joda_api', 'app.sale_cogs_entries', 'UPDATE')
+  AND NOT has_table_privilege('joda_api', 'app.sale_cogs_entries', 'DELETE'));
+
+-- 266 ─ `sales.cogs:read` está en el catálogo y solo en `owner` y `manager` de cada tenant;
+-- `settings.audit:read`, solo en `owner`. Ningún otro rol, de sistema o personalizado, los tiene.
+-- El nombre lista las culpables.
+WITH esperado(permiso, rol) AS (
+  VALUES ('sales.cogs:read', 'owner'), ('sales.cogs:read', 'manager'),
+         ('settings.audit:read', 'owner')
+), faltan AS (
+  SELECT r.code || ' (' || left(r.tenant_id::text, 8) || ') sin ' || e.permiso AS descripcion
+    FROM app.roles r JOIN esperado e ON e.rol = r.code
+   WHERE r.is_system
+     AND NOT EXISTS (SELECT 1 FROM app.role_permissions rp
+                      WHERE rp.role_id = r.id AND rp.permission_code = e.permiso)
+), sobran AS (
+  SELECT r.code || ' (' || left(r.tenant_id::text, 8) || ') con ' || rp.permission_code AS descripcion
+    FROM app.role_permissions rp JOIN app.roles r ON r.id = rp.role_id
+   WHERE rp.permission_code IN ('sales.cogs:read', 'settings.audit:read')
+     AND NOT (r.is_system AND EXISTS (SELECT 1 FROM esperado e
+                                       WHERE e.permiso = rp.permission_code AND e.rol = r.code))
+)
+SELECT pg_temp.expect_true(266,
+  'sales.cogs:read solo en owner y manager; settings.audit:read solo en owner'
+    || COALESCE(' — faltan: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM faltan), '')
+    || COALESCE(' — sobran: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM sobran), ''),
+  (SELECT count(*) FROM app.permissions WHERE code IN ('sales.cogs:read', 'settings.audit:read')) = 2
+  AND (SELECT count(*) FROM app.roles WHERE is_system AND code = 'owner') >= 1
+  AND NOT EXISTS (SELECT 1 FROM faltan) AND NOT EXISTS (SELECT 1 FROM sobran));
+
+-- 267 ─ El vendedor y el depósito no obtienen el COGS de la venta por ninguna columna ni tabla:
+-- cero filas de `sale_cogs_entries` y `cogs_pyg` en cero en pedidos y líneas. El dueño y el
+-- encargado sí lo leen (control positivo: el 131.210 del decant del smoke).
+SELECT pg_temp.expect_fail_like(267, 'Vendedor y depósito no leen el COGS; dueño y encargado sí',
+  $$DO $x$
+    DECLARE
+      v_cogs text := 'SELECT COALESCE(sum(cogs_pyg), 0) FROM app.sale_cogs_entries';
+      v_filas text := 'SELECT count(*) FROM app.sale_cogs_entries';
+      v_viejas text := 'SELECT (SELECT COALESCE(sum(abs(cogs_pyg)), 0) FROM app.sale_orders)'
+                       || ' + (SELECT COALESCE(sum(abs(cogs_pyg)), 0) FROM app.sale_order_lines)';
+      v_actor int;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 26701);
+      PERFORM pg_temp.b18_actor('deposito', 26702);
+      PERFORM pg_temp.b18_actor('owner', 26703);
+      PERFORM pg_temp.b18_actor('manager', 26704);
+      FOREACH v_actor IN ARRAY ARRAY[26701, 26702] LOOP
+        IF pg_temp.b11g_scalar(v_filas, v_actor) <> 0 THEN
+          RAISE EXCEPTION 'FALLO el actor % lee sale_cogs_entries', v_actor;
+        END IF;
+        IF pg_temp.b11g_scalar(v_viejas, v_actor) <> 0 THEN
+          RAISE EXCEPTION 'FALLO el actor % lee un costo en cogs_pyg de la venta', v_actor;
+        END IF;
+      END LOOP;
+      FOREACH v_actor IN ARRAY ARRAY[26703, 26704] LOOP
+        IF pg_temp.b11g_scalar(v_cogs, v_actor) < 131210 THEN
+          RAISE EXCEPTION 'FALLO el actor % no lee el COGS', v_actor;
+        END IF;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 268 ─ `sale_orders.cogs_pyg` quedó fijo en cero (expand/contract de WP-B11g): un escritor viejo
+-- no deja ahí un costo que el vendedor leería.
+SELECT pg_temp.expect_fail_like(268, 'sale_orders.cogs_pyg no admite un costo',
+  $$UPDATE app.sale_orders SET cogs_pyg = 131210
+     WHERE id = 'cccccccc-0000-0000-0000-000000000001'$$,
+  '%sale_orders_cogs_moved%');
+
+-- 269 ─ Ni `sale_order_lines.cogs_pyg`.
+SELECT pg_temp.expect_fail_like(269, 'sale_order_lines.cogs_pyg no admite un costo',
+  $$UPDATE app.sale_order_lines SET cogs_pyg = 131210
+     WHERE id = 'cccccccc-0000-0000-0000-00000000000a'$$,
+  '%sale_order_lines_cogs_moved%');
+
+-- 270 ─ El signo va con el origen: una confirmación o un decant suman, una anulación resta. Un
+-- `confirm` negativo (o un `refund` positivo) reescribiría el costo por la puerta de la anulación.
+-- El control positivo, un `refund` negativo, entra.
+SELECT pg_temp.expect_fail_like(270, 'Asiento de COGS con el signo cambiado',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'cccccccc-0000-0000-0000-000000000001',
+              'cccccccc-0000-0000-0000-00000000000a', -1, 'refund');
+      BEGIN
+        INSERT INTO app.sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+        VALUES ('11111111-1111-1111-1111-111111111111', 'cccccccc-0000-0000-0000-000000000001',
+                'cccccccc-0000-0000-0000-00000000000a', 1, 'refund');
+        RAISE EXCEPTION 'FALLO un refund positivo';
+      EXCEPTION WHEN check_violation THEN
+        IF SQLERRM NOT LIKE '%sale_cogs_entry_sign%' THEN
+          RAISE EXCEPTION 'FALLO rechazado por otro motivo: %', SQLERRM;
+        END IF;
+      END;
+      INSERT INTO app.sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'cccccccc-0000-0000-0000-000000000001',
+              'cccccccc-0000-0000-0000-00000000000a', -5, 'confirm');
+    END $x$
+  $$,
+  '%sale_cogs_entry_sign%');
+
+-- 271 ─ Una fila de COGS ata la línea a SU pedido: la FK compuesta (línea, pedido, tenant)
+-- rechaza la línea del smoke colgada de otro pedido. Control positivo: la misma fila con el
+-- pedido correcto entra.
+SELECT pg_temp.expect_fail_like(271, 'Asiento de COGS de una línea con otro pedido',
+  $$DO $x$
+    BEGIN
+      INSERT INTO app.sale_orders (id, tenant_id, code, channel_id)
+      SELECT 'c2710000-0000-0000-0000-000000000001', tenant_id, 'PED-INV-271', channel_id
+        FROM app.sale_orders WHERE id = 'cccccccc-0000-0000-0000-000000000001';
+      INSERT INTO app.sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'cccccccc-0000-0000-0000-000000000001',
+              'cccccccc-0000-0000-0000-00000000000a', 10, 'confirm');
+      INSERT INTO app.sale_cogs_entries (tenant_id, sale_order_id, sale_order_line_id, cogs_pyg, source)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'c2710000-0000-0000-0000-000000000001',
+              'cccccccc-0000-0000-0000-00000000000a', 10, 'confirm');
+    END $x$
+  $$,
+  '%sale_cogs_entries_sale_order_line_id_fkey%');
+
+-- 272 ─ Los snapshots de costo: el vendedor y el depósito no leen ninguna fila de `audit_log`
+-- ni de `unposted_events`, y de `idempotency_keys` solo las suyas (ninguna acá). Las tres llevan
+-- costos (la apertura de un frasco, `receipt.posted`, la respuesta de un ajuste). Control
+-- positivo: el dueño lee la auditoría y la clave que él escribió; el encargado lee la bandeja
+-- contable pero no la auditoría (`settings.audit:read`, solo el dueño).
+SELECT pg_temp.expect_fail_like(272, 'audit_log, unposted_events e idempotency_keys: el vendedor y el depósito no leen costos',
+  $$DO $x$
+    DECLARE
+      v_actor int;
+      v_tabla text;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 27201);
+      PERFORM pg_temp.b18_actor('deposito', 27202);
+      PERFORM pg_temp.b18_actor('owner', 27203);
+      PERFORM pg_temp.b18_actor('manager', 27204);
+      INSERT INTO app.audit_log (tenant_id, actor_id, audience, action, entity, after)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'b1800000-0000-0000-0000-000000027203', 'staff',
+              'inventory.lot.open', 'inventory_lot', '{"unitLandedCostPyg": "14965"}');
+      INSERT INTO app.unposted_events (tenant_id, event_code, source_type, source_id, payload, reason)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'receipt.posted', 'goods_receipt',
+              '88888888-8888-8888-8888-888888888888', '{"landed_cost_pyg": "1496500"}', 'rule_disabled');
+      INSERT INTO app.idempotency_keys (tenant_id, scope, key, request_hash, response, created_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'api', 'clave-272', 'hash-272',
+              '{"totalCostPyg": "1496500"}', 'b1800000-0000-0000-0000-000000027203');
+      FOREACH v_actor IN ARRAY ARRAY[27201, 27202] LOOP
+        FOREACH v_tabla IN ARRAY ARRAY['audit_log', 'unposted_events', 'idempotency_keys'] LOOP
+          IF pg_temp.b11g_scalar(format('SELECT count(*) FROM app.%I', v_tabla), v_actor) <> 0 THEN
+            RAISE EXCEPTION 'FALLO el actor % lee %', v_actor, v_tabla;
+          END IF;
+        END LOOP;
+      END LOOP;
+      IF pg_temp.b11g_scalar('SELECT count(*) FROM app.audit_log', 27203) < 1
+         OR pg_temp.b11g_scalar($q$SELECT count(*) FROM app.idempotency_keys WHERE key = 'clave-272'$q$, 27203) <> 1 THEN
+        RAISE EXCEPTION 'FALLO el dueño no lee la auditoría o su propia clave';
+      END IF;
+      IF pg_temp.b11g_scalar('SELECT count(*) FROM app.unposted_events', 27204) < 1 THEN
+        RAISE EXCEPTION 'FALLO el encargado no lee la bandeja contable';
+      END IF;
+      IF pg_temp.b11g_scalar('SELECT count(*) FROM app.audit_log', 27204) <> 0
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.idempotency_keys', 27204) <> 0 THEN
+        RAISE EXCEPTION 'FALLO el encargado lee la auditoría o una clave ajena';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 273 ─ Ninguna de las cuatro tablas vuelve a leerse por tenant: ninguna política permisiva de
+-- `audit_log`, `idempotency_keys`, `unposted_events` ni `sale_cogs_entries` cubre la lectura
+-- (FOR ALL o SELECT) con `true`. Es el defecto que 0053 cierra en tres de ellas. El nombre lista
+-- las culpables.
+WITH abiertas AS (
+  SELECT c.relname || '.' || p.polname AS descripcion
+    FROM pg_policy p
+    JOIN pg_class c ON c.oid = p.polrelid
+   WHERE c.relnamespace = 'app'::regnamespace
+     AND c.relname IN ('audit_log', 'idempotency_keys', 'unposted_events', 'sale_cogs_entries')
+     AND p.polpermissive
+     AND p.polcmd IN ('*', 'r')
+     AND COALESCE(pg_get_expr(p.polqual, p.polrelid), 'true') = 'true'
+)
+SELECT pg_temp.expect_true(273,
+  'audit_log, idempotency_keys, unposted_events y sale_cogs_entries no se leen por tenant'
+    || COALESCE(' — abiertas: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM abiertas), ''),
+  NOT EXISTS (SELECT 1 FROM abiertas));
+
+-- 274 ─ La clave de idempotencia es de quien la escribió: nadie la inserta a nombre de otro
+-- (`created_by` ajeno), que es lo que haría pasar una respuesta ajena por suya, o la suya por
+-- ajena. Control positivo: la propia (con el `created_by` por defecto) entra con el `RETURNING`
+-- que emite Prisma.
+SELECT pg_temp.expect_fail_like(274, 'Clave de idempotencia escrita a nombre de otro usuario',
+  $$DO $x$
+    DECLARE
+      v_id uuid;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 27401);
+      PERFORM pg_temp.b11g_ctx(27401);
+      INSERT INTO app.idempotency_keys (tenant_id, scope, key, request_hash)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'api', 'clave-274-propia', 'hash-274')
+      RETURNING id INTO v_id;
+      INSERT INTO app.idempotency_keys (tenant_id, scope, key, request_hash, created_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'api', 'clave-274-ajena', 'hash-274',
+              '22222222-2222-2222-2222-222222222222');
+    END $x$
+  $$,
+  'new row violates row-level security policy for table "idempotency_keys"');
 
 \echo ''
 \echo '=============================================================='

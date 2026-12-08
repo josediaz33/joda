@@ -107,6 +107,7 @@ const CROSS_TENANT_FKS = [
   "returns.customer_id",
   "returns.sale_order_id",
   "role_permissions.role_id",
+  "sale_cogs_entries.sale_order_line_id",
   "sale_order_lines.sale_order_id",
   "sale_order_lines.serial_unit_id",
   "sale_order_lines.variant_id",
@@ -149,6 +150,8 @@ const INSERT_ONLY_TABLES = new Set([
   "inventory_movements",
   "movement_cost_allocations",
   "purchase_order_transitions",
+  // WP-B11g (0053): el COGS de la venta no se edita (sin UPDATE para joda_api).
+  "sale_cogs_entries",
   "sale_order_transitions",
 ]);
 

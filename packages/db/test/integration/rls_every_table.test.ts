@@ -74,6 +74,7 @@ const TENANT_TABLES = [
   "returns",
   "role_permissions",
   "roles",
+  "sale_cogs_entries",
   "sale_order_lines",
   "sale_order_transitions",
   "sale_orders",
@@ -196,6 +197,8 @@ const APPEND_ONLY_TABLES = [
   { table: "inventory_movements", code: "42501" },
   { table: "movement_cost_allocations", code: "42501" },
   { table: "purchase_order_transitions", code: "23001" },
+  // WP-B11g (0053): el COGS de la venta se corrige con otra fila; joda_api no tiene UPDATE.
+  { table: "sale_cogs_entries", code: "42501" },
   { table: "sale_order_transitions", code: "23001" },
 ];
 

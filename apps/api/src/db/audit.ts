@@ -64,19 +64,24 @@ export interface AuditEntry {
  */
 export async function recordAuditEntry(tx: TenantTx, entry: AuditEntry): Promise<void> {
   const { before, after } = entry;
-  await tx.audit_log.create({
-    data: {
-      tenant_id: entry.tenantId,
-      actor_id: entry.actorId,
-      audience: entry.audience,
-      action: entry.action,
-      entity: entry.entity,
-      entity_id: entry.entityId,
-      ...(before !== null && { before }),
-      ...(after !== null && { after }),
-      ip: entry.ip,
-      user_agent: entry.userAgent,
-      request_id: entry.requestId,
-    },
+  // `createMany` y no `create`: Prisma emite `INSERT ... RETURNING` en todo `create`, y con
+  // RLS el `RETURNING` evalúa la política de lectura. Desde 0053 (WP-B11g) la bitácora la lee
+  // solo `settings.audit:read` (sus snapshots traen costos): quien audita no la lee.
+  await tx.audit_log.createMany({
+    data: [
+      {
+        tenant_id: entry.tenantId,
+        actor_id: entry.actorId,
+        audience: entry.audience,
+        action: entry.action,
+        entity: entry.entity,
+        entity_id: entry.entityId,
+        ...(before !== null && { before }),
+        ...(after !== null && { after }),
+        ip: entry.ip,
+        user_agent: entry.userAgent,
+        request_id: entry.requestId,
+      },
+    ],
   });
 }

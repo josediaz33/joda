@@ -381,15 +381,18 @@ export const insertUnpostedEvent = (
     occurredAt: Date;
   },
 ) =>
-  tx.unposted_events.create({
-    data: {
-      tenant_id: data.tenantId,
-      event_code: data.eventCode,
-      source_type: data.sourceType,
-      source_id: data.sourceId,
-      payload: data.payload,
-      reason: data.reason,
-      occurred_at: data.occurredAt,
-    },
-    select: { id: true },
+  // `createMany` y no `create`: sin `RETURNING`. Desde 0053 (WP-B11g) la bandeja la lee solo
+  // `accounting.journal:read` (trae costos), y quien escribe el hecho puede no tenerlo no la lee.
+  tx.unposted_events.createMany({
+    data: [
+      {
+        tenant_id: data.tenantId,
+        event_code: data.eventCode,
+        source_type: data.sourceType,
+        source_id: data.sourceId,
+        payload: data.payload,
+        reason: data.reason,
+        occurred_at: data.occurredAt,
+      },
+    ],
   });

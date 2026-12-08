@@ -1,5 +1,5 @@
 // Catálogo de permisos (docs/security-spec.md §2, forma
-// `recurso.subrecurso:acción`) — los mismos 29 códigos que siembra
+// `recurso.subrecurso:acción`) — los mismos 31 códigos que siembra
 // packages/db/seed/0001_seed_base.sql en la tabla `permissions`. Vive en
 // packages/contracts, no en packages/domain, porque es la única fuente de
 // verdad de tipos entre apps/api, apps/admin y apps/storefront
@@ -28,6 +28,7 @@ export const permissionCode = z.enum([
   "sales.order:read",
   "sales.order:write",
   "sales.order:refund",
+  "sales.cogs:read",
   "accounting.cashbox:read",
   "accounting.cashbox:write",
   "accounting.deposit:read",
@@ -47,5 +48,6 @@ export const permissionCode = z.enum([
   "fiscal.document:issue",
   "settings.user:read",
   "settings.user:write",
+  "settings.audit:read",
 ]);
 export type PermissionCode = z.infer<typeof permissionCode>;

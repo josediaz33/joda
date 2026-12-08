@@ -159,12 +159,20 @@ describe("recordAuditEntry (docs/api-conventions.md §10, docs/security-spec.md 
     );
     expect(otherTenantRows).toHaveLength(0);
 
-    // Contraste: con el tenant correcto sí la ve — la ausencia de arriba es
-    // aislamiento, no un bug que esconda la fila para cualquiera.
+    // Desde 0053 (WP-B11g) leerla exige además `settings.audit:read` (sus snapshots traen
+    // costos): con el tenant correcto y sin sesión con ese permiso, tampoco la ve. El contraste
+    // es el superusuario: la fila existe, así que las ausencias de arriba son RLS y no una
+    // escritura perdida. La lectura con el permiso la prueban `cost_visibility.test.ts` y el
+    // invariante 272 de packages/db.
     const ownTenantRows = await withTenantTx(db, ACTOR, (tx) =>
       tx.audit_log.findMany({ where: { action } }),
     );
-    expect(ownTenantRows).toHaveLength(1);
+    expect(ownTenantRows).toHaveLength(0);
+    const { rows } = await testDb.superuserClient.query(
+      "SELECT tenant_id FROM app.audit_log WHERE action = $1",
+      [action],
+    );
+    expect(rows).toEqual([{ tenant_id: TENANT_ID }]);
   });
 
   it("si la transacción hace rollback después de auditar, la fila no queda persistida — no es un paso aparte que pueda desincronizarse", async () => {

@@ -17,6 +17,7 @@ INSERT INTO permissions (code, description) VALUES
   ('sales.order:read',              'Ver pedidos'),
   ('sales.order:write',             'Crear y confirmar pedidos'),
   ('sales.order:refund',            'Anular y reembolsar'),
+  ('sales.cogs:read',               'Ver el costo de lo vendido'),
   ('accounting.cashbox:read',       'Ver caja y arqueos'),
   ('accounting.cashbox:write',      'Registrar movimientos de caja'),
   ('accounting.deposit:read',       'Ver señas de clientes'),
@@ -35,7 +36,8 @@ INSERT INTO permissions (code, description) VALUES
   ('fiscal.document:read',          'Ver documentos fiscales'),
   ('fiscal.document:issue',         'Emitir documentos fiscales'),
   ('settings.user:read',            'Ver usuarios y roles'),
-  ('settings.user:write',           'Gestionar usuarios y roles')
+  ('settings.user:write',           'Gestionar usuarios y roles'),
+  ('settings.audit:read',           'Ver la bitácora de auditoría')
 ON CONFLICT (code) DO NOTHING;
 
 -- ---------------------------------------------------------------------
@@ -128,9 +130,12 @@ BEGIN
   INSERT INTO role_permissions (tenant_id, role_id, permission_code)
   SELECT p_tenant, v_owner, code FROM permissions ON CONFLICT DO NOTHING;
 
-  -- Encargado: todo salvo gestión de usuarios.
+  -- Encargado: todo salvo gestión de usuarios y la bitácora de auditoría
+  -- (`settings.audit:read`, WP-B11g: decisión provisional, solo el dueño la lee).
+  -- Sí lee el costo de lo vendido (`sales.cogs:read`, decisión de José, 2026-12-02).
   INSERT INTO role_permissions (tenant_id, role_id, permission_code)
-  SELECT p_tenant, v_manager, code FROM permissions WHERE code <> 'settings.user:write'
+  SELECT p_tenant, v_manager, code FROM permissions
+   WHERE code NOT IN ('settings.user:write', 'settings.audit:read')
   ON CONFLICT DO NOTHING;
 
   -- Vendedor: vende y consulta stock. SIN contabilidad ni sourcing:
@@ -151,9 +156,9 @@ BEGIN
     (p_tenant, v_vendedor, 'fiscal.document:issue')
   ON CONFLICT DO NOTHING;
 
-  -- Depósito: mueve mercadería y no ve márgenes ni la orden de compra (sin `:read`). A NIVEL DE BASE
-  -- sí lee costos: los de lote y ledger con `inventory.stock:read` y las recepciones contabilizadas
-  -- (con precios) con `:receive`; la API de recepciones no se los devuelve (DTO sin precios).
+  -- Depósito: mueve mercadería y no ve márgenes ni la orden de compra (sin `:read`). Con `:receive`
+  -- lee sus borradores de recepción y no las contabilizadas, que llevan precios (0053). A NIVEL DE
+  -- BASE sí lee los costos de lote y del ledger con `inventory.stock:read` (WP-B11k).
   INSERT INTO role_permissions (tenant_id, role_id, permission_code) VALUES
     (p_tenant, v_deposito, 'catalog.product:read'),
     (p_tenant, v_deposito, 'inventory.stock:read'),
