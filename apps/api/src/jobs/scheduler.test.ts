@@ -160,3 +160,31 @@ describe("RN-RES-04 · tareas periódicas del proceso de la API (docs/api-conven
     nodeTimers.clearInterval(handle);
   });
 });
+
+describe("RNF-OBS-01 · cada corrida de una tarea periódica tiene su id, como una petición (WP-C25)", () => {
+  it("la tarea recibe el id de la corrida y, si falla, la bitácora lo registra con el error en `err`", async () => {
+    const timers = manualTimers();
+    const errors: Record<string, unknown>[] = [];
+    const seen: string[] = [];
+    const failure = new Error("se cayó la red");
+    startPeriodicTasks(
+      [
+        {
+          name: "con-id",
+          intervalMs: 60_000,
+          run: async ({ runId }) => {
+            seen.push(runId);
+            throw failure;
+          },
+        },
+      ],
+      { timers: timers.port, logger: logger(errors), newRunId: () => "corrida-1" },
+    );
+
+    timers.tick();
+    await flush();
+
+    expect(seen).toEqual(["corrida-1"]);
+    expect(errors).toEqual([{ task: "con-id", runId: "corrida-1", err: failure }]);
+  });
+});

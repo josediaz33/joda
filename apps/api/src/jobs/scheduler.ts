@@ -16,6 +16,8 @@
 // que ser seguro frente a otra corrida concurrente (el de las reservas lo es:
 // `SKIP LOCKED`).
 
+import { randomUUID } from "node:crypto";
+
 export interface TimerPort {
   setInterval(callback: () => void, ms: number): unknown;
   clearInterval(handle: unknown): void;
@@ -31,10 +33,15 @@ export const nodeTimers: TimerPort = {
   clearInterval: (handle) => clearInterval(handle as NodeJS.Timeout),
 };
 
+/** Una corrida de una tarea. `runId` la identifica en la bitácora como `requestId` a una petición (WP-C25). */
+export interface TaskRun {
+  readonly runId: string;
+}
+
 export interface PeriodicTask {
   readonly name: string;
   readonly intervalMs: number;
-  readonly run: () => Promise<unknown>;
+  readonly run: (run: TaskRun) => Promise<unknown>;
 }
 
 export interface SchedulerLogger {
@@ -51,24 +58,35 @@ export const RESERVATION_RELEASE_INTERVAL_MS = 60_000;
 
 export function startPeriodicTasks(
   tasks: readonly PeriodicTask[],
-  deps: { readonly timers: TimerPort; readonly logger: SchedulerLogger },
+  deps: {
+    readonly timers: TimerPort;
+    readonly logger: SchedulerLogger;
+    /** El id de cada corrida. Por defecto un UUID; las pruebas pasan uno fijo. */
+    readonly newRunId?: () => string;
+  },
 ): RunningScheduler {
+  const newRunId = deps.newRunId ?? randomUUID;
   const handles = tasks.map((task) => {
     let running = false;
     return deps.timers.setInterval(() => {
       if (running) return;
       running = true;
+      const runId = newRunId();
       // Una tarea que lanza en seco (antes de devolver la promesa) no tiene que escapar
       // del callback del temporizador: sería una excepción sin atrapar y tumbaría el proceso.
       let started: Promise<unknown>;
       try {
-        started = Promise.resolve(task.run());
+        started = Promise.resolve(task.run({ runId }));
       } catch (error) {
         started = Promise.reject(error);
       }
       void started
         .catch((error: unknown) => {
-          deps.logger.error({ task: task.name, error }, "falló una corrida de la tarea periódica");
+          // `err`, no `error`: es la clave que la bitácora serializa como error (errorLog.ts).
+          deps.logger.error(
+            { task: task.name, runId, err: error },
+            "falló una corrida de la tarea periódica",
+          );
         })
         .finally(() => {
           running = false;

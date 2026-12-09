@@ -519,6 +519,7 @@ Campos: `actor_id`, `audience`, `action`, `entity`, `entity_id`, `before`, `afte
 - Un cliente puede solicitar la eliminación de su cuenta: se anonimizan sus datos personales conservando los registros contables y fiscales, que tienen obligación legal de retención.
 - Las bitácoras no contienen datos personales más allá del identificador del actor.
 - El log de cada petición de la API registra la ruta **sin el query string** (`apps/api/src/requestLog.ts`, WP-E08c): una consulta de tRPC viaja por GET con su entrada en `?input=…`, y una búsqueda de clientes llevaría ahí un nombre o un documento. `requestLog.test.ts` falla si el texto buscado aparece en el log.
+- Desde WP-C25 la misma bitácora la usan el servidor de medios y los mensajes de texto (los avisos de Fastify que escriben la URL cruda pierden el query string), los errores se registran con una lista cerrada de campos (`apps/api/src/errorLog.ts`: de un error de la base, el tipo, el SQLSTATE, la restricción y la traza, **nunca el mensaje ni `detail`**, que llevan el valor de la fila) y las cabeceras `cookie`, `authorization`, `x-csrf-token` y `set-cookie` salen tachadas si alguien las registra. Cada línea lleva `requestId` (el mismo de `audit_log.request_id` y de la cabecera `x-request-id` de la respuesta) y, con sesión, `actorId` y `tenantId`. `observability.test.ts` y `errorLog.test.ts` lo comprueban.
 
 ---
 

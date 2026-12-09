@@ -2,6 +2,7 @@ import type { StaffMfaStatus } from "@joda/domain";
 import type { CreateFastifyContextOptions } from "@trpc/server/adapters/fastify";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { toTRPCError } from "../middleware/errorMapper.js";
+import { bindActorToRequestLog } from "../requestLog.js";
 import { readStaffSessionCookie } from "../modules/auth/cookie.js";
 import {
   CSRF_REJECTED_ERROR,
@@ -21,7 +22,8 @@ export type Audience = "staff" | "customer" | "system";
 
 // El contexto de petición (docs/api-conventions.md §1, §8.1, §9).
 //
-// - `requestId` lo genera Fastify por petición (`req.id`, WP-C01).
+// - `requestId` es `req.id`: un UUID por petición, o el `x-request-id` que llegó
+//   con formato válido (requestLog.ts, WP-C25). El mismo de la bitácora.
 // - `userId`/`tenantId`/`audience`/`sessionId` salen de la cookie de
 //   personal `__Host-joda_a` (WP-C03, docs/security-spec.md §4) — nunca de
 //   un header sin verificar: `resolveRequestSession`
@@ -107,6 +109,9 @@ export function buildCreateContext(deps: AuthServiceDeps | null) {
 
     const session = await resolveRequestSession(deps, cookie);
     if (!session) return base;
+
+    // RNF-OBS-02 (WP-C25): desde acá la bitácora de esta petición lleva el actor y el tenant.
+    bindActorToRequestLog(req, res, session);
 
     return {
       ...base,
