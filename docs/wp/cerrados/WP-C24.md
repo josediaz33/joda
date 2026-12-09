@@ -12,7 +12,7 @@ RF-SEG-03, RF-SEG-06; revocación efectiva en menos de 2 min. **Permisos de escr
 
 ## Resolución (resumen)
 
-**Resolución (C24, 2026-12-09, `0055` y `0056`; PR_URL).** Administración de usuarios y roles en `settings.*` (API) y `/usuarios` y `/roles` (admin), con el humo `e2e/specs/usuarios.spec.ts`.
+**Resolución (C24, 2026-12-09, `0055` y `0056`; https://github.com/josediaz33/joda/pull/157).** Administración de usuarios y roles en `settings.*` (API) y `/usuarios` y `/roles` (admin), con el humo `e2e/specs/usuarios.spec.ts`.
 
 - **Pares de lectura y escritura:** `PERMISSION_READ_PAIRS` (`packages/domain/src/security/permissionPairs.ts`, también incluye `market.purchase_order:write` → `inventory.stock:read`); crear o editar un rol con una escritura sin su lectura responde 400 `VALIDATION_PERMISSION_PAIR`. Las dos excepciones (recibir y vender) valen también para roles personalizados. Los permisos de B11g no tienen par.
 - **Último dueño en la base (`0056`, `guard_last_owner`):** candado por tenant + recuento en sentencia nueva; resuelve la carrera de dos bajas concurrentes (prueba con dos conexiones como `joda_api`) y falla cerrado en REPEATABLE READ. Cubre quitar el rol, moverlo y desactivar; un dueño inactivo no cuenta. La API traduce el 23514 a 409.
@@ -21,4 +21,4 @@ RF-SEG-03, RF-SEG-06; revocación efectiva en menos de 2 min. **Permisos de escr
 - Invariantes 278 a 285 (285 en total) y 5 mutaciones detectadas (candado, AFTER, `is_active` del recuento, guarda de sesión, invalidación del caché). 7 decisiones en `docs/decisiones/WP-C24.md`.
 - Fuera de alcance, como WP: C24b (escritura de `staff_users` por permiso), C24c (invitar por correo), C24d (una sesión revocada no revive).
 
-**PRs:** PR_URL
+**PRs:** https://github.com/josediaz33/joda/pull/157
