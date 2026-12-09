@@ -40,6 +40,7 @@ const ctxOf = (userId: string, sessionId: string, tenantId = TENANT): cashbox.Ca
 const ownerCtx = ctxOf(OWNER, OWNER_SESSION);
 const managerCtx = ctxOf(MANAGER, MANAGER_SESSION);
 const sellerCtx = ctxOf(SELLER, SELLER_SESSION);
+const readerCtx = ctxOf(READER, READER_SESSION);
 const otherCtx = ctxOf(OTHER_OWNER, OTHER_SESSION, OTHER_TENANT);
 
 interface Rejection {
@@ -354,6 +355,53 @@ describe(
         expect(exact.expectedPyg).toBe("0");
       });
 
+      it("reintentar el movimiento con la misma Idempotency-Key devuelve el mismo resultado y no duplica el efectivo", async () => {
+        const session = await open("100000", "0");
+        const input = {
+          sessionId: session.id,
+          direction: "in" as const,
+          currency: "PYG" as const,
+          amountMinor: "40000",
+          concept: "Reintento C22",
+        };
+        const first = await cashbox.recordMovement(
+          db,
+          managerCtx,
+          input,
+          deps,
+          keyed("c22-mov", input),
+        );
+        const again = await cashbox.recordMovement(
+          db,
+          managerCtx,
+          input,
+          deps,
+          keyed("c22-mov", input),
+        );
+
+        expect(again).toEqual(first);
+        expect(again).toMatchObject({ expectedPyg: "140000" });
+        const rows = await q<{ n: number }>(
+          "SELECT count(*)::int AS n FROM app.cash_movements WHERE session_id = $1",
+          [session.id],
+        );
+        expect(rows.rows[0]).toEqual({ n: 1 });
+        const audit = await q<{ n: number }>(
+          "SELECT count(*)::int AS n FROM app.audit_log WHERE entity_id = $1 AND action = 'accounting.cashbox.movement'",
+          [session.id],
+        );
+        expect(audit.rows[0]).toEqual({ n: 1 });
+        // Control: con OTRA clave el mismo cuerpo es otro movimiento.
+        const another = await cashbox.recordMovement(
+          db,
+          managerCtx,
+          input,
+          deps,
+          keyed("c22-mov-otra", input),
+        );
+        expect(another).toMatchObject({ expectedPyg: "180000" });
+      });
+
       it("dos salidas simultáneas que juntas superan el efectivo: una entra y la otra recibe 409", async () => {
         const session = await open("100000", "0");
         const out = { direction: "out" as const, currency: "PYG" as const, amountMinor: "70000" };
@@ -442,6 +490,55 @@ describe(
           differencePyg: "-5000",
           movementCount: 1,
         });
+      });
+
+      it("reintentar el cierre con la misma Idempotency-Key devuelve el arqueo ya hecho, no un 409, y audita una vez", async () => {
+        const session = await open("5000", "0");
+        const input = { sessionId: session.id, countedPyg: "5000", countedUsdMinor: "0" };
+        const first = await cashbox.closeSession(
+          db,
+          ownerCtx,
+          input,
+          deps,
+          keyed("c22-close", input),
+        );
+        const again = await cashbox.closeSession(
+          db,
+          ownerCtx,
+          input,
+          deps,
+          keyed("c22-close", input),
+        );
+
+        expect(first.status).toBe("closed");
+        expect(again).toEqual(first);
+        const audit = await q<{ n: number }>(
+          "SELECT count(*)::int AS n FROM app.audit_log WHERE entity_id = $1 AND action = 'accounting.cashbox.close'",
+          [session.id],
+        );
+        expect(audit.rows[0]).toEqual({ n: 1 });
+      });
+
+      it("quien solo lee la caja no la cierra aunque llame al servicio: el bloqueo de la fila no la ve (404) y sigue abierta", async () => {
+        const session = await open("5000", "0");
+
+        expect(
+          await rejection(
+            cashbox.closeSession(
+              db,
+              readerCtx,
+              { sessionId: session.id, countedPyg: "5000", countedUsdMinor: "0" },
+              deps,
+              null,
+            ),
+          ),
+        ).toEqual({ code: "NOT_FOUND", httpStatus: 404 });
+        expect(await openSessions()).toBe(1);
+        const audit = await q<{ n: number }>(
+          "SELECT count(*)::int AS n FROM app.audit_log WHERE entity_id = $1 AND action = 'accounting.cashbox.close'",
+          [session.id],
+        );
+        expect(audit.rows[0]).toEqual({ n: 0 });
       });
 
       it("una caja cerrada no admite movimientos ni otro arqueo (409)", async () => {

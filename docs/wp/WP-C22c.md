@@ -9,3 +9,5 @@ C22 reusó `chart_of_accounts` tal como lo siembra el seed y sumó solo las dos 
 ## Criterio de aceptación
 
 Procedimientos de lectura y escritura con permisos 404/403 según §4.3, contrato Zod `.strict()`, sin borrar una cuenta usada por un asiento o una regla de posteo, y la pantalla en E10.
+
+**Pendiente de validación:** el plan de cuentas del seed (y las dos cuentas que sumó C22, `5.1.02.002` y `5.3.02.001`) es una base razonable, no una verdad revelada: hay que validarlo con el contador antes de administrarlo en producción (pendiente 2 de `AGENTS.md`).

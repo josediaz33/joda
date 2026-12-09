@@ -7900,7 +7900,7 @@ SET search_path = app, public;
 
 
 -- ─────────────────────────────────────────────────────────────────────
--- 278 a 291 ─ La caja y el arqueo (WP-C22, `0054_cash_sessions.sql`, RN-CAJ-01…05).
+-- 278 a 294 ─ La caja y el arqueo (WP-C22, `0054_cash_sessions.sql`, RN-CAJ-01…05).
 -- Cada bloque crea lo que necesita y termina en una excepción, así no deja una sesión abierta
 -- (a lo sumo una por tenant) para el bloque siguiente. Las sesiones de las pruebas como dueño de
 -- la tabla las abre el owner del smoke (`22222222-…`); sin contexto de tenant no hay RLS.
@@ -8114,6 +8114,7 @@ SELECT pg_temp.expect_fail_like(289, 'Caja: el vendedor y el depósito no la lee
     DECLARE
       v_session uuid;
       v_actor int;
+      v_message text;
     BEGIN
       PERFORM pg_temp.b18_actor('owner', 28901);
       PERFORM pg_temp.b18_actor('manager', 28902);
@@ -8141,14 +8142,20 @@ SELECT pg_temp.expect_fail_like(289, 'Caja: el vendedor y el depósito no la lee
            OR pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_movements', v_actor) <> 0 THEN
           RAISE EXCEPTION 'FALLO el actor % lee la caja', v_actor;
         END IF;
+        -- Una salida MAYOR que el efectivo: el guarda (SECURITY DEFINER) corre antes que el WITH
+        -- CHECK de la política, así que tiene que cortar por permiso ANTES de calcular el saldo;
+        -- si no, el mensaje «deja negativo… (hay N)» le revelaba la cifra a quien no la lee.
         BEGIN
           PERFORM pg_temp.b11g_ctx(v_actor);
           INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
                                           fx_rate_to_pyg, amount_pyg, concept)
-          VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 1, 1, 1, 'Ajeno');
+          VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'out', 'PYG', 99999999, 1, 99999999, 'Ajeno');
           RAISE EXCEPTION 'FALLO el actor % registró un movimiento', v_actor;
         EXCEPTION WHEN insufficient_privilege THEN
-          NULL;
+          GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+          IF v_message LIKE '%negativo%' OR v_message ~ '[0-9]' THEN
+            RAISE EXCEPTION 'FALLO el actor % recibió la cifra del efectivo: %', v_actor, v_message;
+          END IF;
         END;
         RESET ROLE;
       END LOOP;
@@ -8217,6 +8224,89 @@ SELECT pg_temp.expect_true(291,
   AND (SELECT count(*) FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
         WHERE c.relnamespace = 'app'::regnamespace
           AND c.relname IN ('cash_sessions', 'cash_movements')) = 7);
+
+-- 292 ─ La apertura (fondo en las dos monedas, fecha y quién abrió) no cambia al cerrar: el
+-- UPDATE que cierra y a la vez reescribe cualquiera de las cuatro se rechaza. Control positivo: el
+-- mismo cierre, sin tocar la apertura, entra.
+SELECT pg_temp.expect_fail_like(292, 'Caja: reescribir la apertura al cerrar la sesión',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(100000, 0);
+      v_set text;
+      v_message text;
+    BEGIN
+      PERFORM pg_temp.b18_actor('manager', 29201);
+      FOREACH v_set IN ARRAY ARRAY[
+        'opening_pyg = 90000',
+        'opening_usd_minor = 5',
+        'opened_at = opened_at - interval ''1 hour''',
+        'opened_by = ''b1800000-0000-0000-0000-000000029201'''
+      ] LOOP
+        BEGIN
+          EXECUTE format(
+            'UPDATE app.cash_sessions
+                SET status = ''closed'', closed_at = now(),
+                    closed_by = ''22222222-2222-2222-2222-222222222222'',
+                    expected_pyg = 100000, expected_usd_minor = 0,
+                    counted_pyg = 100000, counted_usd_minor = 0, %s
+              WHERE id = %L', v_set, v_session);
+          RAISE EXCEPTION 'FALLO se aceptó el cierre con %', v_set;
+        EXCEPTION WHEN check_violation THEN
+          GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+          IF v_message NOT LIKE '%La apertura de la sesión de caja%no cambia%' THEN
+            RAISE EXCEPTION 'FALLO rechazado por otro motivo (%): %', v_set, v_message;
+          END IF;
+        END;
+      END LOOP;
+      PERFORM pg_temp.c22_close(v_session, 100000, 0, 100000, 0);
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 293 ─ El plan de cuentas trae las dos cuentas de la caja (WP-C22) en cada tenant que tiene el
+-- plan sembrado: el fondo no recuperable de un frasco agotado (criterio del WP: distinta del costo
+-- de ventas y de la merma de fraccionamiento) y las diferencias de arqueo. Cuentas de egreso,
+-- imputables y distintas entre sí. Un tenant anterior las recibe con `app.seed_chart_of_accounts`.
+WITH con_plan AS (
+  SELECT DISTINCT tenant_id FROM app.chart_of_accounts WHERE code = '5.1.01.001'
+), faltan AS (
+  SELECT t.tenant_id, c.code
+    FROM con_plan t
+   CROSS JOIN (VALUES ('5.1.02.002'), ('5.3.02.001')) AS c(code)
+   WHERE NOT EXISTS (SELECT 1 FROM app.chart_of_accounts a
+                      WHERE a.tenant_id = t.tenant_id AND a.code = c.code
+                        AND a.account_type = 'expense' AND a.is_postable)
+), mezcladas AS (
+  SELECT a.tenant_id
+    FROM app.chart_of_accounts a
+    JOIN app.chart_of_accounts b ON b.tenant_id = a.tenant_id
+   WHERE a.code = '5.1.02.002' AND b.code IN ('5.1.01.001', '5.1.02.001', '5.3.02.001')
+     AND a.name = b.name
+)
+SELECT pg_temp.expect_true(293,
+  'Plan de cuentas: fondo no recuperable y diferencias de arqueo, de egreso e imputables, distintas del costo de ventas',
+  EXISTS (SELECT 1 FROM con_plan) AND NOT EXISTS (SELECT 1 FROM faltan)
+  AND NOT EXISTS (SELECT 1 FROM mezcladas));
+
+-- 294 ─ Una sesión no se cierra antes de abrirse. Control positivo: cerrada en el mismo instante,
+-- entra.
+SELECT pg_temp.expect_fail_like(294, 'Caja: cierre anterior a la apertura',
+  $$DO $x$
+    DECLARE
+      v_ok uuid := pg_temp.c22_session(0, 0);
+      v_bad uuid;
+    BEGIN
+      PERFORM pg_temp.c22_close(v_ok, 0, 0, 0, 0);
+      v_bad := pg_temp.c22_session(0, 0);
+      UPDATE app.cash_sessions
+         SET status = 'closed', closed_at = opened_at - interval '1 second',
+             closed_by = '22222222-2222-2222-2222-222222222222',
+             expected_pyg = 0, expected_usd_minor = 0, counted_pyg = 0, counted_usd_minor = 0
+       WHERE id = v_bad;
+    END $x$
+  $$,
+  '%cash_session_closed_after_opened%');
 
 \echo ''
 \echo '=============================================================='

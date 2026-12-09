@@ -27,12 +27,22 @@ export const MAX_CASH_CLOSING_NOTE_LENGTH = 500;
 
 /** Importe que entra a la API, en la unidad menor: entero sin ceros a la izquierda, hasta 15 dígitos (bajo 2^53). */
 const nonNegativeMinorInput = z.string().regex(/^(0|[1-9]\d{0,14})$/);
-const positiveMinorInput = z.string().regex(/^[1-9]\d{0,14}$/);
+/**
+ * Importe de un movimiento: hasta 14 dígitos. Con el tipo de cambio acotado de abajo, el snapshot en
+ * guaraníes (importe × cambio / 100) queda bajo 10^18, dentro de un bigint: un importe que lo
+ * desbordaba daba un 500 de la base en vez de un 400 de validación.
+ */
+const positiveMinorInput = z.string().regex(/^[1-9]\d{0,13}$/);
 
-/** Tipo de cambio a guaraníes: decimal positivo de hasta 10 enteros y 8 decimales (`fx_rate` de la base). */
+/**
+ * Tipo de cambio a guaraníes: decimal positivo de hasta 6 enteros (menos de Gs. 1.000.000 por dólar)
+ * y 8 decimales (`fx_rate` de la base). La cota es de validación, no de negocio: un cambio de más
+ * de seis cifras es un error de tipeo (el dólar ronda los 7.300), y sin ella el snapshot
+ * desbordaría un bigint (decisión provisional, `docs/decisiones/WP-C22.md`).
+ */
 export const fxRateInputSchema = z
   .string()
-  .regex(/^\d{1,10}(\.\d{1,8})?$/)
+  .regex(/^\d{1,6}(\.\d{1,8})?$/)
   .refine((value) => /[1-9]/.test(value), "El tipo de cambio tiene que ser positivo.");
 
 const minorAmountSchema = z.string().regex(/^-?\d+$/, "el importe debe ser un entero en string");

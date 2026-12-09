@@ -36,7 +36,11 @@
 --    movimiento a medio entrar. Es SECURITY DEFINER para sumar TODOS los
 --    movimientos de la sesión aunque quien inserta no pudiera leerlos: si
 --    RLS le ocultara filas, la suma sería otra y la guarda fallaría abierta.
---    Por eso compara primero el tenant de la fila con el de la sesión.
+--    Por eso compara primero el tenant de la fila con el de la sesión, y
+--    antes de leer nada exige `cashbox:read` y `:write` al actor: el
+--    guarda corre antes que el WITH CHECK de la política y no puede
+--    revelar la cifra del efectivo a quien no puede verla (el mensaje de
+--    una salida de más la lleva).
 --
 -- 4. `trg_cash_session_guard` (BEFORE INSERT OR UPDATE, SECURITY DEFINER):
 --    una sesión nace abierta; la única transición es abierta → cerrada; la
@@ -122,6 +126,8 @@ CREATE TABLE app.cash_sessions (
        status = 'open'
     OR (counted_pyg = expected_pyg AND counted_usd_minor = expected_usd_minor)
     OR closing_note IS NOT NULL),
+  -- Una sesión no se cierra antes de abrirse (los dos instantes vienen del mismo reloj).
+  CONSTRAINT cash_session_closed_after_opened CHECK (closed_at IS NULL OR closed_at >= opened_at),
   CONSTRAINT cash_session_note_length CHECK (
     closing_note IS NULL OR length(btrim(closing_note)) BETWEEN 1 AND 500)
 );
@@ -180,6 +186,18 @@ DECLARE
   v_opening_usd bigint;
   v_balance     bigint;
 BEGIN
+  -- Quién puede ver la caja se comprueba ANTES de leerla: este guarda es SECURITY DEFINER y corre
+  -- antes que el WITH CHECK de la política de INSERT, así que sin esto un actor sin permiso
+  -- averiguaba si la sesión existe y, con una salida de más, cuánto efectivo hay (el mensaje de
+  -- abajo lleva la cifra). Escribir exige poder leer (la trampa de la lectura, security-spec §3.1).
+  -- Sin contexto de tenant (el dueño de la tabla) no hay actor al que comprobar.
+  IF app.current_tenant_id() IS NOT NULL
+     AND NOT (app.has_permission('accounting.cashbox:write')
+              AND app.has_permission('accounting.cashbox:read')) THEN
+    RAISE EXCEPTION 'Sin permiso para registrar movimientos de caja'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   -- SECURITY DEFINER ve todos los tenants y corre antes que la política de INSERT: una fila de
   -- otro tenant que el de la sesión se rechaza igual que una sesión inexistente. Sin contexto de
   -- tenant (el dueño de la tabla, en una migración o en las pruebas) no hay RLS que eludir.

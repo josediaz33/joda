@@ -9,3 +9,8 @@ Hoy un cobro en efectivo (`payments` con método `cash`) y una seña en efectivo
 ## Criterio de aceptación
 
 Cobrar en efectivo con la caja abierta registra la entrada en su moneda; sin caja abierta se define qué pasa (rechazo o cobro sin caja, a decidir con José). Idempotente y sin doble conteo con la entrada manual. Una devolución en efectivo es una salida. Pruebas de concurrencia contra el cierre de la caja.
+
+**Para quien lo tome (hallazgos de C22):**
+
+- **El vendedor no tiene `accounting.cashbox:write` ni `:read`** (dueño y encargado, security-spec §2.1). Si el cobro en efectivo lo registra un vendedor, el servicio de cobros escribe el movimiento de caja en nombre de otro permiso: hay que decidir cómo (la política de INSERT de `cash_movements` exige `cashbox:write` y `created_by` = el usuario de la sesión, y el guarda lo comprueba antes de leer), sin debilitar RLS. A decidir con José.
+- **`accounting.cashbox.current` y `byId` no paginan:** devuelven la sesión con TODOS sus movimientos. Con cobros y señas entrando solos, una caja puede juntar cientos de filas por día: paginar los movimientos o resumirlos antes de enganchar los cobros.

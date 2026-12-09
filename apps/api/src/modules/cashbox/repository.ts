@@ -100,7 +100,10 @@ export async function insertMovement(
             ${input.amountPyg}, ${input.concept}, ${input.createdAt}, ${input.userId}::uuid)`;
 }
 
-/** Cierra la sesión con el arqueo. La base vuelve a comprobar el esperado (`trg_cash_session_guard`). */
+/**
+ * Cierra la sesión con el arqueo y devuelve las filas que cambió. La base vuelve a comprobar el
+ * esperado (`trg_cash_session_guard`); cero filas es que RLS no dejó escribir (quien lee y no escribe).
+ */
 export async function closeSession(
   tx: TenantTx,
   input: {
@@ -114,8 +117,8 @@ export async function closeSession(
     countedUsdMinor: bigint;
     note: string | null;
   },
-): Promise<void> {
-  await tx.$executeRaw`
+): Promise<number> {
+  return tx.$executeRaw`
     UPDATE app.cash_sessions
        SET status = 'closed', closed_at = ${input.closedAt}, closed_by = ${input.userId}::uuid,
            expected_pyg = ${input.expectedPyg}, expected_usd_minor = ${input.expectedUsdMinor},

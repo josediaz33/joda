@@ -331,7 +331,7 @@ export async function closeSession(
     });
     if (!count.ok) rejectWith(count.error);
 
-    await repo.closeSession(tx, {
+    const closedRows = await repo.closeSession(tx, {
       tenantId: ctx.tenantId,
       userId: ctx.userId,
       id: input.sessionId,
@@ -342,6 +342,12 @@ export async function closeSession(
       countedUsdMinor: count.value.counted.USD.minor,
       note,
     });
+    // Defensa en profundidad: el bloqueo `FOR UPDATE` de arriba ya exige la política de escritura, así
+    // que quien no la tiene no llega acá (404). Si el UPDATE igual no cambió ninguna fila, no se
+    // audita un cierre que no ocurrió: quien leyó la sesión sabe que existe, y es 403 (api-conventions §4.4).
+    if (closedRows !== 1) {
+      fail("FORBIDDEN_INSUFFICIENT_PERMISSION", 403, "No tenés permiso para cerrar la caja.");
+    }
     await audit(tx, ctx, "accounting.cashbox.close", input.sessionId, {
       expectedPyg: count.value.expected.PYG.minor.toString(),
       expectedUsdMinor: count.value.expected.USD.minor.toString(),

@@ -94,7 +94,7 @@ igual en Windows sin cliente de Postgres y en CI (`.github/workflows/ci.yml`,
 job `db`, con un servicio `postgres:16`). `db:test` no se conforma con que no
 haya un error de SQL: `invariants.sql` atrapa sus propias excepciones y las
 registra en una tabla en vez de relanzarlas, así que el runner falla si el
-conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 291), y en
+conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 294), y en
 `smoke_business_flow.sql` verifica en código que `v_balance_drift` da cero
 filas y que el asiento de la venta cuadra.
 
@@ -107,7 +107,7 @@ reutilizables — `app.seed_chart_of_accounts(tenant)`,
 invoca: no hay un tenant todavía. Instanciarlas para un tenant es parte del
 onboarding (Bloque C), y hoy la única llamada existente vive en
 `tests/smoke_business_flow.sql`, con el tenant fijo
-`11111111-1111-1111-1111-111111111111`. Un tenant que ya existe recibe los canales de venta (`presencial` y `web`) con `SELECT app.seed_sales_channels('<tenant>')`, idempotente. Por eso la matriz de roles
+`11111111-1111-1111-1111-111111111111`. Un tenant que ya existe recibe los canales de venta (`presencial` y `web`) con `SELECT app.seed_sales_channels('<tenant>')`, idempotente. Igual recibe las dos cuentas que sumó la caja (WP-C22: `5.1.02.002` y `5.3.02.001`) con `pnpm db:seed` y `SELECT app.seed_chart_of_accounts('<tenant>')`, idempotente (`ON CONFLICT (tenant_id, code) DO NOTHING`): no es una migración porque el plan de cuentas es dato de seed, no esquema, y todavía no hay un tenant de producción al que llevarlas. Por eso la matriz de roles
 (`owner`/`manager`/`vendedor`/`deposito`) de `docs/security-spec.md` §2.1 se
 verifica corriendo `pnpm db:test` (que ejecuta ese smoke test), no apareciendo
 sola después de `pnpm db:reset && pnpm db:seed`.

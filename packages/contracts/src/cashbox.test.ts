@@ -75,6 +75,32 @@ describe("RN-CAJ-02 · registrar un movimiento: contrato de entrada", () => {
     }
   });
 
+  it("ningún importe ni cambio que se acepte desborda el snapshot en guaraníes: 400, no 500 de la base", () => {
+    // El máximo aceptado (14 dígitos × cambio de 6 enteros y 8 decimales / 100) cabe en un bigint.
+    const maxAmount = "99999999999999";
+    const maxFx = "999999.99999999";
+    expect(
+      recordCashMovementInput.safeParse({
+        ...input,
+        currency: "USD",
+        amountMinor: maxAmount,
+        fxRateToPyg: maxFx,
+      }).success,
+    ).toBe(true);
+    expect((BigInt(maxAmount) * 999_999_99999999n) / 10n ** 10n).toBeLessThan(2n ** 63n);
+    // Un paso más allá se rechaza al validar.
+    expect(
+      recordCashMovementInput.safeParse({ ...input, amountMinor: "100000000000000" }).success,
+    ).toBe(false);
+    expect(
+      recordCashMovementInput.safeParse({
+        ...input,
+        currency: "USD",
+        fxRateToPyg: "1000000",
+      }).success,
+    ).toBe(false);
+  });
+
   it("el concepto es obligatorio y acotado", () => {
     for (const concept of ["", "   ", "x".repeat(201)]) {
       expect(recordCashMovementInput.safeParse({ ...input, concept }).success).toBe(false);

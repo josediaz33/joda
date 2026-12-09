@@ -1006,7 +1006,7 @@ El esperado de cada moneda es **fondo inicial + entradas − salidas** de los mo
 
 ### RN-CAJ-03 · Monedas y tipo de cambio
 
-Solo guaraníes y dólares (provisional). Un movimiento en guaraníes lleva `fx_rate_to_pyg = 1`; uno en dólares lleva el tipo de cambio que ingresa quien lo registra (provisional) y su `amount_pyg` es el snapshot `round_pyg(amount_minor × fx / 100)` (RN-DIN-04, `convertToPygAtRate` en `money.ts`). El esperado y el arqueo se llevan **por moneda**: los dólares se cuentan en dólares. Una salida que deja negativo el efectivo de su moneda se rechaza con 409 `CONFLICT_INSUFFICIENT_CASH`; dos salidas simultáneas se serializan con el bloqueo de la sesión.
+Solo guaraníes y dólares (provisional). Un movimiento en guaraníes lleva `fx_rate_to_pyg = 1`; uno en dólares lleva el tipo de cambio que ingresa quien lo registra (provisional; el contrato lo acota a menos de Gs. 1.000.000 por dólar y el importe a 14 dígitos, 400 si se pasa) y su `amount_pyg` es el snapshot `round_pyg(amount_minor × fx / 100)` (RN-DIN-04, `convertToPygAtRate` en `money.ts`). El esperado y el arqueo se llevan **por moneda**: los dólares se cuentan en dólares. Una salida que deja negativo el efectivo de su moneda se rechaza con 409 `CONFLICT_INSUFFICIENT_CASH`; dos salidas simultáneas se serializan con el bloqueo de la sesión.
 
 ### RN-CAJ-04 · El arqueo
 

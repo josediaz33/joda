@@ -1,6 +1,6 @@
 # WP-C21c — Anulación: asientos, señas, cobro y documento fiscal
 
-**Estado:** ☐ pendiente · **Bloque:** C · **Depende de:** C21, C20, C22 · [Índice](../backlog.md)
+**Estado:** ☐ pendiente · **Bloque:** C · **Depende de:** C21, C20, C22b, H01, C23 · [Índice](../backlog.md)
 
 ## Paquete
 
