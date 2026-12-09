@@ -7,7 +7,7 @@ import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffA
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
 import { buildServer } from "../../index.js";
 import { STAFF_SESSION_COOKIE } from "./cookie.js";
-import { CSRF_COOKIE, CSRF_HEADER } from "./csrf.js";
+import { CSRF_COOKIE, CSRF_HEADER, TRPC_ROUTE } from "./csrf.js";
 import type { AuthServiceDeps } from "./service.js";
 
 // Integración real (Postgres + Redis) contra `buildServer` SIN el envoltorio de
@@ -264,6 +264,36 @@ describe("docs/security-spec.md §5 · CSRF de doble envío en las mutaciones de
     const response = await app.inject({ method: "POST", url: "/otra/ruta", payload: {} });
     expect(response.statusCode).toBe(403);
     expect(response.json().code).toBe("FORBIDDEN_CSRF");
+  });
+
+  it("en tRPC, un procedimiento inexistente da el 404 de tRPC antes de la guarda (no es uniforme con lo existente)", async () => {
+    const response = await app.inject({
+      method: "POST",
+      url: "/trpc/catalog.noExiste.create",
+      payload: {},
+    });
+    expect(response.statusCode).toBe(404);
+    expect(response.json().error.data.appCode).not.toBe("FORBIDDEN_CSRF");
+  });
+
+  it("la excepción del gancho es exactamente la ruta que registra tRPC", async () => {
+    await app.ready();
+    expect(app.hasRoute({ method: "POST", url: TRPC_ROUTE })).toBe(true);
+  });
+
+  it("un preflight CORS desde un origen ajeno no recibe permiso de origen ni de credenciales", async () => {
+    const response = await app.inject({
+      method: "OPTIONS",
+      url: "/trpc/catalog.category.create",
+      headers: {
+        origin: "https://sitio-ajeno.example",
+        "access-control-request-method": "POST",
+        "access-control-request-headers": `${CSRF_HEADER}, content-type`,
+      },
+    });
+    expect(response.headers["access-control-allow-origin"]).toBeUndefined();
+    expect(response.headers["access-control-allow-credentials"]).toBeUndefined();
+    expect(response.headers["access-control-allow-headers"]).toBeUndefined();
   });
 
   it("con sesión y token válidos, la subida de medios pasa la guarda y llega a la validación propia de la ruta", async () => {

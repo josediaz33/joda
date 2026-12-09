@@ -33,9 +33,13 @@ const CSRF_TOKEN_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 // exige el token: la lista es de lo permitido, no de lo prohibido.
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
-// Uniforme para TODA petición sin token válido, exista o no la ruta y haya o
-// no sesión: no revela nada que la regla del 404 (docs/api-conventions.md
-// §4.3) quiera ocultar (docs/decisiones/WP-C26.md, D3).
+// Igual para todo procedimiento EXISTENTE, haya o no sesión: corre antes de
+// resolver la sesión y no revela permisos, que es lo que la regla del 404
+// (docs/api-conventions.md §4.3) oculta (docs/decisiones/WP-C26.md, fila 3).
+// No es uniforme con lo inexistente: en tRPC, un procedimiento que no existe da
+// el 404 de tRPC antes de llegar a `createContext` (la existencia de los
+// procedimientos no es secreta: el admin los lista en su código). Fuera de
+// tRPC, una ruta inexistente sí recibe este 403, porque el gancho corre antes.
 export const CSRF_REJECTED_ERROR = appError(
   "FORBIDDEN_CSRF",
   403,
@@ -81,6 +85,9 @@ export function isCsrfRequestValid(req: FastifyRequest): boolean {
   return csrfTokensMatch(cookieToken, headerToken);
 }
 
+/** La ruta comodín que registra el plugin de tRPC con `prefix: "/trpc"` (index.ts). */
+export const TRPC_ROUTE = "/trpc/:path";
+
 /**
  * Red para las rutas HTTP fuera de tRPC (hoy la subida de medios; mañana
  * cualquier otra): se registra en `buildServer` y rechaza toda escritura sin
@@ -95,8 +102,9 @@ export function rejectNonTrpcWriteWithoutCsrf(
   payload: RequestPayload,
   done: (err: Error | null, payload?: RequestPayload) => void,
 ): void {
-  // Por la RUTA que resolvió Fastify (`/trpc/:path`), no por la URL cruda.
-  if (req.routeOptions.url?.startsWith("/trpc/") || isCsrfRequestValid(req)) {
+  // Por la RUTA exacta que resolvió Fastify, no por la URL cruda ni por un
+  // prefijo: solo se salta lo que de verdad va a pasar por `createContext`.
+  if (req.routeOptions.url === TRPC_ROUTE || isCsrfRequestValid(req)) {
     done(null, payload);
     return;
   }

@@ -1,6 +1,11 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createCsrfFetch, readCsrfToken } from "./csrf";
+import { decantErrorMessage } from "./components/decants/decantErrors";
+import { inventoryErrorMessage } from "./components/inventory/inventoryErrors";
+import { releaseErrorMessage } from "./components/inventory/serialErrors";
+import { purchasingErrorMessage } from "./components/purchasing/purchasingErrors";
+import { saleErrorMessage } from "./components/sales/salesErrors";
+import { CSRF_RELOAD_MESSAGE, createCsrfFetch, readCsrfToken } from "./csrf";
 
 // docs/security-spec.md §5 (fila «CSRF»), WP-C26: el admin copia el token de la cookie a la cabecera
 // en toda petición que escribe. jsdom no acepta cookies `__Host-` desde http: se simula la lectura.
@@ -74,5 +79,41 @@ describe("docs/security-spec.md §5 · el admin manda el token CSRF de doble env
 
     const init = baseFetch.mock.calls[1]![1] as RequestInit;
     expect(new Headers(init.headers).get("x-csrf-token")).toBeNull();
+  });
+
+  it("dos escrituras simultáneas sin cookie comparten una sola lectura para pedirla", async () => {
+    const cookie = vi.spyOn(document, "cookie", "get");
+    cookie
+      .mockReturnValueOnce("")
+      .mockReturnValueOnce("")
+      .mockReturnValue(`__Host-joda_csrf=${TOKEN}`);
+    const baseFetch = vi.fn().mockResolvedValue(okResponse());
+    const csrfFetch = createCsrfFetch(baseFetch);
+
+    await Promise.all([
+      csrfFetch("/trpc/a", { method: "POST", body: "{}" }),
+      csrfFetch("/trpc/b", { method: "POST", body: "{}" }),
+    ]);
+
+    const urls = baseFetch.mock.calls.map((call) => call[0]);
+    expect(urls.filter((url) => url === "/trpc/auth.session.current")).toHaveLength(1);
+    expect(urls).toHaveLength(3);
+  });
+
+  it("el valor de la cookie se copia tal cual, sin decodificar", () => {
+    expect(readCsrfToken("__Host-joda_csrf=a%2Bb")).toBe("a%2Bb");
+  });
+
+  it("todo mapeador de errores de escritura muestra «recargá la página» ante FORBIDDEN_CSRF", () => {
+    const cause = Object.assign(new Error("texto de la API"), {
+      data: { appCode: "FORBIDDEN_CSRF" },
+    });
+    expect(decantErrorMessage(cause, "x")).toBe(CSRF_RELOAD_MESSAGE);
+    expect(inventoryErrorMessage(cause, "x", { action: "adjust", uom: "unit" })).toBe(
+      CSRF_RELOAD_MESSAGE,
+    );
+    expect(releaseErrorMessage(cause)).toBe(CSRF_RELOAD_MESSAGE);
+    expect(purchasingErrorMessage(cause, "x")).toBe(CSRF_RELOAD_MESSAGE);
+    expect(saleErrorMessage(cause, "x")).toBe(CSRF_RELOAD_MESSAGE);
   });
 });
