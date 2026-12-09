@@ -260,7 +260,7 @@
 | ☑      | [WP-E05c](wp/cerrados/WP-E05c.md) | Decidir con José si un reloj con requires_serial…        | E05           |
 | ☑      | [WP-E05d](wp/cerrados/WP-E05d.md) | Decidir con José si la variante de un reloj serializado… | E05c          |
 | ☑      | [WP-E05e](wp/cerrados/WP-E05e.md) | Aviso en el formulario del reloj                         | C08h          |
-| ☐      | [WP-E05f](wp/WP-E05f.md)          | Formulario del reloj: mostrar los details del 409 de…    | E05e          |
+| ☑      | [WP-E05f](wp/cerrados/WP-E05f.md) | Formulario del reloj: mostrar los details del 409 de…    | E05e          |
 | ☐      | [WP-E05g](wp/WP-E05g.md)          | Pulido de WP-E05e: hallazgos no bloqueantes de la…       | E05e          |
 | ☐      | [WP-E05h](wp/WP-E05h.md)          | Variantes de relojes con serie anteriores a E05d         | E05d          |
 | ☑      | [WP-E04b](wp/cerrados/WP-E04b.md) | La sesión del admin a veces sigue visible después de…    | E04           |
