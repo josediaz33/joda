@@ -26,6 +26,7 @@ import {
   findRefreshTokenByHash,
   findStaffLoginByEmail,
   getGrantedPermissionCodes,
+  isStaffSessionLive,
   getStaffUserProfile,
   insertRefreshToken,
   revokeStaffSession,
@@ -323,11 +324,14 @@ export interface ResolvedStaffSession {
 async function resolveGrantedPermissions(
   deps: AuthServiceDeps,
   session: { readonly userId: string; readonly tenantId: string; readonly sessionId: string },
-): Promise<ReadonlySet<string>> {
+): Promise<ReadonlySet<string> | null> {
   const cached = await getCachedPermissions(deps.redis, session.userId);
   if (cached) return new Set(cached);
 
-  const codes = await withTenantTx(
+  // WP-C24 (RF-SEG-06): cada vez que el caché de permisos vence (≤ 60 s) se revalida también, en la
+  // misma transacción, que la sesión no esté revocada y el usuario siga activo. Es lo que acota a
+  // 60 s una sesión cacheada (15 min) cuyo borrado de Redis falló al desactivar al usuario.
+  const resolved = await withTenantTx(
     deps.db,
     {
       userId: session.userId,
@@ -335,10 +339,20 @@ async function resolveGrantedPermissions(
       audience: "staff",
       sessionId: session.sessionId,
     },
-    (tx) => getGrantedPermissionCodes(tx, session.userId),
+    async (tx) => {
+      const live = await isStaffSessionLive(tx, {
+        sessionId: session.sessionId,
+        staffUserId: session.userId,
+      });
+      return live ? { codes: await getGrantedPermissionCodes(tx, session.userId) } : null;
+    },
   );
-  await setCachedPermissions(deps.redis, session.userId, codes);
-  return new Set(codes);
+  if (resolved === null) {
+    await deleteCachedStaffSession(deps.redis, session.sessionId);
+    return null;
+  }
+  await setCachedPermissions(deps.redis, session.userId, resolved.codes);
+  return new Set(resolved.codes);
 }
 
 /**
@@ -376,6 +390,7 @@ export async function resolveRequestSession(
       ...cached,
       sessionId: cookie.sessionId,
     });
+    if (grantedPermissions === null) return null;
     return { ...cached, sessionId: cookie.sessionId, grantedPermissions };
   }
 
@@ -435,5 +450,6 @@ export async function resolveRequestSession(
     tenantId: lookup.tenantId,
     sessionId: lookup.sessionId,
   });
+  if (grantedPermissions === null) return null;
   return { ...cacheable, sessionId: lookup.sessionId, grantedPermissions };
 }

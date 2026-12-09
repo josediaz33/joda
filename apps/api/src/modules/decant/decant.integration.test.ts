@@ -4008,8 +4008,9 @@ describe(
         await seedSupplies(scenario);
         const orderId = await plannedAndStarted(scenario);
         // Un trigger que impide dejar un lote en `depleted` con un error interno (XX000), como lo haría
-        // un defecto del servidor: el cierre falla DESPUÉS de escribir los movimientos. (Antes era una
-        // política RESTRICTIVE, pero su 42501 es ahora un 403: WP-C24 traduce «escribir sin leer».)
+        // un defecto del servidor: el cierre falla DESPUÉS de escribir los movimientos. Antes era una
+        // política RESTRICTIVE, pero su 42501 es ahora un 403 (WP-C24 traduce todo 42501 como una
+        // negativa de autorización, no como una falla interna), y esta prueba necesita un 500 real.
         await testDb.superuserClient.query(
           `CREATE FUNCTION app.c13e_no_depleted() RETURNS trigger LANGUAGE plpgsql AS $f$
              BEGIN

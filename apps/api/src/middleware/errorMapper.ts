@@ -101,13 +101,14 @@ const PG_ERROR_MAP: Record<string, (error: PgError) => ApiError> = {
   "23503": mapForeignKeyViolation,
   // WP-C24 · «la trampa de la lectura» (docs/security-spec.md §3.1): con RLS, un `INSERT ... RETURNING`
   // de quien puede escribir pero no leer la tabla se rechaza con 42501, que antes llegaba como 500.
-  // Pasó la capa 2 (tiene el permiso del procedimiento): es 403, no 404. El mensaje no nombra la
-  // tabla ni el permiso: lo que falta lo dice la administración de roles al armarlos.
+  // Se traduce todo 42501, no solo ese caso (decisión de WP-C24): un 42501 es siempre una negativa de
+  // autorización, y pasó la capa 2 (tiene el permiso del procedimiento): es 403, no 404. El mensaje
+  // no nombra la tabla ni el permiso; nombra el caso más común.
   "42501": () =>
     appError(
       "FORBIDDEN_INSUFFICIENT_PERMISSION",
       403,
-      "No tenés permiso para completar esta operación: a tu rol le falta el permiso de lectura que acompaña al de escritura. Pedile a quien administra los usuarios que revise tus roles.",
+      "No tenés permiso para completar esta operación. Lo más común: tu rol puede escribir este dato pero no leerlo, y falta el permiso de lectura que acompaña al de escritura. Pedile a quien administra los usuarios que revise tus roles.",
     ),
   "2F004": () =>
     appError(

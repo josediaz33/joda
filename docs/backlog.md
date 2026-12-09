@@ -195,6 +195,8 @@
 | ☐      | [WP-C24b](wp/WP-C24b.md)          | La escritura de staff_users exige settings.user:write    | C24                      |
 | ☐      | [WP-C24c](wp/WP-C24c.md)          | Invitar a una persona por correo                         | C24                      |
 | ☐      | [WP-C24d](wp/WP-C24d.md)          | Una sesión revocada no vuelve a vivir                    | C24                      |
+| ☐      | [WP-C24e](wp/WP-C24e.md)          | Unicidad global del correo del personal                  | C24                      |
+| ☐      | [WP-C24f](wp/WP-C24f.md)          | Paridad entre pares de permisos y políticas de lectura   | C24                      |
 | ☑      | [WP-C25](wp/cerrados/WP-C25.md)   | Observabilidad: bitácoras estructuradas, identificador…  | C01                      |
 | ☐      | [WP-C25b](wp/WP-C25b.md)          | Alertas de negocio (las seis de RNF-OBS-03)              | C25                      |
 | ☐      | [WP-C25c](wp/WP-C25c.md)          | Reporte de errores a un sistema de seguimiento externo   | C25                      |

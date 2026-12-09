@@ -338,7 +338,7 @@ describe("WP-C24 · usuarios y roles del personal (RF-SEG-03, RF-SEG-06)", () =>
       expect(second.json().error.data.appCode).toBe("CONFLICT_LAST_OWNER");
     });
 
-    it("tampoco se desactiva al único dueño, aunque lo pida otro administrador", async () => {
+    it("otro administrador (no dueño) no desactiva al único dueño: lo frena el tope antes que la base", async () => {
       const tenant = await createTenant();
       const owner = await createUser(tenant, "duena", tenant.roles.owner);
       const adminRole = await createRawRole(tenant, "admin_usuarios", [
@@ -353,8 +353,8 @@ describe("WP-C24 · usuarios y roles del personal (RF-SEG-03, RF-SEG-06)", () =>
         isActive: false,
       });
 
-      expect(response.statusCode).toBe(409);
-      expect(response.json().error.data.appCode).toBe("CONFLICT_LAST_OWNER");
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.data.appCode).toBe("FORBIDDEN_OWNER_ONLY");
     });
   });
 
@@ -539,6 +539,271 @@ describe("WP-C24 · usuarios y roles del personal (RF-SEG-03, RF-SEG-06)", () =>
 
       expect(response.statusCode).toBe(409);
       expect(response.json().error.data.appCode).toBe("CONFLICT_DUPLICATE_USER");
+    });
+  });
+
+  describe("RF-SEG-03 · el tope de lo que se concede (docs/decisiones/WP-C24.md): `settings.user:write` no es ser dueño", () => {
+    /** Un encargado delegado: administra usuarios (`settings.user:write`) pero no es dueño. */
+    async function setupDelegate() {
+      const tenant = await createTenant();
+      const owner = await createUser(tenant, "duena", tenant.roles.owner);
+      const roleId = await createRawRole(tenant, "admin_usuarios", [
+        "settings.user:read",
+        "settings.user:write",
+      ]);
+      const delegate = await createUser(tenant, "delegado", roleId);
+      return { tenant, owner, delegate, delegateRoleId: roleId };
+    }
+
+    it("un delegado no se asigna el rol de dueño", async () => {
+      const { tenant, delegate } = await setupDelegate();
+      const cookie = await login(delegate.email);
+
+      const response = await mutate("settings.user.assignRole", cookie, {
+        userId: delegate.id,
+        roleId: tenant.roles.owner,
+      });
+      const owners = await testDb.superuserClient.query(
+        `SELECT 1 FROM app.staff_user_roles WHERE staff_user_id = $1 AND role_id = $2`,
+        [delegate.id, tenant.roles.owner],
+      );
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.data.appCode).toBe("FORBIDDEN_OWNER_ONLY");
+      expect(owners.rowCount).toBe(0);
+    });
+
+    it("un delegado no arma un rol con los 31 permisos del catálogo para dárselo", async () => {
+      const { tenant, delegate } = await setupDelegate();
+      const cookie = await login(delegate.email);
+      const catalog = await query("settings.permission.list", cookie);
+      const everything = catalog
+        .json()
+        .result.data.items.map((item: { code: string }) => item.code) as string[];
+
+      const response = await mutate("settings.role.create", cookie, {
+        code: "casi_dueno",
+        name: "Casi dueño",
+        permissions: everything,
+      });
+      const created = await testDb.superuserClient.query(
+        `SELECT 1 FROM app.roles WHERE tenant_id = $1 AND code = 'casi_dueno'`,
+        [tenant.id],
+      );
+
+      expect(everything.length).toBeGreaterThanOrEqual(31);
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.data.appCode).toBe("FORBIDDEN_PERMISSION_ESCALATION");
+      expect(created.rowCount).toBe(0);
+    });
+
+    it("un delegado crea un rol que solo tiene lo que él ya tiene", async () => {
+      const { delegate } = await setupDelegate();
+      const cookie = await login(delegate.email);
+
+      const response = await mutate("settings.role.create", cookie, {
+        code: "solo_ver_usuarios",
+        name: "Solo ver usuarios",
+        permissions: ["settings.user:read"],
+      });
+
+      expect(response.statusCode).toBe(200);
+    });
+
+    it("un delegado no agrega a un rol un permiso que no tiene, aunque el dueño sí puede", async () => {
+      const { tenant, owner, delegate } = await setupDelegate();
+      const roleId = await createRawRole(tenant, "catalogo", ["catalog.product:read"]);
+      const delegateCookie = await login(delegate.email);
+      const ownerCookie = await login(owner.email);
+      const input = {
+        id: roleId,
+        name: "Catálogo",
+        permissions: ["catalog.product:read", "catalog.product:publish"],
+      };
+
+      const refused = await mutate("settings.role.update", delegateCookie, input);
+      const allowed = await mutate("settings.role.update", ownerCookie, input);
+
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json().error.data.appCode).toBe("FORBIDDEN_PERMISSION_ESCALATION");
+      expect(allowed.statusCode).toBe(200);
+    });
+
+    it("un delegado no le asigna a nadie un rol con permisos que él no tiene", async () => {
+      const { tenant, delegate } = await setupDelegate();
+      const seller = await createUser(tenant, "vende", null);
+      const cookie = await login(delegate.email);
+
+      const response = await mutate("settings.user.assignRole", cookie, {
+        userId: seller.id,
+        roleId: tenant.roles.vendedor,
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.data.appCode).toBe("FORBIDDEN_PERMISSION_ESCALATION");
+    });
+
+    it("un delegado no quita el rol ni desactiva a un dueño; el dueño sí", async () => {
+      const { tenant, owner, delegate } = await setupDelegate();
+      const other = await createUser(tenant, "otro", tenant.roles.owner);
+      const delegateCookie = await login(delegate.email);
+      const ownerCookie = await login(owner.email);
+
+      const removeRole = await mutate("settings.user.removeRole", delegateCookie, {
+        userId: other.id,
+        roleId: tenant.roles.owner,
+      });
+      const deactivate = await mutate("settings.user.setActive", delegateCookie, {
+        userId: other.id,
+        isActive: false,
+      });
+      const byOwner = await mutate("settings.user.setActive", ownerCookie, {
+        userId: other.id,
+        isActive: false,
+      });
+
+      expect(removeRole.json().error.data.appCode).toBe("FORBIDDEN_OWNER_ONLY");
+      expect(deactivate.json().error.data.appCode).toBe("FORBIDDEN_OWNER_ONLY");
+      expect(byOwner.statusCode).toBe(200);
+    });
+
+    it("el dueño asigna el rol de dueño a otra persona", async () => {
+      const tenant = await createTenant();
+      const owner = await createUser(tenant, "duena", tenant.roles.owner);
+      const other = await createUser(tenant, "otra", null);
+      const cookie = await login(owner.email);
+
+      const response = await mutate("settings.user.assignRole", cookie, {
+        userId: other.id,
+        roleId: tenant.roles.owner,
+      });
+
+      expect(response.statusCode).toBe(200);
+    });
+
+    it("sin el rol de dueño sembrado en el negocio, el rechazo lo explica", async () => {
+      const tenantId = "c2400000-0000-4000-a000-0000000000ff";
+      await testDb.superuserClient.query(
+        `INSERT INTO app.tenants (id, slug, legal_name, trade_name) VALUES ($1, 'c24-sin-dueno', 'C24', 'C24')`,
+        [tenantId],
+      );
+      const tenant: Tenant = { id: tenantId, roles: {} as Tenant["roles"] };
+      const roleId = await createRawRole(tenant, "admin_usuarios", [
+        "settings.user:read",
+        "settings.user:write",
+      ]);
+      const admin = await createUser(tenant, "admin", roleId);
+      const target = await createUser(tenant, "objetivo", null);
+      const cookie = await login(admin.email);
+
+      const response = await mutate("settings.user.setActive", cookie, {
+        userId: target.id,
+        isActive: false,
+      });
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_OWNER_ROLE_MISSING");
+    });
+  });
+
+  describe("RF-SEG-06 · el caché de permisos se borra con cada cambio de roles", () => {
+    const permissionKey = (userId: string) => `staff-permissions:${userId}`;
+
+    it("borrar un rol personalizado le corta el acceso a quien lo tenía, enseguida", async () => {
+      const tenant = await createTenant();
+      const owner = await createUser(tenant, "duena", tenant.roles.owner);
+      const roleId = await createRawRole(tenant, "catalogo", ["catalog.product:read"]);
+      const user = await createUser(tenant, "cata", roleId);
+      const userCookie = await login(user.email);
+      const ownerCookie = await login(owner.email);
+      const before = await query("catalog.product.list", userCookie, { limit: 1 });
+
+      const removed = await mutate("settings.role.remove", ownerCookie, { id: roleId });
+      const cachedAfter = await redis.get(permissionKey(user.id));
+      const after = await query("catalog.product.list", userCookie, { limit: 1 });
+
+      expect(before.statusCode).toBe(200);
+      expect(removed.statusCode).toBe(200);
+      expect(cachedAfter).toBeNull();
+      expect(after.statusCode).toBe(404);
+    });
+
+    it("asignar un rol también borra el caché: el permiso nuevo se ve en la petición siguiente", async () => {
+      const tenant = await createTenant();
+      const owner = await createUser(tenant, "duena", tenant.roles.owner);
+      const roleId = await createRawRole(tenant, "catalogo", ["catalog.product:read"]);
+      const user = await createUser(tenant, "cata", tenant.roles.vendedor);
+      const userCookie = await login(user.email);
+      const ownerCookie = await login(owner.email);
+      await query("auth.session.current", userCookie);
+      const cachedBefore = await redis.get(permissionKey(user.id));
+
+      const assigned = await mutate("settings.user.assignRole", ownerCookie, {
+        userId: user.id,
+        roleId,
+      });
+      const cachedAfter = await redis.get(permissionKey(user.id));
+
+      expect(cachedBefore).not.toBeNull();
+      expect(assigned.statusCode).toBe(200);
+      expect(cachedAfter).toBeNull();
+    });
+  });
+
+  describe("RF-SEG-06 · una baja que no terminó de limpiar los cachés se repara", () => {
+    it("repetir la baja de un usuario ya inactivo revoca sus sesiones y borra su caché de sesión", async () => {
+      const tenant = await createTenant();
+      const owner = await createUser(tenant, "duena", tenant.roles.owner);
+      const seller = await createUser(tenant, "vende", tenant.roles.vendedor);
+      const sellerCookie = await login(seller.email);
+      const ownerCookie = await login(owner.email);
+      await query("auth.session.current", sellerCookie);
+      // La baja de una petición anterior llegó a la base pero no a los cachés (Redis caído).
+      await testDb.superuserClient.query(
+        `UPDATE app.staff_users SET is_active = false WHERE id = $1`,
+        [seller.id],
+      );
+
+      const retry = await mutate("settings.user.setActive", ownerCookie, {
+        userId: seller.id,
+        isActive: false,
+      });
+      const after = await query("catalog.product.list", sellerCookie, { limit: 1 });
+      const sessions = await testDb.superuserClient.query<{ revoked_reason: string | null }>(
+        `SELECT revoked_reason FROM app.staff_sessions WHERE staff_user_id = $1`,
+        [seller.id],
+      );
+
+      expect(retry.statusCode).toBe(200);
+      expect(after.statusCode).toBe(404);
+      expect(sessions.rows).toEqual([{ revoked_reason: "user_deactivated" }]);
+    });
+
+    it("sin ningún borrado de Redis, la sesión cacheada deja de valer apenas vence el caché de permisos (60 s)", async () => {
+      const tenant = await createTenant();
+      const seller = await createUser(tenant, "vende", tenant.roles.vendedor);
+      const cookie = await login(seller.email);
+      const before = await query("catalog.product.list", cookie, { limit: 1 });
+      // Una baja hecha por fuera de la API: la base cambia, los cachés de Redis quedan como estaban.
+      await testDb.superuserClient.query(
+        `UPDATE app.staff_sessions SET revoked_at = now(), revoked_reason = 'user_deactivated'
+          WHERE staff_user_id = $1`,
+        [seller.id],
+      );
+      await testDb.superuserClient.query(
+        `UPDATE app.staff_users SET is_active = false WHERE id = $1`,
+        [seller.id],
+      );
+
+      const withinTtl = await query("catalog.product.list", cookie, { limit: 1 });
+      await redis.del(`staff-permissions:${seller.id}`); // lo que hace el vencimiento del TTL de 60 s
+      const afterTtl = await query("catalog.product.list", cookie, { limit: 1 });
+      const sessionStillCached = (await redis.keys("staff-session:*")).length;
+
+      expect(before.statusCode).toBe(200);
+      expect(withinTtl.statusCode).toBe(200);
+      expect(afterTtl.statusCode).toBe(404);
+      expect(sessionStillCached).toBe(0);
     });
   });
 });

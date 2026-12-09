@@ -105,6 +105,22 @@ describe("docs/security-spec.md §3.1 · el formulario avisa el par de lectura q
     expect(screen.getByRole("button", { name: "Crear rol" }).hasAttribute("disabled")).toBe(true);
   });
 
+  it("marcar «Gestionar usuarios y roles» advierte que equivale a ser dueño", async () => {
+    vi.mocked(api.listPermissionCatalog).mockResolvedValue({
+      items: [
+        { code: "settings.user:read", description: "Ver usuarios y roles" },
+        { code: "settings.user:write", description: "Gestionar usuarios y roles" },
+      ],
+    });
+    renderScreen(["settings.user:read", "settings.user:write"]);
+
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: /Gestionar usuarios y roles/ }),
+    );
+
+    expect(await screen.findByText(/equivale a ser dueño/)).toBeTruthy();
+  });
+
   it("con el par completo envía el rol con el esquema de contracts", async () => {
     vi.mocked(api.createRole).mockResolvedValue({
       ...CUSTOM_ROLE,

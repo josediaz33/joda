@@ -38,6 +38,8 @@ function staff(ctx: RequestContext): service.SettingsContext {
       tenantId: ctx.tenantId,
       audience: "staff",
       sessionId: ctx.sessionId,
+      // Sin permisos resueltos (no debería pasar en una sesión de personal): no concede nada.
+      grantedPermissions: ctx.grantedPermissions ?? new Set<string>(),
       auditMeta: {
         ip: ctx.req.ip,
         userAgent: ctx.req.headers["user-agent"] ?? null,

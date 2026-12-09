@@ -69,3 +69,39 @@ describe("docs/api-conventions.md §3 · contratos de administración de usuario
     );
   });
 });
+
+describe("docs/api-conventions.md §3 · un texto de solo espacios no es un nombre (WP-C24)", () => {
+  it("el nombre, el identificador del proveedor y el nombre de un rol no aceptan solo espacios", () => {
+    expect(
+      createStaffUserInput.safeParse({
+        email: "a@joda.test",
+        fullName: "   ",
+        authSubject: "auth|a",
+      }).success,
+    ).toBe(false);
+    expect(
+      createStaffUserInput.safeParse({
+        email: "a@joda.test",
+        fullName: "Ana",
+        authSubject: "   ",
+      }).success,
+    ).toBe(false);
+    expect(
+      createRoleInput.safeParse({ code: "caja_ext", name: "   ", permissions: [] }).success,
+    ).toBe(false);
+    expect(updateRoleInput.safeParse({ id: roleId, name: "  ", permissions: [] }).success).toBe(
+      false,
+    );
+  });
+
+  it("recorta los espacios de los bordes de lo que sí es un nombre", () => {
+    const parsed = createStaffUserInput.parse({
+      email: "a@joda.test",
+      fullName: "  Ana Gómez ",
+      authSubject: " auth|ana ",
+    });
+
+    expect(parsed.fullName).toBe("Ana Gómez");
+    expect(parsed.authSubject).toBe("auth|ana");
+  });
+});

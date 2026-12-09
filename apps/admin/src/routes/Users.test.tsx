@@ -101,6 +101,16 @@ describe("RF-SEG-03 · la lista del personal (WP-C24)", () => {
     expect(screen.queryByRole("heading", { name: "Dar de alta a una persona" })).toBeNull();
   });
 
+  it("si hay más usuarios de los que trae la pantalla, lo avisa en vez de callar", async () => {
+    vi.mocked(api.listStaffUsers).mockResolvedValue({
+      items: [USER(SELF_ID, "Duena", [OWNER_ROLE])],
+      nextCursor: "cursor-siguiente",
+    });
+    renderScreen(["settings.user:read"]);
+
+    expect(await screen.findByText(/Se muestran los primeros 1 usuarios; hay más/)).toBeTruthy();
+  });
+
   it("nadie ve el botón para desactivarse a sí mismo", async () => {
     renderScreen(["settings.user:read", "settings.user:write"]);
 

@@ -45,9 +45,10 @@ export const listStaffUsersOutput = paginatedOutputSchema(staffUserSchema);
 export const createStaffUserInput = z
   .object({
     email: z.string().email("Ingresá un correo válido.").max(254),
-    fullName: z.string().min(1, "Ingresá el nombre completo.").max(120),
+    fullName: z.string().trim().min(1, "Ingresá el nombre completo.").max(120),
     authSubject: z
       .string()
+      .trim()
       .min(1, "Ingresá el identificador de la identidad en el proveedor de acceso.")
       .max(200),
   })
@@ -85,7 +86,7 @@ export const roleCodeSchema = z
     "Usá de 2 a 40 letras minúsculas, dígitos o guion bajo, empezando por una letra.",
   );
 
-const roleNameSchema = z.string().min(1, "Ingresá el nombre del rol.").max(80);
+const roleNameSchema = z.string().trim().min(1, "Ingresá el nombre del rol.").max(80);
 const rolePermissionsSchema = z.array(permissionCode).max(64);
 
 export const createRoleInput = z

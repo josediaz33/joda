@@ -8342,14 +8342,20 @@ BEGIN
 END $$;
 
 -- 295 ─ Al único dueño activo no se le quita el rol. Control positivo: con dos dueños, quitarle el
--- rol a uno sí se puede; el error llega al quitárselo al que queda.
+-- rol a uno sí se puede; el error llega al quitárselo al que queda. En todas las pruebas con control
+-- positivo, este va en su propio bloque: si se rechazara, el mensaje sería otro (no el esperado) y
+-- la prueba no pasaría por la razón equivocada.
 SELECT pg_temp.expect_fail_like(295, 'Quitarle el rol de dueño al último dueño activo',
   $$DO $x$
     DECLARE v_tenant uuid := pg_temp.c24_tenant(295);
             v_a uuid := pg_temp.c24_user(295, 1, 'owner');
             v_b uuid := pg_temp.c24_user(295, 2, 'owner');
     BEGIN
-      DELETE FROM app.staff_user_roles WHERE staff_user_id = v_a;
+      BEGIN
+        DELETE FROM app.staff_user_roles WHERE staff_user_id = v_a;
+      EXCEPTION WHEN OTHERS THEN
+        RAISE EXCEPTION 'FALLO el control positivo fue rechazado';
+      END;
       DELETE FROM app.staff_user_roles WHERE staff_user_id = v_b;
       RAISE EXCEPTION 'FALLO el tenant quedó sin dueño';
     END $x$
@@ -8363,7 +8369,11 @@ SELECT pg_temp.expect_fail_like(296, 'Desactivar al último dueño activo',
             v_owner uuid := pg_temp.c24_user(296, 1, 'owner');
             v_seller uuid := pg_temp.c24_user(296, 2, 'vendedor');
     BEGIN
-      UPDATE app.staff_users SET is_active = false WHERE id = v_seller;
+      BEGIN
+        UPDATE app.staff_users SET is_active = false WHERE id = v_seller;
+      EXCEPTION WHEN OTHERS THEN
+        RAISE EXCEPTION 'FALLO el control positivo fue rechazado';
+      END;
       UPDATE app.staff_users SET is_active = false WHERE id = v_owner;
       RAISE EXCEPTION 'FALLO el único dueño quedó inactivo';
     END $x$
@@ -8379,7 +8389,11 @@ SELECT pg_temp.expect_fail_like(297, 'Un dueño inactivo no cuenta como dueño',
             v_inactive uuid := pg_temp.c24_user(297, 2, 'owner', false);
             v_third uuid := pg_temp.c24_user(297, 3, 'owner', false);
     BEGIN
-      DELETE FROM app.staff_user_roles WHERE staff_user_id = v_third;
+      BEGIN
+        DELETE FROM app.staff_user_roles WHERE staff_user_id = v_third;
+      EXCEPTION WHEN OTHERS THEN
+        RAISE EXCEPTION 'FALLO el control positivo fue rechazado';
+      END;
       DELETE FROM app.staff_user_roles WHERE staff_user_id = v_active;
       RAISE EXCEPTION 'FALLO quedó solo un dueño inactivo';
     END $x$
@@ -8431,8 +8445,12 @@ SELECT pg_temp.expect_fail_like(300, 'Sesión nueva para un usuario desactivado'
             v_active uuid := pg_temp.c24_user(300, 1, 'owner');
             v_inactive uuid := pg_temp.c24_user(300, 2, 'vendedor', false);
     BEGIN
-      INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at)
-      VALUES (v_tenant, v_active, now() + interval '1 hour');
+      BEGIN
+        INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at)
+        VALUES (v_tenant, v_active, now() + interval '1 hour');
+      EXCEPTION WHEN OTHERS THEN
+        RAISE EXCEPTION 'FALLO el control positivo fue rechazado';
+      END;
       INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at)
       VALUES (v_tenant, v_inactive, now() + interval '1 hour');
       RAISE EXCEPTION 'FALLO el usuario inactivo abrió una sesión';

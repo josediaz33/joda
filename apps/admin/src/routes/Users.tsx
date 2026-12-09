@@ -102,6 +102,12 @@ export default function Users() {
             </Button>
           </div>
         )}
+        {users.data?.nextCursor && (
+          <p role="note" className="mt-2 text-sm text-text-secondary">
+            Se muestran los primeros {items.length} usuarios; hay más que esta pantalla todavía no
+            pagina.
+          </p>
+        )}
         {items.length > 0 && (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full border-collapse text-left">

@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { findMissingReadPermissions } from "./permissionPairs.js";
+import {
+  PERMISSION_READ_PAIRS,
+  WRITE_WITHOUT_READ_EXCEPTIONS,
+  findMissingReadPermissions,
+} from "./permissionPairs.js";
 
 describe("docs/security-spec.md §3.1 · la trampa de la lectura: un permiso de escritura exige el de lectura de su par (WP-C24)", () => {
   it("la escritura de proveedores sola le falta su lectura", () => {
@@ -59,6 +63,15 @@ describe("docs/security-spec.md §3.1 · la trampa de la lectura: un permiso de 
     ]);
   });
 
+  it("la caja exige leer la caja: escribir movimientos sin ver las sesiones se rechaza en la base sin explicar por qué", () => {
+    expect(findMissingReadPermissions(["accounting.cashbox:write"])).toEqual([
+      { write: "accounting.cashbox:write", read: "accounting.cashbox:read" },
+    ]);
+    expect(
+      findMissingReadPermissions(["accounting.cashbox:write", "accounting.cashbox:read"]),
+    ).toEqual([]);
+  });
+
   it("un conjunto vacío o solo de lecturas no tiene pares pendientes", () => {
     expect(findMissingReadPermissions([])).toEqual([]);
     expect(findMissingReadPermissions(["sales.cogs:read", "settings.audit:read"])).toEqual([]);
@@ -74,5 +87,25 @@ describe("docs/security-spec.md §3.1 · las dos excepciones registradas valen t
 
   it("vender sin leer el stock se permite (el vendedor registra el movimiento sin RETURNING)", () => {
     expect(findMissingReadPermissions(["sales.order:write"])).toEqual([]);
+  });
+});
+
+describe("docs/security-spec.md §3.1 · la tabla de excepciones y la de pares no se contradicen (WP-C24)", () => {
+  it("ninguna excepción registrada es a la vez un par exigido", () => {
+    const required = new Set(PERMISSION_READ_PAIRS.map((pair) => `${pair.write}|${pair.read}`));
+
+    const contradictions = WRITE_WITHOUT_READ_EXCEPTIONS.filter((exception) =>
+      required.has(`${exception.write}|${exception.read}`),
+    );
+
+    expect(contradictions).toEqual([]);
+  });
+
+  it("escribir sin la lectura de una excepción no se reporta como par incompleto", () => {
+    for (const exception of WRITE_WITHOUT_READ_EXCEPTIONS) {
+      const missing = findMissingReadPermissions([exception.write]);
+
+      expect(missing.map((pair) => pair.read)).not.toContain(exception.read);
+    }
   });
 });

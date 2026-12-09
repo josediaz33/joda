@@ -62,6 +62,13 @@ export const PERMISSION_READ_PAIRS: readonly PermissionReadPair[] = [
     table: "customer_deposits",
   },
   { write: "market.sourcing:write", read: "market.sourcing:read", table: "sourcing_scenarios" },
+  // La caja (WP-C22, `0054_cash_sessions.sql`): las sesiones y los movimientos se leen con
+  // `accounting.cashbox:read` y se escriben con `:write`.
+  {
+    write: "accounting.cashbox:write",
+    read: "accounting.cashbox:read",
+    table: "cash_sessions",
+  },
   // `roles`, `role_permissions` y `staff_user_roles` se leen por tenant (la API resuelve permisos
   // con ellas), pero quien administra usuarios tiene que ver la pantalla que los lista.
   { write: "settings.user:write", read: "settings.user:read", table: "roles" },

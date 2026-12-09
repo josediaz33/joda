@@ -26,15 +26,27 @@ import * as repo from "./repository.js";
 // (modules/auth/permissionCache.ts) y la base los evalúa en vivo (`app.has_permission`). Todo
 // cambio que quita permisos borra, DESPUÉS del commit, la entrada de cada usuario afectado: la
 // próxima petición los resuelve de nuevo contra la base. Si borrar falla (Redis caído), la entrada
-// vence sola a los 60 s: el peor caso sigue debajo de los dos minutos. Desactivar a un usuario
+// vence sola a los 60 s: el peor caso sigue debajo de los dos minutos.
+// Desactivar a un usuario
 // además revoca sus sesiones vivas en la misma transacción y borra sus entradas del caché de
-// sesión de 15 min, así la próxima petición va al camino lento y encuentra la sesión revocada.
+// sesión de 15 min, así la próxima petición va al camino lento y encuentra la sesión revocada. Si
+// borrar el caché de sesión falla, la sesión cacheada vive hasta 15 min (`sessionCache.ts`), pero
+// `resolveGrantedPermissions` (modules/auth/service.ts) revalida contra la base que la sesión siga
+// viva y el usuario activo cada vez que vence el caché de permisos: el techo real son esos 60 s.
+// Repetir la baja repara un borrado que falló: la rama «ya está inactivo» revoca y borra igual.
+//
+// EL TOPE DE LO QUE SE PUEDE CONCEDER (decisión de WP-C24, docs/decisiones/WP-C24.md). Tener
+// `settings.user:write` no basta para darse el poder de otro: nadie concede, a través de un rol,
+// un permiso que no tiene, y solo un dueño asigna, quita o desactiva a un dueño o asigna el rol
+// `owner`. Se evalúa acá, con los permisos de la sesión (`ctx.grantedPermissions`).
 //
 // LA REGLA DEL ÚLTIMO DUEÑO la impone la base (0056, `guard_last_owner`), con un candado por
 // tenant que resuelve la carrera de dos peticiones concurrentes: acá solo se traduce su rechazo.
 
 export interface SettingsContext extends TenantTxContext {
   readonly sessionId: string;
+  /** Los permisos de quien actúa, resueltos por la sesión (caché de 60 s). Vacío si no se conocen. */
+  readonly grantedPermissions: ReadonlySet<string>;
   readonly auditMeta: {
     readonly ip: string | null;
     readonly userAgent: string | null;
@@ -68,6 +80,16 @@ export const SYSTEM_ROLE_ERROR = appError(
   409,
   "Los roles de sistema (dueño, encargado, vendedor y depósito) no se renombran, no se borran y sus permisos no se cambian desde acá. Creá un rol personalizado.",
 );
+export const OWNER_ONLY_ERROR = appError(
+  "FORBIDDEN_OWNER_ONLY",
+  403,
+  "Solo un dueño puede asignar el rol de dueño, ni asignar, quitar o desactivar a otro dueño.",
+);
+export const OWNER_ROLE_MISSING_ERROR = appError(
+  "CONFLICT_OWNER_ROLE_MISSING",
+  409,
+  "Este negocio no tiene el rol de dueño sembrado, así que no se pueden cambiar roles ni desactivar usuarios. Avisá a soporte para que lo repare.",
+);
 const DUPLICATE_ROLE_ERROR = appError(
   "CONFLICT_DUPLICATE_ROLE",
   409,
@@ -90,6 +112,37 @@ export function missingReadPairError(
     `Cada permiso de escritura necesita también el de lectura de su par: sin él, la escritura falla sin explicar por qué. Falta: ${list}.`,
     { missing: missing.map((pair) => ({ write: pair.write, read: pair.read })) },
   );
+}
+
+/** Un permiso que quien actúa no tiene no se concede a otro a través de un rol. */
+export function escalationError(missing: readonly string[]): ApiError {
+  return appError(
+    "FORBIDDEN_PERMISSION_ESCALATION",
+    403,
+    `No podés conceder permisos que vos no tenés: ${missing.join(", ")}. Quien tiene "settings.user:write" puede armarse cualquier rol: por eso solo concede lo que ya tiene.`,
+    { missing: [...missing] },
+  );
+}
+
+/** Rechaza si `permissions` incluye alguno que quien actúa no tiene. */
+function assertActorHolds(ctx: SettingsContext, permissions: readonly string[]) {
+  const missing = [...new Set(permissions)].filter((code) => !ctx.grantedPermissions.has(code));
+  if (missing.length > 0) throw toTRPCError(escalationError(missing.sort()));
+}
+
+/**
+ * Solo un dueño toca a otro dueño. Devuelve el id del rol `owner`: falla con un mensaje propio si
+ * el tenant no lo tiene sembrado (la guarda de la base también falla cerrado, pero sin explicar).
+ */
+async function requireOwnerRoleId(tx: TenantTx): Promise<string> {
+  const ownerRoleId = await repo.findOwnerRoleId(tx);
+  if (!ownerRoleId) throw toTRPCError(OWNER_ROLE_MISSING_ERROR);
+  return ownerRoleId;
+}
+
+async function assertActorIsOwner(tx: TenantTx, ctx: SettingsContext, ownerRoleId: string) {
+  if (!(await repo.userHasRole(tx, { userId: ctx.userId, roleId: ownerRoleId })))
+    throw toTRPCError(OWNER_ONLY_ERROR);
 }
 
 function cursorId(cursor: string | undefined): string | undefined {
@@ -221,6 +274,13 @@ export async function assignUserRole(
 ): Promise<StaffUserDto> {
   const user = await withTenantTx(db, ctx, async (tx) => {
     const { role } = await loadUserAndRole(tx, input.userId, input.roleId);
+    const ownerRoleId = await requireOwnerRoleId(tx);
+    if (
+      role.id === ownerRoleId ||
+      (await repo.userHasRole(tx, { userId: input.userId, roleId: ownerRoleId }))
+    )
+      await assertActorIsOwner(tx, ctx, ownerRoleId);
+    assertActorHolds(ctx, await repo.listPermissionCodesOfRole(tx, role.id));
     const inserted = await repo.insertUserRole(tx, {
       tenantId: ctx.tenantId,
       userId: input.userId,
@@ -250,6 +310,12 @@ export async function removeUserRole(
   try {
     user = await withTenantTx(db, ctx, async (tx) => {
       const { role } = await loadUserAndRole(tx, input.userId, input.roleId);
+      const ownerRoleId = await requireOwnerRoleId(tx);
+      if (
+        role.id === ownerRoleId ||
+        (await repo.userHasRole(tx, { userId: input.userId, roleId: ownerRoleId }))
+      )
+        await assertActorIsOwner(tx, ctx, ownerRoleId);
       const deleted = await repo.deleteUserRole(tx, input);
       if (deleted) {
         await audit(tx, ctx, "settings.user.role.remove", "staff_users", input.userId, {
@@ -281,26 +347,30 @@ export async function setActive(
     result = await withTenantTx(db, ctx, async (tx) => {
       const current = await repo.findStaffUser(tx, input.userId);
       if (!current) throw toTRPCError(NOT_FOUND);
-      if (current.is_active === input.isActive) {
-        return { user: await loadUser(tx, input.userId), revokedSessionIds: [] };
-      }
-      await repo.setStaffUserActive(tx, input);
+      const ownerRoleId = await requireOwnerRoleId(tx);
+      if (await repo.userHasRole(tx, { userId: input.userId, roleId: ownerRoleId }))
+        await assertActorIsOwner(tx, ctx, ownerRoleId);
+      const changed = current.is_active !== input.isActive;
+      if (changed) await repo.setStaffUserActive(tx, input);
       // Después del UPDATE: la sentencia ve también una sesión que un login concurrente creó antes
-      // de que esta baja tomara la fila (0056, `guard_session_active_user`).
+      // de que esta baja tomara la fila (0056, `guard_session_active_user`). Si el usuario YA
+      // estaba inactivo, igual se revoca y se devuelven los ids: es el reintento tras un fallo de
+      // Redis, y tiene que dejar los cachés limpios (idempotente).
       const revokedSessionIds = input.isActive
         ? []
         : await repo.revokeLiveSessionsOfUser(tx, {
             userId: input.userId,
             revokedAt: deps.clock.now(),
           });
-      await audit(
-        tx,
-        ctx,
-        input.isActive ? "settings.user.activate" : "settings.user.deactivate",
-        "staff_users",
-        input.userId,
-        { isActive: input.isActive, revokedSessions: String(revokedSessionIds.length) },
-      );
+      if (changed || revokedSessionIds.length > 0)
+        await audit(
+          tx,
+          ctx,
+          input.isActive ? "settings.user.activate" : "settings.user.deactivate",
+          "staff_users",
+          input.userId,
+          { isActive: input.isActive, revokedSessions: String(revokedSessionIds.length) },
+        );
       return { user: await loadUser(tx, input.userId), revokedSessionIds };
     });
   } catch (error) {
@@ -386,6 +456,7 @@ export async function createRole(
 ): Promise<RoleDto> {
   const permissions = [...new Set(input.permissions)];
   assertPairsComplete(permissions);
+  assertActorHolds(ctx, permissions);
   try {
     return await withTenantTx(db, ctx, async (tx) => {
       const id = await repo.insertRole(tx, {
@@ -424,6 +495,12 @@ export async function updateRole(
       const role = await repo.findRole(tx, input.id);
       if (!role) throw toTRPCError(NOT_FOUND);
       if (role.is_system) throw toTRPCError(SYSTEM_ROLE_ERROR);
+      // Solo lo que se AGREGA es una concesión: conservar un permiso que el rol ya tenía no lo es.
+      const current = new Set(await repo.listPermissionCodesOfRole(tx, input.id));
+      assertActorHolds(
+        ctx,
+        permissions.filter((code) => !current.has(code)),
+      );
       await repo.renameRole(tx, input.id, input.name.trim());
       await repo.replaceRolePermissions(tx, {
         tenantId: ctx.tenantId,

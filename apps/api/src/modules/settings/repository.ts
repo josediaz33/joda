@@ -250,3 +250,35 @@ export async function deleteRole(tx: TenantTx, id: string): Promise<boolean> {
   const deleted = await tx.$executeRaw`DELETE FROM app.roles WHERE id = ${id}::uuid`;
   return deleted === 1;
 }
+
+/** El id del rol de sistema `owner` del tenant, o `null` si el tenant no lo tiene sembrado. */
+export async function findOwnerRoleId(tx: TenantTx): Promise<string | null> {
+  const role = await tx.roles.findFirst({
+    where: { code: "owner", is_system: true },
+    select: { id: true },
+  });
+  return role?.id ?? null;
+}
+
+export async function userHasRole(
+  tx: TenantTx,
+  input: { readonly userId: string; readonly roleId: string },
+): Promise<boolean> {
+  const row = await tx.staff_user_roles.findFirst({
+    where: { staff_user_id: input.userId, role_id: input.roleId },
+    select: { role_id: true },
+  });
+  return row !== null;
+}
+
+/** Los permisos que hoy tiene un rol: lo que asignarlo le concede a quien lo recibe. */
+export async function listPermissionCodesOfRole(
+  tx: TenantTx,
+  roleId: string,
+): Promise<readonly string[]> {
+  const rows = await tx.role_permissions.findMany({
+    where: { role_id: roleId },
+    select: { permission_code: true },
+  });
+  return rows.map((row) => row.permission_code);
+}

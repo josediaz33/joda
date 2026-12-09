@@ -72,6 +72,7 @@ export function RoleForm({
   const { errors, isSubmitting } = form.formState;
   const selected = form.watch("permissions");
   const missing = findMissingReadPermissions(selected);
+  const grantsUserAdmin = selected.includes("settings.user:write");
   const descriptionOf = new Map(catalog.map((item) => [item.code, item.description]));
   const modules = [...new Set(catalog.map((item) => moduleOf(item.code)))];
 
@@ -146,6 +147,13 @@ export function RoleForm({
           ))}
         </div>
       </fieldset>
+      {grantsUserAdmin && (
+        <p role="note" className="text-sm text-text-secondary">
+          Atención: «Gestionar usuarios y roles» equivale a ser dueño. Quien lo tenga puede armarse
+          roles y asignarlos, dentro de los permisos que ya tiene. Dalo solo a personas de plena
+          confianza.
+        </p>
+      )}
       {missing.length > 0 && (
         <div role="alert" className="text-sm text-error">
           <p>Cada permiso de escritura necesita el de lectura de su par. Falta:</p>

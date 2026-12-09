@@ -14,11 +14,12 @@ RF-SEG-03, RF-SEG-06; revocación efectiva en menos de 2 min. **Permisos de escr
 
 **Resolución (C24, 2026-12-09, `0055` y `0056`; https://github.com/josediaz33/joda/pull/157).** Administración de usuarios y roles en `settings.*` (API) y `/usuarios` y `/roles` (admin), con el humo `e2e/specs/usuarios.spec.ts`.
 
-- **Pares de lectura y escritura:** `PERMISSION_READ_PAIRS` (`packages/domain/src/security/permissionPairs.ts`, también incluye `market.purchase_order:write` → `inventory.stock:read`); crear o editar un rol con una escritura sin su lectura responde 400 `VALIDATION_PERMISSION_PAIR`. Las dos excepciones (recibir y vender) valen también para roles personalizados. Los permisos de B11g no tienen par.
-- **Último dueño en la base (`0056`, `guard_last_owner`):** candado por tenant + recuento en sentencia nueva; resuelve la carrera de dos bajas concurrentes (prueba con dos conexiones como `joda_api`) y falla cerrado en REPEATABLE READ. Cubre quitar el rol, moverlo y desactivar; un dueño inactivo no cuenta. La API traduce el 23514 a 409.
-- **Sesiones:** desactivar revoca sus sesiones (`user_deactivated`, `0055`) y borra caché de sesión y de permisos; `guard_session_active_user` impide que un login concurrente cree una sesión después de la baja. Cambiar roles o permisos de un rol borra el caché de permisos: efecto en la petición siguiente (techo 60 s sin Redis).
-- **Errores:** 23514 de rol de sistema → 409 `CONFLICT_SYSTEM_ROLE`; el 42501 de escribir sin leer (que Prisma entrega sin código) → 403 en vez de 500.
-- Invariantes 278 a 285 (285 en total) y 5 mutaciones detectadas (candado, AFTER, `is_active` del recuento, guarda de sesión, invalidación del caché). 7 decisiones en `docs/decisiones/WP-C24.md`.
-- Fuera de alcance, como WP: C24b (escritura de `staff_users` por permiso), C24c (invitar por correo), C24d (una sesión revocada no revive).
+- **Pares de lectura y escritura:** `PERMISSION_READ_PAIRS` (`packages/domain/src/security/permissionPairs.ts`; incluye `market.purchase_order:write` → `inventory.stock:read` y la caja de C22); una escritura sin su lectura responde 400 `VALIDATION_PERMISSION_PAIR`. Las dos excepciones valen también para roles personalizados.
+- **Último dueño en la base (`guard_last_owner`):** candado por tenant y recuento en sentencia nueva; resiste dos bajas concurrentes (dos conexiones como `joda_api`), falla cerrado en REPEATABLE READ; un dueño inactivo no cuenta. La API lo traduce a 409.
+- **Sesiones:** desactivar revoca sesiones (`user_deactivated`, `0055`) y borra los cachés; repetir la baja repara un borrado fallido; cada vencimiento del caché de permisos (60 s) revalida sesión viva y usuario activo. `guard_session_active_user` (`FOR SHARE`) cierra la carrera login contra baja (prueba con dos conexiones).
+- **Tope de lo que se concede:** nadie concede permisos que no tiene y solo un dueño toca a otro dueño (capa de servicio, con los permisos de la sesión); la pantalla de roles advierte que `settings.user:write` equivale a ser dueño.
+- **Errores:** 23514 de rol de sistema → 409; todo 42501 → 403 en español (antes 500); el login con el mismo correo en dos tenants falla cerrado.
+- Invariantes 278 a 285 (285 en total). Mutaciones detectadas: candado, AFTER, `is_active` del recuento, guarda de sesión, caché, `FOR SHARE` y el tope. 10 decisiones en `docs/decisiones/WP-C24.md`.
+- Fuera de alcance, como WP: C24b (escritura de `staff_users` por permiso), C24c (invitar por correo), C24d (una sesión revocada no revive), C24e (correo único global), C24f (paridad pares y políticas).
 
 **PRs:** https://github.com/josediaz33/joda/pull/157

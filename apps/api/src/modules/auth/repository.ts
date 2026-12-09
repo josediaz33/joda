@@ -35,6 +35,11 @@ export async function findStaffLoginByEmail(
       mfa_enrolled: boolean;
     }[]
   >`SELECT * FROM app.find_staff_login_by_email(${email})`;
+  // WP-C24: el correo es único por tenant (`UNIQUE (tenant_id, email)`), no en toda la base, y esta
+  // búsqueda corre antes de saber el tenant. Con más de una fila no hay forma de saber quién es
+  // quién llega: se falla cerrado (como si no existiera, igual que una credencial inválida) en vez
+  // de entrar como el primero que devuelva la base. Unicidad global: WP-C24e.
+  if (rows.length > 1) return null;
   const row = rows[0];
   if (!row) return null;
   return {
@@ -253,4 +258,24 @@ export async function getGrantedPermissionCodes(
     distinct: ["permission_code"],
   });
   return rows.map((row) => row.permission_code);
+}
+
+/**
+ * WP-C24: la sesión sigue viva (no revocada) y su usuario sigue activo. Es la revalidación barata
+ * que acompaña a cada vez que vence el caché de permisos (60 s): lo que revoca una baja llega a una
+ * sesión cacheada (15 min) aunque Redis no haya podido borrarla.
+ */
+export async function isStaffSessionLive(
+  tx: TenantTx,
+  input: { readonly sessionId: string; readonly staffUserId: string },
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ live: boolean }[]>`
+    SELECT true AS live
+      FROM app.staff_sessions s
+      JOIN app.staff_users u ON u.id = s.staff_user_id
+     WHERE s.id = ${input.sessionId}::uuid
+       AND s.staff_user_id = ${input.staffUserId}::uuid
+       AND s.revoked_at IS NULL
+       AND u.is_active`;
+  return rows.length === 1;
 }
