@@ -13,7 +13,7 @@ import {
   waitForBlockedBackends,
   withHeapPlansForApiRole,
 } from "../../db/testLocks.js";
-import { buildServer } from "../../index.js";
+import { buildTestServer } from "../../trpc/testCsrf.js";
 import { withTenantTx } from "../../db/withTenantTx.js";
 import type { AuthServiceDeps } from "../auth/service.js";
 import { DECANT_WORK_ORDER_REFERENCE, releaseReservationsOf } from "../reservations/service.js";
@@ -280,7 +280,7 @@ describe(
         clock: createManualClock(new Date(EXECUTED_AT)),
         mfaEncryptionKey: MFA_ENCRYPTION_KEY,
       };
-      app = buildServer(authDeps, "0".repeat(32));
+      app = buildTestServer(authDeps, "0".repeat(32));
 
       cookie = await loginAs(STAFF_OWNER_EMAIL);
       await redis.flushall();

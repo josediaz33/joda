@@ -1,4 +1,5 @@
 import { formatQuantity } from "@joda/ui/format/quantity";
+import { CSRF_REJECTED_CODE, CSRF_RELOAD_MESSAGE } from "../../csrf";
 
 // Errores de `inventory.decant.*` en español claro (WP-E07). La API manda un `appCode`
 // estable en `error.data` (apps/api/src/trpc/trpc.ts, errorFormatter) y un mensaje ya en
@@ -71,6 +72,7 @@ export function decantReadErrorMessage(cause: unknown): string {
 /** El mensaje que ve el operador cuando una acción de fraccionamiento falla. */
 export function decantErrorMessage(cause: unknown, fallback: string): string {
   const code = appCodeOf(cause);
+  if (code === CSRF_REJECTED_CODE) return CSRF_RELOAD_MESSAGE;
   if (code === "CONFLICT_INSUFFICIENT_BULK_FOR_ACTUAL") {
     const details = dataOf(cause)?.details;
     const required = mlDetail(details, "required");

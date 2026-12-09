@@ -75,12 +75,13 @@ import {
   type TransitionPurchaseOrderInput,
   type PurchaseOrderDto,
 } from "@joda/contracts";
+import { createCsrfFetch } from "./csrf";
 
 type PurchaseOrderStatus = PurchaseOrderDto["status"];
 
-// La cookie __Host-joda_a es httpOnly: fetch la envía, JavaScript nunca la lee.
-const withCredentials: typeof fetch = (input, init) =>
-  fetch(input, { ...init, credentials: "include" });
+// La cookie __Host-joda_a es httpOnly: fetch la envía, JavaScript nunca la lee. Toda petición que
+// escribe lleva además la cabecera CSRF de doble envío (WP-C26, csrf.ts).
+const withCredentials = createCsrfFetch();
 
 // Una mutación irreversible manda `Idempotency-Key` (docs/api-conventions.md §5): la clave viaja en el
 // contexto de la operación y esa operación sale SOLA en su petición (`httpLink`, sin batch). La cabecera
@@ -270,11 +271,7 @@ export const api = {
     body.append("productId", input.productId);
     body.append("altText", input.altText);
     body.append("file", input.file);
-    const response = await fetch("/media/products", {
-      method: "POST",
-      body,
-      credentials: "include",
-    });
+    const response = await withCredentials("/media/products", { method: "POST", body });
     const result: unknown = await response.json();
     if (!response.ok) {
       const message =

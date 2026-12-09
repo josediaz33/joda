@@ -422,6 +422,15 @@ __Host-joda_a
 
 El prefijo `__Host-` impide que un subdominio comprometido sobrescriba la cookie.
 
+```
+__Host-joda_csrf
+  Secure · SameSite=Strict · Path=/ · sin Domain · legible por JavaScript (sin HttpOnly)
+```
+
+El token CSRF de doble envío (§5, WP-C26): 256 bits aleatorios que la API deja cuando la petición no trae uno válido, en toda respuesta de `/trpc` (lecturas incluidas: el admin lo recibe con `auth.session.current` al arrancar) y en el rechazo de una escritura fuera de tRPC. Las lecturas fuera de `/trpc` no lo emiten. Toda petición que no sea `GET`/`HEAD`/`OPTIONS` —las mutaciones de tRPC, incluidos login y segundo factor, y la subida de medios— repite el valor en la cabecera `X-CSRF-Token`; la API compara ambos en tiempo constante y, si faltan o difieren, responde 403 `FORBIDDEN_CSRF` antes de resolver la sesión. Las mutaciones de tRPC se validan en `createContext` (`apps/api/src/trpc/context.ts`) y el resto de las rutas en un gancho de Fastify (`modules/auth/csrf.ts`). Decisiones: `docs/decisiones/WP-C26.md`.
+
+**El diseño exige que el admin y la API compartan origen.** El admin lee el token con `document.cookie`, y una cookie `__Host-` es del host exacto que la emitió: si la API se publica en otro host (p. ej. `api.jodaparfums.com`), el admin no la ve y toda escritura falla con 403. En producción, `/trpc` y `/media/products` se reenvían desde el host del admin hacia la API, como ya hace el proxy de Vite en desarrollo (ADR pendiente de topología, `docs/wp/notas-bloque-F.md`; lo verifica WP-F02).
+
 ### 4.2 Tokens
 
 - **Acceso:** 15 min, en memoria del servidor de sesión. Nunca en `localStorage`.

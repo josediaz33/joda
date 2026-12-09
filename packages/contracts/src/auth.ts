@@ -74,3 +74,10 @@ export type MfaVerifyInput = z.infer<typeof mfaVerifyInput>;
 
 export const mfaActionOutput = z.object({ mfaStatus: staffMfaStatus }).strict();
 export type MfaActionOutput = z.infer<typeof mfaActionOutput>;
+
+// Token CSRF de doble envío (WP-C26, docs/security-spec.md §5). La API deja el
+// token en esta cookie, legible por el admin, y exige que toda petición que
+// escribe lo repita en esta cabecera. Viven acá porque los usan la API y el
+// admin, y un nombre distinto en un lado rompe todas las escrituras.
+export const CSRF_COOKIE_NAME = "__Host-joda_csrf";
+export const CSRF_HEADER_NAME = "x-csrf-token";

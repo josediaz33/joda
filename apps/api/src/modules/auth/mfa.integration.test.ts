@@ -8,7 +8,7 @@ import { encryptMfaSecret } from "../../adapters/mfaSecretCipher.js";
 import { computeValidTotpCodes } from "../../adapters/totp.js";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
-import { buildServer } from "../../index.js";
+import { buildTestServer } from "../../trpc/testCsrf.js";
 import { recordFailedMfaAttempt } from "./mfaBruteForceGuard.js";
 import type { AuthServiceDeps } from "./service.js";
 
@@ -165,7 +165,7 @@ describe("WP-C04 · segundo factor obligatorio para personal (auth.mfa.enroll/co
       clock,
       mfaEncryptionKey: MFA_ENCRYPTION_KEY,
     };
-    app = buildServer(authDeps, "0".repeat(32));
+    app = buildTestServer(authDeps, "0".repeat(32));
   });
 
   afterEach(async () => {

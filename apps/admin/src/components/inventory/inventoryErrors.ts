@@ -1,4 +1,5 @@
 import type { QuantityUom } from "@joda/ui/format/quantity";
+import { CSRF_REJECTED_CODE, CSRF_RELOAD_MESSAGE } from "../../csrf";
 import { appCodeOf } from "../decants/decantErrors";
 import { safeQuantity } from "./inventoryView";
 
@@ -64,6 +65,7 @@ export function inventoryErrorMessage(
   context: { action: "adjust" | "open"; uom: QuantityUom },
 ): string {
   const code = appCodeOf(cause);
+  if (code === CSRF_REJECTED_CODE) return CSRF_RELOAD_MESSAGE;
   if (code === "CONFLICT_INSUFFICIENT_STOCK") {
     if (context.action === "open") {
       return "No hay frascos para abrir: el lote no tiene saldo o los que quedan de esta variante están reservados. La pantalla se actualizó.";

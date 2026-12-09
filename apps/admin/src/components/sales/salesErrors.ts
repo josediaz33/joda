@@ -1,3 +1,4 @@
+import { CSRF_REJECTED_CODE, CSRF_RELOAD_MESSAGE } from "../../csrf";
 import { appCodeOf } from "../decants/decantErrors";
 import { isUncertainOutcome } from "../inventory/inventoryErrors";
 
@@ -26,6 +27,7 @@ export function isStaleSaleError(cause: unknown): boolean {
  */
 export function saleErrorMessage(cause: unknown, fallback: string, idempotent = false): string {
   const code = appCodeOf(cause);
+  if (code === CSRF_REJECTED_CODE) return CSRF_RELOAD_MESSAGE;
   if (code !== null && code in FIXED_MESSAGES) return FIXED_MESSAGES[code]!;
   const isBusinessCode =
     code !== null && (code.startsWith("CONFLICT_") || code.startsWith("VALIDATION_"));

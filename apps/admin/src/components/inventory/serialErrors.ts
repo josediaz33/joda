@@ -1,4 +1,5 @@
 import { lotStatusSchema, serialStatusSchema } from "@joda/contracts";
+import { CSRF_REJECTED_CODE, CSRF_RELOAD_MESSAGE } from "../../csrf";
 import { appCodeOf } from "../decants/decantErrors";
 import { isUncertainOutcome } from "./inventoryErrors";
 import { LOT_STATUS_LABEL, SERIAL_STATUS_LABEL } from "./inventoryView";
@@ -34,6 +35,8 @@ export function isStaleReturnedUnitError(cause: unknown): boolean {
 /** El mensaje que ve quien inspecciona cuando liberar una unidad devuelta falla. */
 export function releaseErrorMessage(cause: unknown): string {
   switch (appCodeOf(cause)) {
+    case CSRF_REJECTED_CODE:
+      return CSRF_RELOAD_MESSAGE;
     case "CONFLICT_SERIAL_UNIT_NOT_RETURNED":
       return `Este reloj ya no está devuelto${unitStatusText(cause)}: otra persona lo inspeccionó antes. No se registró nada y la lista se actualizó.`;
     case "CONFLICT_SERIAL_LOT_NOT_AVAILABLE":

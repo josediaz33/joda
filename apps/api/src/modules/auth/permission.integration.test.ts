@@ -6,7 +6,7 @@ import { Redis } from "ioredis";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
-import { buildServer } from "../../index.js";
+import { buildTestServer } from "../../trpc/testCsrf.js";
 import type { AuthServiceDeps } from "./service.js";
 
 // UUID v4 válidos de verdad — mismo criterio que auth.integration.test.ts
@@ -188,7 +188,7 @@ describe("WP-C05 · middleware de permisos (example.ping.requiresPermission, cat
       clock: createManualClock(new Date("2026-01-01T12:00:00.000Z")),
       mfaEncryptionKey: MFA_ENCRYPTION_KEY,
     };
-    app = buildServer(authDeps, "0".repeat(32));
+    app = buildTestServer(authDeps, "0".repeat(32));
   });
 
   afterEach(async () => {

@@ -22,6 +22,13 @@ export class TrpcCallError extends Error {
   }
 }
 
+// Token CSRF de doble envío (WP-C26, docs/security-spec.md §5): mismos nombres que
+// packages/contracts/src/auth.ts (CSRF_COOKIE_NAME, CSRF_HEADER_NAME). Este script no importa
+// el paquete compilado a propósito (sin dependencias); un nombre distinto rompe toda escritura
+// y el humo de punta a punta lo nota.
+const CSRF_COOKIE = "__Host-joda_csrf";
+const CSRF_HEADER = "x-csrf-token";
+
 /** @param {string} baseUrl */
 export function createTrpcClient(baseUrl) {
   /** @type {Map<string, string>} */
@@ -47,6 +54,20 @@ export function createTrpcClient(baseUrl) {
     }
   }
 
+  /** Cualquier lectura deja la cookie CSRF si falta; se pide una antes de la primera escritura. */
+  async function ensureCsrfCookie() {
+    if (cookies.has(CSRF_COOKIE)) return;
+    const response = await fetch(new URL("/trpc/auth.session.current", baseUrl), {
+      headers: cookies.size > 0 ? { cookie: cookieHeader() } : {},
+    });
+    storeCookies(response);
+    await response.text();
+  }
+
+  function cookieHeader() {
+    return [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
+  }
+
   /**
    * @param {"query" | "mutation"} kind
    * @param {string} path
@@ -54,11 +75,12 @@ export function createTrpcClient(baseUrl) {
    */
   async function call(kind, path, input) {
     const url = new URL(`/trpc/${path}`, baseUrl);
+    if (kind === "mutation") await ensureCsrfCookie();
     /** @type {Record<string, string>} */
     const headers = {};
-    if (cookies.size > 0) {
-      headers.cookie = [...cookies].map(([name, value]) => `${name}=${value}`).join("; ");
-    }
+    if (cookies.size > 0) headers.cookie = cookieHeader();
+    const csrfToken = cookies.get(CSRF_COOKIE);
+    if (kind === "mutation" && csrfToken) headers[CSRF_HEADER] = decodeURIComponent(csrfToken);
     /** @type {RequestInit} */
     const init = { method: kind === "query" ? "GET" : "POST", headers };
     if (kind === "query") {
@@ -100,7 +122,7 @@ export function createTrpcClient(baseUrl) {
     mutation: (/** @type {string} */ path, /** @type {unknown} */ input) =>
       call("mutation", path, input),
     /** Las cookies de la sesión actual, por si un test las necesita. */
-    cookieHeader: () => [...cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+    cookieHeader,
   };
 }
 
