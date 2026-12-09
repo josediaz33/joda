@@ -69,6 +69,7 @@
 | ☐      | [WP-B22](wp/WP-B22.md)            | Congelar columnas de decant_work_orders en su UPDATE     | B18c       |
 | ☐      | [WP-B23](wp/WP-B23.md)            | Interbloqueo de categories entre cargas y la API         | B19        |
 | ☐      | [WP-B24](wp/WP-B24.md)            | Índice único parcial de lot_restoration                  | C11b       |
+| ☐      | [WP-B25](wp/WP-B25.md)            | Lectura de customers por permiso en la base              | E08c       |
 
 ## Bloque C — API
 
@@ -267,8 +268,9 @@
 | ☐      | [WP-E07f](wp/WP-E07f.md)          | Mostrar en el admin que la ejecución cerró el frasco     | E07, C13e     |
 | ☑      | [WP-E08](wp/cerrados/WP-E08.md)   | Módulo ventas en el admin                                | C17–C21, E04  |
 | ☑      | [WP-E08b](wp/cerrados/WP-E08b.md) | Inspección de relojes devueltos en el admin              | C21d, E08     |
-| ☐      | [WP-E08c](wp/WP-E08c.md)          | Pedido: elegir cliente y unidad serializada              | E08           |
+| ☑      | [WP-E08c](wp/cerrados/WP-E08c.md) | Pedido: elegir cliente y unidad serializada              | E08           |
 | ☐      | [WP-E08d](wp/WP-E08d.md)          | Pedido: total estimado antes de crear                    | E08           |
+| ☐      | [WP-E08e](wp/WP-E08e.md)          | Alta de clientes en el admin                             | E08c          |
 | ☑      | [WP-E09](wp/cerrados/WP-E09.md)   | Módulo compras y sourcing en el admin                    | C14–C16, E04  |
 | ☐      | [WP-E09b](wp/WP-E09b.md)          | Admin: alta de proveedores y órdenes de compra manuales  | E09           |
 | ☐      | [WP-E09c](wp/WP-E09c.md)          | Sourcing: elegir la variante por nombre y borrar         | E09           |

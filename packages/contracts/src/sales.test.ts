@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   confirmSaleOrderInput,
+  listAvailableSerialUnitsInput,
+  listAvailableSerialUnitsOutput,
+  listSaleOrdersInput,
+  saleCustomerOptionSchema,
+  saleSerialUnitOptionSchema,
+  searchSaleCustomersInput,
+  searchSaleCustomersOutput,
   listSalesChannelsOutput,
   createSaleOrderInput,
   refundSaleOrderInput,
@@ -252,5 +259,88 @@ describe("WP-C17b · el canal de venta que lee el admin", () => {
 
   it("rechaza una política de stock desconocida", () => {
     expect(salesChannelSchema.safeParse({ ...channel, stockPolicy: "other" }).success).toBe(false);
+  });
+});
+
+// WP-E08c. Quien arma el pedido (el vendedor, con `sales.order:write` y sin
+// `inventory.stock:read`) elige el cliente y el reloj con lecturas propias. Su
+// esquema no es el administrativo de inventario: sin costo, sin lote (el lote
+// lleva el costo puesto) y sin la línea de venta.
+describe("docs/api-conventions.md §7 · lo que lee quien arma el pedido no trae costos ni lote (WP-E08c)", () => {
+  const FORBIDDEN = ["cogs", "cost", "landed", "supplier", "margin", "fxrate", "lot"];
+  const keysOf = (shape: Record<string, unknown>) =>
+    Object.keys(shape).map((key) => key.toLowerCase().replaceAll("_", ""));
+
+  it.each([
+    ["saleCustomerOptionSchema", saleCustomerOptionSchema.shape],
+    ["saleSerialUnitOptionSchema", saleSerialUnitOptionSchema.shape],
+    ["searchSaleCustomersOutput", searchSaleCustomersOutput.shape],
+    ["listAvailableSerialUnitsOutput", listAvailableSerialUnitsOutput.shape],
+  ])("%s no tiene ninguna clave prohibida", (_name, shape) => {
+    expect(keysOf(shape).filter((key) => FORBIDDEN.some((word) => key.includes(word)))).toEqual([]);
+  });
+
+  const unit = {
+    id: "44444444-4444-4444-a444-444444444481",
+    serialNumber: "F91W-0001",
+    warrantyUntil: "2027-12-31",
+  };
+
+  it("la unidad es un esquema estricto: el lote, el estado o un costo no entran", () => {
+    expect(saleSerialUnitOptionSchema.safeParse(unit).success).toBe(true);
+    expect(
+      saleSerialUnitOptionSchema.safeParse({
+        ...unit,
+        lotId: "11111111-1111-4111-a111-111111111181",
+      }).success,
+    ).toBe(false);
+    expect(saleSerialUnitOptionSchema.safeParse({ ...unit, status: "available" }).success).toBe(
+      false,
+    );
+    expect(saleSerialUnitOptionSchema.safeParse({ ...unit, unitCostPyg: "1" }).success).toBe(false);
+  });
+
+  it("el cliente es un esquema estricto: el correo y el teléfono no salen", () => {
+    const customer = {
+      id: "55555555-5555-4555-a555-555555555581",
+      fullName: "Ana Benítez",
+      docType: "CI",
+      docNumber: "1234567",
+    };
+    expect(saleCustomerOptionSchema.safeParse(customer).success).toBe(true);
+    expect(saleCustomerOptionSchema.safeParse({ ...customer, email: "a@b.py" }).success).toBe(
+      false,
+    );
+    expect(saleCustomerOptionSchema.safeParse({ ...customer, phone: "0985" }).success).toBe(false);
+  });
+});
+
+describe("docs/api-conventions.md §3 · entradas de las lecturas de quien arma el pedido (WP-E08c)", () => {
+  it("la búsqueda de clientes pide de 2 a 100 caracteres (sin contar espacios) y hasta 20 resultados", () => {
+    expect(searchSaleCustomersInput.safeParse({ query: "an" }).success).toBe(true);
+    expect(searchSaleCustomersInput.safeParse({ query: " a " }).success).toBe(false);
+    expect(searchSaleCustomersInput.safeParse({ query: "a".repeat(101) }).success).toBe(false);
+    expect(searchSaleCustomersInput.safeParse({ query: "ana", limit: 21 }).success).toBe(false);
+    expect(searchSaleCustomersInput.safeParse({ query: "ana", tenantId: "x" }).success).toBe(false);
+  });
+
+  it("las unidades disponibles se piden por variante, y solo por variante", () => {
+    const variantId = "77777777-7777-4777-a777-777777777781";
+    expect(listAvailableSerialUnitsInput.safeParse({ variantId }).success).toBe(true);
+    expect(listAvailableSerialUnitsInput.safeParse({}).success).toBe(false);
+    expect(listAvailableSerialUnitsInput.safeParse({ variantId: "no-uuid" }).success).toBe(false);
+    expect(listAvailableSerialUnitsInput.safeParse({ variantId, status: "returned" }).success).toBe(
+      false,
+    );
+  });
+
+  it("la lista de pedidos acepta de 1 a 200 ids, todos uuid", () => {
+    const id = "33333333-3333-4333-a333-333333333381";
+    expect(listSaleOrdersInput.safeParse({ ids: [id] }).success).toBe(true);
+    expect(listSaleOrdersInput.safeParse({ ids: [] }).success).toBe(false);
+    expect(listSaleOrdersInput.safeParse({ ids: ["x"] }).success).toBe(false);
+    expect(
+      listSaleOrdersInput.safeParse({ ids: Array.from({ length: 201 }, () => id) }).success,
+    ).toBe(false);
   });
 });

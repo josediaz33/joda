@@ -24,6 +24,8 @@ import {
   listSerializedUnitsOutput,
   listSalesChannelsOutput,
   listSaleOrdersOutput,
+  listAvailableSerialUnitsOutput,
+  searchSaleCustomersOutput,
   saleOrderSchema,
   removeSaleOrderOutput,
   listCustomerDepositsOutput,
@@ -32,6 +34,8 @@ import {
   planDecantOutput,
   type CreateSaleOrderInput,
   type ListSaleOrdersInput,
+  type ListAvailableSerialUnitsInput,
+  type SearchSaleCustomersInput,
   type TransitionSaleOrderInput,
   type ConfirmSaleOrderInput,
   type RefundSaleOrderInput,
@@ -182,6 +186,11 @@ export const api = {
     listSaleOrdersOutput.parse(await trpc.query("sales.order.list", input)),
   saleOrderById: async (id: string) =>
     saleOrderSchema.parse(await trpc.query("sales.order.byId", { id })),
+  // WP-E08c: lo que elige quien arma el pedido, con `sales.order:write`. Sin lote ni costo.
+  searchSaleCustomers: async (input: SearchSaleCustomersInput) =>
+    searchSaleCustomersOutput.parse(await trpc.query("sales.customer.search", input)),
+  listAvailableSerialUnits: async (input: ListAvailableSerialUnitsInput) =>
+    listAvailableSerialUnitsOutput.parse(await trpc.query("sales.serial.available", input)),
   createSaleOrder: async (input: CreateSaleOrderInput) =>
     saleOrderSchema.parse(await trpc.mutation("sales.order.create", input)),
   removeSaleOrder: async (id: string) =>

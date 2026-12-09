@@ -21,6 +21,7 @@ export function toSaleOrder(
     id: row.id,
     channelId: row.channel_id,
     customerId: row.customer_id,
+    customerName: row.customers?.full_name ?? null,
     code: row.code,
     status: row.status,
     subtotalPyg: row.subtotal_pyg.toString(),

@@ -1,7 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiAs, statusOfQuery } from "../helpers/api";
 import { loginAs } from "../helpers/login";
-import { drainSmokeSales, SMOKE_NOTE } from "../helpers/sales";
+import { SAMPLE_CUSTOMER } from "../../scripts/dev/lib/sampleData.mjs";
+import {
+  depositIdByNotes,
+  drainSmokeSales,
+  ensureDepositSmokeOrder,
+  SMOKE_NOTE,
+} from "../helpers/sales";
 
 // Módulo ventas del admin (RF-VTA-01…09, WP-E08), contra los datos de muestra
 // (scripts/dev/lib/sampleData.mjs: Aventus sellado con stock).
@@ -9,10 +15,15 @@ import { drainSmokeSales, SMOKE_NOTE } from "../helpers/sales";
 // RE-EJECUTABLE POR DISEÑO: el pedido recorre borrador → esperando el pago → cobrada → anulada. Cobrar
 // descuenta una unidad sellada de Aventus y anular la devuelve por reversión (`return_in`, mismo lote y
 // costo): el saldo neto de cada corrida es cero y los movimientos no se borran (el ledger es append-only).
-// Las señas no entran al humo: el entorno de muestra no tiene clientes y la API todavía no los crea
-// (las cubren las pruebas de componente del admin y las de integración de la API).
+// WP-E08c: el vendedor arma un pedido eligiendo el cliente de muestra con el buscador y el reloj de la
+// lista de unidades vendibles (sin lote ni costo), y el dueño registra, aplica y devuelve una seña sobre
+// el pedido de las señas (`ensureDepositSmokeOrder`: uno solo, reutilizado, porque un pedido con una
+// seña aplicada ya no se cancela ni se anula).
 
 const PRODUCT_NAME = "Aventus — Creed";
+const WATCH_NAME = "Casio F-91W";
+const WATCH_SKU = "CASIO-F91W";
+const CUSTOMER_LABEL = `${SAMPLE_CUSTOMER.fullName} · ${SAMPLE_CUSTOMER.docType} ${SAMPLE_CUSTOMER.docNumber}`;
 const VARIANT_SKU = "AVENTUS-100";
 
 function statusLine(page: Page) {
@@ -120,5 +131,118 @@ test.describe("cada rol ve de ventas lo que su permiso deja (docs/security-spec.
     await expect(page.getByRole("heading", { name: "Ventas", level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "Nuevo pedido" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Cobradas sin entrega" })).toBeVisible();
+  });
+});
+
+test.describe("el vendedor arma un pedido con cliente y reloj sin pegar identificadores (RF-VTA-01, RN-VTA-04, WP-E08c)", () => {
+  test.afterEach(async () => {
+    await drainSmokeSales();
+  });
+
+  test("busca el cliente por documento y elige la unidad de la lista, sin ver lote ni costo", async ({
+    page,
+  }) => {
+    await loginAs(page, "vendedor");
+    await page
+      .getByRole("navigation", { name: "Principal" })
+      .getByRole("link", { name: "Ventas" })
+      .click();
+    await page.getByRole("link", { name: "Nuevo pedido" }).click();
+    await expect(page.getByRole("heading", { name: "Nuevo pedido", level: 1 })).toBeVisible();
+
+    await page.getByLabel("Buscar cliente (opcional)").fill(SAMPLE_CUSTOMER.docNumber);
+    await page.getByRole("button", { name: `Elegir a ${CUSTOMER_LABEL}` }).click();
+    await expect(page.getByText(CUSTOMER_LABEL)).toBeVisible();
+
+    await page.getByLabel("Producto de la línea 1").selectOption({ label: WATCH_NAME });
+    const variant = page.getByLabel("Variante de la línea 1");
+    const variantId =
+      (await variant
+        .locator("option", { hasText: new RegExp(`^${WATCH_SKU}`) })
+        .getAttribute("value")) ?? "";
+    await variant.selectOption(variantId);
+    // La lista de unidades vendibles: la primera que haya (otro humo puede haber vendido alguna).
+    const serial = page.getByLabel("Unidad serializada de la línea 1");
+    await expect(serial.locator("option")).not.toHaveCount(1);
+    const unitId = (await serial.locator("option").nth(1).getAttribute("value")) ?? "";
+    await serial.selectOption(unitId);
+    await page.getByLabel("Notas (opcional)").fill(SMOKE_NOTE);
+    const created = mutation(page, "sales.order.create");
+    await page.getByRole("button", { name: "Crear pedido" }).click();
+    expect((await created).ok()).toBe(true);
+
+    const heading = page.getByRole("heading", { name: /^Pedido / });
+    await expect(heading).toBeVisible();
+    const code = ((await heading.textContent()) ?? "").replace(/^Pedido /, "").trim();
+    await expect(page.getByText(`Cliente: ${SAMPLE_CUSTOMER.fullName}`)).toBeVisible();
+    await expect(page.getByRole("table", { name: "Líneas del pedido" })).toContainText(WATCH_SKU);
+
+    // La lista de pedidos muestra el nombre del cliente en la fila de ESTE pedido.
+    await page.getByRole("link", { name: "Ventas" }).first().click();
+    const row = page
+      .getByRole("table", { name: "Pedidos de venta" })
+      .getByRole("row")
+      .filter({ has: page.getByRole("link", { name: code, exact: true }) });
+    await expect(row).toContainText(SAMPLE_CUSTOMER.fullName);
+
+    // Por la API: el vendedor lee las unidades sin lote ni costo; el depósito no ve el procedimiento.
+    const vendedor = await apiAs("vendedor");
+    const units: { items: Record<string, unknown>[] } = await vendedor.query(
+      "sales.serial.available",
+      { variantId },
+    );
+    for (const unit of units.items) {
+      expect(Object.keys(unit).sort()).toEqual(["id", "serialNumber", "warrantyUntil"]);
+    }
+    const deposito = await apiAs("deposito");
+    expect(await statusOfQuery(deposito, "sales.serial.available", { variantId })).toBe(404);
+    expect(
+      await statusOfQuery(deposito, "sales.customer.search", { query: SAMPLE_CUSTOMER.docNumber }),
+    ).toBe(404);
+  });
+});
+
+test.describe("el dueño registra, aplica y devuelve una seña del cliente de muestra (RF-VTA-07, RF-VTA-08, RN-SEN, WP-E08c)", () => {
+  test("registra Gs. 5.000, aplica Gs. 1.000 al pedido y devuelve los Gs. 4.000 restantes", async ({
+    page,
+  }) => {
+    const { orderId, customerId } = await ensureDepositSmokeOrder();
+    // Única por corrida: así se encuentra la seña de ESTA corrida entre las de las anteriores.
+    const depositNotes = `Humo e2e: seña ${Date.now()}`;
+
+    await loginAs(page, "owner");
+    await page.goto(`/ventas/${orderId}`);
+    await expect(page.getByText(`Cliente: ${SAMPLE_CUSTOMER.fullName}`)).toBeVisible();
+    await expect(statusLine(page)).toContainText("Esperando el pago");
+
+    await page.getByRole("button", { name: "Registrar seña" }).click();
+    const createDialog = page.getByRole("dialog", { name: "Registrar una seña" });
+    await createDialog.getByLabel("Importe (Gs.)").fill("5000");
+    await createDialog.getByLabel("Notas (opcional)").fill(depositNotes);
+    const registered = mutation(page, "sales.deposit.create");
+    await createDialog.getByRole("button", { name: "Registrar seña" }).click();
+    expect((await registered).ok()).toBe(true);
+
+    const ref = `#${(await depositIdByNotes(customerId, depositNotes)).slice(0, 8)}`;
+    const item = page.getByRole("listitem").filter({ hasText: `Seña ${ref}` });
+    await expect(item).toContainText("disponible Gs. 5.000");
+
+    await page.getByRole("button", { name: `Aplicar la seña ${ref} al pedido` }).click();
+    const applyDialog = page.getByRole("dialog", { name: "Aplicar la seña al pedido" });
+    await applyDialog.getByLabel("Importe (Gs.)").fill("1000");
+    const applied = mutation(page, "sales.deposit.applyToOrder");
+    await applyDialog.getByRole("button", { name: "Aplicar seña" }).click();
+    expect((await applied).ok()).toBe(true);
+    await expect(item).toContainText("Aplicado Gs. 1.000");
+
+    await page.getByRole("button", { name: `Devolver parte de la seña ${ref}` }).click();
+    const refundDialog = page.getByRole("dialog", { name: "Devolver parte de la seña" });
+    await refundDialog.getByLabel("Importe (Gs.)").fill("4000");
+    await refundDialog.getByLabel("Motivo").fill("Humo e2e: devolución del resto de la seña");
+    const refunded = mutation(page, "sales.deposit.refund");
+    await refundDialog.getByRole("button", { name: "Devolver" }).click();
+    expect((await refunded).ok()).toBe(true);
+    await expect(item).toContainText("devuelto Gs. 4.000");
+    await expect(item).toContainText("disponible Gs. 0");
   });
 });

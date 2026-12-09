@@ -137,6 +137,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "market.supplier.list",
       "market.supplier.update",
       "sales.channel.list",
+      "sales.customer.search",
       "sales.deposit.applyToOrder",
       "sales.deposit.byId",
       "sales.deposit.create",
@@ -150,6 +151,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "sales.order.refund",
       "sales.order.remove",
       "sales.order.transition",
+      "sales.serial.available",
     ]);
   });
 
@@ -273,6 +275,12 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
     expect(procedures["sales.order.refund"]?._def.meta?.permission).toBe("sales.order:refund");
     expect(procedures["sales.order.list"]?._def.meta?.permission).toBe("sales.order:read");
     expect(procedures["sales.order.byId"]?._def.meta?.permission).toBe("sales.order:read");
+  });
+
+  it("WP-E08c · sales.customer.search y sales.serial.available exigen sales.order:write: son de quien arma el pedido, no inventory.stock:read", () => {
+    const procedures = flattenProcedures(createAppRouter(null));
+    expect(procedures["sales.customer.search"]?._def.meta?.permission).toBe("sales.order:write");
+    expect(procedures["sales.serial.available"]?._def.meta?.permission).toBe("sales.order:write");
   });
 
   it("RF-MKT-03 · aprobar requiere el permiso de aprobación, separado del permiso de escritura", () => {

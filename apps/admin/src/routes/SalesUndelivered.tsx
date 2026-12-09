@@ -1,13 +1,19 @@
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { MAX_PAGE_SIZE } from "@joda/contracts";
 import type { AdminUndeliveredDecantSale } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../api";
 import { ReplanDialog } from "../components/sales/ReplanDialog";
 import { saleReadErrorMessage } from "../components/sales/salesErrors";
-import { dateOrDash, missingRefundPermissions, pygOrDash } from "../components/sales/salesView";
+import {
+  customerText,
+  dateOrDash,
+  missingRefundPermissions,
+  pygOrDash,
+} from "../components/sales/salesView";
 import { useSession } from "../session";
 
 function qtyText(line: AdminUndeliveredDecantSale): string {
@@ -18,11 +24,12 @@ function qtyText(line: AdminUndeliveredDecantSale): string {
   }
 }
 
-// RN-EST-03, RN-FRA-03, WP-C13i y WP-E08. Las ventas COBRADAS cuya línea de decant quedó sin orden activa
+// RN-EST-03, RN-FRA-03, WP-C13i, WP-E08 y WP-E08c. Las ventas COBRADAS cuya línea de decant quedó sin orden activa
 // (se canceló y no se replanificó): lo que hay que atender. Cada una se replanifica
 // (`inventory.decant:plan`) o se reembolsa (`sales.order:refund` más tres permisos de lectura). La API no
-// trae cliente, fecha de cobro ni importes: se unen desde el pedido SOLO si quien mira tiene
-// `sales.order:read` (el depósito no lo tiene y ve la fila igual). Nada de costos.
+// trae cliente, fecha de cobro ni importes: se unen desde los pedidos SOLO si quien mira tiene
+// `sales.order:read` (el depósito no lo tiene y ve la fila igual), en UNA consulta por ids
+// (`sales.order.list`, WP-E08c), no una por venta. Nada de costos.
 export default function SalesUndelivered() {
   const queryClient = useQueryClient();
   const session = useSession();
@@ -39,17 +46,18 @@ export default function SalesUndelivered() {
     retry: false,
   });
   const lines = undelivered.data?.lines ?? [];
-  const saleIds = canReadOrders ? [...new Set(lines.map((line) => line.saleOrderId))] : [];
-  const orders = useQueries({
-    queries: saleIds.map((saleId) => ({
-      queryKey: ["sale-order", saleId],
-      queryFn: () => api.saleOrderById(saleId),
-      retry: false,
-    })),
+  // Una página de la API admite hasta MAX_PAGE_SIZE ids: más ventas sin entrega que eso no se
+  // esperan (es una cola de excepciones); las que sobren se ven sin cliente ni importes.
+  const distinctSaleIds = canReadOrders ? [...new Set(lines.map((line) => line.saleOrderId))] : [];
+  const saleIds = distinctSaleIds.slice(0, MAX_PAGE_SIZE);
+  const overCap = distinctSaleIds.length > MAX_PAGE_SIZE;
+  const orders = useQuery({
+    queryKey: ["sale-orders", "by-ids", saleIds],
+    queryFn: () => api.listSaleOrders({ ids: saleIds, limit: saleIds.length }),
+    enabled: saleIds.length > 0,
+    retry: false,
   });
-  const orderById = new Map(
-    orders.flatMap((query) => (query.data ? [[query.data.id, query.data] as const] : [])),
-  );
+  const orderById = new Map((orders.data?.items ?? []).map((order) => [order.id, order] as const));
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
@@ -95,6 +103,12 @@ export default function SalesUndelivered() {
         )}
         {undelivered.data && lines.length === 0 && (
           <p className="text-text-secondary">No hay ventas cobradas sin entrega.</p>
+        )}
+        {overCap && (
+          <p className="mb-3 text-text-secondary">
+            Hay más de {MAX_PAGE_SIZE} ventas sin entrega: de las que pasan ese tope se muestran el
+            código y el decant, sin cliente, fecha de cobro ni total.
+          </p>
         )}
         {lines.length > 0 && (
           <div className="overflow-x-auto">
@@ -154,9 +168,7 @@ export default function SalesUndelivered() {
                       <td className="py-2 pr-4 text-right tabular-nums">{line.cancelledOrders}</td>
                       {canReadOrders && (
                         <>
-                          <td className="py-2 pr-4">
-                            {order ? (order.customerId ? "Con cliente" : "Mostrador") : "—"}
-                          </td>
+                          <td className="py-2 pr-4">{order ? customerText(order) : "—"}</td>
                           <td className="py-2 pr-4">
                             {order ? dateOrDash(order.confirmedAt) : "—"}
                           </td>

@@ -23,6 +23,7 @@ import {
 } from "./jobs/scheduler.js";
 import type { AuthServiceDeps } from "./modules/auth/service.js";
 import { registerMediaHttpRoutes } from "./modules/media/httpRoutes.js";
+import { apiLoggerOptions, notFoundWithoutQuery } from "./requestLog.js";
 import { buildMediaServer } from "./mediaServer.js";
 import { rejectNonTrpcWriteWithoutCsrf } from "./modules/auth/csrf.js";
 import { buildCreateContext } from "./trpc/context.js";
@@ -43,14 +44,19 @@ export interface MediaServerConfig {
  * hace falta acá, al registrar `@fastify/cookie`. `mediaConfig` sigue el
  * mismo criterio (WP-C09): sin almacenamiento configurado, el proceso
  * arranca igual — solo la ruta de subida de medios devuelve un 500 claro
- * si alguien la usa (modules/media/httpRoutes.ts, `requireStorage`).
+ * si alguien la usa (modules/media/httpRoutes.ts, `requireStorage`). `logStream` es solo
+ * para las pruebas del log (requestLog.test.ts): sin él, el log va a la salida estándar.
  */
 export function buildServer(
   authDeps: AuthServiceDeps | null = null,
   sessionCookieSecret: string | null = null,
   mediaConfig: MediaServerConfig = { storage: null, mediaPublicBaseUrl: null },
+  logStream?: NodeJS.WritableStream,
 ) {
-  const app = Fastify({ logger: true });
+  // El log de cada petición registra la ruta sin el query string (security-spec §9, WP-E08c).
+  const app = Fastify({ logger: apiLoggerOptions(logStream) });
+  // El 404 de una ruta inexistente tampoco registra el query string (el de Fastify sí lo hace).
+  app.setNotFoundHandler(notFoundWithoutQuery);
 
   app.register(fastifyCookie, sessionCookieSecret ? { secret: sessionCookieSecret } : {});
   // WP-C26: toda escritura fuera de /trpc exige el token CSRF (modules/auth/csrf.ts).
