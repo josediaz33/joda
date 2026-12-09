@@ -9,3 +9,7 @@ Módulo contabilidad y caja en el admin
 ## Criterio de aceptación
 
 Arqueo diario
+
+## Avance
+
+**Parte de caja hecha en WP-C22 (PR #156):** pantalla «Caja» (`/caja`) con el arqueo diario. **Queda:** la parte de contabilidad (plan de cuentas, asientos, balances), que depende de WP-C22c y WP-H01.

@@ -61,6 +61,12 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
     const procedures = flattenProcedures(createAppRouter(null));
 
     expect(Object.keys(procedures).sort()).toEqual([
+      "accounting.cashbox.byId",
+      "accounting.cashbox.close",
+      "accounting.cashbox.current",
+      "accounting.cashbox.list",
+      "accounting.cashbox.open",
+      "accounting.cashbox.recordMovement",
       "auth.mfa.confirmEnroll",
       "auth.mfa.enroll",
       "auth.mfa.verify",

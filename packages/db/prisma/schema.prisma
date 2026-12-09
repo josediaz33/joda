@@ -1231,6 +1231,9 @@ model staff_users {
   updated_at                                                               DateTime                        @default(now()) @db.Timestamptz(6)
   mfa_secret_encrypted                                                     String?
   accounting_periods                                                       accounting_periods[]
+  cash_movements                                                           cash_movements[]
+  cash_sessions_cash_sessions_closed_by_tenant_idTostaff_users             cash_sessions[]                 @relation("cash_sessions_closed_by_tenant_idTostaff_users")
+  cash_sessions_cash_sessions_opened_by_tenant_idTostaff_users             cash_sessions[]                 @relation("cash_sessions_opened_by_tenant_idTostaff_users")
   customer_deposit_applications                                            customer_deposit_applications[]
   customer_deposits                                                        customer_deposits[]
   decant_work_orders_decant_work_orders_created_by_tenant_idTostaff_users  decant_work_orders[]            @relation("decant_work_orders_created_by_tenant_idTostaff_users")
@@ -1349,6 +1352,8 @@ model tenants {
   accounting_periods            accounting_periods[]
   bom_components                bom_components[]
   brands                        brands[]
+  cash_movements                cash_movements[]
+  cash_sessions                 cash_sessions[]
   categories                    categories[]
   channel_listings              channel_listings[]
   chart_of_accounts             chart_of_accounts[]
@@ -1505,6 +1510,59 @@ model sale_cogs_entries {
 
   @@index([sale_order_line_id], map: "sale_cogs_entries_line")
   @@index([tenant_id, sale_order_id], map: "sale_cogs_entries_order")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model cash_movements {
+  id             String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id      String        @db.Uuid
+  session_id     String        @db.Uuid
+  direction      String
+  currency       String        @db.Char(3)
+  amount_minor   BigInt
+  fx_rate_to_pyg Decimal       @db.Decimal(18, 8)
+  amount_pyg     BigInt
+  concept        String
+  created_at     DateTime      @default(now()) @db.Timestamptz(6)
+  created_by     String        @default(dbgenerated("current_user_id()")) @db.Uuid
+  staff_users    staff_users   @relation(fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "cash_movements_created_by_fkey")
+  cash_sessions  cash_sessions @relation(fields: [session_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "cash_movements_session_id_fkey")
+  tenants        tenants       @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@index([session_id, created_at, id], map: "cash_movements_session")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model cash_sessions {
+  id                                                         String           @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                  String           @db.Uuid
+  status                                                     String           @default("open")
+  opening_pyg                                                BigInt
+  opening_usd_minor                                          BigInt
+  opened_at                                                  DateTime         @default(now()) @db.Timestamptz(6)
+  opened_by                                                  String           @default(dbgenerated("current_user_id()")) @db.Uuid
+  closed_at                                                  DateTime?        @db.Timestamptz(6)
+  closed_by                                                  String?          @db.Uuid
+  expected_pyg                                               BigInt?
+  expected_usd_minor                                         BigInt?
+  counted_pyg                                                BigInt?
+  counted_usd_minor                                          BigInt?
+  difference_pyg                                             BigInt?          @default(dbgenerated("((counted_pyg)::bigint - (expected_pyg)::bigint)"))
+  difference_usd_minor                                       BigInt?          @default(dbgenerated("((counted_usd_minor)::bigint - (expected_usd_minor)::bigint)"))
+  closing_note                                               String?
+  cash_movements                                             cash_movements[]
+  staff_users_cash_sessions_closed_by_tenant_idTostaff_users staff_users?     @relation("cash_sessions_closed_by_tenant_idTostaff_users", fields: [closed_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "cash_sessions_closed_by_fkey")
+  staff_users_cash_sessions_opened_by_tenant_idTostaff_users staff_users      @relation("cash_sessions_opened_by_tenant_idTostaff_users", fields: [opened_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "cash_sessions_opened_by_fkey")
+  tenants                                                    tenants          @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@unique([id, tenant_id], map: "cash_sessions_id_tenant_key")
+  @@index([tenant_id, opened_at(sort: Desc), id(sort: Desc)], map: "cash_sessions_recent")
   @@schema("app")
 }
 

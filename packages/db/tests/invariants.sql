@@ -7898,6 +7898,326 @@ SELECT pg_temp.expect_true(277,
   AND NOT EXISTS (SELECT 1 FROM sobran) AND NOT EXISTS (SELECT 1 FROM faltan));
 SET search_path = app, public;
 
+
+-- ─────────────────────────────────────────────────────────────────────
+-- 278 a 291 ─ La caja y el arqueo (WP-C22, `0054_cash_sessions.sql`, RN-CAJ-01…05).
+-- Cada bloque crea lo que necesita y termina en una excepción, así no deja una sesión abierta
+-- (a lo sumo una por tenant) para el bloque siguiente. Las sesiones de las pruebas como dueño de
+-- la tabla las abre el owner del smoke (`22222222-…`); sin contexto de tenant no hay RLS.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- Abre una sesión como dueño de la tabla, con su fondo inicial, y devuelve su id.
+CREATE OR REPLACE FUNCTION pg_temp.c22_session(p_opening_pyg bigint, p_opening_usd bigint)
+RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor, opened_by)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_opening_pyg, p_opening_usd,
+          '22222222-2222-2222-2222-222222222222')
+  RETURNING id INTO v_id;
+  RETURN v_id;
+END $$;
+
+-- Un movimiento como dueño de la tabla. En USD, el snapshot en guaraníes a 7.300 por dólar.
+CREATE OR REPLACE FUNCTION pg_temp.c22_movement(
+  p_session uuid, p_direction text, p_currency text, p_amount bigint
+) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                  fx_rate_to_pyg, amount_pyg, concept, created_by)
+  VALUES ('11111111-1111-1111-1111-111111111111', p_session, p_direction, p_currency, p_amount,
+          CASE p_currency WHEN 'PYG' THEN 1 ELSE 7300 END,
+          CASE p_currency WHEN 'PYG' THEN p_amount ELSE app.round_pyg(p_amount::numeric * 7300 / 100) END,
+          'Invariante C22', '22222222-2222-2222-2222-222222222222');
+END $$;
+
+-- Cierra una sesión como dueño de la tabla con el esperado y el contado que se le pasen.
+CREATE OR REPLACE FUNCTION pg_temp.c22_close(
+  p_session uuid, p_expected_pyg bigint, p_expected_usd bigint,
+  p_counted_pyg bigint, p_counted_usd bigint, p_note text DEFAULT NULL
+) RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  UPDATE app.cash_sessions
+     SET status = 'closed', closed_at = now(), closed_by = '22222222-2222-2222-2222-222222222222',
+         expected_pyg = p_expected_pyg, expected_usd_minor = p_expected_usd,
+         counted_pyg = p_counted_pyg, counted_usd_minor = p_counted_usd, closing_note = p_note
+   WHERE id = p_session;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'FALLO la sesión % no está para cerrar', p_session;
+  END IF;
+END $$;
+
+-- 278 ─ Una sesión cerrada no admite movimientos. Control positivo: la misma entrada entra mientras
+-- está abierta.
+SELECT pg_temp.expect_fail_like(278, 'Movimiento de caja en una sesión cerrada',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(100000, 0);
+    BEGIN
+      PERFORM pg_temp.c22_movement(v_session, 'in', 'PYG', 5000);
+      PERFORM pg_temp.c22_close(v_session, 105000, 0, 105000, 0);
+      PERFORM pg_temp.c22_movement(v_session, 'in', 'PYG', 5000);
+    END $x$
+  $$,
+  '%está cerrada: no admite movimientos%');
+
+-- 279 ─ Una salida no deja negativo el efectivo DE SU MONEDA: los guaraníes no cubren una salida en
+-- dólares. Control positivo: la salida por exactamente el saldo en guaraníes (fondo + entrada) entra.
+SELECT pg_temp.expect_fail_like(279, 'Salida de caja mayor que el efectivo de su moneda',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(100000, 0);
+    BEGIN
+      PERFORM pg_temp.c22_movement(v_session, 'in', 'PYG', 50000);
+      PERFORM pg_temp.c22_movement(v_session, 'out', 'PYG', 150000);
+      PERFORM pg_temp.c22_movement(v_session, 'out', 'USD', 1);
+    END $x$
+  $$,
+  '%La salida de 1 USD deja negativo el efectivo%');
+
+-- 280 ─ El snapshot en guaraníes de un movimiento en dólares es el de RN-DIN-04: USD 190,00 a 7.300
+-- son 1.387.000 Gs., no 1.387.001. Control positivo: con 1.387.000 entra.
+SELECT pg_temp.expect_fail_like(280, 'Movimiento en dólares con un snapshot en guaraníes distinto del de la regla',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(0, 0);
+    BEGIN
+      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                      fx_rate_to_pyg, amount_pyg, concept, created_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'USD', 19000, 7300,
+              1387000, 'Control positivo', '22222222-2222-2222-2222-222222222222');
+      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                      fx_rate_to_pyg, amount_pyg, concept, created_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'USD', 19000, 7300,
+              1387001, 'Snapshot falso', '22222222-2222-2222-2222-222222222222');
+    END $x$
+  $$,
+  '%cash_movement_pyg_snapshot%');
+
+-- 281 ─ Un movimiento en guaraníes no lleva tipo de cambio: fx = 1 y `amount_pyg = amount_minor`.
+SELECT pg_temp.expect_fail_like(281, 'Movimiento en guaraníes con tipo de cambio distinto de 1',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(0, 0);
+    BEGIN
+      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                      fx_rate_to_pyg, amount_pyg, concept, created_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 10000, 2,
+              20000, 'Guaraníes con cambio', '22222222-2222-2222-2222-222222222222');
+    END $x$
+  $$,
+  '%cash_movement_pyg_snapshot%');
+
+-- 282 ─ Una sola caja por tenant: dos sesiones abiertas a la vez se rechazan. Control positivo: con
+-- la primera cerrada, la segunda abre.
+SELECT pg_temp.expect_fail_like(282, 'Dos sesiones de caja abiertas en el mismo tenant',
+  $$DO $x$
+    DECLARE
+      v_first uuid := pg_temp.c22_session(0, 0);
+      v_second uuid;
+    BEGIN
+      PERFORM pg_temp.c22_close(v_first, 0, 0, 0, 0);
+      v_second := pg_temp.c22_session(0, 0);
+      PERFORM pg_temp.c22_session(0, 0);
+    END $x$
+  $$,
+  '%cash_sessions_one_open%');
+
+-- 283 ─ Una sesión cerrada no se modifica: el arqueo no se reescribe después de cerrar.
+SELECT pg_temp.expect_fail_like(283, 'Reescribir el arqueo de una sesión de caja cerrada',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(100000, 0);
+    BEGIN
+      PERFORM pg_temp.c22_close(v_session, 100000, 0, 90000, 0, 'Faltan 10.000');
+      UPDATE app.cash_sessions SET counted_pyg = 100000, closing_note = NULL WHERE id = v_session;
+    END $x$
+  $$,
+  '%ya está cerrada y no se modifica%');
+
+-- 284 ─ Al cerrar, el esperado es el fondo más los movimientos de la sesión, por moneda. Un esperado
+-- que esconde una salida se rechaza. Control positivo: el correcto (en otra sesión) cierra.
+SELECT pg_temp.expect_fail_like(284, 'Cerrar la caja con un esperado que no es el de sus movimientos',
+  $$DO $x$
+    DECLARE
+      v_ok uuid := pg_temp.c22_session(100000, 5000);
+      v_bad uuid;
+    BEGIN
+      PERFORM pg_temp.c22_movement(v_ok, 'out', 'PYG', 30000);
+      PERFORM pg_temp.c22_movement(v_ok, 'in', 'USD', 2500);
+      PERFORM pg_temp.c22_close(v_ok, 70000, 7500, 70000, 7500);
+      v_bad := pg_temp.c22_session(100000, 0);
+      PERFORM pg_temp.c22_movement(v_bad, 'out', 'PYG', 30000);
+      PERFORM pg_temp.c22_close(v_bad, 100000, 0, 100000, 0);
+    END $x$
+  $$,
+  '%no coincide con sus movimientos%');
+
+-- 285 ─ Una sesión nace abierta: insertarla ya cerrada salteaba la comparación del esperado.
+SELECT pg_temp.expect_fail_like(285, 'Insertar una sesión de caja ya cerrada',
+  $$INSERT INTO app.cash_sessions (tenant_id, status, opening_pyg, opening_usd_minor, opened_by,
+                                  closed_at, closed_by, expected_pyg, expected_usd_minor,
+                                  counted_pyg, counted_usd_minor)
+    VALUES ('11111111-1111-1111-1111-111111111111', 'closed', 0, 0,
+            '22222222-2222-2222-2222-222222222222', now(),
+            '22222222-2222-2222-2222-222222222222', 999999, 0, 999999, 0)$$,
+  '%nace abierta%');
+
+-- 286 ─ RN-CAJ-04: un arqueo con diferencia lleva su nota. Control positivo: con la nota cierra, y la
+-- diferencia generada es contado − esperado (−10.000).
+SELECT pg_temp.expect_fail_like(286, 'Arqueo con diferencia y sin nota',
+  $$DO $x$
+    DECLARE
+      v_ok uuid := pg_temp.c22_session(100000, 0);
+      v_bad uuid;
+      v_difference bigint;
+    BEGIN
+      PERFORM pg_temp.c22_close(v_ok, 100000, 0, 90000, 0, 'Faltan 10.000');
+      SELECT difference_pyg INTO v_difference FROM app.cash_sessions WHERE id = v_ok;
+      IF v_difference <> -10000 THEN
+        RAISE EXCEPTION 'FALLO la diferencia es %', v_difference;
+      END IF;
+      v_bad := pg_temp.c22_session(100000, 0);
+      PERFORM pg_temp.c22_close(v_bad, 100000, 0, 90000, 0);
+    END $x$
+  $$,
+  '%cash_session_difference_explained%');
+
+-- 287 y 288 ─ Los movimientos solo se agregan y las sesiones no se borran, tampoco para el dueño de
+-- la tabla (`guard_append_only`).
+SELECT pg_temp.expect_fail_like(287, 'UPDATE sobre cash_movements (dueño de la tabla)',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(0, 0);
+    BEGIN
+      PERFORM pg_temp.c22_movement(v_session, 'in', 'PYG', 5000);
+      UPDATE app.cash_movements SET amount_minor = 1, amount_pyg = 1 WHERE session_id = v_session;
+    END $x$
+  $$,
+  '%append-only%');
+SELECT pg_temp.expect_fail_like(288, 'DELETE sobre cash_sessions (dueño de la tabla)',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(0, 0);
+    BEGIN
+      DELETE FROM app.cash_sessions WHERE id = v_session;
+    END $x$
+  $$,
+  '%append-only%');
+
+-- 289 ─ La caja es de `accounting.cashbox:*`: el vendedor y el depósito no leen sesiones ni
+-- movimientos y no registran (INSERT sin RETURNING, la forma que no lee). Control positivo: el
+-- dueño abre y el encargado registra, como `joda_api`, y los dos leen.
+SELECT pg_temp.expect_fail_like(289, 'Caja: el vendedor y el depósito no la leen ni la escriben',
+  $$DO $x$
+    DECLARE
+      v_session uuid;
+      v_actor int;
+    BEGIN
+      PERFORM pg_temp.b18_actor('owner', 28901);
+      PERFORM pg_temp.b18_actor('manager', 28902);
+      PERFORM pg_temp.b18_actor('vendedor', 28903);
+      PERFORM pg_temp.b18_actor('deposito', 28904);
+      PERFORM pg_temp.b11g_ctx(28901);
+      INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor)
+      VALUES ('11111111-1111-1111-1111-111111111111', 100000, 0)
+      RETURNING id INTO v_session;
+      RESET ROLE;
+      PERFORM pg_temp.b11g_ctx(28902);
+      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                      fx_rate_to_pyg, amount_pyg, concept)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 5000, 1, 5000,
+              'Encargado');
+      RESET ROLE;
+      FOREACH v_actor IN ARRAY ARRAY[28901, 28902] LOOP
+        IF pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_sessions', v_actor) <> 1
+           OR pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_movements', v_actor) <> 1 THEN
+          RAISE EXCEPTION 'FALLO el actor % no lee la caja', v_actor;
+        END IF;
+      END LOOP;
+      FOREACH v_actor IN ARRAY ARRAY[28903, 28904] LOOP
+        IF pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_sessions', v_actor) <> 0
+           OR pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_movements', v_actor) <> 0 THEN
+          RAISE EXCEPTION 'FALLO el actor % lee la caja', v_actor;
+        END IF;
+        BEGIN
+          PERFORM pg_temp.b11g_ctx(v_actor);
+          INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                          fx_rate_to_pyg, amount_pyg, concept)
+          VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 1, 1, 1, 'Ajeno');
+          RAISE EXCEPTION 'FALLO el actor % registró un movimiento', v_actor;
+        EXCEPTION WHEN insufficient_privilege THEN
+          NULL;
+        END;
+        RESET ROLE;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 290 ─ Quien abre, cierra o registra es el usuario de la sesión: un movimiento a nombre de otro
+-- (`created_by` ajeno) se rechaza por RLS. Control positivo: el mismo, con el `created_by` por
+-- defecto, entra.
+SELECT pg_temp.expect_fail_like(290, 'Movimiento de caja a nombre de otro usuario',
+  $$DO $x$
+    DECLARE
+      v_session uuid;
+    BEGIN
+      PERFORM pg_temp.b18_actor('owner', 29001);
+      PERFORM pg_temp.b11g_ctx(29001);
+      INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor)
+      VALUES ('11111111-1111-1111-1111-111111111111', 0, 0)
+      RETURNING id INTO v_session;
+      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                      fx_rate_to_pyg, amount_pyg, concept)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 1, 1, 1, 'Propio');
+      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                      fx_rate_to_pyg, amount_pyg, concept, created_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 1, 1, 1, 'Ajeno',
+              '22222222-2222-2222-2222-222222222222');
+    END $x$
+  $$,
+  'new row violates row-level security policy for table "cash_movements"');
+
+-- 291 ─ La forma de la caja: ninguna política permisiva FOR ALL ni de lectura con `true` en
+-- `cash_sessions` ni `cash_movements`; `joda_api` sin DELETE en las dos ni UPDATE en los
+-- movimientos; y en los roles sembrados, quien escribe la caja también la lee (la trampa de la
+-- lectura, invariante 94). El nombre lista las culpables.
+WITH abiertas AS (
+  SELECT c.relname || '.' || p.polname AS descripcion
+    FROM pg_policy p
+    JOIN pg_class c ON c.oid = p.polrelid
+   WHERE c.relnamespace = 'app'::regnamespace
+     AND c.relname IN ('cash_sessions', 'cash_movements')
+     AND p.polpermissive
+     AND (p.polcmd = '*'
+          OR (p.polcmd = 'r' AND COALESCE(pg_get_expr(p.polqual, p.polrelid), 'true') = 'true'))
+), privilegios AS (
+  SELECT t.tabla || ':' || t.priv AS descripcion
+    FROM (VALUES ('cash_sessions', 'DELETE'), ('cash_movements', 'DELETE'),
+                 ('cash_movements', 'UPDATE')) AS t(tabla, priv)
+   WHERE has_table_privilege('joda_api', 'app.' || t.tabla, t.priv)
+), escribe_sin_leer AS (
+  SELECT r.code || ' (' || left(r.tenant_id::text, 8) || ')' AS descripcion
+    FROM app.roles r
+    JOIN app.role_permissions w ON w.role_id = r.id AND w.permission_code = 'accounting.cashbox:write'
+   WHERE r.is_system
+     AND NOT EXISTS (SELECT 1 FROM app.role_permissions rd
+                      WHERE rd.role_id = r.id AND rd.permission_code = 'accounting.cashbox:read')
+)
+SELECT pg_temp.expect_true(291,
+  'Caja: sin políticas abiertas, sin DELETE ni UPDATE de movimientos, y quien la escribe la lee'
+    || COALESCE(' — abiertas: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM abiertas), '')
+    || COALESCE(' — privilegios: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM privilegios), '')
+    || COALESCE(' — escribe sin leer: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM escribe_sin_leer), ''),
+  NOT EXISTS (SELECT 1 FROM abiertas) AND NOT EXISTS (SELECT 1 FROM privilegios)
+  AND NOT EXISTS (SELECT 1 FROM escribe_sin_leer)
+  AND (SELECT count(*) FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+        WHERE c.relnamespace = 'app'::regnamespace
+          AND c.relname IN ('cash_sessions', 'cash_movements')) = 7);
+
 \echo ''
 \echo '=============================================================='
 \echo ' INVARIANTES'

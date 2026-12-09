@@ -5,7 +5,7 @@ import {
   InvalidAllocationError,
   InvalidMoneyAmountError,
 } from "./errors.js";
-import { Money, roundPyg } from "./money.js";
+import { convertToPygAtRate, Money, roundPyg } from "./money.js";
 
 describe("Money — representación (RN-DIN-01)", () => {
   it("el guaraní es un bigint de unidades enteras", () => {
@@ -198,4 +198,46 @@ describe("Money.allocate — prorrateo exacto (docs/domain-contracts.md §3.1)",
       ),
     );
   });
+});
+
+describe("convertToPygAtRate — conversión exacta (RN-DIN-04, RN-DIN-02)", () => {
+  it("USD 190,00 con dólar a 7.300 → 1.387.000 Gs. (el ejemplo de la regla)", () => {
+    expect(convertToPygAtRate(Money.of(19000n, "USD"), "7300")).toEqual(Money.pyg(1_387_000n));
+  });
+
+  it("la media unidad exacta sube: USD 0,01 a 50 → 0,5 Gs. → 1 Gs.", () => {
+    expect(convertToPygAtRate(Money.of(1n, "USD"), "50")).toEqual(Money.pyg(1n));
+  });
+
+  it("por debajo de la media unidad baja: USD 0,01 a 49,99999999 → 0 Gs.", () => {
+    expect(convertToPygAtRate(Money.of(1n, "USD"), "49.99999999")).toEqual(Money.pyg(0n));
+  });
+
+  it("usa los 8 decimales del tipo de cambio sin punto flotante: USD 1.234,56 a 7.312,12345678", () => {
+    // 1.234,56 × 7.312,12345678 = 9.027.255,13... → 9.027.255
+    expect(convertToPygAtRate(Money.of(123456n, "USD"), "7312.12345678")).toEqual(
+      Money.pyg(9_027_255n),
+    );
+  });
+
+  it("cero dólares son cero guaraníes", () => {
+    expect(convertToPygAtRate(Money.zero("USD"), "7300")).toEqual(Money.pyg(0n));
+  });
+
+  it("un importe en PYG es un bug del llamador", () => {
+    expect(() => convertToPygAtRate(Money.pyg(1000n), "1")).toThrow(InvalidMoneyAmountError);
+  });
+
+  it("un importe negativo es un bug del llamador", () => {
+    expect(() => convertToPygAtRate(Money.of(-1n, "USD"), "7300")).toThrow(InvalidMoneyAmountError);
+  });
+
+  it.each(["0", "0.00000000", "-7300", "7300.123456789", "abc", "", "1e3", "12345678901"])(
+    "rechaza el tipo de cambio %j",
+    (rate) => {
+      expect(() => convertToPygAtRate(Money.of(100n, "USD"), rate)).toThrow(
+        InvalidMoneyAmountError,
+      );
+    },
+  );
 });

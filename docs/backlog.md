@@ -186,7 +186,9 @@
 | ☐      | [WP-C21g](wp/WP-C21g.md)          | Sacar una unidad de quarantine, damaged o refurbished    | C21d                     |
 | ☐      | [WP-C21h](wp/WP-C21h.md)          | Política por comando en serialized_units                 | C21d, B11                |
 | ☐      | [WP-C21i](wp/WP-C21i.md)          | El disponible excluye los lotes que no se venden         | C21d                     |
-| ☐      | [WP-C22](wp/WP-C22.md)            | Módulo contabilidad: plan de cuentas, caja, arqueo       | C02                      |
+| ☑      | [WP-C22](wp/cerrados/WP-C22.md)   | Módulo contabilidad: plan de cuentas, caja, arqueo       | C02                      |
+| ☐      | [WP-C22b](wp/WP-C22b.md)          | Cobros y señas en efectivo entran solos a la caja        | C22, C19                 |
+| ☐      | [WP-C22c](wp/WP-C22c.md)          | Administrar el plan de cuentas                           | C22                      |
 | ☐      | [WP-C23](wp/WP-C23.md)            | Módulo fiscal: documentos, adaptador manual, puerto      | C17                      |
 | ☐      | [WP-C24](wp/WP-C24.md)            | Módulo seguridad: administración de usuarios y roles     | C05, B11c, B20           |
 | ☐      | [WP-C25](wp/WP-C25.md)            | Observabilidad: bitácoras estructuradas, identificador…  | C01                      |

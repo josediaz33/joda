@@ -35,6 +35,10 @@ const CROSS_TENANT_FKS = [
   "bom_components.component_variant_id",
   "bom_components.parent_variant_id",
   "brands.logo_media_id",
+  "cash_movements.created_by",
+  "cash_movements.session_id",
+  "cash_sessions.closed_by",
+  "cash_sessions.opened_by",
   "categories.parent_id",
   "channel_listings.channel_id",
   "channel_listings.variant_id",
@@ -144,6 +148,8 @@ const CROSS_TENANT_FKS = [
 // una fila real del tenant y cambia solo la columna de la FK.
 const INSERT_ONLY_TABLES = new Set([
   "audit_log",
+  // WP-C22 (0054): un movimiento de caja no se edita (sin UPDATE para joda_api).
+  "cash_movements",
   // Una aplicación de seña no se edita (0044: sin política de UPDATE); el intento es un INSERT.
   "customer_deposit_applications",
   "fiscal_events",
@@ -158,6 +164,26 @@ const INSERT_ONLY_TABLES = new Set([
 // FKs cuyo cruce rechaza OTRA barrera antes que la FK compuesta. Siguen
 // rechazadas, que es lo que importa; cada una dice cuál la frena y por qué.
 const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; why: string }> = {
+  "cash_movements.created_by": {
+    code: "42501",
+    message: /^new row violates row-level security policy for table "cash_movements"$/,
+    why: "WP-C22 (0054): la política de INSERT exige created_by = el usuario de la sesión, y RLS se evalúa antes que la FK",
+  },
+  "cash_movements.session_id": {
+    code: "23514",
+    message: /^La sesión de caja .* no existe en el tenant del movimiento/,
+    why: "trg_cash_movement_guard (BEFORE, 0054) busca la sesión en el tenant del movimiento",
+  },
+  "cash_sessions.closed_by": {
+    code: "23514",
+    message: /^Una sesión de caja abierta solo cambia para cerrarse/,
+    why: "trg_cash_session_guard (BEFORE, 0054): la sesión abierta del fixture solo cambia para cerrarse; el cierre exige además closed_by = el usuario de la sesión (RLS)",
+  },
+  "cash_sessions.opened_by": {
+    code: "23514",
+    message: /^Una sesión de caja abierta solo cambia para cerrarse/,
+    why: "trg_cash_session_guard (BEFORE, 0054): la apertura de una sesión no cambia",
+  },
   "customer_deposit_applications.deposit_id": {
     code: "23514",
     message: /^La seña .* no existe en el tenant de la aplicación/,
