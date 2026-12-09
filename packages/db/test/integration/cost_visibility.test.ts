@@ -40,8 +40,8 @@ const COST_PATTERN = "(^|[^0-9a-z])(98700[0-9]{2}|131210|1496500)([^0-9a-z]|$)";
 
 // Las tablas y vistas donde el depósito sí encuentra un costo sembrado, todas por
 // `inventory.stock:read`. Cerrarlas es WP-B11k; mientras tanto, solo estas. Las capas de
-// `movement_cost_allocations` también las lee con ese permiso, pero el smoke no deja ninguna con
-// un monto marcador: el criterio de B11k las nombra igual.
+// `movement_cost_allocations` también las lee con ese permiso, pero la capa que siembra este
+// archivo no lleva un monto marcador: la cuenta aparte una prueba del residual.
 const WAREHOUSE_KNOWN_LEAKS: Record<string, string> = {
   "app.inventory_lots": "WP-B11k: costo unitario, tipo de cambio y costo puesto del lote recibido",
   "app.inventory_movements": "WP-B11k: total_cost_pyg del purchase_receipt y de las salidas",
@@ -163,6 +163,15 @@ describe("RN-VTA-13 y docs/security-spec.md §3.1 · el vendedor no obtiene un c
                                            variant_id, qty_received, uom, unit_price_minor)
       VALUES ('${REAL_TENANT_ID}', '${DRAFT_RECEIPT_ID}', '${SMOKE_PO_LINE_ID}',
               '${SEALED_VARIANT_ID}', 1, 'unit', 0);
+    `);
+    // El smoke no deja capas de costo: una, la del consumo del insumo a1 del decant (4.500), para
+    // que el residual de las capas que lee el depósito tenga qué contar.
+    await db.client.query(`
+      INSERT INTO app.movement_cost_allocations (movement_id, lot_id, qty, unit_cost_pyg, total_cost_pyg, tenant_id)
+      SELECT m.id, m.lot_id, abs(m.qty), abs(m.total_cost_pyg), abs(m.total_cost_pyg), m.tenant_id
+        FROM app.inventory_movements m
+       WHERE m.movement_type = 'bom_consumption'
+         AND m.lot_id = '99999999-0000-0000-0000-0000000000a1';
     `);
 
     await db.client.query(`ALTER ROLE joda_api PASSWORD '${JODA_API_TEST_PASSWORD}'`);
@@ -356,6 +365,11 @@ describe("RN-VTA-13 y docs/security-spec.md §3.1 · el vendedor no obtiene un c
         "entradas purchase_receipt con costo total",
         "SELECT count(*) AS n FROM app.inventory_movements WHERE movement_type = 'purchase_receipt' AND total_cost_pyg > 0",
         4,
+      ],
+      [
+        "capas de costo (movement_cost_allocations; cero al cerrar B11k)",
+        "SELECT count(*) AS n FROM app.movement_cost_allocations WHERE total_cost_pyg > 0",
+        1,
       ],
     ])("residual de WP-B11k, por inventory.stock:read: %s (%d)", async (_what, sql, expected) => {
       expect(await countAs(warehouse, sql)).toBe(expected);

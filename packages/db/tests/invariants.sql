@@ -7827,20 +7827,45 @@ SELECT pg_temp.expect_fail_like(276, 'DELETE sobre sale_cogs_entries (dueño de 
      WHERE id = (SELECT min(id) FROM app.sale_cogs_entries)$$,
   '%append-only%');
 
--- 277 ─ Las funciones SECURITY DEFINER de `app` que `joda_api` puede ejecutar no devuelven
--- costos, salvo las de la lista de excepciones conocidas. SECURITY DEFINER corre como el dueño y
--- no evalúa RLS: una columna de costo en su resultado la lee cualquier sesión que pueda llamarla.
--- Se miran las columnas de salida (OUT/TABLE, o las de la fila si devuelve una tabla) por nombre
--- o por tipo `app.pyg`, y las funciones que devuelven un `app.pyg`.
--- Excepción conocida: `list_sale_allocation_lots.unit_landed_cost_pyg` (0042), que el vendedor
--- lee para costear el movimiento `sale` — cerrarla es WP-B11l. Una función nueva que devuelva
--- costos tiene que entrar acá con su WP, no pasar en silencio. El nombre lista las culpables.
+-- 277 ─ Las funciones SECURITY DEFINER que `joda_api` puede ejecutar no devuelven costos, salvo
+-- las excepciones conocidas. SECURITY DEFINER corre como el dueño y no evalúa RLS: lo que
+-- devuelve lo lee cualquier sesión que pueda llamarla.
+-- Primera capa, INVENTARIO EXACTO: la firma completa (esquema, nombre, argumentos y resultado) de
+-- cada una, en cualquier esquema que no sea del sistema y sin las de disparador (que no se pueden
+-- llamar). Una función nueva o con otro resultado (un `jsonb`, un `bigint`, columnas de nombre
+-- neutro) hace fallar el invariante hasta que alguien la revise y la agregue a la lista, con su
+-- WP si devuelve un costo.
+-- Segunda capa, POR COLUMNA: entre las del inventario, las columnas de salida (OUT/TABLE, o las de
+-- la fila si devuelve una tabla) con nombre de costo o tipo `app.pyg`, y las que devuelven un
+-- `app.pyg`, tienen que ser exactamente las excepciones. Hoy una sola:
+-- `list_sale_allocation_lots.unit_landed_cost_pyg` (0042), que el vendedor lee para costear el
+-- movimiento `sale` — cerrarla es WP-B11l. El nombre lista las diferencias.
+-- Las firmas se leen con `search_path = pg_catalog` para que los tipos salgan calificados
+-- (`app.qty`, no `qty`) sin depender del `search_path` del archivo, que se restaura después.
+SET search_path = pg_catalog;
 WITH f AS (
-  SELECT p.oid, p.proname, p.proargnames, p.proargmodes, p.proallargtypes, p.prorettype
+  SELECT p.oid, p.proname, p.proargnames, p.proargmodes, p.proallargtypes, p.prorettype,
+         n.nspname || '.' || p.proname || '(' || pg_get_function_identity_arguments(p.oid)
+           || ') → ' || pg_get_function_result(p.oid) AS firma
     FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
-   WHERE n.nspname = 'app' AND p.prosecdef
+   WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND n.nspname NOT LIKE 'pg_toast%'
+     AND p.prosecdef
      AND p.prorettype <> 'trigger'::regtype
      AND has_function_privilege('joda_api', p.oid, 'EXECUTE')
+), inventario(firma) AS (
+  VALUES
+    ('app.can_allocate_cost_to_movement(p_movement_id bigint) → boolean'),
+    ('app.find_staff_login_by_email(p_email text) → TABLE(id uuid, tenant_id uuid, auth_subject text, is_active boolean, mfa_enrolled boolean)'),
+    ('app.find_staff_refresh_token(p_token_hash text) → TABLE(token_id uuid, tenant_id uuid, session_id uuid, consumed_at timestamp with time zone, staff_user_id uuid, session_revoked_at timestamp with time zone, session_expires_at timestamp with time zone, session_mfa_verified_at timestamp with time zone, mfa_enrolled boolean)'),
+    ('app.has_permission(p_code text) → boolean'),
+    ('app.list_decant_plan_lots(p_variant_id uuid) → TABLE(lot_id uuid, available app.qty, opened_at timestamp with time zone)'),
+    ('app.list_sale_allocation_lots(p_variant_ids uuid[]) → TABLE(lot_id uuid, variant_id uuid, received_at timestamp with time zone, expiry_at date, on_hand app.qty, unit_landed_cost_pyg app.pyg)'),
+    ('app.receivable_order_lines(p_order_code text) → TABLE(order_id uuid, order_code text, order_status app.po_status, line_id uuid, variant_id uuid, uom app.uom, qty_ordered app.qty, qty_received app.qty, line_position integer)'),
+    ('app.tenants_with_expired_reservations(p_as_of timestamp with time zone) → SETOF uuid')
+), sin_revisar AS (
+  SELECT firma FROM f EXCEPT SELECT firma FROM inventario
+), retiradas AS (
+  SELECT firma FROM inventario EXCEPT SELECT firma FROM f
 ), cols AS (
   SELECT f.proname || '.' || a.name AS col, a.typ
     FROM f, LATERAL unnest(f.proargnames, f.proargmodes, f.proallargtypes) AS a(name, mode, typ)
@@ -7864,11 +7889,14 @@ WITH f AS (
   SELECT col FROM excepciones EXCEPT SELECT col FROM con_costo
 )
 SELECT pg_temp.expect_true(277,
-  'Funciones SECURITY DEFINER sin costos salvo las excepciones conocidas (WP-B11l)'
-    || COALESCE(' — sin WP: ' || (SELECT string_agg(col, ', ' ORDER BY col) FROM sobran), '')
+  'Funciones SECURITY DEFINER: inventario exacto y sin costos salvo las excepciones (WP-B11l)'
+    || COALESCE(' — sin revisar: ' || (SELECT string_agg(firma, '; ' ORDER BY firma) FROM sin_revisar), '')
+    || COALESCE(' — retiradas: ' || (SELECT string_agg(firma, '; ' ORDER BY firma) FROM retiradas), '')
+    || COALESCE(' — costo sin WP: ' || (SELECT string_agg(col, ', ' ORDER BY col) FROM sobran), '')
     || COALESCE(' — excepción vencida: ' || (SELECT string_agg(col, ', ' ORDER BY col) FROM faltan), ''),
-  (SELECT count(*) FROM f) >= 5
+  NOT EXISTS (SELECT 1 FROM sin_revisar) AND NOT EXISTS (SELECT 1 FROM retiradas)
   AND NOT EXISTS (SELECT 1 FROM sobran) AND NOT EXISTS (SELECT 1 FROM faltan));
+SET search_path = app, public;
 
 \echo ''
 \echo '=============================================================='
