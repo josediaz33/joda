@@ -273,7 +273,7 @@
 | ☑      | [WP-E08](wp/cerrados/WP-E08.md)   | Módulo ventas en el admin                                | C17–C21, E04  |
 | ☑      | [WP-E08b](wp/cerrados/WP-E08b.md) | Inspección de relojes devueltos en el admin              | C21d, E08     |
 | ☑      | [WP-E08c](wp/cerrados/WP-E08c.md) | Pedido: elegir cliente y unidad serializada              | E08           |
-| ☐      | [WP-E08d](wp/WP-E08d.md)          | Pedido: total estimado antes de crear                    | E08           |
+| ☑      | [WP-E08d](wp/cerrados/WP-E08d.md) | Pedido: total estimado antes de crear                    | E08           |
 | ☐      | [WP-E08e](wp/WP-E08e.md)          | Alta de clientes en el admin                             | E08c          |
 | ☑      | [WP-E09](wp/cerrados/WP-E09.md)   | Módulo compras y sourcing en el admin                    | C14–C16, E04  |
 | ☐      | [WP-E09b](wp/WP-E09b.md)          | Admin: alta de proveedores y órdenes de compra manuales  | E09           |

@@ -40,13 +40,27 @@ const CUSTOMER = "55555555-5555-4555-a555-555555555555";
 
 const SELLER = ["sales.order:read", "sales.order:write", "catalog.product:read"];
 
-function product(id: string, name: string, variantId: string, sku: string, isSerialized: boolean) {
+function product(
+  id: string,
+  name: string,
+  variantId: string,
+  sku: string,
+  isSerialized: boolean,
+  pricePyg = "1450000",
+) {
   return {
     id,
     name,
     kind: "perfume",
-    variants: [{ id: variantId, sku, pricePyg: "1450000", isSerialized, variantType: "sealed" }],
+    variants: [
+      { id: variantId, sku, pricePyg, vatRate: "iva_10", isSerialized, variantType: "sealed" },
+    ],
   } as unknown as AdminProduct;
+}
+
+/** El importe que muestra el total estimado del pedido (el `dd` de «Total»). */
+function estimatedTotal(): string {
+  return screen.getByLabelText("Total", { selector: "dd" }).textContent ?? "";
 }
 
 function renderScreen(permissions: readonly string[]) {
@@ -112,6 +126,7 @@ describe("RN-VTA-01 · el pedido no manda precios: el servidor calcula el total 
       channelId: CHANNEL,
       customerId: null,
       notes: null,
+      totalPyg: "2900000",
       lines: [{ variantId: VARIANT, qty: "2" }],
     });
     expect(await screen.findByText("Detalle del pedido")).toBeTruthy();
@@ -211,6 +226,103 @@ describe("RN-VTA-01 · el pedido no manda precios: el servidor calcula el total 
     expect(
       (screen.getByRole("button", { name: "Crear pedido" }) as HTMLButtonElement).disabled,
     ).toBe(false);
+  });
+});
+
+describe("RN-VTA-01 · el total estimado se ve antes de crear y se manda el que se vio (WP-E08d)", () => {
+  it("sin variante no hay total; al elegirla aparecen subtotal, IVA incluido y total, y siguen a la cantidad y al descuento", async () => {
+    const user = userEvent.setup();
+    renderScreen(SELLER);
+
+    await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), PRODUCT);
+    expect(
+      screen.getByText("Elegí la variante y la cantidad de cada línea para ver el total."),
+    ).toBeTruthy();
+
+    await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), VARIANT);
+    expect(estimatedTotal()).toBe("Gs. 1.450.000");
+
+    const qty = screen.getByLabelText("Cantidad de la línea 1");
+    await user.clear(qty);
+    await user.type(qty, "2");
+    await user.type(screen.getByLabelText("Descuento (Gs., opcional)"), "50.000");
+    expect(estimatedTotal()).toBe("Gs. 2.850.000");
+    const summary = screen.getByRole("region", { name: "Total estimado" });
+    expect(summary.textContent).toContain("SubtotalGs. 2.900.000");
+    expect(summary.textContent).toContain("DescuentoGs. 50.000");
+    expect(summary.textContent).toContain("IVA 10% incluidoGs. 259.091");
+    expect(summary.textContent).toContain("IVA 5% incluidoGs. 0");
+
+    await user.click(screen.getByRole("button", { name: "Crear pedido" }));
+    await waitFor(() => expect(api.createSaleOrder).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(api.createSaleOrder).mock.calls[0]![0]).toMatchObject({
+      discountPyg: "50000",
+      totalPyg: "2850000",
+    });
+  });
+
+  it("con dos líneas suma las dos; si una queda incompleta, el total desaparece", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.listAvailableSerialUnits).mockResolvedValue({ items: [], nextCursor: null });
+    renderScreen(SELLER);
+
+    await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), PRODUCT);
+    await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), VARIANT);
+    await user.click(screen.getByRole("button", { name: "Agregar línea" }));
+    expect(screen.queryByLabelText("Total", { selector: "dd" })).toBeNull();
+
+    await user.selectOptions(screen.getByLabelText("Producto de la línea 2"), WATCH_PRODUCT);
+    await user.selectOptions(screen.getByLabelText("Variante de la línea 2"), WATCH_VARIANT);
+    expect(estimatedTotal()).toBe("Gs. 2.900.000");
+  });
+
+  it("un descuento mayor al subtotal se avisa en el total y en el campo, y no se envía", async () => {
+    const user = userEvent.setup();
+    renderScreen(SELLER);
+
+    await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), PRODUCT);
+    await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), VARIANT);
+    await user.type(screen.getByLabelText("Descuento (Gs., opcional)"), "1.450.001");
+    expect(
+      screen.getByText("El descuento supera el subtotal: el total quedaría negativo."),
+    ).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Crear pedido" }));
+
+    expect(
+      (
+        await screen.findByText("El descuento no puede ser mayor al subtotal del pedido.")
+      ).getAttribute("role"),
+    ).toBe("alert");
+    expect(api.createSaleOrder).not.toHaveBeenCalled();
+  });
+
+  it("si el servidor rechaza el total porque un precio cambió, lo explica, relee el catálogo y muestra el total nuevo", async () => {
+    vi.mocked(api.createSaleOrder).mockRejectedValueOnce(
+      Object.assign(new Error("El total no coincide con el que calcula el sistema."), {
+        data: { appCode: "VALIDATION_TOTAL_MISMATCH" },
+      }),
+    );
+    const user = userEvent.setup();
+    renderScreen(SELLER);
+
+    await user.selectOptions(await screen.findByLabelText("Producto de la línea 1"), PRODUCT);
+    await user.selectOptions(screen.getByLabelText("Variante de la línea 1"), VARIANT);
+    expect(estimatedTotal()).toBe("Gs. 1.450.000");
+    vi.mocked(api.listProducts).mockResolvedValue({
+      items: [product(PRODUCT, "Aventus — Creed", VARIANT, "AVENTUS-100", false, "1500000")],
+      nextCursor: null,
+    });
+    await user.click(screen.getByRole("button", { name: "Crear pedido" }));
+
+    expect(await screen.findByText(/Un precio cambió mientras armabas el pedido/)).toBeTruthy();
+    await waitFor(() => expect(estimatedTotal()).toBe("Gs. 1.500.000"));
+    expect(api.listProducts).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.createSaleOrder).mock.calls[0]![0].totalPyg).toBe("1450000");
+
+    await user.click(screen.getByRole("button", { name: "Crear pedido" }));
+    await waitFor(() => expect(api.createSaleOrder).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.createSaleOrder).mock.calls[1]![0].totalPyg).toBe("1500000");
+    expect(await screen.findByText("Detalle del pedido")).toBeTruthy();
   });
 });
 

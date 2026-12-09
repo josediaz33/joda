@@ -10,7 +10,16 @@ import {
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
 import { CustomerPicker } from "../components/sales/CustomerPicker";
-import { saleErrorMessage, saleReadErrorMessage } from "../components/sales/salesErrors";
+import {
+  WHOLE_QTY,
+  estimateSaleOrder,
+  type SaleOrderEstimate,
+} from "../components/sales/saleEstimate";
+import {
+  isTotalMismatchError,
+  saleErrorMessage,
+  saleReadErrorMessage,
+} from "../components/sales/salesErrors";
 import { calendarDateOrDash, parsePygText, pygOrDash } from "../components/sales/salesView";
 
 /** Unidades vendibles por página: una variante rara vez tiene más, y si tiene se cargan las siguientes. */
@@ -38,8 +47,10 @@ function newLine(key: number): LineDraft {
 }
 
 // RF-VTA-01…03, WP-E08. Un pedido nuevo nace en borrador: el precio de cada línea NO se manda, sale de
-// la variante en el servidor, y el total lo calcula él (RN-VTA-01). Lo que se elige acá es qué se vende,
-// cuántas unidades y, para un reloj, cuál unidad. Exige `sales.order:write`; el catálogo que se ofrece
+// la variante en el servidor, y el total lo calcula él (RN-VTA-01). WP-E08d: la pantalla muestra el
+// total estimado en vivo con la misma función del dominio y manda el `totalPyg` que se vio; si un precio
+// cambió entremedio, el servidor lo rechaza (`VALIDATION_TOTAL_MISMATCH`) y se relee el catálogo.
+// Lo que se elige acá es qué se vende, cuántas unidades y, para un reloj, cuál unidad. Exige `sales.order:write`; el catálogo que se ofrece
 // exige `catalog.product:read`. Los envíos se validan con `createSaleOrderInput` de `packages/contracts`.
 // WP-E08c: el cliente se elige con un buscador y el reloj de la lista de unidades vendibles
 // (`sales.serial.available`, con el mismo `sales.order:write`: sin lote ni costo). Nada se pega a mano.
@@ -80,6 +91,15 @@ export default function SaleNew() {
     return catalog.find((product) => product.id === productId)?.variants ?? [];
   }
 
+  // Lo mismo que se muestra es lo que se manda: el envío usa esta misma cuenta.
+  const estimate = estimateSaleOrder(
+    lines.map((line) => ({
+      variant: variantsOf(line.productId).find((item) => item.id === line.variantId),
+      qty: line.qty,
+    })),
+    discountText,
+  );
+
   function patchLine(key: number, patch: Partial<LineDraft>) {
     setLines((previous) =>
       previous.map((line) => (line.key === key ? { ...line, ...patch } : line)),
@@ -104,7 +124,7 @@ export default function SaleNew() {
       const variant = variantsOf(line.productId).find((item) => item.id === line.variantId);
       const problems: LineErrors = {};
       if (!variant) problems.variant = "Elegí el producto y la variante.";
-      if (!/^[1-9]\d{0,5}$/.test(line.qty.trim())) {
+      if (!WHOLE_QTY.test(line.qty.trim())) {
         problems.qty = "La cantidad es un número entero mayor a cero.";
       } else if (variant?.isSerialized && line.qty.trim() !== "1") {
         problems.qty = "Un reloj serializado se vende de a una unidad.";
@@ -121,12 +141,25 @@ export default function SaleNew() {
     setDiscountError(nextDiscountError);
     setLineErrors(found);
     if (nextChannelError || nextDiscountError || firstProblem) return;
+    if (estimate.kind === "rejected") {
+      if (estimate.code === "NEGATIVE_TOTAL") {
+        setDiscountError("El descuento no puede ser mayor al subtotal del pedido.");
+      } else {
+        setError("El pedido supera el importe máximo permitido: dividilo en pedidos más chicos.");
+      }
+      return;
+    }
+    if (estimate.kind !== "ready") {
+      setError("No se pudo calcular el total del pedido. Revisá las líneas.");
+      return;
+    }
 
     const parsed = createSaleOrderInput.safeParse({
       channelId: effectiveChannelId,
       customerId: customer?.id ?? null,
       ...(discount !== null && discount !== "0" ? { discountPyg: discount } : {}),
       notes: notes.trim() === "" ? null : notes,
+      totalPyg: estimate.totalPyg,
       lines: lines.map((line) => ({
         variantId: line.variantId,
         qty: line.qty.trim(),
@@ -146,6 +179,10 @@ export default function SaleNew() {
       void navigate(`/ventas/${created.id}`);
     } catch (cause) {
       setError(saleErrorMessage(cause, "No se pudo crear el pedido."));
+      // El precio que se vio quedó viejo: se relee el catálogo y el total estimado se recalcula solo.
+      if (isTotalMismatchError(cause)) {
+        await queryClient.invalidateQueries({ queryKey: ["sale-new-products"] });
+      }
     } finally {
       setSubmitting(false);
     }
@@ -160,8 +197,9 @@ export default function SaleNew() {
       </p>
       <h1 className="mt-2 font-display text-heading-lg">Nuevo pedido</h1>
       <p className="mt-2 max-w-2xl text-text-secondary">
-        El pedido nace en borrador. El precio de cada línea y el total los calcula el servidor al
-        crearlo; después se reserva el stock pasándolo a «esperando el pago».
+        El pedido nace en borrador. El total que ves es una estimación con los precios del catálogo:
+        el servidor lo vuelve a calcular al crearlo y, si un precio cambió entremedio, te lo avisa.
+        Después se reserva el stock pasándolo a «esperando el pago».
       </p>
 
       {(channels.isPending || products.isPending) && (
@@ -290,6 +328,8 @@ export default function SaleNew() {
             </div>
           </div>
 
+          <SaleEstimateSummary estimate={estimate} />
+
           {error && (
             <p role="alert" className="text-error">
               {error}
@@ -307,6 +347,56 @@ export default function SaleNew() {
       )}
     </main>
   );
+}
+
+function SaleEstimateSummary({ estimate }: { estimate: SaleOrderEstimate }) {
+  return (
+    <section aria-labelledby="sale-estimate-title">
+      <h2 id="sale-estimate-title" className="font-display text-heading-sm">
+        Total estimado
+      </h2>
+      <div aria-live="polite" className="mt-2">
+        {estimate.kind === "ready" ? (
+          <dl className="grid max-w-md grid-cols-[1fr_auto] gap-x-6 gap-y-1">
+            <dt className="text-text-secondary">Subtotal</dt>
+            <dd className="text-right tabular-nums">{pygOrDash(estimate.subtotalPyg)}</dd>
+            <dt className="text-text-secondary">Descuento</dt>
+            <dd className="text-right tabular-nums">{pygOrDash(estimate.discountPyg)}</dd>
+            <dt id="sale-estimate-total" className="font-semibold">
+              Total
+            </dt>
+            <dd
+              className="text-right font-semibold tabular-nums"
+              aria-labelledby="sale-estimate-total"
+            >
+              {pygOrDash(estimate.totalPyg)}
+            </dd>
+            <dt className="text-text-secondary">IVA 10% incluido</dt>
+            <dd className="text-right tabular-nums">{pygOrDash(estimate.vat10Pyg)}</dd>
+            <dt className="text-text-secondary">IVA 5% incluido</dt>
+            <dd className="text-right tabular-nums">{pygOrDash(estimate.vat5Pyg)}</dd>
+            <dt className="text-text-secondary">Exento</dt>
+            <dd className="text-right tabular-nums">{pygOrDash(estimate.exemptPyg)}</dd>
+          </dl>
+        ) : (
+          <p className="text-text-secondary">{estimateHint(estimate)}</p>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function estimateHint(estimate: Exclude<SaleOrderEstimate, { kind: "ready" }>): string {
+  switch (estimate.kind) {
+    case "incomplete":
+      return "Elegí la variante y la cantidad de cada línea para ver el total.";
+    case "invalid-discount":
+      return "Corregí el descuento para ver el total.";
+    case "rejected":
+      return estimate.code === "NEGATIVE_TOTAL"
+        ? "El descuento supera el subtotal: el total quedaría negativo."
+        : "El pedido supera el importe máximo que admite el sistema.";
+  }
 }
 
 function SaleLineEditor({
