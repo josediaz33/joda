@@ -18,7 +18,8 @@ import {
 // WP-E08c: el vendedor arma un pedido eligiendo el cliente de muestra con el buscador y el reloj de la
 // lista de unidades vendibles (sin lote ni costo), y el dueño registra, aplica y devuelve una seña sobre
 // el pedido de las señas (`ensureDepositSmokeOrder`: uno solo, reutilizado, porque un pedido con una
-// seña aplicada ya no se cancela ni se anula).
+// seña aplicada ya no se cancela ni se anula). WP-E08d: el pedido del dueño verifica el total estimado
+// antes de crear, que viaje como `totalPyg` y que el detalle muestre el mismo.
 
 const PRODUCT_NAME = "Aventus — Creed";
 const WATCH_NAME = "Casio F-91W";
@@ -57,18 +58,30 @@ test.describe("el dueño lleva un pedido de mostrador del borrador a la anulaci�
     // El único canal activo (presencial) se elige solo; el precio sale del servidor.
     await page.getByLabel("Producto de la línea 1").selectOption({ label: PRODUCT_NAME });
     // Por SKU, sin el precio escrito a mano: un cambio de la muestra no rompe el humo.
-    const variantValue = await page
+    const variantOption = page
       .getByLabel("Variante de la línea 1")
-      .locator("option", { hasText: new RegExp(`^${VARIANT_SKU}`) })
-      .getAttribute("value");
+      .locator("option", { hasText: new RegExp(`^${VARIANT_SKU}`) });
+    const variantValue = await variantOption.getAttribute("value");
+    // La opción se lee «SKU · Gs. 1.450.000»: el precio de lista que muestra el catálogo.
+    const listPrice = ((await variantOption.textContent()) ?? "").split(" · ")[1] ?? "";
     await page.getByLabel("Variante de la línea 1").selectOption(variantValue ?? "");
+
+    // WP-E08d: el total estimado (una unidad, sin descuento) es el precio de lista, y es el que se manda.
+    const estimate = page.getByRole("region", { name: "Total estimado" });
+    await expect(estimate.getByLabel("Total", { exact: true })).toHaveText(listPrice);
+    await expect(estimate).toContainText("IVA 10% incluido");
     await page.getByLabel("Notas (opcional)").fill(SMOKE_NOTE);
     const created = mutation(page, "sales.order.create");
     await page.getByRole("button", { name: "Crear pedido" }).click();
-    expect((await created).ok()).toBe(true);
+    const createResponse = await created;
+    expect(createResponse.ok()).toBe(true);
+    expect(createResponse.request().postData() ?? "").toContain(
+      `"totalPyg":"${listPrice.replace(/\D/g, "")}"`,
+    );
 
     await expect(page.getByRole("heading", { name: /^Pedido / })).toBeVisible();
     await expect(statusLine(page)).toContainText("Borrador");
+    await expect(page.getByRole("region", { name: "Totales" })).toContainText(listPrice);
     await expect(page.getByRole("table", { name: "Líneas del pedido" })).toContainText(VARIANT_SKU);
 
     // Reservar: pasa a «esperando el pago» y aparece la reserva con su vencimiento.

@@ -11,7 +11,13 @@ const FIXED_MESSAGES: Readonly<Record<string, string>> = {
   CONFLICT_INVALID_TRANSITION:
     "El pedido ya no está en el estado esperado: otra persona pudo cambiarlo. La pantalla se actualizó.",
   FORBIDDEN_INSUFFICIENT_PERMISSION: "Tu rol no tiene permiso para esta acción.",
+  // WP-E08d · RN-VTA-01: el total que se vio no es el que calcula el servidor (un precio cambió).
+  VALIDATION_TOTAL_MISMATCH:
+    "Un precio cambió mientras armabas el pedido y el total que viste ya no es el del sistema. Actualizamos el catálogo: revisá el total estimado nuevo y volvé a crear el pedido.",
 };
+
+/** El total enviado no coincide con el del servidor: quien lo recibe tiene que releer el catálogo. */
+export const TOTAL_MISMATCH_CODE = "VALIDATION_TOTAL_MISMATCH";
 
 /** Errores que dicen que lo que se ve quedó viejo: quien los recibe tiene que releerlo. */
 const STALE_CODES = new Set(["NOT_FOUND", "CONFLICT_INVALID_TRANSITION"]);
