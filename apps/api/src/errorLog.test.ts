@@ -3,6 +3,7 @@ import { DatabaseError } from "pg";
 import { describe, expect, it } from "vitest";
 import {
   DATABASE_MESSAGE_OMITTED,
+  MAX_SCRUBBED_LENGTH,
   originalErrorOf,
   rememberOriginalError,
   reportUnhandledError,
@@ -147,4 +148,77 @@ describe("RNF-OBS-04 · el reporte usa el error crudo que el mapeador dejó reco
     expect(reports).toEqual([{ procedure: "a.b", err: original }]);
     expect(Object.keys(translated)).not.toContain("joda.originalError");
   });
+});
+
+// RNF-OBS-04 / security-spec §9 (WP-C25, ronda 2): el saneado del texto corre en cada línea del
+// logger, también con la ruta cruda de un 404 sin autenticar. Tiene que ser lineal: con una regex
+// cuadrática, 64.000 barras tardaban 3 s y 256.000, 75 s.
+describe("security-spec §9 · scrubQueryStrings es lineal con entradas patológicas", () => {
+  const LIMIT_MS = 500;
+
+  function elapsedMs(action: () => unknown): number {
+    const start = performance.now();
+    action();
+    return performance.now() - start;
+  }
+
+  it.each([
+    ["100.000 barras", "/".repeat(100_000)],
+    ["100.000 barras y un ?", `${"/".repeat(100_000)}?input=x`],
+    ["300.000 barras sin ?", "/".repeat(300_000)],
+    ["/a/a/a… sin ?", "/a".repeat(150_000)],
+    ["muchos ? seguidos", "?".repeat(300_000)],
+    ["/? repetido", "/?".repeat(150_000)],
+    ["# repetidos tras una barra", `/${"#".repeat(300_000)}`],
+    ["una palabra larga con < y >", `${"/<>".repeat(100_000)}?x`],
+    ["muchos blancos", " ".repeat(300_000)],
+    ["muchas palabras cortas", "/a?b ".repeat(80_000)],
+  ])("%s termina en una fracción de segundo", (_name, text) => {
+    expect(elapsedMs(() => scrubQueryStrings(text))).toBeLessThan(LIMIT_MS);
+  });
+
+  it("el texto que se sanea tiene un tope: lo que sobra se descarta", () => {
+    const result = scrubQueryStrings(`/ruta?${"x".repeat(MAX_SCRUBBED_LENGTH * 2)}`);
+
+    expect(result).toBe("/ruta");
+    expect(scrubQueryStrings("a".repeat(MAX_SCRUBBED_LENGTH + 10)).length).toBe(
+      MAX_SCRUBBED_LENGTH + "…[truncado]".length,
+    );
+  });
+
+  it("el comportamiento no cambió: ruta + query string, fragmento, comillas y texto sin ruta", () => {
+    expect(scrubQueryStrings('in the "/trpc/x?input=a%20b" (GET) route?')).toBe(
+      'in the "/trpc/x" (GET) route?',
+    );
+    expect(scrubQueryStrings("ver https://h/x?a=1 y /y#z")).toBe("ver https://h/x y /y");
+    expect(scrubQueryStrings("¿Seguro? sí, a?b")).toBe("¿Seguro? sí, a?b");
+    expect(scrubQueryStrings("/a/b?c=1?d=2#e")).toBe("/a/b");
+  });
+});
+
+describe("docs/security-spec.md §9 · un error de la base registra los nombres de sus objetos, no sus valores", () => {
+  it("de un error de pg quedan table, schema y column junto a la restricción", () => {
+    const error = Object.assign(new Error("x"), {
+      name: "error",
+      code: "23502",
+      table: "customers",
+      schema: "app",
+      column: "document",
+      detail: "Failing row contains (4567890).",
+    });
+
+    const logged = serializeErrorForLog(error);
+
+    expect(logged).toMatchObject({ table: "customers", schema: "app", column: "document" });
+    expect(JSON.stringify(logged)).not.toContain("4567890");
+  });
+
+  it.each(["EPERM", "EBUSY", "EPIPE", "ECONNRESET"])(
+    "un error de sistema de Node (%s) no se confunde con un SQLSTATE: conserva su mensaje",
+    (code) => {
+      const error = Object.assign(new Error("no se pudo escribir el archivo"), { code });
+
+      expect(serializeErrorForLog(error).message).toBe("no se pudo escribir el archivo");
+    },
+  );
 });

@@ -18,6 +18,9 @@ export interface LoggedError {
   readonly message: string;
   readonly code?: string;
   readonly constraint?: string;
+  readonly table?: string;
+  readonly schema?: string;
+  readonly column?: string;
   readonly stack: string;
   readonly cause?: LoggedError;
 }
@@ -28,16 +31,59 @@ export const DATABASE_MESSAGE_OMITTED = "(mensaje omitido: error de la base de d
 /** Cuántos `cause` encadenados se siguen. Más que eso no aporta y un ciclo no debe colgar el log. */
 const MAX_CAUSE_DEPTH = 3;
 
-// Una ruta (empieza con `/`) seguida de `?` o `#`: se conserva la ruta y se corta el resto hasta
-// el primer blanco o comilla doble (o el fin del texto). NO se corta en una comilla simple:
-// «?input=O'Brien» es un query string entero. Una URL cruda no lleva blancos ni comillas dobles.
-// Fastify y tRPC escriben URLs crudas en algunos mensajes (por ejemplo
+// Una ruta (un `/` antes del primer `?` o `#` de su palabra) seguida de `?` o `#`: se conserva la ruta y
+// se corta el resto de la palabra, hasta el primer blanco o comilla doble (o el fin del texto). NO se
+// corta en una comilla simple: «?input=O'Brien» es un query string entero. Una URL cruda no lleva
+// blancos ni comillas dobles. Fastify y tRPC escriben URLs crudas en algunos mensajes (por ejemplo
 // «Reply was already sent … in the "/trpc/x?input=…" route»).
-const PATH_WITH_QUERY = /(\/[^\s?#"<>]*)[?#][^\s"]*/g;
+//
+// Es un recorrido lineal, sin expresión regular: una regex con un cuantificador de ruta seguido de
+// otro de query es cuadrática con miles de barras (16.000 barras en un GET sin autenticar tardaban
+// segundos, y el gancho del logger se lo aplica al mensaje del 404, que lleva la ruta cruda). Cada
+// carácter se mira una vez por palabra y el texto tiene un tope.
+
+/** Tope del texto que se sanea. Lo que sobra se descarta: puede traer datos, y el tiempo es lineal. */
+export const MAX_SCRUBBED_LENGTH = 32_768;
+const TRUNCATED_MARK = "…[truncado]";
+const WHITESPACE = /\s/;
+
+function isWordDelimiter(char: string): boolean {
+  return char === '"' || WHITESPACE.test(char);
+}
+
+/** Una palabra (sin blancos ni comillas dobles) sin el query string ni el fragmento, si lleva una ruta. */
+function scrubWord(word: string): string {
+  let cut = -1;
+  for (let index = 0; index < word.length; index++) {
+    const char = word[index];
+    if (char === "?" || char === "#") {
+      cut = index;
+      break;
+    }
+  }
+  if (cut === -1) return word;
+  const before = word.slice(0, cut);
+  // La ruta empieza en una `/` sin `<` ni `>` entre ella y el `?`.
+  const slash = before.lastIndexOf("/");
+  const boundary = Math.max(before.lastIndexOf("<"), before.lastIndexOf(">"));
+  return slash !== -1 && slash > boundary ? before : word;
+}
 
 /** Quita el query string (y el fragmento) de toda ruta que aparezca dentro de un texto libre. */
 export function scrubQueryStrings(text: string): string {
-  return text.replace(PATH_WITH_QUERY, "$1");
+  const bounded =
+    text.length > MAX_SCRUBBED_LENGTH ? text.slice(0, MAX_SCRUBBED_LENGTH) + TRUNCATED_MARK : text;
+  const parts: string[] = [];
+  let index = 0;
+  while (index < bounded.length) {
+    const delimiter = isWordDelimiter(bounded[index] as string);
+    let end = index + 1;
+    while (end < bounded.length && isWordDelimiter(bounded[end] as string) === delimiter) end++;
+    const run = bounded.slice(index, end);
+    parts.push(delimiter ? run : scrubWord(run));
+    index = end;
+  }
+  return parts.join("");
 }
 
 function isDatabaseError(error: unknown): boolean {
@@ -77,6 +123,9 @@ function serialize(error: unknown, depth: number): LoggedError {
     message?: unknown;
     code?: unknown;
     constraint?: unknown;
+    table?: unknown;
+    schema?: unknown;
+    column?: unknown;
     stack?: unknown;
     cause?: unknown;
     meta?: { code?: unknown };
@@ -91,7 +140,11 @@ function serialize(error: unknown, depth: number): LoggedError {
   const code = readString(candidate.code);
   // Prisma P2010 (SQL crudo) deja el SQLSTATE en `meta.code`.
   const sqlState = readString(candidate.meta?.code);
+  // Nombres de objetos de la base, no valores de filas: ayudan a ubicar el error sin `detail`.
   const constraint = readString(candidate.constraint);
+  const table = readString(candidate.table);
+  const schema = readString(candidate.schema);
+  const column = readString(candidate.column);
   const stack = readString(candidate.stack);
 
   const cause =
@@ -104,6 +157,9 @@ function serialize(error: unknown, depth: number): LoggedError {
     message: fromDatabase ? DATABASE_MESSAGE_OMITTED : scrubQueryStrings(message ?? ""),
     ...(code !== undefined ? { code: sqlState ? `${code}/${sqlState}` : code } : {}),
     ...(constraint !== undefined ? { constraint } : {}),
+    ...(table !== undefined ? { table } : {}),
+    ...(schema !== undefined ? { schema } : {}),
+    ...(column !== undefined ? { column } : {}),
     stack: stack === undefined ? "" : fromDatabase ? stackFrames(stack) : scrubQueryStrings(stack),
     ...(cause !== undefined ? { cause } : {}),
   };
@@ -139,7 +195,12 @@ const ORIGINAL_ERROR = Symbol("joda.originalError");
 
 /** Recuerda en `translated` el error crudo que lo originó, para reportarlo después. */
 export function rememberOriginalError<T extends object>(translated: T, original: unknown): T {
-  Object.defineProperty(translated, ORIGINAL_ERROR, { value: original, enumerable: false });
+  Object.defineProperty(translated, ORIGINAL_ERROR, {
+    value: original,
+    enumerable: false,
+    writable: true,
+    configurable: true,
+  });
   return translated;
 }
 
@@ -150,11 +211,11 @@ export function originalErrorOf(error: unknown): unknown {
 }
 
 /**
- * El `onError` de tRPC (index.ts): todo error 5xx (INTERNAL_SERVER_ERROR, BAD_GATEWAY,
- * SERVICE_UNAVAILABLE, TIMEOUT…) es un error no controlado y se reporta con su traza, el
- * procedimiento y el id de la petición (el logger de `req` ya lo lleva, con el actor si hay
- * sesión). Los 4xx son respuestas previstas (404, 409, 400…) y no se reportan. Nunca la entrada del
- * procedimiento: puede traer datos personales (security-spec §9).
+ * El `onError` de tRPC (index.ts): todo error 5xx (INTERNAL_SERVER_ERROR, NOT_IMPLEMENTED,
+ * BAD_GATEWAY, SERVICE_UNAVAILABLE y GATEWAY_TIMEOUT) es un error no controlado y se reporta con su
+ * traza, el procedimiento y el id de la petición (el logger de `req` ya lo lleva, con el actor si hay
+ * sesión). TIMEOUT no: tRPC lo mapea a 408, y los 4xx son respuestas previstas (404, 409, 400…) que no
+ * se reportan. Nunca la entrada del procedimiento: puede traer datos personales (security-spec §9).
  */
 export function reportInternalTrpcError(opts: {
   readonly error: TRPCError;

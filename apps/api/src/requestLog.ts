@@ -82,7 +82,12 @@ const REQUEST_ID = Symbol("joda.requestId");
 /** Deja el id de la petición colgado del error (propiedad no enumerable) y lo devuelve. */
 export function attachRequestId<T>(error: T, requestId: string): T {
   if (typeof error === "object" && error !== null && !Object.isFrozen(error)) {
-    Object.defineProperty(error, REQUEST_ID, { value: requestId, enumerable: false });
+    Object.defineProperty(error, REQUEST_ID, {
+      value: requestId,
+      enumerable: false,
+      writable: true,
+      configurable: true,
+    });
   }
   return error;
 }

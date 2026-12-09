@@ -8,4 +8,4 @@ WP-C25 deja el mismo `requestId` en cada línea de la bitácora y en `audit_log.
 
 ## Criterio de aceptación
 
-Una migración nueva (SQL a mano, siguiente número libre verificado en `origin/main`; la 0054 y la 0055 son de WP-C22 y WP-C24) crea `CREATE INDEX … ON app.audit_log (tenant_id, request_id) WHERE request_id IS NOT NULL`, con `tenant_id` primero por RLS; sin tocar los triggers de inmutabilidad. Se regenera `schema.prisma` con `pnpm db:pull` y pasan `pnpm db:reset && pnpm db:test`. Es nivel CRÍTICO (migración).
+Una migración nueva (SQL a mano, con el siguiente número libre verificado en `origin/main` y en las ramas remotas al tomarlo) crea `CREATE INDEX … ON app.audit_log (tenant_id, request_id) WHERE request_id IS NOT NULL`, con `tenant_id` primero por RLS; sin tocar los triggers de inmutabilidad. Se regenera `schema.prisma` con `pnpm db:pull` y pasan `pnpm db:reset && pnpm db:test`. Es nivel CRÍTICO (migración).

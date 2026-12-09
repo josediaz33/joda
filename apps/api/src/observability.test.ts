@@ -167,6 +167,12 @@ describe("docs/security-spec.md §9 · la bitácora tacha lo sensible a cualquie
     "accessToken",
     "refreshToken",
     "RefreshToken",
+    "proxy-authorization",
+    "csrfToken",
+    "x-api-key",
+    "apiKey",
+    "sessionId",
+    "userPassword",
   ])("la clave %s sale tachada, sola y anidada en objetos y arreglos", async (key) => {
     const log = captureLog();
     const app = buildServer(null, null, undefined, log.stream);
@@ -223,24 +229,42 @@ describe("docs/security-spec.md §9 · el mensaje de la línea tampoco lleva la 
     }
   }
 
-  it("un doble reply.send (FST_ERR_REP_ALREADY_SENT, reply.js:162, que loguea { err } sin texto) no deja el query string en msg", async () => {
+  it("un doble reply.send (FST_ERR_REP_ALREADY_SENT, reply.js:162, que loguea { err } sin texto) no deja el query string ni en msg ni en err", async () => {
     const { log } = await runRoute(async (_request, reply) => {
       void reply.send("uno");
       void reply.send("dos");
       return reply;
     }, "/ruta/1?input=Ben%C3%ADtez%204567890");
 
-    expect(log.entries().some((entry) => String(entry.msg).includes("already sent"))).toBe(true);
+    const line = log
+      .entries()
+      .find((entry) => (entry.err as { code?: string })?.code === "FST_ERR_REP_ALREADY_SENT");
+    expect(line?.msg).toBe(
+      'Reply was already sent, did you forget to "return reply" in "/ruta/1" (GET)?',
+    );
     expect(log.text()).not.toContain("4567890");
   });
 
-  it('devolver un valor después de reply.send (reply.js:589, «in the "<url>" route») no deja el query string', async () => {
-    const { log } = await runRoute(async (_request, reply) => {
-      void reply.send("uno");
-      return "dos";
+  // reply.js:589 (`safeWriteHead`) solo se alcanza con una respuesta cuyos encabezados ya salieron
+  // sin terminar; Fastify deja entonces una promesa rechazada que no se puede atrapar desde una
+  // prueba (el fallbackErrorHandler vuelve a escribir encabezados). Por eso acá se reproduce con
+  // EXACTAMENTE su cadena, a través del logger real de la petición: es lo que prueba el gancho.
+  it('el texto de reply.js:589 («in the "<url>" route») pasa por el logger de la petición sin el query string', async () => {
+    const { log } = await runRoute(async (request) => {
+      const { url, method } = request.raw;
+      request.log.warn(
+        `Reply was already sent, did you forget to "return reply" in the "${url}" (${method}) route?`,
+      );
+      return "ok";
     }, "/ruta/1?input=Ben%C3%ADtez%204567890");
 
-    expect(log.text()).toContain("Reply was already sent");
+    const line = log
+      .entries()
+      .find((entry) => String(entry.msg).startsWith("Reply was already sent"));
+    expect(line).toMatchObject({
+      level: 40,
+      msg: 'Reply was already sent, did you forget to "return reply" in the "/ruta/1" (GET) route?',
+    });
     expect(log.text()).not.toContain("4567890");
   });
 
@@ -308,6 +332,21 @@ describe("docs/security-spec.md §9 · el 404 sin query string no depende de una
     expect(notFoundLine(log)).toBe("Route GET:/no-existe not found");
   });
 
+  it("una ruta cruda de 15.000 barras sin autenticar no frena a la API: el 404 y su línea salen en una fracción de segundo", async () => {
+    const log = captureLog();
+    const app = buildServer(null, null, undefined, log.stream);
+    const start = performance.now();
+    try {
+      const response = await app.inject({ method: "GET", url: `/${"/".repeat(15_000)}?input=x` });
+      expect(response.statusCode).toBe(404);
+    } finally {
+      await app.close();
+    }
+
+    expect(performance.now() - start).toBeLessThan(1000);
+    expect(log.text()).toContain("not found");
+  });
+
   it("sin ninguna de las dos defensas Fastify sí registra el query string (la prueba de que las otras sirven)", async () => {
     const log = await notFoundLog(() => undefined);
 
@@ -349,6 +388,28 @@ describe("RNF-OBS-04 · un error 5xx de tRPC se reporta con traza y contexto, si
     }
   });
 
+  it("un error de Prisma sin mapeo traducido a 500 (la otra rama de catchDatabaseErrors) se reporta con su código y sin el mensaje, que lleva los argumentos de la consulta", async () => {
+    const log = captureLog();
+    const app = withCsrf(buildServer(null, null, undefined, log.stream));
+    try {
+      const response = await app.inject({
+        method: "POST",
+        url: "/trpc/example.ping.failWithUnmappedPrismaError",
+        payload: {},
+      });
+      expect(response.statusCode).toBe(500);
+    } finally {
+      await app.close();
+    }
+
+    const report = log.entries().find((entry) => entry.msg === "error no controlado");
+    expect(report).toMatchObject({
+      procedure: "example.ping.failWithUnmappedPrismaError",
+      err: { type: "PrismaClientKnownRequestError", code: "P9999" },
+    });
+    expect(log.text()).not.toContain("Benítez");
+  });
+
   it("un bug cualquiera (500) se reporta; un 409 previsto no", async () => {
     const log = captureLog();
     const app = withCsrf(buildServer(null, null, undefined, log.stream));
@@ -367,31 +428,41 @@ describe("RNF-OBS-04 · un error 5xx de tRPC se reporta con traza y contexto, si
     expect(reports.map((entry) => entry.procedure)).toEqual(["example.ping.failWithBug"]);
   });
 
-  it("todo 5xx se reporta, no solo el 500: un BAD_GATEWAY también", async () => {
-    const log = captureLog();
-    const app = Fastify(apiServerLogOptions(log.stream));
-    app.register(fastifyTRPCPlugin, {
-      prefix: "/trpc",
-      trpcOptions: {
-        router: t.router({
-          proveedor: t.procedure.query(() => {
-            throw new TRPCError({ code: "BAD_GATEWAY" });
+  it.each([
+    ["BAD_GATEWAY", 502, 1],
+    ["SERVICE_UNAVAILABLE", 503, 1],
+    ["GATEWAY_TIMEOUT", 504, 1],
+    ["TIMEOUT", 408, 0],
+  ] as const)(
+    "el código %s (HTTP %i) se reporta %i vez: todo 5xx sí, un 4xx no",
+    async (code, status, reports) => {
+      const log = captureLog();
+      const app = Fastify(apiServerLogOptions(log.stream));
+      app.register(fastifyTRPCPlugin, {
+        prefix: "/trpc",
+        trpcOptions: {
+          router: t.router({
+            proveedor: t.procedure.query(() => {
+              throw new TRPCError({ code });
+            }),
           }),
-        }),
-        createContext: ({ req }: { req: { id: string } }) =>
-          ({ requestId: req.id }) as unknown as RequestContext,
-        onError: reportInternalTrpcError,
-      },
-    });
-    try {
-      const response = await app.inject({ method: "GET", url: "/trpc/proveedor" });
-      expect(response.statusCode).toBe(502);
-    } finally {
-      await app.close();
-    }
+          createContext: ({ req }: { req: { id: string } }) =>
+            ({ requestId: req.id }) as unknown as RequestContext,
+          onError: reportInternalTrpcError,
+        },
+      });
+      try {
+        const response = await app.inject({ method: "GET", url: "/trpc/proveedor" });
+        expect(response.statusCode).toBe(status);
+      } finally {
+        await app.close();
+      }
 
-    expect(log.entries().filter((entry) => entry.msg === "error no controlado")).toHaveLength(1);
-  });
+      expect(log.entries().filter((entry) => entry.msg === "error no controlado")).toHaveLength(
+        reports,
+      );
+    },
+  );
 
   it("lo que escapa a todo manejador (uncaughtExceptionMonitor) se reporta con su origen", () => {
     const reports: Record<string, unknown>[] = [];
