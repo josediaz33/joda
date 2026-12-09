@@ -16,15 +16,17 @@ const FIXED_MESSAGES: Readonly<Record<string, string>> = {
     "Un precio cambió mientras armabas el pedido y el total que viste ya no es el del sistema. Actualizamos el catálogo: revisá el total estimado nuevo y volvé a crear el pedido.",
 };
 
-/** El total enviado no coincide con el del servidor: quien lo recibe tiene que releer el catálogo. */
-export const TOTAL_MISMATCH_CODE = "VALIDATION_TOTAL_MISMATCH";
-
 /** Errores que dicen que lo que se ve quedó viejo: quien los recibe tiene que releerlo. */
 const STALE_CODES = new Set(["NOT_FOUND", "CONFLICT_INVALID_TRANSITION"]);
 
 export function isStaleSaleError(cause: unknown): boolean {
   const code = appCodeOf(cause);
   return code !== null && STALE_CODES.has(code);
+}
+
+/** WP-E08d: el total enviado no coincide con el del servidor; quien lo recibe tiene que releer el catálogo. */
+export function isTotalMismatchError(cause: unknown): boolean {
+  return appCodeOf(cause) === "VALIDATION_TOTAL_MISMATCH";
 }
 
 /**

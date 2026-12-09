@@ -10,10 +10,13 @@ import {
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
 import { CustomerPicker } from "../components/sales/CustomerPicker";
-import { appCodeOf } from "../components/decants/decantErrors";
-import { estimateSaleOrder, type SaleOrderEstimate } from "../components/sales/saleEstimate";
 import {
-  TOTAL_MISMATCH_CODE,
+  WHOLE_QTY,
+  estimateSaleOrder,
+  type SaleOrderEstimate,
+} from "../components/sales/saleEstimate";
+import {
+  isTotalMismatchError,
   saleErrorMessage,
   saleReadErrorMessage,
 } from "../components/sales/salesErrors";
@@ -46,8 +49,8 @@ function newLine(key: number): LineDraft {
 // RF-VTA-01…03, WP-E08. Un pedido nuevo nace en borrador: el precio de cada línea NO se manda, sale de
 // la variante en el servidor, y el total lo calcula él (RN-VTA-01). WP-E08d: la pantalla muestra el
 // total estimado en vivo con la misma función del dominio y manda el `totalPyg` que se vio; si un precio
-// cambió entremedio, el servidor lo rechaza (`VALIDATION_TOTAL_MISMATCH`) y se relee el catálogo. Lo que se elige acá es qué se vende,
-// cuántas unidades y, para un reloj, cuál unidad. Exige `sales.order:write`; el catálogo que se ofrece
+// cambió entremedio, el servidor lo rechaza (`VALIDATION_TOTAL_MISMATCH`) y se relee el catálogo.
+// Lo que se elige acá es qué se vende, cuántas unidades y, para un reloj, cuál unidad. Exige `sales.order:write`; el catálogo que se ofrece
 // exige `catalog.product:read`. Los envíos se validan con `createSaleOrderInput` de `packages/contracts`.
 // WP-E08c: el cliente se elige con un buscador y el reloj de la lista de unidades vendibles
 // (`sales.serial.available`, con el mismo `sales.order:write`: sin lote ni costo). Nada se pega a mano.
@@ -121,7 +124,7 @@ export default function SaleNew() {
       const variant = variantsOf(line.productId).find((item) => item.id === line.variantId);
       const problems: LineErrors = {};
       if (!variant) problems.variant = "Elegí el producto y la variante.";
-      if (!/^[1-9]\d{0,5}$/.test(line.qty.trim())) {
+      if (!WHOLE_QTY.test(line.qty.trim())) {
         problems.qty = "La cantidad es un número entero mayor a cero.";
       } else if (variant?.isSerialized && line.qty.trim() !== "1") {
         problems.qty = "Un reloj serializado se vende de a una unidad.";
@@ -177,7 +180,7 @@ export default function SaleNew() {
     } catch (cause) {
       setError(saleErrorMessage(cause, "No se pudo crear el pedido."));
       // El precio que se vio quedó viejo: se relee el catálogo y el total estimado se recalcula solo.
-      if (appCodeOf(cause) === TOTAL_MISMATCH_CODE) {
+      if (isTotalMismatchError(cause)) {
         await queryClient.invalidateQueries({ queryKey: ["sale-new-products"] });
       }
     } finally {

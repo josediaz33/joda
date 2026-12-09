@@ -12,7 +12,7 @@ Hallazgo de E08. El pedido se crea sin `totalPyg` y el total aparece recién en 
 
 ## Resolución (resumen)
 
-**Resolución (E08d, 2026-12-08; PR de la rama [`feat/e08d-total-estimado`](https://github.com/josediaz33/joda/pulls?q=is%3Apr+head%3Afeat%2Fe08d-total-estimado), sin migraciones ni cambios de API).** RN-VTA-01, RN-IVA-01…04, caso borde 19.
+**Resolución (E08d, 2026-12-08; PR [#154](https://github.com/josediaz33/joda/pull/154), sin migraciones ni cambios de API).** RN-VTA-01, RN-IVA-01…04, caso borde 19.
 
 - **Cuenta:** `components/sales/saleEstimate.ts` llama a `priceSaleOrder` de `@joda/domain` con el precio y la tasa de IVA de cada variante del catálogo (§8.8); no hay aritmética de dinero propia en el admin.
 - **Pantalla:** sección «Total estimado» con subtotal, descuento, total, IVA 10% y 5% incluidos y exento (mismo orden que el detalle), en vivo y con `aria-live`. Solo aparece con TODAS las líneas completas: un total parcial no es el que se manda.

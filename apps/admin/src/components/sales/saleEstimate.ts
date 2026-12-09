@@ -33,7 +33,8 @@ export type SaleOrderEstimate =
   | { readonly kind: "rejected"; readonly code: "NEGATIVE_TOTAL" | "SUBTOTAL_TOO_LARGE" }
   | ({ readonly kind: "ready" } & SaleOrderEstimateAmounts);
 
-const WHOLE_QTY = /^[1-9]\d{0,5}$/;
+/** Unidades de una línea como se escriben: entero positivo de hasta 6 dígitos (`wholeQuantity`). */
+export const WHOLE_QTY = /^[1-9]\d{0,5}$/;
 const PYG_DIGITS = /^\d+$/;
 
 /**
