@@ -108,6 +108,18 @@ export function createExampleRouter(db: PrismaClient | null) {
         });
       }),
 
+      // Solo para observability.test.ts (WP-C25): un error de `pg` con la forma real (`name:
+      // "error"`, SQLSTATE sin mapeo, `detail` con el valor de la fila) que `catchDatabaseErrors`
+      // traduce a un 500 y de cuyo original se acuerda (`rememberOriginalError`).
+      failWithUnmappedDbError: staffProcedure.meta({ permissionExempt: true }).mutation(() => {
+        throw Object.assign(new Error('duplicate key value "Benítez 4567890"'), {
+          name: "error",
+          code: "XX001",
+          constraint: "customers_document_key",
+          detail: "Key (document)=(4567890) already exists.",
+        });
+      }),
+
       // Solo para el test de integración del mapeador de errores
       // (router.test.ts): un bug real, no un error de Postgres — prueba que el
       // `errorFormatter` de trpc.ts enmascara CUALQUIER error no traducido con

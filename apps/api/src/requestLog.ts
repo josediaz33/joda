@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import type { IncomingMessage } from "node:http";
 import {
   LogController,
   type FastifyReply,
   type FastifyRequest,
   type FastifyServerOptions,
 } from "fastify";
-import { scrubQueryStrings, serializeErrorForLog } from "./errorLog.js";
+import { serializeErrorForLog } from "./errorLog.js";
+import { redactLogObject, safeLogArguments } from "./logRedaction.js";
 
 // docs/security-spec.md §9: las bitácoras no llevan datos personales. Una consulta de tRPC
 // viaja por GET con su entrada en el query string (`?input=…`): el texto que se busca en
@@ -14,22 +14,22 @@ import { scrubQueryStrings, serializeErrorForLog } from "./errorLog.js";
 // se registrara la URL completa, que es lo que hace el serializador por defecto de Fastify.
 // Este registra la ruta SIN el query string, para todas las rutas.
 
-/** Lo que el log de una petición dice de ella: método, ruta sin query string y de dónde vino. */
+/**
+ * Lo que el log de una petición dice de ella: método, ruta sin query string y host. Sin la IP ni el
+ * puerto de origen (WP-C25, decisión en docs/decisiones/WP-C25.md): la IP es un dato personal y la
+ * bitácora no lleva más que el id del actor (security-spec §9). `audit_log` sí la guarda (§7).
+ */
 export interface LoggedRequest {
   readonly [key: string]: unknown;
-  readonly method: string;
+  readonly method: string | undefined;
   readonly url: string;
   readonly host: string | undefined;
-  readonly remoteAddress: string | undefined;
-  readonly remotePort: number | undefined;
 }
 
 interface SerializableRequest {
-  readonly method: string;
-  readonly url: string;
+  readonly method?: string;
+  readonly url?: string;
   readonly host?: string;
-  readonly ip?: string;
-  readonly socket?: { readonly remotePort?: number };
 }
 
 /** La ruta de la petición sin el query string (ni el fragmento, que no debería llegar). */
@@ -41,10 +41,9 @@ export function pathWithoutQuery(url: string): string {
 export function serializeRequestForLog(request: SerializableRequest): LoggedRequest {
   return {
     method: request.method,
-    url: pathWithoutQuery(request.url),
+    // Un objeto sin `url` (registrado a mano bajo `req`) no hace fallar la línea.
+    url: typeof request.url === "string" ? pathWithoutQuery(request.url) : "",
     host: request.host,
-    remoteAddress: request.ip,
-    remotePort: request.socket?.remotePort,
   };
 }
 
@@ -64,47 +63,39 @@ export function notFoundWithoutQuery(request: FastifyRequest, reply: FastifyRepl
   });
 }
 
-// RNF-OBS-01 (WP-C25): toda petición lleva un identificador de correlación. Si llega en la cabecera
-// (un proxy o el admin lo mandan) se usa, pero solo con un formato acotado: viaja a la bitácora, a
-// `audit_log.request_id` y a la respuesta, así que nada de saltos de línea, espacios ni textos
-// largos. Si no llega o no cumple, se genera un UUID. El id por defecto de Fastify («req-1»,
-// «req-2»…) se repite entre procesos y reinicios: no sirve para correlacionar.
+// RNF-OBS-01 (WP-C25): toda petición lleva un identificador de correlación, un UUID que genera
+// SIEMPRE el servidor: una cabecera `x-request-id` que llegue de afuera se ignora (decisión en
+// docs/decisiones/WP-C25.md), así nadie elige el valor que termina en la bitácora y en
+// `audit_log.request_id`. El id por defecto de Fastify («req-1», «req-2»…) se repetía entre
+// procesos y reinicios: no servía para correlacionar.
 export const REQUEST_ID_HEADER = "x-request-id";
-const EXTERNAL_REQUEST_ID = /^[A-Za-z0-9_-]{8,64}$/;
-
-/** El id de la petición: el de la cabecera si cumple el formato, o uno nuevo. */
-export function requestIdFor(
-  headerValue: string | readonly string[] | undefined,
-  newId: () => string = randomUUID,
-): string {
-  const value = typeof headerValue === "string" ? headerValue : undefined;
-  return value !== undefined && EXTERNAL_REQUEST_ID.test(value) ? value : newId();
-}
 
 /** Devuelve el id de la petición en la respuesta, para que quien llama lo cite al pedir soporte. */
 export async function exposeRequestId(request: FastifyRequest, reply: FastifyReply): Promise<void> {
   reply.header(REQUEST_ID_HEADER, request.id);
 }
 
-// Defensa de fondo (security-spec §9): hoy ningún serializador registra cabeceras, pero si alguien
-// registra un objeto con ellas, la sesión, el token CSRF y las contraseñas salen tachados.
-const REDACTED_PATHS = [
-  "cookie",
-  "authorization",
-  '["x-csrf-token"]',
-  '["set-cookie"]',
-  "password",
-  "*.cookie",
-  "*.authorization",
-  '*["x-csrf-token"]',
-  '*["set-cookie"]',
-  "*.password",
-  "req.headers.cookie",
-  "req.headers.authorization",
-  'req.headers["x-csrf-token"]',
-  'res.headers["set-cookie"]',
-];
-export const REDACTED = "[redactado]";
+// Un error que sale de `createContext` llega al `errorFormatter` de tRPC sin contexto: este
+// símbolo le deja el id de la petición, para que `error.data.requestId` no salga en `null`.
+const REQUEST_ID = Symbol("joda.requestId");
+
+/** Deja el id de la petición colgado del error (propiedad no enumerable) y lo devuelve. */
+export function attachRequestId<T>(error: T, requestId: string): T {
+  if (typeof error === "object" && error !== null && !Object.isFrozen(error)) {
+    Object.defineProperty(error, REQUEST_ID, { value: requestId, enumerable: false });
+  }
+  return error;
+}
+
+/** El id que `attachRequestId` dejó en el error o en su causa, si hay. */
+export function requestIdAttachedTo(error: unknown): string | undefined {
+  for (const candidate of [error, (error as { cause?: unknown } | null)?.cause]) {
+    if (typeof candidate === "object" && candidate !== null && REQUEST_ID in candidate) {
+      return (candidate as Record<symbol, string>)[REQUEST_ID];
+    }
+  }
+  return undefined;
+}
 
 type LoggerOptions = Exclude<FastifyServerOptions["logger"], boolean | undefined>;
 
@@ -115,15 +106,13 @@ export function apiLoggerOptions(stream?: NodeJS.WritableStream): LoggerOptions 
       req: (request: SerializableRequest) => serializeRequestForLog(request),
       err: (error: unknown) => serializeErrorForLog(error),
     },
-    redact: { paths: REDACTED_PATHS, censor: REDACTED },
+    // Las claves sensibles se tachan a cualquier nivel y sin importar mayúsculas (logRedaction.ts).
+    formatters: { log: redactLogObject },
     hooks: {
-      // Los mensajes de texto también pierden el query string: Fastify escribe la URL cruda en
-      // algunos avisos (`reply.js`, «Reply was already sent … in the "<url>" route»).
+      // El mensaje de la línea, antes de que pino lo arme: sin query string y sin el mensaje
+      // crudo de un error (logRedaction.ts, `safeLogArguments`).
       logMethod(args: unknown[], method: (...args: unknown[]) => void) {
-        const scrubbed = args.map((arg) =>
-          typeof arg === "string" ? scrubQueryStrings(arg) : arg,
-        );
-        method.apply(this, scrubbed);
+        method.apply(this, safeLogArguments(args));
       },
     },
     ...(stream ? { stream } : {}),
@@ -140,7 +129,7 @@ export function apiServerLogOptions(stream?: NodeJS.WritableStream) {
     logger: apiLoggerOptions(stream),
     requestIdHeader: false as const,
     logController: new LogController({ requestIdLogLabel: "requestId" }),
-    genReqId: (request: IncomingMessage) => requestIdFor(request.headers[REQUEST_ID_HEADER]),
+    genReqId: () => randomUUID(),
   } satisfies FastifyServerOptions;
 }
 

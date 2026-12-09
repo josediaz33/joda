@@ -2,7 +2,7 @@ import type { StaffMfaStatus } from "@joda/domain";
 import type { CreateFastifyContextOptions } from "@trpc/server/adapters/fastify";
 import type { FastifyReply, FastifyRequest } from "fastify";
 import { toTRPCError } from "../middleware/errorMapper.js";
-import { bindActorToRequestLog } from "../requestLog.js";
+import { attachRequestId, bindActorToRequestLog } from "../requestLog.js";
 import { readStaffSessionCookie } from "../modules/auth/cookie.js";
 import {
   CSRF_REJECTED_ERROR,
@@ -77,7 +77,19 @@ export interface RequestContext {
  * res}` de Fastify plano.
  */
 export function buildCreateContext(deps: AuthServiceDeps | null) {
-  return async function createContext({
+  return async function createContext(
+    options: Pick<CreateFastifyContextOptions, "req" | "res">,
+  ): Promise<RequestContext> {
+    try {
+      return await resolveContext(options);
+    } catch (error) {
+      // WP-C25: el error que sale de acá (CSRF, sesión) llega al `errorFormatter` sin contexto;
+      // el id de la petición va colgado para que `error.data.requestId` no salga en `null`.
+      throw attachRequestId(error, options.req.id);
+    }
+  };
+
+  async function resolveContext({
     req,
     res,
   }: Pick<CreateFastifyContextOptions, "req" | "res">): Promise<RequestContext> {
@@ -122,5 +134,5 @@ export function buildCreateContext(deps: AuthServiceDeps | null) {
       mfaStatus: session.mfaStatus,
       grantedPermissions: session.grantedPermissions,
     };
-  };
+  }
 }

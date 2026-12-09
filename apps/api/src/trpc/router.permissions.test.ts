@@ -94,6 +94,7 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "example.ping.effectCount",
       "example.ping.failWithBug",
       "example.ping.failWithCheckViolation",
+      "example.ping.failWithUnmappedDbError",
       "example.ping.irreversibleEffect",
       "example.ping.list",
       "example.ping.requiresPermission",

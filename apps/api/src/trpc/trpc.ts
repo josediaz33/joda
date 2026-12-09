@@ -15,6 +15,7 @@ import {
   toTRPCError,
 } from "../middleware/errorMapper.js";
 import { rememberOriginalError } from "../errorLog.js";
+import { requestIdAttachedTo } from "../requestLog.js";
 import type { RequestContext } from "./context.js";
 
 // `mfaExempt` (WP-C04, docs/security-spec.md §4.3): declarado por los pocos
@@ -72,7 +73,8 @@ export const t = initTRPC
             apiError?.code ??
             (error.code === "INTERNAL_SERVER_ERROR" ? "INTERNAL" : shape.data.code),
           details: apiError?.details,
-          requestId: ctx?.requestId ?? null,
+          // Un error de `createContext` (CSRF, sesión) llega sin contexto: el id va colgado del error.
+          requestId: ctx?.requestId ?? requestIdAttachedTo(error) ?? null,
         },
       };
     },

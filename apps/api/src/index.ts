@@ -23,7 +23,7 @@ import {
 } from "./jobs/scheduler.js";
 import type { AuthServiceDeps } from "./modules/auth/service.js";
 import { registerMediaHttpRoutes } from "./modules/media/httpRoutes.js";
-import { reportInternalTrpcError, reportUnhandledError } from "./errorLog.js";
+import { reportInternalTrpcError, reportProcessLevelErrors } from "./errorLog.js";
 import { apiServerLogOptions, exposeRequestId, notFoundWithoutQuery } from "./requestLog.js";
 import { buildMediaServer } from "./mediaServer.js";
 import { rejectNonTrpcWriteWithoutCsrf } from "./modules/auth/csrf.js";
@@ -168,7 +168,7 @@ async function main() {
   const mediaServer = buildMediaServer(env.MEDIA_STORAGE_DIR);
   const mediaPort = Number(new URL(env.MEDIA_PUBLIC_BASE_URL).port || 80);
 
-  reportProcessLevelErrors(app.log);
+  reportProcessLevelErrors(app.log, process);
 
   // El hook se registra ANTES de escuchar (Fastify no admite hooks nuevos después).
   let scheduler: RunningScheduler | null = null;
@@ -203,16 +203,6 @@ async function main() {
     app.log.error(error);
     process.exit(1);
   }
-}
-
-// RNF-OBS-04 (WP-C25): lo que escapa a todo manejador también se reporta, con la misma bitácora
-// (y el mismo serializador de errores, que no registra datos de la base). Es un monitor: no cambia
-// lo que Node hace después, que es terminar el proceso. Una promesa rechazada sin atrapar también
-// pasa por acá (`origin: "unhandledRejection"`, el modo por defecto de Node las convierte en excepción).
-function reportProcessLevelErrors(log: FastifyInstance["log"]): void {
-  process.on("uncaughtExceptionMonitor", (error, origin) => {
-    reportUnhandledError(log, error, { origin });
-  });
 }
 
 if (process.env.NODE_ENV !== "test") {

@@ -762,17 +762,23 @@ describe(
         await resetReservations();
         const orderId = await reserveFor(ownerCtx, CHANNEL, TENANT);
 
-        await releaseExpiredReservations({ db, clock: AT(25) });
+        // WP-C25: el id de la corrida (jobs/scheduler.ts) queda en `audit_log.request_id`.
+        await releaseExpiredReservations({ db, clock: AT(25), runId: "corrida-de-prueba-1" });
 
         const audit = await q<{
           audience: string;
           actor_id: string | null;
+          request_id: string | null;
           after: { released: number; asOf: string; reservationIds: string[] };
         }>(
-          "SELECT audience::text, actor_id, after FROM app.audit_log WHERE action = 'sales.reservation.release_expired' AND tenant_id = $1 ORDER BY id DESC LIMIT 1",
+          "SELECT audience::text, actor_id, request_id, after FROM app.audit_log WHERE action = 'sales.reservation.release_expired' AND tenant_id = $1 ORDER BY id DESC LIMIT 1",
           [TENANT],
         );
-        expect(audit.rows[0]).toMatchObject({ audience: "system", actor_id: null });
+        expect(audit.rows[0]).toMatchObject({
+          audience: "system",
+          actor_id: null,
+          request_id: "corrida-de-prueba-1",
+        });
         expect(audit.rows[0]!.after).toMatchObject({
           released: 1,
           asOf: AT(25).now().toISOString(),

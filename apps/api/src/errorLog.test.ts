@@ -1,4 +1,5 @@
 import { TRPCError } from "@trpc/server";
+import { DatabaseError } from "pg";
 import { describe, expect, it } from "vitest";
 import {
   DATABASE_MESSAGE_OMITTED,
@@ -30,6 +31,29 @@ describe("docs/security-spec.md §9 · un error de la base entra en la bitácora
     });
     expect(logged.stack).toMatch(/^\s+at /);
     expect(JSON.stringify(logged)).not.toContain("ana@correo.com");
+  });
+
+  it('de un DatabaseError real de pg (name "error") quedan el SQLSTATE y la restricción, no el mensaje ni detail', () => {
+    const error = new DatabaseError('duplicate key "ana@correo.com"', 0, "error");
+    error.code = "23505";
+    error.constraint = "customers_email_key";
+    error.detail = "Key (email)=(ana@correo.com) already exists.";
+
+    const logged = serializeErrorForLog(error);
+
+    expect(logged).toMatchObject({
+      type: "error",
+      message: DATABASE_MESSAGE_OMITTED,
+      code: "23505",
+      constraint: "customers_email_key",
+    });
+    expect(JSON.stringify(logged)).not.toContain("ana@correo.com");
+  });
+
+  it('un error con name "error" y sin SQLSTATE (el del driver sin código) tampoco registra el mensaje', () => {
+    const error = Object.assign(new Error("valor 4567890 inválido"), { name: "error" });
+
+    expect(JSON.stringify(serializeErrorForLog(error))).not.toContain("4567890");
   });
 
   it("de un error de Prisma (que pone los argumentos de la consulta en el mensaje) no queda el mensaje", () => {
@@ -91,6 +115,13 @@ describe("RNF-OBS-04 · un error que no es de la base conserva su mensaje, sin q
     first.cause = second;
 
     expect(() => serializeErrorForLog(first)).not.toThrow();
+  });
+
+  it("el query string se corta entero aunque lleve una comilla simple (O'Brien)", () => {
+    expect(
+      scrubQueryStrings("falló /trpc/sales.customer.search?input=O'Brien%204567890 otra vez"),
+    ).toBe("falló /trpc/sales.customer.search otra vez");
+    expect(scrubQueryStrings("en '/ruta/o'brien?x=O'Brien' sigue")).not.toContain("Brien");
   });
 
   it("un texto sin rutas queda igual; ¿preguntas? incluidas", () => {

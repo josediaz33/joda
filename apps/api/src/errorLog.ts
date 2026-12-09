@@ -7,6 +7,8 @@
 // serializador registra una lista cerrada de campos: el tipo, el código, la restricción y la traza.
 // El mensaje solo cuando el error no viene de la base; y sin query string (requestLog.ts).
 
+import type { TRPCError } from "@trpc/server";
+import { getHTTPStatusCodeFromError } from "@trpc/server/http";
 import { isPgError, isPrismaKnownError } from "./middleware/errorMapper.js";
 
 /** Lo que la bitácora dice de un error. Nunca `detail`, nunca los argumentos de una consulta. */
@@ -27,9 +29,11 @@ export const DATABASE_MESSAGE_OMITTED = "(mensaje omitido: error de la base de d
 const MAX_CAUSE_DEPTH = 3;
 
 // Una ruta (empieza con `/`) seguida de `?` o `#`: se conserva la ruta y se corta el resto hasta
-// el primer blanco o comilla. Fastify y tRPC escriben URLs crudas en algunos mensajes (por ejemplo
+// el primer blanco o comilla doble (o el fin del texto). NO se corta en una comilla simple:
+// «?input=O'Brien» es un query string entero. Una URL cruda no lleva blancos ni comillas dobles.
+// Fastify y tRPC escriben URLs crudas en algunos mensajes (por ejemplo
 // «Reply was already sent … in the "/trpc/x?input=…" route»).
-const PATH_WITH_QUERY = /(\/[^\s?#"'<>]*)[?#][^\s"'<>]*/g;
+const PATH_WITH_QUERY = /(\/[^\s?#"<>]*)[?#][^\s"]*/g;
 
 /** Quita el query string (y el fragmento) de toda ruta que aparezca dentro de un texto libre. */
 export function scrubQueryStrings(text: string): string {
@@ -41,8 +45,13 @@ function isDatabaseError(error: unknown): boolean {
   if (typeof error !== "object" || error === null) return false;
   const name = (error as { name?: unknown }).name;
   // PrismaClientValidationError, PrismaClientUnknownRequestError, etc.: todos ponen datos de la
-  // consulta en el mensaje. `DatabaseError` es el nombre de la clase de error del driver `pg`.
-  return typeof name === "string" && (name.startsWith("PrismaClient") || name === "DatabaseError");
+  // consulta en el mensaje. El `DatabaseError` real del driver `pg` trae `name: "error"` (no el de
+  // su clase) y el SQLSTATE en `code`, que `isPgError` ya reconoce; el nombre cubre al que llegue
+  // sin código.
+  return (
+    typeof name === "string" &&
+    (name.startsWith("PrismaClient") || name === "DatabaseError" || name === "error")
+  );
 }
 
 /** Solo los marcos de la traza (`at …`): el encabezado de `stack` repite el mensaje. */
@@ -141,17 +150,38 @@ export function originalErrorOf(error: unknown): unknown {
 }
 
 /**
- * El `onError` de tRPC (index.ts): un 500 es un error no controlado y se reporta con su traza, el
+ * El `onError` de tRPC (index.ts): todo error 5xx (INTERNAL_SERVER_ERROR, BAD_GATEWAY,
+ * SERVICE_UNAVAILABLE, TIMEOUT…) es un error no controlado y se reporta con su traza, el
  * procedimiento y el id de la petición (el logger de `req` ya lo lleva, con el actor si hay
- * sesión). Los demás códigos son respuestas previstas (404, 409, 400…) y no se reportan. Nunca la
- * entrada del procedimiento: puede traer datos personales (security-spec §9).
+ * sesión). Los 4xx son respuestas previstas (404, 409, 400…) y no se reportan. Nunca la entrada del
+ * procedimiento: puede traer datos personales (security-spec §9).
  */
 export function reportInternalTrpcError(opts: {
-  readonly error: { readonly code: string };
+  readonly error: TRPCError;
   readonly path: string | undefined;
   readonly type: string;
   readonly req: { readonly log: ErrorLogger };
 }): void {
-  if (opts.error.code !== "INTERNAL_SERVER_ERROR") return;
+  if (getHTTPStatusCodeFromError(opts.error) < 500) return;
   reportUnhandledError(opts.req.log, opts.error, { procedure: opts.path ?? null, kind: opts.type });
+}
+
+/**
+ * RNF-OBS-04: lo que escapa a todo manejador también se reporta, con la misma bitácora (y el mismo
+ * serializador de errores, que no registra datos de la base). Es un monitor: no cambia lo que Node
+ * hace después, que es terminar el proceso. Una promesa rechazada sin atrapar también pasa por acá
+ * (`origin: "unhandledRejection"`: el modo por defecto de Node las convierte en excepción).
+ */
+export function reportProcessLevelErrors(
+  logger: ErrorLogger,
+  target: {
+    on(
+      event: "uncaughtExceptionMonitor",
+      listener: (error: Error, origin: string) => void,
+    ): unknown;
+  },
+): void {
+  target.on("uncaughtExceptionMonitor", (error, origin) => {
+    reportUnhandledError(logger, error, { origin });
+  });
 }
