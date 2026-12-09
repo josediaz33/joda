@@ -84,6 +84,15 @@ import {
   type CloseCashSessionInput,
   type OpenCashSessionInput,
   type RecordCashMovementInput,
+  listStaffUsersOutput,
+  staffUserSchema,
+  listRolesOutput,
+  roleSchema,
+  permissionCatalogOutput,
+  settingsOkOutput,
+  type CreateStaffUserInput,
+  type CreateRoleInput,
+  type UpdateRoleInput,
 } from "@joda/contracts";
 import { createCsrfFetch } from "./csrf";
 
@@ -302,6 +311,27 @@ export const api = {
     convertSourcingScenarioOutput.parse(
       await trpc.mutation("market.sourcing.convert", input, { context: { idempotencyKey } }),
     ),
+  // WP-C24. Usuarios y roles del personal: leer exige `settings.user:read`; cambiar, `settings.user:write`.
+  // Quitar un rol o desactivar a alguien corta su acceso en la petición siguiente.
+  listStaffUsers: async (cursor?: string) =>
+    listStaffUsersOutput.parse(await trpc.query("settings.user.list", { cursor, limit: 200 })),
+  createStaffUser: async (input: CreateStaffUserInput) =>
+    staffUserSchema.parse(await trpc.mutation("settings.user.create", input)),
+  assignStaffRole: async (input: { userId: string; roleId: string }) =>
+    staffUserSchema.parse(await trpc.mutation("settings.user.assignRole", input)),
+  removeStaffRole: async (input: { userId: string; roleId: string }) =>
+    staffUserSchema.parse(await trpc.mutation("settings.user.removeRole", input)),
+  setStaffUserActive: async (input: { userId: string; isActive: boolean }) =>
+    staffUserSchema.parse(await trpc.mutation("settings.user.setActive", input)),
+  listRoles: async () => listRolesOutput.parse(await trpc.query("settings.role.list")),
+  listPermissionCatalog: async () =>
+    permissionCatalogOutput.parse(await trpc.query("settings.permission.list")),
+  createRole: async (input: CreateRoleInput) =>
+    roleSchema.parse(await trpc.mutation("settings.role.create", input)),
+  updateRole: async (input: UpdateRoleInput) =>
+    roleSchema.parse(await trpc.mutation("settings.role.update", input)),
+  removeRole: async (id: string) =>
+    settingsOkOutput.parse(await trpc.mutation("settings.role.remove", { id })),
   uploadProductMedia: async (input: { productId: string; file: File; altText: string }) => {
     const body = new FormData();
     // C09 lee los campos al recibir el archivo: deben preceder a `file`.

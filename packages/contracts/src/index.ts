@@ -17,3 +17,4 @@ export * from "./receipts.js";
 export * from "./sourcing.js";
 export * from "./sales.js";
 export * from "./security/permissions.js";
+export * from "./settings.js";

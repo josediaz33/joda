@@ -7896,8 +7896,6 @@ SELECT pg_temp.expect_true(277,
     || COALESCE(' — excepción vencida: ' || (SELECT string_agg(col, ', ' ORDER BY col) FROM faltan), ''),
   NOT EXISTS (SELECT 1 FROM sin_revisar) AND NOT EXISTS (SELECT 1 FROM retiradas)
   AND NOT EXISTS (SELECT 1 FROM sobran) AND NOT EXISTS (SELECT 1 FROM faltan));
-SET search_path = app, public;
-
 
 -- ─────────────────────────────────────────────────────────────────────
 -- 278 a 294 ─ La caja y el arqueo (WP-C22, `0054_cash_sessions.sql`, RN-CAJ-01…05).
@@ -8307,6 +8305,182 @@ SELECT pg_temp.expect_fail_like(294, 'Caja: cierre anterior a la apertura',
     END $x$
   $$,
   '%cash_session_closed_after_opened%');
+
+-- =====================================================================
+-- WP-C24 (0056_last_owner_and_active_sessions.sql): el último dueño y la
+-- sesión de un usuario inactivo. Cada prueba arma su propio tenant con
+-- `seed_roles` (los cuatro roles de sistema) y lo revierte al fallar. La
+-- carrera de dos peticiones que quitan a los dos últimos dueños se prueba con
+-- dos conexiones en apps/api/src/modules/settings/lastOwner.integration.test.ts.
+SET search_path = app, public;
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION pg_temp.c24_tenant(p_n int) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE v_tenant uuid := ('c2400000-0000-0000-0000-' || lpad(p_n::text, 12, '0'))::uuid;
+BEGIN
+  INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+  VALUES (v_tenant, 'tenant-c24-' || p_n, 'C24 SA', 'C24');
+  PERFORM app.seed_roles(v_tenant);
+  RETURN v_tenant;
+END $$;
+
+-- Un usuario del tenant de prueba `p_n`, con el rol de sistema `p_role` (o sin rol si es NULL).
+CREATE OR REPLACE FUNCTION pg_temp.c24_user(
+  p_n int, p_user int, p_role text, p_active boolean DEFAULT true
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_tenant uuid := ('c2400000-0000-0000-0000-' || lpad(p_n::text, 12, '0'))::uuid;
+  v_user uuid := ('c2410000-0000-0000-' || lpad(p_n::text, 4, '0') || '-' || lpad(p_user::text, 12, '0'))::uuid;
+BEGIN
+  INSERT INTO app.staff_users (id, tenant_id, auth_subject, email, full_name, is_active)
+  VALUES (v_user, v_tenant, 'auth|c24-' || p_n || '-' || p_user,
+          'c24-' || p_n || '-' || p_user || '@joda.test', 'Usuario C24', p_active);
+  IF p_role IS NOT NULL THEN
+    INSERT INTO app.staff_user_roles (tenant_id, staff_user_id, role_id)
+    SELECT v_tenant, v_user, r.id FROM app.roles r WHERE r.tenant_id = v_tenant AND r.code = p_role;
+  END IF;
+  RETURN v_user;
+END $$;
+
+-- 295 ─ Al único dueño activo no se le quita el rol. Control positivo: con dos dueños, quitarle el
+-- rol a uno sí se puede; el error llega al quitárselo al que queda.
+SELECT pg_temp.expect_fail_like(295, 'Quitarle el rol de dueño al último dueño activo',
+  $$DO $x$
+    DECLARE v_tenant uuid := pg_temp.c24_tenant(295);
+            v_a uuid := pg_temp.c24_user(295, 1, 'owner');
+            v_b uuid := pg_temp.c24_user(295, 2, 'owner');
+    BEGIN
+      DELETE FROM app.staff_user_roles WHERE staff_user_id = v_a;
+      DELETE FROM app.staff_user_roles WHERE staff_user_id = v_b;
+      RAISE EXCEPTION 'FALLO el tenant quedó sin dueño';
+    END $x$
+  $$,
+  '%se quedaría sin un dueño activo%');
+
+-- 296 ─ Ni se desactiva. Control positivo: desactivar a un vendedor sí se puede.
+SELECT pg_temp.expect_fail_like(296, 'Desactivar al último dueño activo',
+  $$DO $x$
+    DECLARE v_tenant uuid := pg_temp.c24_tenant(296);
+            v_owner uuid := pg_temp.c24_user(296, 1, 'owner');
+            v_seller uuid := pg_temp.c24_user(296, 2, 'vendedor');
+    BEGIN
+      UPDATE app.staff_users SET is_active = false WHERE id = v_seller;
+      UPDATE app.staff_users SET is_active = false WHERE id = v_owner;
+      RAISE EXCEPTION 'FALLO el único dueño quedó inactivo';
+    END $x$
+  $$,
+  '%se quedaría sin un dueño activo%');
+
+-- 297 ─ Un dueño inactivo no cuenta: con el otro dueño desactivado, al activo no se le quita el rol.
+-- Control positivo: la asignación del inactivo sí se puede quitar (no cambia cuántos activos hay).
+SELECT pg_temp.expect_fail_like(297, 'Un dueño inactivo no cuenta como dueño',
+  $$DO $x$
+    DECLARE v_tenant uuid := pg_temp.c24_tenant(297);
+            v_active uuid := pg_temp.c24_user(297, 1, 'owner');
+            v_inactive uuid := pg_temp.c24_user(297, 2, 'owner', false);
+            v_third uuid := pg_temp.c24_user(297, 3, 'owner', false);
+    BEGIN
+      DELETE FROM app.staff_user_roles WHERE staff_user_id = v_third;
+      DELETE FROM app.staff_user_roles WHERE staff_user_id = v_active;
+      RAISE EXCEPTION 'FALLO quedó solo un dueño inactivo';
+    END $x$
+  $$,
+  '%se quedaría sin un dueño activo%');
+
+-- 298 ─ Mover la asignación del último dueño a otro rol también la quita (UPDATE, no solo DELETE).
+SELECT pg_temp.expect_fail_like(298, 'Pasar al último dueño a otro rol con un UPDATE',
+  $$DO $x$
+    DECLARE v_tenant uuid := pg_temp.c24_tenant(298);
+            v_owner uuid := pg_temp.c24_user(298, 1, 'owner');
+    BEGIN
+      UPDATE app.staff_user_roles
+         SET role_id = (SELECT id FROM app.roles WHERE tenant_id = v_tenant AND code = 'manager')
+       WHERE staff_user_id = v_owner;
+      RAISE EXCEPTION 'FALLO el dueño pasó a encargado';
+    END $x$
+  $$,
+  '%se quedaría sin un dueño activo%');
+
+-- 299 ─ Como `joda_api`, con la sesión del propio dueño y `settings.user:write`, tampoco se lo quita
+-- él mismo: la base no mira quién lo pide.
+SELECT pg_temp.expect_fail_like(299, 'El último dueño se quita a sí mismo el rol (como joda_api)',
+  $$DO $x$
+    DECLARE v_tenant uuid := pg_temp.c24_tenant(299);
+            v_owner uuid := pg_temp.c24_user(299, 1, 'owner');
+            v_session uuid := 'c2420000-0000-0000-0000-000000000299';
+    BEGIN
+      INSERT INTO app.staff_sessions (id, tenant_id, staff_user_id, expires_at)
+      VALUES (v_session, v_tenant, v_owner, now() + interval '1 hour');
+      SET LOCAL ROLE joda_api;
+      PERFORM set_config('app.user_id', v_owner::text, true),
+              set_config('app.tenant_id', v_tenant::text, true),
+              set_config('app.audience', 'staff', true),
+              set_config('app.session_id', v_session::text, true);
+      IF NOT app.has_permission('settings.user:write') THEN
+        RAISE EXCEPTION 'FALLO la sesión de prueba no tiene settings.user:write';
+      END IF;
+      DELETE FROM app.staff_user_roles WHERE staff_user_id = v_owner;
+      RAISE EXCEPTION 'FALLO el dueño se quitó el rol';
+    END $x$
+  $$,
+  '%se quedaría sin un dueño activo%');
+
+-- 300 ─ A un usuario inactivo no se le abre una sesión. Control positivo: a uno activo sí.
+SELECT pg_temp.expect_fail_like(300, 'Sesión nueva para un usuario desactivado',
+  $$DO $x$
+    DECLARE v_tenant uuid := pg_temp.c24_tenant(300);
+            v_active uuid := pg_temp.c24_user(300, 1, 'owner');
+            v_inactive uuid := pg_temp.c24_user(300, 2, 'vendedor', false);
+    BEGIN
+      INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at)
+      VALUES (v_tenant, v_active, now() + interval '1 hour');
+      INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at)
+      VALUES (v_tenant, v_inactive, now() + interval '1 hour');
+      RAISE EXCEPTION 'FALLO el usuario inactivo abrió una sesión';
+    END $x$
+  $$,
+  '%no está activo en el tenant%');
+
+-- 301 ─ Ni una sesión en un tenant que no es el del usuario (la sesión lleva su propio tenant_id).
+SELECT pg_temp.expect_fail_like(301, 'Sesión de un usuario en un tenant ajeno',
+  $$DO $x$
+    DECLARE v_tenant uuid := pg_temp.c24_tenant(301);
+            v_user uuid := pg_temp.c24_user(301, 1, 'owner');
+    BEGIN
+      INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_user, now() + interval '1 hour');
+      RAISE EXCEPTION 'FALLO la sesión nació en otro tenant';
+    END $x$
+  $$,
+  '%no está activo en el tenant%');
+
+-- 302 ─ La forma: los tres triggers existen con su momento y sus eventos, y sus dos funciones no son
+-- ejecutables por PUBLIC. Un trigger que alguien borra o pasa a BEFORE (la fila propia todavía no
+-- se borró al contar) no lo detecta ninguna de las pruebas de comportamiento por sí sola.
+SELECT pg_temp.expect_true(302, 'Triggers del último dueño (AFTER) y de la sesión activa (BEFORE INSERT), sin EXECUTE para PUBLIC',
+  (SELECT count(*) = 3
+     FROM pg_trigger t
+     JOIN pg_proc f ON f.oid = t.tgfoid
+    WHERE NOT t.tgisinternal
+      AND NOT has_function_privilege('public', f.oid, 'EXECUTE')
+      AND ((t.tgname = 'trg_staff_user_roles_last_owner'
+            AND t.tgrelid = 'app.staff_user_roles'::regclass
+            AND f.proname = 'guard_last_owner'
+            AND (t.tgtype & 2) = 0          -- AFTER
+            AND (t.tgtype & 1) = 1          -- FOR EACH ROW
+            AND (t.tgtype & 8) = 8          -- DELETE
+            AND (t.tgtype & 16) = 16)       -- UPDATE
+        OR (t.tgname = 'trg_staff_users_last_owner'
+            AND t.tgrelid = 'app.staff_users'::regclass
+            AND f.proname = 'guard_last_owner'
+            AND (t.tgtype & 2) = 0
+            AND (t.tgtype & 16) = 16)
+        OR (t.tgname = 'trg_staff_sessions_active_user'
+            AND t.tgrelid = 'app.staff_sessions'::regclass
+            AND f.proname = 'guard_session_active_user'
+            AND (t.tgtype & 2) = 2          -- BEFORE
+            AND (t.tgtype & 4) = 4))));     -- INSERT
+
+SET search_path = app, public;
 
 \echo ''
 \echo '=============================================================='

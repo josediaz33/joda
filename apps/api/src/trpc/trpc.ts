@@ -12,6 +12,7 @@ import {
   isPrismaKnownError,
   mapPgError,
   mapPrismaError,
+  sqlStateOfUnknownPrismaError,
   toTRPCError,
 } from "../middleware/errorMapper.js";
 import { rememberOriginalError } from "../errorLog.js";
@@ -100,6 +101,11 @@ const catchDatabaseErrors = t.middleware(async ({ next }) => {
   if (!result.ok && isPgError(result.error.cause)) {
     const cause = result.error.cause;
     throw rememberOriginalError(toTRPCError(mapPgError(cause)), cause);
+  }
+  // WP-C24: el 42501 de escribir sin leer llega del cliente tipado sin código (ver
+  // `sqlStateOfUnknownPrismaError`). Solo ese: los demás errores sin clasificar siguen siendo 500.
+  if (!result.ok && sqlStateOfUnknownPrismaError(result.error.cause) === "42501") {
+    throw toTRPCError(mapPgError({ code: "42501" }));
   }
   return result;
 });

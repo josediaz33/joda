@@ -191,7 +191,10 @@
 | ☐      | [WP-C22b](wp/WP-C22b.md)          | Cobros y señas en efectivo entran solos a la caja        | C22, C19                 |
 | ☐      | [WP-C22c](wp/WP-C22c.md)          | Administrar el plan de cuentas                           | C22                      |
 | ☐      | [WP-C23](wp/WP-C23.md)            | Módulo fiscal: documentos, adaptador manual, puerto      | C17                      |
-| ☐      | [WP-C24](wp/WP-C24.md)            | Módulo seguridad: administración de usuarios y roles     | C05, B11c, B20           |
+| ☑      | [WP-C24](wp/cerrados/WP-C24.md)   | Módulo seguridad: administración de usuarios y roles     | C05, B11c, B20           |
+| ☐      | [WP-C24b](wp/WP-C24b.md)          | La escritura de staff_users exige settings.user:write    | C24                      |
+| ☐      | [WP-C24c](wp/WP-C24c.md)          | Invitar a una persona por correo                         | C24                      |
+| ☐      | [WP-C24d](wp/WP-C24d.md)          | Una sesión revocada no vuelve a vivir                    | C24                      |
 | ☑      | [WP-C25](wp/cerrados/WP-C25.md)   | Observabilidad: bitácoras estructuradas, identificador…  | C01                      |
 | ☐      | [WP-C25b](wp/WP-C25b.md)          | Alertas de negocio (las seis de RNF-OBS-03)              | C25                      |
 | ☐      | [WP-C25c](wp/WP-C25c.md)          | Reporte de errores a un sistema de seguimiento externo   | C25                      |

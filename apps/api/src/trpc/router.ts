@@ -6,6 +6,7 @@ import { createSalesRouter } from "../modules/sales/router.js";
 import { createAuthRouter } from "../modules/auth/router.js";
 import type { AuthServiceDeps } from "../modules/auth/service.js";
 import { createInventoryRouter } from "../modules/inventory/router.js";
+import { createSettingsRouter } from "../modules/settings/router.js";
 import { createExampleRouter } from "./exampleRouter.js";
 import { router } from "./trpc.js";
 
@@ -44,6 +45,12 @@ export function createAppRouter(authDeps: AuthServiceDeps | null) {
     accounting: createAccountingRouter(
       authDeps?.db ?? null,
       authDeps ? { clock: authDeps.clock } : null,
+    ),
+    // Usuarios y roles (WP-C24): Redis para invalidar el caché de permisos y de sesión al cambiar
+    // roles o desactivar a alguien; el reloj estampa la revocación de sus sesiones.
+    settings: createSettingsRouter(
+      authDeps?.db ?? null,
+      authDeps ? { redis: authDeps.redis, clock: authDeps.clock } : null,
     ),
   });
 }

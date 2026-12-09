@@ -99,6 +99,16 @@ const PG_ERROR_MAP: Record<string, (error: PgError) => ApiError> = {
     appError("CONFLICT_CHECK_VIOLATION", 409, "Los datos no cumplen una restricción del sistema."),
   "23505": () => appError("CONFLICT_DUPLICATE", 409, "Ya existe un registro con esos datos."),
   "23503": mapForeignKeyViolation,
+  // WP-C24 · «la trampa de la lectura» (docs/security-spec.md §3.1): con RLS, un `INSERT ... RETURNING`
+  // de quien puede escribir pero no leer la tabla se rechaza con 42501, que antes llegaba como 500.
+  // Pasó la capa 2 (tiene el permiso del procedimiento): es 403, no 404. El mensaje no nombra la
+  // tabla ni el permiso: lo que falta lo dice la administración de roles al armarlos.
+  "42501": () =>
+    appError(
+      "FORBIDDEN_INSUFFICIENT_PERMISSION",
+      403,
+      "No tenés permiso para completar esta operación: a tu rol le falta el permiso de lectura que acompaña al de escritura. Pedile a quien administra los usuarios que revise tus roles.",
+    ),
   "2F004": () =>
     appError(
       "CONFLICT_IMMUTABLE_LEDGER",
@@ -115,6 +125,21 @@ export function mapPgError(error: PgError): ApiError {
   const mapper = error.code ? PG_ERROR_MAP[error.code] : undefined;
   if (mapper) return mapper(error);
   return appError("INTERNAL", 500, "Ocurrió un error interno. Intentá de nuevo en unos minutos.");
+}
+
+// WP-C24. El cliente tipado de Prisma no adjunta el SQLSTATE a un error que no sabe clasificar: lo
+// entrega como `PrismaClientUnknownRequestError` con el código solo dentro del texto del conector
+// (`PostgresError { code: "42501", ... }`). Es lo que da el `create` de quien escribe sin leer (RLS
+// evalúa la lectura por el `RETURNING`). Se lee el código de ahí y nada más: el mensaje de la base
+// no sale de acá.
+const UNKNOWN_PRISMA_SQLSTATE = /PostgresError { code: "([0-9A-Z]{5})"/;
+
+export function sqlStateOfUnknownPrismaError(error: unknown): string | undefined {
+  if (typeof error !== "object" || error === null) return undefined;
+  const candidate = error as { name?: unknown; message?: unknown };
+  if (candidate.name !== "PrismaClientUnknownRequestError") return undefined;
+  if (typeof candidate.message !== "string") return undefined;
+  return UNKNOWN_PRISMA_SQLSTATE.exec(candidate.message)?.[1];
 }
 
 export function hasSqlState(error: unknown, code: string): boolean {

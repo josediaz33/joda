@@ -95,15 +95,14 @@ export async function createStaffSession(
   tx: TenantTx,
   input: { readonly tenantId: string; readonly staffUserId: string; readonly expiresAt: Date },
 ): Promise<{ readonly sessionId: string }> {
-  const session = await tx.staff_sessions.create({
-    data: {
-      tenant_id: input.tenantId,
-      staff_user_id: input.staffUserId,
-      expires_at: input.expiresAt,
-    },
-    select: { id: true },
-  });
-  return { sessionId: session.id };
+  // SQL crudo (WP-C24): la guarda `guard_session_active_user` (0056) rechaza la sesión de un usuario
+  // que una baja concurrente acaba de desactivar con 23514, que el cliente tipado entregaría sin
+  // código (un 500); así llega como P2010 con el SQLSTATE y `login` lo reconoce.
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at)
+    VALUES (${input.tenantId}::uuid, ${input.staffUserId}::uuid, ${input.expiresAt})
+    RETURNING id`;
+  return { sessionId: rows[0]!.id };
 }
 
 export async function insertRefreshToken(

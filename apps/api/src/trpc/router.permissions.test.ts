@@ -160,7 +160,37 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "sales.order.remove",
       "sales.order.transition",
       "sales.serial.available",
+      "settings.permission.list",
+      "settings.role.create",
+      "settings.role.list",
+      "settings.role.remove",
+      "settings.role.update",
+      "settings.user.assignRole",
+      "settings.user.create",
+      "settings.user.list",
+      "settings.user.removeRole",
+      "settings.user.setActive",
     ]);
+  });
+
+  it("WP-C24 · leer usuarios y roles exige settings.user:read y todo cambio, settings.user:write", () => {
+    const procedures = flattenProcedures(createAppRouter(null));
+    const permissionOf = (path: string) => procedures[path]?._def.meta?.permission;
+
+    expect(
+      ["settings.user.list", "settings.role.list", "settings.permission.list"].map(permissionOf),
+    ).toEqual(["settings.user:read", "settings.user:read", "settings.user:read"]);
+    expect(
+      [
+        "settings.user.create",
+        "settings.user.assignRole",
+        "settings.user.removeRole",
+        "settings.user.setActive",
+        "settings.role.create",
+        "settings.role.update",
+        "settings.role.remove",
+      ].map(permissionOf),
+    ).toEqual(Array(7).fill("settings.user:write"));
   });
 
   // WP-C11: el permiso de la apertura de frasco es el que va a usar WP-B11

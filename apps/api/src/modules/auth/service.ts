@@ -12,6 +12,7 @@ import type { PrismaClient } from "@joda/db";
 import type { Redis } from "ioredis";
 import { generateRefreshSecret, hashRefreshSecret } from "../../adapters/secureToken.js";
 import { withTenantTx } from "../../db/withTenantTx.js";
+import { hasSqlState } from "../../middleware/errorMapper.js";
 import {
   checkBruteForceGuard,
   delay,
@@ -124,32 +125,42 @@ export async function login(
   const secret = generateRefreshSecret();
   const tokenHash = hashRefreshSecret(secret);
 
-  const { sessionId, profile } = await withTenantTx(
-    deps.db,
-    {
-      userId: lookup.staffUserId,
-      tenantId: lookup.tenantId,
-      audience: "staff",
-      // La sesión nace DENTRO de esta transacción: todavía no hay una que
-      // nombrar. Sin sesión, has_permission() da false (WP-B13), y esta
-      // transacción no toca ninguna tabla con política de permiso.
-      sessionId: null,
-    },
-    async (tx) => {
-      const session = await createStaffSession(tx, {
+  // Una baja concurrente (WP-C24) puede desactivar al usuario entre la lectura de arriba y esta
+  // transacción: la guarda de la base (0056) rechaza la sesión con 23514 y se responde igual que a
+  // un usuario inactivo, credenciales inválidas.
+  let created: { readonly sessionId: string; readonly profile: StaffUserProfileRow };
+  try {
+    created = await withTenantTx(
+      deps.db,
+      {
+        userId: lookup.staffUserId,
         tenantId: lookup.tenantId,
-        staffUserId: lookup.staffUserId,
-        expiresAt,
-      });
-      await insertRefreshToken(tx, {
-        tenantId: lookup.tenantId,
-        sessionId: session.sessionId,
-        tokenHash,
-      });
-      const profile = await getStaffUserProfile(tx, lookup.staffUserId);
-      return { sessionId: session.sessionId, profile };
-    },
-  );
+        audience: "staff",
+        // La sesión nace DENTRO de esta transacción: todavía no hay una que
+        // nombrar. Sin sesión, has_permission() da false (WP-B13), y esta
+        // transacción no toca ninguna tabla con política de permiso.
+        sessionId: null,
+      },
+      async (tx) => {
+        const session = await createStaffSession(tx, {
+          tenantId: lookup.tenantId,
+          staffUserId: lookup.staffUserId,
+          expiresAt,
+        });
+        await insertRefreshToken(tx, {
+          tenantId: lookup.tenantId,
+          sessionId: session.sessionId,
+          tokenHash,
+        });
+        const profile = await getStaffUserProfile(tx, lookup.staffUserId);
+        return { sessionId: session.sessionId, profile };
+      },
+    );
+  } catch (error) {
+    if (hasSqlState(error, "23514")) return err({ code: "INVALID_CREDENTIALS" });
+    throw error;
+  }
+  const { sessionId, profile } = created;
 
   // WP-C04: una sesión recién creada NUNCA nace "satisfied" — ni para un
   // usuario ya inscripto. Si naciera satisfecha, el segundo factor dejaría
