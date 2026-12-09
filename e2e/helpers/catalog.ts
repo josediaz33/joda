@@ -73,23 +73,53 @@ export async function findProductRow(page: Page, name: string): Promise<Locator>
 export async function archiveSmokeProducts(): Promise<number> {
   const owner = await apiAs("owner");
   let archived = 0;
-  let cursor: string | undefined;
-  do {
-    const found: {
-      items: Array<{ id: string; name: string }>;
-      nextCursor: string | null;
-    } = await owner.query("catalog.product.list", {
-      kind: "accessory",
-      status: "draft",
-      limit: 100,
-      ...(cursor ? { cursor } : {}),
-    });
-    for (const product of found.items) {
-      if (!product.name.startsWith(SMOKE_PRODUCT_PREFIX)) continue;
-      await owner.mutation("catalog.product.archive", { id: product.id });
-      archived++;
-    }
-    cursor = found.nextCursor ?? undefined;
-  } while (cursor);
+  // «activo» además de «borrador»: un spec que activa su producto (WP-M17) lo deja activo.
+  for (const status of ["draft", "active"] as const) {
+    let cursor: string | undefined;
+    do {
+      const found: {
+        items: Array<{ id: string; name: string }>;
+        nextCursor: string | null;
+      } = await owner.query("catalog.product.list", {
+        kind: "accessory",
+        status,
+        limit: 100,
+        ...(cursor ? { cursor } : {}),
+      });
+      for (const product of found.items) {
+        if (!product.name.startsWith(SMOKE_PRODUCT_PREFIX)) continue;
+        await owner.mutation("catalog.product.archive", { id: product.id });
+        archived++;
+      }
+      cursor = found.nextCursor ?? undefined;
+    } while (cursor);
+  }
   return archived;
+}
+
+/**
+ * Da de alta por la API un accesorio en borrador, sin publicar, con nombre `SMOKE_PRODUCT_PREFIX…`
+ * (`archiveSmokeProducts` lo archiva al terminar). Sirve a los specs que necesitan un producto
+ * sobre el cual actuar sin depender de los de muestra.
+ */
+export async function createSmokeDraftProduct(
+  suffix: string,
+): Promise<{ id: string; name: string }> {
+  const owner = await apiAs("owner");
+  const categories: { items: Array<{ id: string; slug: string }> } = await owner.query(
+    "catalog.category.list",
+    { limit: 200 },
+  );
+  const category = categories.items.find((item) => item.slug === "perfumes");
+  if (!category) throw new Error("Falta la categoría «perfumes» de los datos de muestra.");
+  const name = `${SMOKE_PRODUCT_PREFIX}${suffix}`;
+  const created: { id: string } = await owner.mutation("catalog.product.create", {
+    kind: "accessory",
+    slug: `estuche-de-humo-${suffix}`,
+    name,
+    categoryIds: [category.id],
+    primaryCategoryId: category.id,
+    accessoryDetails: { material: null, color: null, sizeLabel: null },
+  });
+  return { id: created.id, name };
 }
