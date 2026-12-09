@@ -35,6 +35,8 @@ export interface ReleaseExpiredReservationsDeps {
   readonly logger?: {
     error(details: Record<string, unknown>, message: string): void;
   };
+  /** El id de la corrida (jobs/scheduler.ts, WP-C25): queda en `audit_log.request_id`. */
+  readonly runId?: string;
 }
 
 export interface ReleaseExpiredReservationsResult {
@@ -57,7 +59,7 @@ async function listTenantsWithExpiredReservations(db: PrismaClient, asOf: Date):
 export async function releaseExpiredReservations(
   deps: ReleaseExpiredReservationsDeps,
 ): Promise<ReleaseExpiredReservationsResult> {
-  const { db, clock, logger } = deps;
+  const { db, clock, logger, runId } = deps;
   const now = clock.now();
   const tenantIds = await listTenantsWithExpiredReservations(db, now);
 
@@ -88,7 +90,7 @@ export async function releaseExpiredReservations(
               },
               ip: null,
               userAgent: null,
-              requestId: null,
+              requestId: runId ?? null,
             });
           }
           return releasedRows.length;
@@ -96,7 +98,10 @@ export async function releaseExpiredReservations(
       );
     } catch (error) {
       failedTenantIds.push(tenantId);
-      logger?.error({ tenantId, error }, "no se pudieron liberar las reservas vencidas del tenant");
+      logger?.error(
+        { tenantId, err: error },
+        "no se pudieron liberar las reservas vencidas del tenant",
+      );
     }
   }
 

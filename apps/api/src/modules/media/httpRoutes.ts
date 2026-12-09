@@ -16,6 +16,7 @@ import { TRPCError } from "@trpc/server";
 import type { PrismaClient } from "@joda/db";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import { z } from "zod";
+import { reportUnhandledError } from "../../errorLog.js";
 import { buildIdempotencyRequest } from "../../middleware/idempotency.js";
 import {
   appError,
@@ -126,6 +127,11 @@ function resolveApiError(error: unknown): ApiError {
 /** Misma forma que docs/api-conventions.md §4.1 — el mismo JSON que devolvería el errorFormatter de trpc/trpc.ts, armado a mano porque acá no hay tRPC. */
 function sendApiError(reply: FastifyReply, req: FastifyRequest, error: unknown): FastifyReply {
   const apiError = resolveApiError(error);
+  // WP-C25 (RNF-OBS-04): un 5xx de esta ruta se reporta como los de tRPC (errorLog.ts): con su
+  // traza y el id de la petición, sin el cuerpo ni los campos del formulario.
+  if (apiError.httpStatus >= 500) {
+    reportUnhandledError(req.log, error, { route: "POST /media/products" });
+  }
   return reply.code(apiError.httpStatus).send({
     code: apiError.code,
     message: apiError.message,

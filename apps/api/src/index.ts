@@ -23,7 +23,8 @@ import {
 } from "./jobs/scheduler.js";
 import type { AuthServiceDeps } from "./modules/auth/service.js";
 import { registerMediaHttpRoutes } from "./modules/media/httpRoutes.js";
-import { apiLoggerOptions, notFoundWithoutQuery } from "./requestLog.js";
+import { reportInternalTrpcError, reportProcessLevelErrors } from "./errorLog.js";
+import { apiServerLogOptions, exposeRequestId, notFoundWithoutQuery } from "./requestLog.js";
 import { buildMediaServer } from "./mediaServer.js";
 import { rejectNonTrpcWriteWithoutCsrf } from "./modules/auth/csrf.js";
 import { buildCreateContext } from "./trpc/context.js";
@@ -53,8 +54,10 @@ export function buildServer(
   mediaConfig: MediaServerConfig = { storage: null, mediaPublicBaseUrl: null },
   logStream?: NodeJS.WritableStream,
 ) {
-  // El log de cada petición registra la ruta sin el query string (security-spec §9, WP-E08c).
-  const app = Fastify({ logger: apiLoggerOptions(logStream) });
+  // El log de cada petición registra la ruta sin el query string (security-spec §9, WP-E08c),
+  // con el id de correlación de la petición en cada línea (RNF-OBS-01/02, WP-C25).
+  const app = Fastify(apiServerLogOptions(logStream));
+  app.addHook("onRequest", exposeRequestId);
   // El 404 de una ruta inexistente tampoco registra el query string (el de Fastify sí lo hace).
   app.setNotFoundHandler(notFoundWithoutQuery);
 
@@ -75,6 +78,8 @@ export function buildServer(
     trpcOptions: {
       router: createAppRouter(authDeps),
       createContext: buildCreateContext(authDeps),
+      // RNF-OBS-04 (WP-C25): los 500 se reportan (errorLog.ts), sin la entrada.
+      onError: reportInternalTrpcError,
     },
   });
 
@@ -163,6 +168,8 @@ async function main() {
   const mediaServer = buildMediaServer(env.MEDIA_STORAGE_DIR);
   const mediaPort = Number(new URL(env.MEDIA_PUBLIC_BASE_URL).port || 80);
 
+  reportProcessLevelErrors(app.log, process);
+
   // El hook se registra ANTES de escuchar (Fastify no admite hooks nuevos después).
   let scheduler: RunningScheduler | null = null;
   app.addHook("onClose", async () => scheduler?.stop());
@@ -179,7 +186,15 @@ async function main() {
         {
           name: "reservations.release_expired",
           intervalMs: RESERVATION_RELEASE_INTERVAL_MS,
-          run: () => releaseExpiredReservations({ db, clock: systemClock, logger: app.log }),
+          // WP-C25: cada corrida tiene su id (como una petición): va en cada línea de su
+          // bitácora y en `audit_log.request_id` de lo que escriba.
+          run: ({ runId }) =>
+            releaseExpiredReservations({
+              db,
+              clock: systemClock,
+              logger: app.log.child({ task: "reservations.release_expired", runId }),
+              runId,
+            }),
         },
       ],
       { timers: nodeTimers, logger: app.log },

@@ -16,6 +16,7 @@ import fastifyStatic from "@fastify/static";
 import { MEDIA_DERIVATIVE_KEY_PREFIX } from "@joda/domain";
 import Fastify, { type FastifyInstance } from "fastify";
 import { extname, join } from "node:path";
+import { apiServerLogOptions, exposeRequestId, notFoundWithoutQuery } from "./requestLog.js";
 
 const CONTENT_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
   ".avif": "image/avif",
@@ -23,8 +24,16 @@ const CONTENT_TYPE_BY_EXTENSION: Readonly<Record<string, string>> = {
 };
 
 /** `mediaStorageDir` es la MISMA raíz que usa LocalDiskStorage (adapters/storage/localDiskStorage.ts) — este server solo puede ver su subcarpeta MEDIA_DERIVATIVE_KEY_PREFIX, nunca originals/. */
-export function buildMediaServer(mediaStorageDir: string): FastifyInstance {
-  const app = Fastify({ logger: true });
+export function buildMediaServer(
+  mediaStorageDir: string,
+  logStream?: NodeJS.WritableStream,
+): FastifyInstance {
+  // La misma bitácora que la API (requestLog.ts, WP-C25): ruta sin query string, errores sin
+  // datos de la base, id de correlación en cada línea y en la respuesta. `logStream` es solo
+  // para las pruebas.
+  const app = Fastify(apiServerLogOptions(logStream));
+  app.addHook("onRequest", exposeRequestId);
+  app.setNotFoundHandler(notFoundWithoutQuery);
 
   app.register(fastifyStatic, {
     root: join(mediaStorageDir, MEDIA_DERIVATIVE_KEY_PREFIX),

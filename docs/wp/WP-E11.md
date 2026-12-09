@@ -10,4 +10,6 @@ Reportes con Recharts
 
 RF-REP-01…04
 
+**Nota (C25, 2026-12-09):** la dependencia de WP-C25 no tiene respaldo en el criterio de este WP (los reportes leen datos, no bitácoras ni alertas); WP-C25 está ☑, así que no bloquea. Las alertas de negocio (WP-C25b, incluida la de margen negativo) son independientes de los reportes.
+
 **Compuerta de WP-B11g (2026-12-02):** los reportes de margen y de COGS leen de la tabla de COGS con `sales.cogs:read` (solo `owner` y `manager`), que crea B11g. Sin B11g implementado, este WP no incluye ningún reporte de margen.

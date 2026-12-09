@@ -14,6 +14,8 @@ import {
   mapPrismaError,
   toTRPCError,
 } from "../middleware/errorMapper.js";
+import { rememberOriginalError } from "../errorLog.js";
+import { requestIdAttachedTo } from "../requestLog.js";
 import type { RequestContext } from "./context.js";
 
 // `mfaExempt` (WP-C04, docs/security-spec.md §4.3): declarado por los pocos
@@ -71,7 +73,8 @@ export const t = initTRPC
             apiError?.code ??
             (error.code === "INTERNAL_SERVER_ERROR" ? "INTERNAL" : shape.data.code),
           details: apiError?.details,
-          requestId: ctx?.requestId ?? null,
+          // Un error de `createContext` (CSRF, sesión) llega sin contexto: el id va colgado del error.
+          requestId: ctx?.requestId ?? requestIdAttachedTo(error) ?? null,
         },
       };
     },
@@ -86,14 +89,17 @@ export const t = initTRPC
 // middleware sin usar control de flujo por excepción. Por eso esto no es un
 // `try/catch` alrededor de `next()` — hay que inspeccionar el resultado. El
 // error original crudo sobrevive en `error.cause` (getTRPCErrorFromUnknown
-// lo adjunta sin envolver si ya es un Error).
+// lo adjunta sin envolver si ya es un Error). El traducido recuerda al crudo
+// (`rememberOriginalError`, WP-C25): si sale un 500, el reporte lleva el SQLSTATE.
 const catchDatabaseErrors = t.middleware(async ({ next }) => {
   const result = await next();
   if (!result.ok && isPrismaKnownError(result.error.cause)) {
-    throw toTRPCError(mapPrismaError(result.error.cause));
+    const cause = result.error.cause;
+    throw rememberOriginalError(toTRPCError(mapPrismaError(cause)), cause);
   }
   if (!result.ok && isPgError(result.error.cause)) {
-    throw toTRPCError(mapPgError(result.error.cause));
+    const cause = result.error.cause;
+    throw rememberOriginalError(toTRPCError(mapPgError(cause)), cause);
   }
   return result;
 });

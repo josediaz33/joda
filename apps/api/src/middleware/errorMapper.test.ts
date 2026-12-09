@@ -109,6 +109,13 @@ describe("isPgError — reconoce la forma de DatabaseError de `pg` (api-conventi
     expect(isPgError(new Error("boom"))).toBe(false);
   });
 
+  it.each(["EPERM", "EBUSY", "EPIPE", "ECONNRESET"])(
+    "rechaza el error de sistema de Node %s: son cinco mayúsculas pero ninguna clase de SQLSTATE empieza con E",
+    (code) => {
+      expect(isPgError({ code })).toBe(false);
+    },
+  );
+
   it("rechaza un código que no tiene forma de SQLSTATE", () => {
     expect(isPgError({ code: "NOT_FOUND" })).toBe(false);
   });
