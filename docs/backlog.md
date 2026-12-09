@@ -212,7 +212,7 @@
 | ☑      | [WP-M11](wp/cerrados/WP-M11.md)   | Paridad entre permisos de contratos y seed               | C05, E04                 |
 | ☐      | [WP-M12](wp/WP-M12.md)            | Chequeo mecánico de migraciones consecutivas e…          | B03                      |
 | ☐      | [WP-M13](wp/WP-M13.md)            | Cabos documentales de la ronda 2 de la revisión cruzada… | B11f                     |
-| ☐      | [WP-M14](wp/WP-M14.md)            | Mensajes de validación de Zod en español en el admin     | E05, E05b                |
+| ☑      | [WP-M14](wp/cerrados/WP-M14.md)   | Mensajes de validación de Zod en español en el admin     | E05, E05b                |
 | ☑      | [WP-M15](wp/cerrados/WP-M15.md)   | Extraer a un módulo común los auxiliares de las pruebas… | C08d, E05b               |
 | ☑      | [WP-M16](wp/cerrados/WP-M16.md)   | Una prueba de market supera el tiempo límite de 5 s…     | M15                      |
 | ☐      | [WP-M17](wp/WP-M17.md)            | Probar el foco de las acciones del admin en un…          | E05b, C08e               |
