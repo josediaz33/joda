@@ -1281,6 +1281,29 @@ describe("WP-C08 · módulo catálogo (RF-CAT-01…07)", () => {
     expect(after.map((v) => v.isSerialized)).toEqual([true]);
   });
 
+  // WP-E05g. El formulario del reloj del admin (WP-E05f) manda solo los campos que el
+  // operador cambió: corregir la garantía llega sin `requiresSerial`.
+  it("WP-E05g · watchDetails sin requiresSerial actualiza el detalle del reloj y deja las variantes como estaban (RN-SER-02)", async () => {
+    const watch = await createWatchProduct("prop-sin-campo-e05g", true);
+    await mutateOk("catalog.variant.create", unitVariantPayload(watch.id, "RELOJ-SIN-CAMPO-1", {}));
+    await mutateOk("catalog.variant.create", unitVariantPayload(watch.id, "RELOJ-SIN-CAMPO-2", {}));
+    const before = await variantsOf(watch.id);
+
+    const response = await mutate("catalog.product.update", {
+      id: watch.id,
+      watchDetails: { warrantyMonths: 36 },
+    });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().result.data.watchDetails).toMatchObject({
+      warrantyMonths: 36,
+      caseMaterial: "acero",
+      requiresSerial: true,
+    });
+
+    expect(await variantsOf(watch.id)).toEqual(before);
+    expect(before.map((variant) => variant.isSerialized)).toEqual([true, true]);
+  });
+
   it("WP-C08h · requiresSerial a «sí» con una variante en ml se rechaza, nombra el SKU y no cambia nada (RN-SER-02)", async () => {
     const watch = await createWatchProduct("prop-ml-c08h", false);
     await mutateOk("catalog.variant.create", unitVariantPayload(watch.id, "RELOJ-PROP-UNIT", {}));
