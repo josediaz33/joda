@@ -23,7 +23,7 @@ import {
 } from "./jobs/scheduler.js";
 import type { AuthServiceDeps } from "./modules/auth/service.js";
 import { registerMediaHttpRoutes } from "./modules/media/httpRoutes.js";
-import { apiLoggerOptions } from "./requestLog.js";
+import { apiLoggerOptions, notFoundWithoutQuery } from "./requestLog.js";
 import { buildMediaServer } from "./mediaServer.js";
 import { rejectNonTrpcWriteWithoutCsrf } from "./modules/auth/csrf.js";
 import { buildCreateContext } from "./trpc/context.js";
@@ -55,6 +55,8 @@ export function buildServer(
 ) {
   // El log de cada petición registra la ruta sin el query string (security-spec §9, WP-E08c).
   const app = Fastify({ logger: apiLoggerOptions(logStream) });
+  // El 404 de una ruta inexistente tampoco registra el query string (el de Fastify sí lo hace).
+  app.setNotFoundHandler(notFoundWithoutQuery);
 
   app.register(fastifyCookie, sessionCookieSecret ? { secret: sessionCookieSecret } : {});
   // WP-C26: toda escritura fuera de /trpc exige el token CSRF (modules/auth/csrf.ts).

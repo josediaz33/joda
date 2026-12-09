@@ -33,6 +33,44 @@ describe("docs/security-spec.md §9 · el log de las peticiones no registra el q
     }
   });
 
+  it("una ruta que no existe, por GET y por POST, responde el 404 de siempre sin dejar el texto en el log", async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _encoding, done) {
+        lines.push(String(chunk));
+        done();
+      },
+    });
+    const app = buildServer(null, null, undefined, stream);
+    const query = `input=${encodeURIComponent(JSON.stringify({ query: "Benítez 4567890" }))}`;
+    const url = `/api/trpc/sales.customer.search?${query}`;
+    const responses = [];
+    try {
+      responses.push(await app.inject({ method: "GET", url }));
+      responses.push(await app.inject({ method: "POST", url, payload: {} }));
+    } finally {
+      await app.close();
+    }
+
+    for (const [response, method] of [
+      [responses[0]!, "GET"],
+      [responses[1]!, "POST"],
+    ] as const) {
+      expect(response.statusCode).toBe(404);
+      expect(response.json()).toEqual({
+        message: `Route ${method}:${url} not found`,
+        error: "Not Found",
+        statusCode: 404,
+      });
+    }
+    const log = lines.join("");
+    expect(log).toContain("Route GET:/api/trpc/sales.customer.search not found");
+    expect(log).toContain("Route POST:/api/trpc/sales.customer.search not found");
+    for (const leaked of ["4567890", "Ben", "input="]) {
+      expect(log).not.toContain(leaked);
+    }
+  });
+
   it("la ruta se corta en el primer ? o #", () => {
     expect(pathWithoutQuery("/trpc/a.b?input=x")).toBe("/trpc/a.b");
     expect(pathWithoutQuery("/a#b?c")).toBe("/a");

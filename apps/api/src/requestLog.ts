@@ -1,4 +1,4 @@
-import type { FastifyServerOptions } from "fastify";
+import type { FastifyReply, FastifyRequest, FastifyServerOptions } from "fastify";
 
 // docs/security-spec.md §9: las bitácoras no llevan datos personales. Una consulta de tRPC
 // viaja por GET con su entrada en el query string (`?input=…`): el texto que se busca en
@@ -38,6 +38,22 @@ export function serializeRequestForLog(request: SerializableRequest): LoggedRequ
     remoteAddress: request.ip,
     remotePort: request.socket?.remotePort,
   };
+}
+
+/**
+ * El 404 de una ruta que no existe, sin registrar la URL completa. El de Fastify por defecto
+ * (`basic404`) escribe en el log «Route GET:<url> not found» con el query string, que puede llevar
+ * el texto de una búsqueda (security-spec §9). Este registra la ruta sin el query string y responde
+ * EXACTAMENTE lo mismo que el de Fastify (mismo código y mismo cuerpo).
+ */
+export function notFoundWithoutQuery(request: FastifyRequest, reply: FastifyReply): FastifyReply {
+  const { method, url } = request.raw;
+  request.log.info(`Route ${method ?? ""}:${pathWithoutQuery(url ?? "")} not found`);
+  return reply.code(404).send({
+    message: `Route ${method ?? ""}:${url ?? ""} not found`,
+    error: "Not Found",
+    statusCode: 404,
+  });
 }
 
 /** Opciones del logger de la API. `stream` solo lo pasan las pruebas, para leer lo que se registra. */
