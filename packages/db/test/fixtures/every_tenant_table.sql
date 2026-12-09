@@ -86,8 +86,10 @@ INSERT INTO fiscal_events (tenant_id, fiscal_document_id, event_type)
 VALUES ('11111111-1111-1111-1111-111111111111', 'b08b0000-0000-0000-0000-000000000005',
         'created');
 
-INSERT INTO idempotency_keys (tenant_id, scope, key, request_hash)
-VALUES ('11111111-1111-1111-1111-111111111111', 'api', 'clave-b08b', 'hash-b08b');
+-- WP-B11g (0053): la clave la lee solo quien la escribió; esta es del owner del tenant real.
+INSERT INTO idempotency_keys (tenant_id, scope, key, request_hash, created_by)
+VALUES ('11111111-1111-1111-1111-111111111111', 'api', 'clave-b08b', 'hash-b08b',
+        '22222222-2222-2222-2222-222222222222');
 
 -- Capa de costo del consumo del decant del smoke: mismo importe que el
 -- movimiento, así la constraint diferida cuadra sin tocar ningún saldo.

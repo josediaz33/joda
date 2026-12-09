@@ -74,6 +74,7 @@ const TENANT_TABLES = [
   "returns",
   "role_permissions",
   "roles",
+  "sale_cogs_entries",
   "sale_order_lines",
   "sale_order_transitions",
   "sale_orders",
@@ -152,6 +153,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "purchase_orders.trg_po_no_return_to_draft": "write_permissions.test.ts (WP-B11)",
   "purchase_orders.trg_po_updated": "este archivo: set_updated_at",
   "roles.trg_system_roles_guard": "write_permissions.test.ts (WP-B11c)",
+  "sale_cogs_entries.trg_sale_cogs_immutable":
+    "invariantes 275 y 276 (WP-B11g); este archivo: el REVOKE de 0053 frena antes (42501)",
   "sale_order_transitions.trg_so_transitions_immutable": "este archivo: guard_append_only",
   "sale_orders.trg_so_no_exit_with_deposits":
     "apps/api deposits.integration.test.ts (WP-C20: cancelar como joda_api) e invariantes 210 y 211",
@@ -187,15 +190,18 @@ const UPDATED_AT_TABLES = [
 ];
 
 // Tablas append-only (guard_append_only) y qué frena un UPDATE de joda_api.
-// En cuatro, el REVOKE de 0010 corta antes de que el trigger corra: el
-// trigger solo se alcanza como superusuario (invariantes 1, 2 y 18). En las
-// transiciones, joda_api tiene UPDATE y el que frena es el trigger.
+// En cinco, un REVOKE corta antes de que el trigger corra (el de 0010 en
+// cuatro, el de 0053 en sale_cogs_entries): el trigger solo se alcanza como
+// superusuario (invariantes 1, 2, 18, 275 y 276). En las transiciones,
+// joda_api tiene UPDATE y el que frena es el trigger.
 const APPEND_ONLY_TABLES = [
   { table: "audit_log", code: "42501" },
   { table: "fiscal_events", code: "42501" },
   { table: "inventory_movements", code: "42501" },
   { table: "movement_cost_allocations", code: "42501" },
   { table: "purchase_order_transitions", code: "23001" },
+  // WP-B11g (0053): el COGS de la venta se corrige con otra fila; joda_api no tiene UPDATE.
+  { table: "sale_cogs_entries", code: "42501" },
   { table: "sale_order_transitions", code: "23001" },
 ];
 

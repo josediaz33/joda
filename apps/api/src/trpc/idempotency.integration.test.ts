@@ -180,6 +180,46 @@ describe("WP-C06 · middleware de idempotencia (example.ping.irreversibleEffect)
     expect(count.json().result.data.count).toBe(1);
   });
 
+  // WP-B11g (0053): la clave se lee solo con el usuario que la escribió. La de otro usuario, o una
+  // anterior a 0053 (`created_by` nulo), no se ve: el efecto corre, el INSERT de la clave choca
+  // con el UNIQUE y toda la transacción se revierte. El cliente recibe un 409 y la respuesta
+  // guardada (la ajena) ni se devuelve ni se pisa.
+  it.each([
+    ["de otro usuario", "clave-ajena-b11g", "'99999999-9999-4999-a999-999999999992'"],
+    ["anterior a 0053 (created_by nulo)", "clave-previa-b11g", "NULL"],
+  ])(
+    "WP-B11g · reintento con una clave %s → 409 CONFLICT_DUPLICATE, sin devolver ni pisar la respuesta guardada",
+    async (_what, key, createdBy) => {
+      await testDb.superuserClient.query(
+        `INSERT INTO app.idempotency_keys (tenant_id, scope, key, request_hash, response, status_code, created_by)
+         VALUES ($1, 'api', $2, 'hash-ajeno', '{"id": "ajena", "label": "ajena"}', 200, ${createdBy})`,
+        [TENANT_ID, key],
+      );
+      const cookie = await loginPastMfa();
+
+      const response = await irreversibleEffect(app, cookie, "reintento", key);
+      const { rows } = await testDb.superuserClient.query(
+        "SELECT response, created_by FROM app.idempotency_keys WHERE key = $1",
+        [key],
+      );
+
+      expect({
+        status: response.statusCode,
+        appCode: response.json().error.data.appCode,
+        stored: rows,
+      }).toEqual({
+        status: 409,
+        appCode: "CONFLICT_DUPLICATE",
+        stored: [
+          {
+            response: { id: "ajena", label: "ajena" },
+            created_by: createdBy === "NULL" ? null : "99999999-9999-4999-a999-999999999992",
+          },
+        ],
+      });
+    },
+  );
+
   it("dos claves distintas del mismo tenant no interfieren entre sí", async () => {
     const cookie = await loginPastMfa();
 

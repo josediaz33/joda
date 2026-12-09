@@ -19,6 +19,7 @@ import {
 } from "@joda/domain";
 import type { PrismaClient } from "@joda/db";
 import { recordAuditEntry } from "../../db/audit.js";
+import { insertSaleCogsEntries } from "../../db/saleCogs.js";
 import { decodeCursor, encodeCursor } from "../../db/cursor.js";
 import { withIdempotentTx, type IdempotencyRequest } from "../../db/withIdempotentTx.js";
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
@@ -624,15 +625,15 @@ function consumptionFailure(
  *     mueve exactamente una y la pasa a `sold` ligada a la línea (RN-VTA-04);
  *   · decant bajo pedido: crea su orden de fraccionamiento (`createPlannedWorkOrder`)
  *     en esta transacción y NO asienta su costo: se asienta al ejecutar el
- *     fraccionamiento (RN-FRA-03/04), y la línea queda con `cogs_pyg` en cero,
- *     costo pendiente. Una línea con una orden activa (la planificó `plan` antes) no
+ *     fraccionamiento (RN-FRA-03/04), y la línea queda sin COGS, costo pendiente. Una línea con una orden activa (la planificó `plan` antes) no
  *     se duplica.
- *   · `cogs_pyg` de la línea y del pedido son la suma de las capas (RN-COS-05).
+ *   · el COGS de cada línea es la suma de sus capas (RN-COS-05) y queda en `sale_cogs_entries`
+ *     (`confirm`, WP-B11g); el del pedido es la suma de sus líneas.
  *
  * Después suelta las reservas del pedido: el consumo de verdad las reemplaza.
  *
  * **El costo no sale de la API.** Se calcula con el costo unitario que da
- * `list_sale_allocation_lots`, se persiste en `cogs_pyg` y en las capas, y no viaja
+ * `list_sale_allocation_lots`, se persiste en `sale_cogs_entries` y en las capas, y no viaja
  * en la respuesta, en la auditoría ni en ningún error (el vendedor no lo lee:
  * WP-B11f/B11g). El movimiento y sus capas se escriben sin `RETURNING` y fuera de
  * todo savepoint (`insertSaleMovementWithLayer`).
@@ -752,7 +753,6 @@ async function confirmInTransaction(
   let movementCount = 0;
   let layerCount = 0;
   let serialUnitsSold = 0;
-  let orderCogs = 0n;
   if (consumeLines.length > 0) {
     const [lotRows, stock, ownReserved] = await Promise.all([
       inventoryRepo.listSaleAllocationLots(tx, consumeVariantIds),
@@ -888,12 +888,18 @@ async function confirmInTransaction(
         serialUnitsSold += 1;
       }
     }
-    await repo.setLinesCogs(
+    // WP-B11g: una fila de `sale_cogs_entries` por línea con costo, sin `RETURNING` (quien
+    // confirma no lee el COGS). El del pedido es la suma de sus líneas, por construcción.
+    await insertSaleCogsEntries(
       tx,
       tenantId,
-      plan.value.lines.map((consumed) => ({ id: consumed.lineId, cogsPyg: consumed.cogs.minor })),
+      input.id,
+      "confirm",
+      plan.value.lines.map((consumed) => ({
+        lineId: consumed.lineId,
+        cogsPyg: consumed.cogs.minor,
+      })),
     );
-    orderCogs = plan.value.cogs.minor;
   }
 
   // 4. El consumo de verdad reemplaza a la promesa: se sueltan las reservas del pedido.
@@ -909,7 +915,6 @@ async function confirmInTransaction(
   const updated = await repo.updateOrderStatus(tx, tenantId, input.id, before.status, {
     status: "paid",
     confirmedAt: now,
-    cogsPygToAdd: orderCogs,
   });
   if (!updated) throw toTRPCError(FORBIDDEN_ACTION);
   await repo.insertTransition(tx, {
@@ -987,9 +992,9 @@ const refundBlocked = (code: string, message: string, details?: Record<string, u
  *   · **Bloqueo (RN-RES-07):** el pedido, después las variantes de lo que se revierte, después sus
  *     lotes, por `id` ascendente y en una sola sentencia (`lockVariantsThenLots`). Las reservas
  *     del pedido ya se soltaron al confirmar: no hay nada que soltar.
- *   · **COGS:** `cogs_pyg` de cada línea y del pedido baja lo que cuestan las capas revertidas
- *     (una venta anulada no costó), y el pedido tiene que seguir cerrando contra la suma de sus
- *     líneas.
+ *   · **COGS:** cada línea recibe una fila `refund` en `sale_cogs_entries` por lo que cuestan
+ *     las capas revertidas (una venta anulada no costó; WP-B11g). Resta, no pisa con cero: un costo
+ *     que no vino de estas salidas no se pierde. El del pedido es la suma de sus líneas.
  *   · **Unidades serializadas:** la unidad vendida vuelve en estado `returned` y se suelta de la
  *     línea: el caso borde 14 de `docs/domain-rules.md` deja el destino a la inspección
  *     (`inventory.serial.release`, WP-C21d), y mientras tanto no cuenta como disponible (0049).
@@ -1192,19 +1197,13 @@ async function refundInTransaction(
     const lineId = movement.sale_order_line_id!;
     costByLine.set(lineId, (costByLine.get(lineId) ?? 0n) + (movement.total_cost_pyg ?? 0n));
   }
-  const balanced = await repo.subtractReversedCogs(
+  await insertSaleCogsEntries(
     tx,
     tenantId,
     input.id,
-    [...costByLine].map(([lineId, cogsPyg]) => ({ lineId, cogsPyg })),
+    "refund",
+    [...costByLine].map(([lineId, cogsPyg]) => ({ lineId, cogsPyg: -cogsPyg })),
   );
-  if (!balanced) {
-    // Un costo del pedido que no cierra contra sus líneas no se deja a medias.
-    throw refundBlocked(
-      "CONFLICT_REFUND_COGS_MISMATCH",
-      "No se puede anular el pedido: su costo de lo vendido no cierra contra el de sus líneas.",
-    );
-  }
 
   const updated = await repo.updateOrderStatus(tx, tenantId, input.id, before.status, {
     status: "refunded",

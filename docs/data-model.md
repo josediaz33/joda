@@ -49,6 +49,7 @@ COMPRAS / MARKET       suppliers · supplier_contacts
 
 VENTAS                 sales_channels · channel_listings
                        sale_orders · sale_order_lines · sale_order_transitions
+                       sale_cogs_entries
                        shipments · payments · payment_events
                        customer_deposits · customer_deposit_applications
                        returns · return_items
@@ -158,13 +159,16 @@ La recepción es entidad propia: una orden puede llegar en varias tandas con fle
 ```
 customers ──< sale_orders ──< sale_order_lines ──> serialized_units
                   │                    │
-                  │                    └──> product_variants
+                  │                    ├──> product_variants
+                  │                    └──< sale_cogs_entries   (COGS: filas que solo se agregan)
                   ├──< payments ──< payment_events   (UNIQUE provider+external_event_id)
                   ├──< shipments
                   ├──< returns ──< return_items
                   ├──< fiscal_documents ──< fiscal_document_lines
                   └──< customer_deposit_applications >── customer_deposits
 ```
+
+El COGS de una línea es la suma de sus filas de `sale_cogs_entries` (`confirm`, `decant`, `refund`, `backfill`) y el del pedido, la de sus líneas (WP-B11g, `0053`). `sale_orders.cogs_pyg` y `sale_order_lines.cogs_pyg` quedan fijos en cero hasta su contract (WP-B11i).
 
 ### 3.6 Contabilidad
 
@@ -554,6 +558,8 @@ Qué comandos cubre la política de permiso, en cada una:
 - **Escritura de `stock_reservations`** (0041, WP-C18b): INSERT con el permiso del `reason` de la reserva y UPDATE con el mismo permiso (o la audiencia `system`, si la reserva está sin liberar y queda liberada: el job; ninguna rama limita qué otras columnas cambia el UPDATE: WP-B21); sin DELETE. Detalle en `docs/security-spec.md` §3.1.
 - **Escritura:** `suppliers`, `purchase_orders`, `inventory_lots`, `chart_of_accounts` y `customer_deposits` desde 0030 (WP-B11): INSERT y UPDATE con su permiso de escritura, una política por comando, y DELETE denegado salvo en `purchase_orders` en borrador. `journal_entries` tiene su INSERT desde 0010 y su mapa de estados desde 0020. `sourcing_scenarios` tiene INSERT desde 0010 y UPDATE y DELETE desde 0032 (WP-B11b), los tres con `market.sourcing:write`, y su tabla hija `sourcing_scenario_lines` tiene los cuatro comandos con permiso desde 0032 (lectura con `market.sourcing:read`, escritura con `:write`); son las únicas de estas tablas donde el DELETE existe sin condición de estado. Las tablas que cuelgan de ellas y el ledger, desde 0034 (WP-B11d): `inventory_movements` (INSERT según `movement_type`, sin UPDATE ni DELETE), `purchase_order_lines` (la lectura exige `market.purchase_order:read`; agregar y quitar líneas, la orden padre en borrador), `goods_receipts` y `goods_receipt_lines` (recepciones sin DELETE) y el DELETE de `sale_orders` (solo en borrador); el SELECT de las demás sigue por tenant. `customer_deposits.sale_order_id` pasa a `ON DELETE RESTRICT`.
 - **El costo del ledger (0037, WP-B11f):** `inventory_movements` y `movement_cost_allocations` se leen con `inventory.stock:read`, como `inventory_lots`. El vendedor no obtiene `inventory_movements.total_cost_pyg` por ninguna vía. RLS decide por fila, no por columna: se cierra la tabla entera, y las capas de costo también, porque su suma por `movement_id` es ese mismo total. En `movement_cost_allocations` la `tenant_access` `FOR ALL` pasó a una política por comando: el INSERT exige el permiso del movimiento y que sea de la transacción (0039, WP-B11e, 4.10), UPDATE y DELETE no tienen política.
+
+- **El COGS y los snapshots de costo fuera del alcance del vendedor (0053, WP-B11g):** `sale_cogs_entries` se lee con `sales.cogs:read` y se inserta con el permiso de su origen, sin UPDATE ni DELETE (y con `guard_append_only`). `audit_log` se lee con `settings.audit:read`, `idempotency_keys` solo con el usuario que la escribió (`created_by`) y `unposted_events` con `accounting.journal:read`: las tres dejaron la `tenant_access` `FOR ALL` por políticas por comando. `goods_receipts` y sus líneas: con `market.purchase_order:receive` sin `:read`, solo las que no están `posted`. El depósito sigue leyendo el costo de lote y del ledger con `inventory.stock:read` (WP-B11k).
 
 La tabla de permisos por comando y la trampa de la lectura (un rol que escribe sin poder leer) están en `docs/security-spec.md` §3.1.
 

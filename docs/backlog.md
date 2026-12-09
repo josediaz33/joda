@@ -48,8 +48,12 @@
 | ☑      | [WP-B11d](wp/cerrados/WP-B11d.md) | Permisos de escritura en las tablas hijas y en el ledger | B11        |
 | ☑      | [WP-B11e](wp/cerrados/WP-B11e.md) | movement_cost_allocations exige el permiso del…          | B11d       |
 | ☑      | [WP-B11f](wp/cerrados/WP-B11f.md) | La lectura de inventory_movements y de…                  | B11d       |
-| ☐      | [WP-B11g](wp/WP-B11g.md)          | El costo de lo vendido y los snapshots de costo no los…  | B11f       |
+| ☑      | [WP-B11g](wp/cerrados/WP-B11g.md) | El costo de lo vendido y los snapshots de costo no los…  | B11f       |
 | ☐      | [WP-B11h](wp/WP-B11h.md)          | journal_lines se lee y se escribe por tenant             | B11        |
+| ☐      | [WP-B11i](wp/WP-B11i.md)          | Contract: borrar cogs_pyg de la venta                    | B11g       |
+| ☐      | [WP-B11j](wp/WP-B11j.md)          | El COGS de la venta cuadra con sus capas de costo        | B11g       |
+| ☐      | [WP-B11k](wp/WP-B11k.md)          | El depósito sin costos de lote ni del ledger             | B11g       |
+| ☐      | [WP-B11l](wp/WP-B11l.md)          | El vendedor sin el costo de list_sale_allocation_lots    | B11g       |
 | ☑      | [WP-B12](wp/cerrados/WP-B12.md)   | Auditar vistas del esquema app contra RLS                | B10        |
 | ☑      | [WP-B12b](wp/cerrados/WP-B12b.md) | v_stock_available contra RLS sin romper el catálogo…     | B12        |
 | ☑      | [WP-B13](wp/cerrados/WP-B13.md)   | Endurecer has_permission                                 | B10        |

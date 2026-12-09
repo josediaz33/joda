@@ -1,4 +1,5 @@
 import type { Prisma } from "@joda/db";
+import { insertSaleCogsEntries } from "../../db/saleCogs.js";
 import type { TenantTx } from "../../db/withTenantTx.js";
 
 // Acceso a datos del módulo fraccionamiento (WP-C13). Ver docs/api-conventions.md
@@ -271,30 +272,25 @@ export async function lockSaleOrder(
 }
 
 /**
- * Suma el COGS de una ejecución al de su línea de venta y al de su pedido (RN-FRA-04,
- * RN-COS-05). Se SUMA y no se pisa: la línea de un decant queda en cero al confirmar y
- * el pedido ya trae el costo de sus otras líneas. Una fila que no se actualiza
- * (línea ajena al pedido, otro tenant) es un error de integridad, no un caso de negocio.
- * El monto no sale de acá: quien lo lee es quien ejecuta (`inventory.stock:read`).
+ * Suma el COGS de una ejecución al de su línea de venta (RN-FRA-04, RN-COS-05): una fila `decant`
+ * en `sale_cogs_entries` (WP-B11g). Se SUMA y no se pisa: la línea de un decant no tiene COGS al
+ * confirmar y el pedido ya trae el costo de sus otras líneas. La FK compuesta (línea, pedido,
+ * tenant) rechaza una línea ajena al pedido: es un error de integridad, no un caso de negocio.
+ * Sin `RETURNING` ni lectura: quien ejecuta (`inventory.decant:execute`) no lee el COGS de la
+ * venta (`sales.cogs:read`). El monto no sale de acá.
  */
-export async function addCogsToSaleLineAndOrder(
+export async function addCogsToSaleLine(
   tx: TenantTx,
   tenantId: string,
   saleOrderId: string,
   saleOrderLineId: string,
   cogsPyg: bigint,
 ): Promise<void> {
-  const lines = await tx.$executeRaw`
-    UPDATE app.sale_order_lines
-       SET cogs_pyg = cogs_pyg + ${cogsPyg}::bigint
-     WHERE id = ${saleOrderLineId}::uuid
-       AND sale_order_id = ${saleOrderId}::uuid
-       AND tenant_id = ${tenantId}::uuid`;
-  const orders = await tx.$executeRaw`
-    UPDATE app.sale_orders
-       SET cogs_pyg = cogs_pyg + ${cogsPyg}::bigint
-     WHERE id = ${saleOrderId}::uuid AND tenant_id = ${tenantId}::uuid`;
-  if (lines !== 1 || orders !== 1) {
+  if (cogsPyg === 0n) return;
+  const inserted = await insertSaleCogsEntries(tx, tenantId, saleOrderId, "decant", [
+    { lineId: saleOrderLineId, cogsPyg },
+  ]);
+  if (inserted !== 1) {
     throw new Error(
       `no se pudo sumar el COGS de la ejecución a la línea ${saleOrderLineId} del pedido ${saleOrderId}`,
     );

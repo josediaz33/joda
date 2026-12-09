@@ -443,6 +443,7 @@ model idempotency_keys {
   status_code  Int?
   created_at   DateTime  @default(now()) @db.Timestamptz(6)
   completed_at DateTime? @db.Timestamptz(6)
+  created_by   String?   @default(dbgenerated("current_user_id()")) @db.Uuid
   tenants      tenants   @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([tenant_id, scope, key])
@@ -1020,6 +1021,7 @@ model sale_order_lines {
   fiscal_document_lines                                                            fiscal_document_lines[]
   inventory_movements                                                              inventory_movements[]
   return_items                                                                     return_items[]
+  sale_cogs_entries                                                                sale_cogs_entries[]
   sale_orders                                                                      sale_orders             @relation(fields: [sale_order_id, tenant_id], references: [id, tenant_id], onDelete: Cascade, onUpdate: NoAction, map: "sale_order_lines_sale_order_id_fkey")
   serialized_units_sale_order_lines_serial_unit_id_tenant_idToserialized_units     serialized_units?       @relation("sale_order_lines_serial_unit_id_tenant_idToserialized_units", fields: [serial_unit_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "sale_order_lines_serial_unit_id_fkey")
   tenants                                                                          tenants                 @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction, map: "sale_order_lines_tenant_fk")
@@ -1384,6 +1386,7 @@ model tenants {
   returns                       returns[]
   role_permissions              role_permissions[]
   roles                         roles[]
+  sale_cogs_entries             sale_cogs_entries[]
   sale_order_lines              sale_order_lines[]
   sale_order_transitions        sale_order_transitions[]
   sale_orders                   sale_orders[]
@@ -1483,6 +1486,25 @@ model staff_sessions {
 
   @@unique([id, tenant_id], map: "staff_sessions_id_tenant_key")
   @@index([tenant_id, staff_user_id], map: "staff_sessions_user")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model sale_cogs_entries {
+  id                 BigInt           @id @default(autoincrement())
+  tenant_id          String           @db.Uuid
+  sale_order_id      String           @db.Uuid
+  sale_order_line_id String           @db.Uuid
+  cogs_pyg           BigInt
+  source             String
+  created_at         DateTime         @default(now()) @db.Timestamptz(6)
+  sale_order_lines   sale_order_lines @relation(fields: [sale_order_line_id, sale_order_id, tenant_id], references: [id, sale_order_id, tenant_id], onUpdate: NoAction, map: "sale_cogs_entries_sale_order_line_id_fkey")
+  tenants            tenants          @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@index([sale_order_line_id], map: "sale_cogs_entries_line")
+  @@index([tenant_id, sale_order_id], map: "sale_cogs_entries_order")
   @@schema("app")
 }
 

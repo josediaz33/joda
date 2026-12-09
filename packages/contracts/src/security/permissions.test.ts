@@ -18,6 +18,7 @@ describe("docs/security-spec.md §2 · permissionCode — catálogo exacto", () 
       "sales.order:read",
       "sales.order:write",
       "sales.order:refund",
+      "sales.cogs:read",
       "accounting.cashbox:read",
       "accounting.cashbox:write",
       "accounting.deposit:read",
@@ -37,6 +38,7 @@ describe("docs/security-spec.md §2 · permissionCode — catálogo exacto", () 
       "fiscal.document:issue",
       "settings.user:read",
       "settings.user:write",
+      "settings.audit:read",
     ]);
   });
 

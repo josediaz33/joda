@@ -262,7 +262,7 @@ describe(
     // -------------------------------------------------------------------
     async function orderRow(id: string) {
       const row = await q<{ status: string; cogs_pyg: string }>(
-        "SELECT status::text AS status, cogs_pyg::text AS cogs_pyg FROM app.sale_orders WHERE id = $1",
+        `SELECT o.status::text AS status, (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_id = o.id)::text AS cogs_pyg FROM app.sale_orders o WHERE o.id = $1`,
         [id],
       );
       return row.rows[0]!;
@@ -270,7 +270,7 @@ describe(
 
     async function lineCogs(orderId: string): Promise<string[]> {
       const rows = await q<{ cogs_pyg: string }>(
-        "SELECT cogs_pyg::text AS cogs_pyg FROM app.sale_order_lines WHERE sale_order_id = $1 ORDER BY position",
+        `SELECT (SELECT COALESCE(sum(e.cogs_pyg), 0) FROM app.sale_cogs_entries e WHERE e.sale_order_line_id = l.id)::text AS cogs_pyg FROM app.sale_order_lines l WHERE l.sale_order_id = $1 ORDER BY l.position`,
         [orderId],
       );
       return rows.rows.map((row) => row.cogs_pyg);
@@ -1017,21 +1017,22 @@ describe(
         expect((await orderRow(orderId)).status).toBe("paid");
       });
 
-      it("un pedido cuyo costo no cierra contra sus líneas (datos viejos o ETL) no se anula: 409 y nada cambia", async () => {
+      it("WP-B11g · la anulación agrega filas `refund` por el costo revertido y no reescribe las de la confirmación", async () => {
         const variant = await seedVariant();
         await seedLot(variant, 5, 1_000);
         const orderId = await paid([{ variantId: variant, qty: "1" }]);
-        await q("UPDATE app.sale_orders SET cogs_pyg = cogs_pyg + 777 WHERE id = $1", [orderId]);
-        const before = await totalMovements();
 
-        const rejected = await rejection(refund(orderId));
+        await refund(orderId);
 
-        expect(rejected).toMatchObject({
-          code: "CONFLICT_REFUND_COGS_MISMATCH",
-          httpStatus: 409,
-        });
-        expect(await totalMovements()).toBe(before);
-        expect((await orderRow(orderId)).status).toBe("paid");
+        const entries = await q<{ source: string; cogs: string }>(
+          `SELECT source, sum(cogs_pyg)::text AS cogs FROM app.sale_cogs_entries
+            WHERE sale_order_id = $1 GROUP BY source ORDER BY source`,
+          [orderId],
+        );
+        expect(entries.rows).toEqual([
+          { source: "confirm", cogs: "1000" },
+          { source: "refund", cogs: "-1000" },
+        ]);
       });
 
       it("un asiento contable del pedido: esta operación no lo revierte", async () => {

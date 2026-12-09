@@ -12,6 +12,7 @@ Este archivo es el **índice**: dice qué WP tiene decisiones abiertas y en qué
 
 | WP   | Archivo                                        | Filas |
 | ---- | ---------------------------------------------- | ----- |
+| B11g | [decisiones/WP-B11g.md](decisiones/WP-B11g.md) | 7     |
 | B18c | [decisiones/WP-B18c.md](decisiones/WP-B18c.md) | 3     |
 | B19  | [decisiones/WP-B19.md](decisiones/WP-B19.md)   | 1     |
 | B20  | [decisiones/WP-B20.md](decisiones/WP-B20.md)   | 2     |

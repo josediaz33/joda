@@ -12,6 +12,21 @@ const ACTOR = {
   audience: "staff" as const,
   sessionId: null,
 };
+// Desde 0053 (WP-B11g) leer `audit_log` exige `settings.audit:read` con una sesión viva. Los
+// lectores son un `owner` sembrado (`app.seed_roles`) en cada tenant, con su sesión: así el
+// único motivo por el que el de OTHER_TENANT_ID no ve una fila de TENANT_ID es el tenant.
+const AUDITOR = {
+  userId: "88888888-8888-4888-a888-888888888889",
+  tenantId: TENANT_ID,
+  audience: "staff" as const,
+  sessionId: "88888888-8888-4888-a888-88888888888a",
+};
+const OTHER_AUDITOR = {
+  userId: "55555555-5555-4555-a555-555555555556",
+  tenantId: OTHER_TENANT_ID,
+  audience: "staff" as const,
+  sessionId: "55555555-5555-4555-a555-555555555557",
+};
 
 // docs/api-conventions.md §10 y docs/security-spec.md §7 (WP-C07): el
 // mecanismo de escritura de `audit_log`, no un módulo de negocio concreto —
@@ -24,12 +39,40 @@ const ACTOR = {
 // que a diferencia de withIdempotentTx.test.ts no hace falta sembrar un
 // tenant — la política RLS `tenant_isolation` solo compara contra
 // `app.current_tenant_id()`, que `withTenantTx` ya deja en contexto.
+// Los dos tenants que siembra el `beforeAll` son para los lectores con
+// `settings.audit:read` (WP-B11g), no para escribir.
 describe("recordAuditEntry (docs/api-conventions.md §10, docs/security-spec.md §7, WP-C07)", () => {
   let testDb: TestDb;
   let db: PrismaClient;
 
   beforeAll(async () => {
     testDb = await startTestDb();
+    for (const [auditor, slug] of [
+      [AUDITOR, "joda-c07"],
+      [OTHER_AUDITOR, "otro-c07"],
+    ] as const) {
+      const sql = testDb.superuserClient;
+      await sql.query(
+        `INSERT INTO app.tenants (id, slug, legal_name, trade_name) VALUES ($1, $2, 'Test', 'Test')`,
+        [auditor.tenantId, slug],
+      );
+      await sql.query("SELECT app.seed_roles($1)", [auditor.tenantId]);
+      await sql.query(
+        `INSERT INTO app.staff_users (id, tenant_id, auth_subject, email, full_name)
+         VALUES ($1, $2, $3, $4, 'Auditor')`,
+        [auditor.userId, auditor.tenantId, `auth|${slug}`, `${slug}@jodaparfums.com`],
+      );
+      await sql.query(
+        `INSERT INTO app.staff_user_roles (staff_user_id, role_id, tenant_id)
+         SELECT $1, id, tenant_id FROM app.roles WHERE tenant_id = $2 AND code = 'owner'`,
+        [auditor.userId, auditor.tenantId],
+      );
+      await sql.query(
+        `INSERT INTO app.staff_sessions (id, tenant_id, staff_user_id, expires_at)
+         VALUES ($1, $2, $3, now() + interval '8 hours')`,
+        [auditor.sessionId, auditor.tenantId, auditor.userId],
+      );
+    }
     db = new PrismaClient({ datasourceUrl: jodaApiConnectionUrl(testDb.container) });
   }, 60_000);
 
@@ -151,20 +194,26 @@ describe("recordAuditEntry (docs/api-conventions.md §10, docs/security-spec.md 
     );
     expect(withoutTenantContext).toHaveLength(0);
 
-    // Con un tenant DISTINTO en contexto, tampoco ve la fila de TENANT_ID.
-    const otherTenantRows = await withTenantTx(
-      db,
-      { userId: ACTOR.userId, tenantId: OTHER_TENANT_ID, audience: "staff", sessionId: null },
-      (tx) => tx.audit_log.findMany({ where: { action } }),
+    // El auditor de OTRO tenant, con `settings.audit:read` y su sesión viva, tampoco ve la fila
+    // de TENANT_ID: lo único que lo frena es `tenant_isolation`.
+    const otherTenantRows = await withTenantTx(db, OTHER_AUDITOR, (tx) =>
+      tx.audit_log.findMany({ where: { action } }),
     );
     expect(otherTenantRows).toHaveLength(0);
 
-    // Contraste: con el tenant correcto sí la ve — la ausencia de arriba es
-    // aislamiento, no un bug que esconda la fila para cualquiera.
-    const ownTenantRows = await withTenantTx(db, ACTOR, (tx) =>
+    // El contraste: con su tenant, el auditor la lee, así que las ausencias de arriba son RLS y
+    // no una escritura perdida. Y quien la escribió sin ese permiso no la lee (0053, WP-B11g:
+    // sus snapshots traen costos).
+    const auditorRows = await withTenantTx(db, AUDITOR, (tx) =>
+      tx.audit_log.findMany({ where: { action }, select: { tenant_id: true } }),
+    );
+    const writerRows = await withTenantTx(db, ACTOR, (tx) =>
       tx.audit_log.findMany({ where: { action } }),
     );
-    expect(ownTenantRows).toHaveLength(1);
+    expect({ auditor: auditorRows, writer: writerRows }).toEqual({
+      auditor: [{ tenant_id: TENANT_ID }],
+      writer: [],
+    });
   });
 
   it("si la transacción hace rollback después de auditar, la fila no queda persistida — no es un paso aparte que pueda desincronizarse", async () => {

@@ -2,9 +2,9 @@ import type { Prisma } from "@joda/db";
 import type { SaleOrderStatus } from "@joda/domain";
 import type { TenantTx } from "../../db/withTenantTx.js";
 
-// `cogs_pyg` (el costo de lo vendido) no sale de esta capa: el vendedor lee los
-// pedidos y no tiene permiso para ver costos (0037, WP-B11f). Omitirlo acá, y
-// no solo en el mapper, evita que un campo nuevo del DTO lo exponga por descuido.
+// `cogs_pyg` no sale de esta capa. Desde 0053 (WP-B11g) la columna está fija en cero y el
+// costo de lo vendido vive en `sale_cogs_entries` (`sales.cogs:read`); se sigue omitiendo hasta
+// que su contract la borre (WP-B11i), para que un campo nuevo del DTO no la arrastre.
 const ORDER_INCLUDE = {
   sale_order_lines: { omit: { cogs_pyg: true }, orderBy: { position: "asc" as const } },
   sale_order_transitions: { orderBy: { id: "asc" as const } },
@@ -158,12 +158,6 @@ export async function updateOrderStatus(
     placedAt?: Date;
     cancelledAt?: Date;
     confirmedAt?: Date;
-    /**
-     * El COGS de lo que consume la confirmación: SE SUMA al del pedido (WP-C19b). Desde WP-C19g un
-     * decant con línea de venta solo se ejecuta con el pedido cobrado, así que no hay costo previo
-     * de decant; se suma igual por defensa (una orden heredada de antes de la regla).
-     */
-    cogsPygToAdd?: bigint;
   },
 ): Promise<boolean> {
   const result = await tx.sale_orders.updateMany({
@@ -173,7 +167,6 @@ export async function updateOrderStatus(
       ...(data.placedAt && { placed_at: data.placedAt }),
       ...(data.cancelledAt && { cancelled_at: data.cancelledAt }),
       ...(data.confirmedAt && { confirmed_at: data.confirmedAt }),
-      ...(data.cogsPygToAdd !== undefined && { cogs_pyg: { increment: data.cogsPygToAdd } }),
     },
   });
   return result.count === 1;
@@ -296,21 +289,6 @@ export async function markSerialUnitSold(
     data: { status: "sold", sold_order_line_id: lineId },
   });
   return result.count === 1;
-}
-
-/** Guarda el COGS de cada línea (la suma de sus capas): una sentencia, no una por línea. */
-export async function setLinesCogs(
-  tx: TenantTx,
-  tenantId: string,
-  lines: readonly { readonly id: string; readonly cogsPyg: bigint }[],
-): Promise<void> {
-  if (lines.length === 0) return;
-  await tx.$executeRaw`
-    UPDATE app.sale_order_lines l
-       SET cogs_pyg = v.cogs
-      FROM unnest(${lines.map((line) => line.id)}::uuid[], ${lines.map((line) => line.cogsPyg)}::bigint[])
-           AS v(id, cogs)
-     WHERE l.id = v.id AND l.tenant_id = ${tenantId}::uuid`;
 }
 
 /**
@@ -473,37 +451,4 @@ export async function countUnrevertableEffects(
     payments: rows[0]?.payments ?? 0,
     fiscalDocuments: rows[0]?.fiscal_documents ?? 0,
   };
-}
-
-/**
- * Descuenta de cada línea lo que se revirtió de su costo y del pedido el total: `cogs_pyg` es lo
- * que la venta le costó al negocio, y una venta anulada no le costó nada (RN-VTA-07: el COGS del pedido es la suma de sus líneas). Resta, no
- * pisa con cero: un costo que no vino de estas salidas (un decant ejecutado, que bloquea la
- * anulación hoy) no se pierde si mañana pudiera coexistir. Devuelve `true` si el pedido cierra
- * contra la suma de sus líneas, que es la identidad que el servicio exige antes de confirmar.
- */
-export async function subtractReversedCogs(
-  tx: TenantTx,
-  tenantId: string,
-  orderId: string,
-  perLine: readonly { readonly lineId: string; readonly cogsPyg: bigint }[],
-): Promise<boolean> {
-  if (perLine.length > 0) {
-    await tx.$executeRaw`
-      UPDATE app.sale_order_lines l
-         SET cogs_pyg = l.cogs_pyg - v.cogs
-        FROM unnest(${perLine.map((line) => line.lineId)}::uuid[], ${perLine.map((line) => line.cogsPyg)}::bigint[])
-             AS v(id, cogs)
-       WHERE l.id = v.id AND l.tenant_id = ${tenantId}::uuid AND l.sale_order_id = ${orderId}::uuid`;
-    const total = perLine.reduce((sum, line) => sum + line.cogsPyg, 0n);
-    await tx.$executeRaw`
-      UPDATE app.sale_orders SET cogs_pyg = cogs_pyg - ${total}::bigint
-       WHERE id = ${orderId}::uuid AND tenant_id = ${tenantId}::uuid`;
-  }
-  const rows = await tx.$queryRaw<{ balanced: boolean }[]>`
-    SELECT (o.cogs_pyg = COALESCE((SELECT sum(l.cogs_pyg) FROM app.sale_order_lines l
-                                    WHERE l.sale_order_id = o.id), 0)) AS balanced
-      FROM app.sale_orders o
-     WHERE o.id = ${orderId}::uuid AND o.tenant_id = ${tenantId}::uuid`;
-  return rows[0]?.balanced === true;
 }
