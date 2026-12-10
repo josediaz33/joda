@@ -24,10 +24,12 @@ Identificador: `WP-<bloque><nn>`. Referencialo en la rama, el commit y el PR. Ca
 - **A — Fundación:** monorepo funcionando, con la lógica de negocio del v2 extraída y testeada. **Es el bloque que produce el activo más valioso del proyecto.**
 - **B — Esquema:** la base de datos ejecutable, con sus invariantes probados. **Ya existe validada; este bloque la incorpora al repositorio.**
 - **C — API:** backend funcional con autenticación, permisos y los módulos operativos.
+- **T — Tesorería:** cuentas, saldos, transferencias, cobros y egresos; saldos solo para `owner` y `manager`, garantizado en la base.
+- **Paridad con el v2:** lo que le falta al sistema nuevo para reemplazar al v2 ([matriz](../paridad-v2.md)); sus WPs son compuerta de F02.
 - **D — Migración:** los datos del v2 en la nube, verificados.
 - **E — Backoffice:** el admin operando contra la API. Migración módulo a módulo.
 - **F — Corte:** operar en la nube. **Es la meta intermedia del proyecto: un sistema en producción vale más que tres a medias.**
 - **G-bis — Contenido (no es trabajo de código):** el posicionamiento no se gana con HTML impecable si las fichas repiten la descripción del fabricante. Esto lo hacés vos, no un agente.
 - **I — Posterior:** según demanda real, sin orden fijo ([notas-bloque-I](notas-bloque-I.md)).
 
-**El camino crítico hasta operar en la nube es:** A → B → C → D → E → **F**. El storefront viene después, y es mucho más simple sobre un ERP que ya opera.
+**El camino crítico hasta operar en la nube es:** A → B → C → D → E → **F**, con T y la paridad con el v2 antes del corte. El storefront viene después, y es mucho más simple sobre un ERP que ya opera.

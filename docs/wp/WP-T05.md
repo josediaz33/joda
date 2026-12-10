@@ -1,0 +1,32 @@
+# WP-T05 — Egresos y pagos a proveedor
+
+**Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T01, T02, C14 · **Nivel:** CRÍTICO · [Índice](../backlog.md)
+
+## Paquete
+
+Registrar la plata que sale (y los ingresos que no vienen de una venta).
+
+## Criterio de aceptación
+
+- **Gasto** con cuenta, categoría, importe, fecha, descripción y **comprobante opcional**.
+- **Pago a proveedor ligado a la orden de compra**, anticipos incluidos (el `prepaidAmount` del v2): desde la orden se ve cuánto se pagó y cuánto falta. Una orden en dólares pagada desde una cuenta en guaraníes guarda los cuatro campos de moneda.
+- Retiro personal y devolución personal (tipos de [WP-T02](WP-T02.md)) y «otro ingreso» manual: el v2 los carga a mano y no se pierden.
+- Todo se corrige con el movimiento inverso, nunca editando.
+- `Idempotency-Key`, auditoría en la misma transacción, permisos de `owner`/`manager` en la base. El `vendedor` no registra egresos ni ve saldos.
+
+## Piso funcional del v2 (dónde crea egresos)
+
+- `Contabilidad.tsx`: ingreso o egreso manual con categoría, cuenta, descripción y fecha.
+- `Proveedores.tsx`: pagar el total por adelantado (al crear la orden o después); al recibir, pagar solo el envío si ya había anticipo, o el total más el envío si no.
+- `Inventario.tsx`: «Registrar pago de este lote» al ingresar stock (categoría reposición).
+- `Decants.tsx`: compra de insumos que debita una cuenta (categoría insumos).
+- `Logistica.tsx`: envío pagado por el negocio al entregar (categoría envíos); lo engancha [WP-C31](WP-C31.md).
+- `Utilidades.tsx`: retiro y devolución personal.
+
+## Preguntas abiertas
+
+- Comprobante: ¿qué formatos y tamaño, y dónde se guarda (el almacenamiento de medios de WP-C09 es para imágenes de producto)? ¿Se puede adjuntar después?
+- ¿Se admite pagar más que el total de la orden, o pagar una orden cancelada? ¿Qué pasa con el anticipo si la orden se cancela?
+- ¿Anticipos parciales y varios pagos por orden? (el v2 paga el total de una vez)
+- ¿Un pago a proveedor sin orden de compra es un gasto de categoría reposición?
+- Un egreso en efectivo con la caja cerrada: ¿se rechaza, como el cobro?
