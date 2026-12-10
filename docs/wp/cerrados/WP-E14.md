@@ -16,3 +16,4 @@ Grupos Ventas, Inventario, Compras, Catálogo y Administración, más Inicio; so
 - Las rutas y sus `Guard` quedan en `App.tsx` (carga diferida sin cambios): `navigation.test.tsx` falla si el menú y la guarda piden permisos distintos.
 - Permisos sin cambios. Sin entrada «Venta rápida»: la agrega WP-E16.
 - `pnpm e2e:smoke:movil` y job «E2E smoke celular (360 px)» con entorno propio; `e2e/helpers/navigation.ts` sirve a los dos tamaños. Ningún spec excluido.
+- PR: [#161](https://github.com/josediaz33/joda/pull/161).
