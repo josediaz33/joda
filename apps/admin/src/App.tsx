@@ -1,9 +1,10 @@
 import { lazy, Suspense } from "react";
-import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Button } from "@joda/ui/primitives/button";
 import type { PermissionCode } from "@joda/contracts";
 import { Can } from "./Can";
-import { useLogout, useSession } from "./session";
+import { AppLayout } from "./components/layout/AppLayout";
+import { useSession } from "./session";
 
 const Login = lazy(() => import("./routes/Login"));
 const Enroll = lazy(() => import("./routes/Enroll"));
@@ -36,7 +37,6 @@ function Loading() {
 function SessionBoundary() {
   const session = useSession();
   const location = useLocation();
-  const logout = useLogout();
 
   if (session.isPending) return <Loading />;
   if (session.isError && !session.isUnauthenticated) {
@@ -75,76 +75,7 @@ function SessionBoundary() {
   }
 
   return (
-    <div className="min-h-screen bg-surface text-text">
-      <header className="border-b border-border-subtle bg-surface-elevated">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-6 py-4">
-          <Link to="/" className="font-display text-heading-sm uppercase tracking-tight">
-            JODA / Admin
-          </Link>
-          <nav aria-label="Principal" className="flex flex-wrap items-center gap-5 text-sm">
-            <Link to="/">Inicio</Link>
-            <Can perform="catalog.product:read">
-              <Link to="/vista-catalogo">Catálogo</Link>
-              <Link to="/categorias">Categorías</Link>
-            </Can>
-            <Can perform="inventory.stock:read">
-              <Link to="/inventario">Inventario</Link>
-              <Link to="/fraccionamiento">Fraccionamiento</Link>
-            </Can>
-            {/* La inspección de relojes devueltos es de quien puede liberarlos (WP-E08b). */}
-            <Can perform="inventory.stock:adjust">
-              <Link to="/inventario/devueltos">Devueltos</Link>
-            </Can>
-            <Can perform="sales.order:read">
-              <Link to="/ventas">Ventas</Link>
-            </Can>
-            {/* El depósito no ve pedidos: llega a las cobradas sin entrega desde acá. */}
-            <Can perform="inventory.decant:plan">
-              <Link to="/ventas/sin-entrega">Sin entrega</Link>
-            </Can>
-            <Can perform="accounting.journal:read">
-              <Link to="/contabilidad">Contabilidad</Link>
-            </Can>
-            {/* Caja y arqueo (WP-E10, parte de caja): dueño y encargado. El vendedor no ve caja. */}
-            <Can perform="accounting.cashbox:read">
-              <Link to="/caja">Caja</Link>
-            </Can>
-            <Can perform="market.purchase_order:read">
-              <Link to="/compras">Compras</Link>
-            </Can>
-            {/* El depósito recibe sin leer órdenes ni precios (WP-C15). */}
-            <Can perform="market.purchase_order:receive">
-              <Link to="/recepcion">Recepción</Link>
-            </Can>
-            <Can perform="market.sourcing:read">
-              <Link to="/sourcing">Sourcing</Link>
-            </Can>
-            {/* Usuarios y roles (WP-C24): los ve quien lee la administración; cambiarlos es del dueño. */}
-            <Can perform="settings.user:read">
-              <Link to="/usuarios">Usuarios</Link>
-              <Link to="/roles">Roles</Link>
-            </Can>
-          </nav>
-          <div className="flex items-center gap-3 text-sm">
-            <span className="hidden text-text-secondary sm:inline">
-              {session.data.profile.fullName}
-            </span>
-            {logout.isError && (
-              <span role="alert" className="text-error">
-                No se pudo cerrar la sesión.
-              </span>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={logout.isPending}
-              onClick={() => logout.mutate()}
-            >
-              Salir
-            </Button>
-          </div>
-        </div>
-      </header>
+    <AppLayout>
       <Suspense fallback={<Loading />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -303,7 +234,7 @@ function SessionBoundary() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
-    </div>
+    </AppLayout>
   );
 }
 

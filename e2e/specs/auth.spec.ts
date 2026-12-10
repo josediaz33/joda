@@ -1,14 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { loginAs, submitPassword } from "../helpers/login";
+import { openMainNav } from "../helpers/navigation";
 import { devUser } from "../helpers/roles";
 
 // Sesión de personal con segundo factor obligatorio (docs/security-spec.md §4.1 y §4.3,
 // WP-C03/WP-C04): cada rol entra con contraseña (validada por el Auth local) y código
 // TOTP, y ve solo lo que sus permisos habilitan (docs/testing-strategy.md §6, nivel 5).
-function mainNav(page: Page) {
-  return page.getByRole("navigation", { name: "Principal" });
-}
-
 test.describe("el personal entra al admin con contraseña y segundo factor (RF-SEG-01, docs/security-spec.md §4.3)", () => {
   test("el dueño entra y ve catálogo, contabilidad y sourcing", async ({ page }) => {
     await loginAs(page, "owner");
@@ -16,9 +13,10 @@ test.describe("el personal entra al admin con contraseña y segundo factor (RF-S
     await expect(
       page.getByRole("heading", { name: `Buen día, ${devUser("owner").fullName}` }),
     ).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Catálogo" })).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Contabilidad" })).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Sourcing" })).toBeVisible();
+    const nav = await openMainNav(page);
+    await expect(nav.getByRole("link", { name: "Catálogo" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Contabilidad" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Sourcing" })).toBeVisible();
   });
 
   test("el encargado entra y ve catálogo, contabilidad y sourcing", async ({ page }) => {
@@ -27,8 +25,9 @@ test.describe("el personal entra al admin con contraseña y segundo factor (RF-S
     await expect(
       page.getByRole("heading", { name: `Buen día, ${devUser("manager").fullName}` }),
     ).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Contabilidad" })).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Sourcing" })).toBeVisible();
+    const nav = await openMainNav(page);
+    await expect(nav.getByRole("link", { name: "Contabilidad" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Sourcing" })).toBeVisible();
   });
 
   test("el vendedor entra y ve el catálogo, sin contabilidad ni sourcing", async ({ page }) => {
@@ -37,9 +36,10 @@ test.describe("el personal entra al admin con contraseña y segundo factor (RF-S
     await expect(
       page.getByRole("heading", { name: `Buen día, ${devUser("vendedor").fullName}` }),
     ).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Catálogo" })).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Contabilidad" })).toHaveCount(0);
-    await expect(mainNav(page).getByRole("link", { name: "Sourcing" })).toHaveCount(0);
+    const nav = await openMainNav(page);
+    await expect(nav.getByRole("link", { name: "Catálogo" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Contabilidad" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Sourcing" })).toHaveCount(0);
   });
 
   test("el de depósito entra y ve el catálogo, sin contabilidad ni sourcing", async ({ page }) => {
@@ -48,9 +48,10 @@ test.describe("el personal entra al admin con contraseña y segundo factor (RF-S
     await expect(
       page.getByRole("heading", { name: `Buen día, ${devUser("deposito").fullName}` }),
     ).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Catálogo" })).toBeVisible();
-    await expect(mainNav(page).getByRole("link", { name: "Contabilidad" })).toHaveCount(0);
-    await expect(mainNav(page).getByRole("link", { name: "Sourcing" })).toHaveCount(0);
+    const nav = await openMainNav(page);
+    await expect(nav.getByRole("link", { name: "Catálogo" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Contabilidad" })).toHaveCount(0);
+    await expect(nav.getByRole("link", { name: "Sourcing" })).toHaveCount(0);
   });
 });
 
@@ -73,7 +74,9 @@ test.describe("el ingreso rechaza lo que no es válido (RF-SEG-01, docs/security
 
     await expect(page.getByRole("alert")).toContainText("El código ingresado no es válido.");
     await expect(page.getByRole("button", { name: "Salir", exact: true })).toBeVisible();
-    await expect(mainNav(page)).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Principal" })).toHaveCount(0);
+    // En el celular el menú está cerrado: tampoco tiene que existir el botón que lo abre.
+    await expect(page.getByRole("button", { name: "Abrir menú" })).toHaveCount(0);
   });
 
   test("sin sesión, cualquier ruta del admin lleva al ingreso", async ({ page }) => {

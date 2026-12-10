@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { loginAs } from "../helpers/login";
+import { goToSection, openMainNav } from "../helpers/navigation";
 import {
   INSPECTION_SERIAL,
   restoreInspectionFixture,
@@ -29,10 +30,7 @@ test.describe("el de depósito inspecciona un reloj devuelto y lo libera con el 
     const orderCode = await returnInspectionWatch();
 
     await loginAs(page, "deposito");
-    await page
-      .getByRole("navigation", { name: "Principal" })
-      .getByRole("link", { name: "Devueltos" })
-      .click();
+    await goToSection(page, "Devueltos");
     await expect(page.getByRole("heading", { name: "Relojes devueltos", level: 1 })).toBeVisible();
 
     const row = page
@@ -73,9 +71,7 @@ test.describe("el de depósito inspecciona un reloj devuelto y lo libera con el 
 test.describe("quien no puede liberar no ve la inspección (docs/security-spec.md §2.1, WP-E08b)", () => {
   test("el vendedor no ve el enlace y la URL directa lo devuelve al inicio", async ({ page }) => {
     await loginAs(page, "vendedor");
-    await expect(
-      page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Devueltos" }),
-    ).toHaveCount(0);
+    await expect((await openMainNav(page)).getByRole("link", { name: "Devueltos" })).toHaveCount(0);
     await page.goto("/inventario/devueltos");
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole("heading", { name: /^Buen día/ })).toBeVisible();

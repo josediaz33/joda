@@ -7,6 +7,7 @@ import {
   restoreSmokeBulk,
 } from "../helpers/decants";
 import { loginAs } from "../helpers/login";
+import { goToSection, openMainNav } from "../helpers/navigation";
 
 // Módulo fraccionamiento del admin (RF-FRA-06, WP-E07), contra los datos de muestra
 // (scripts/dev/lib/sampleData.mjs: el frasco de Layton abierto y un pedido borrador para
@@ -36,10 +37,7 @@ test.describe("el de depósito lleva una orden de fraccionamiento de la cola al 
     const ref = orderRef(orderId);
     await loginAs(page, "deposito");
 
-    await page
-      .getByRole("navigation", { name: "Principal" })
-      .getByRole("link", { name: "Fraccionamiento" })
-      .click();
+    await goToSection(page, "Fraccionamiento");
     await expect(page.getByRole("heading", { name: "Fraccionamiento", level: 1 })).toBeVisible();
     const row = page.getByRole("listitem").filter({ hasText: ref });
     await expect(row).toContainText("Pendiente");
@@ -93,9 +91,7 @@ test.describe("quien no puede leer el stock no ve el fraccionamiento (RF-SEG-02,
   }) => {
     await loginAs(page, "vendedor");
     await expect(
-      page
-        .getByRole("navigation", { name: "Principal" })
-        .getByRole("link", { name: "Fraccionamiento" }),
+      (await openMainNav(page)).getByRole("link", { name: "Fraccionamiento" }),
     ).toHaveCount(0);
 
     await page.goto("/fraccionamiento");

@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Humo de punta a punta del entorno local (WP-M18, Playwright): el admin real contra la API real, Postgres, Redis y el Auth local. Un archivo de spec por módulo del admin; ver docs/runbooks/entorno-local.md.",
   "scripts": {
-    "smoke": "playwright test",
+    "smoke": "playwright test --project=chromium",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint ."
   },
