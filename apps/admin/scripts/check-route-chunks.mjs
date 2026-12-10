@@ -30,6 +30,7 @@ for (const route of [
   "InventoryLot",
   "Sales",
   "SaleNew",
+  "QuickSale",
   "SaleDetail",
   "SalesUndelivered",
   "PurchaseOrders",

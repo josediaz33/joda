@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Store,
   Truck,
   Users,
   Wallet,
@@ -47,6 +48,7 @@ export const NAVIGATION: readonly NavGroup[] = [
     id: "ventas",
     label: "Ventas",
     entries: [
+      { to: "/ventas/rapida", label: "Venta rápida", icon: Store, permission: "sales.order:write" },
       { to: "/ventas", label: "Ventas", icon: ShoppingCart, permission: "sales.order:read" },
       // El depósito no ve pedidos: llega a las cobradas sin entrega desde acá.
       {
