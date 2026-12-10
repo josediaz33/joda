@@ -71,8 +71,8 @@ export const LOT_LOCK_MODE: RowLockMode = "FOR UPDATE";
 
 type IdRow = { id: string };
 
-// Prisma no expone `FOR UPDATE` y `Prisma.raw` no se exporta desde @joda/db, así
-// que el modo se elige entre dos sentencias literales. `::uuid[]` explícito
+// Prisma no expone `FOR UPDATE`: el modo se elige entre dos sentencias literales
+// en vez de interpolar el texto con `Prisma.raw`. `::uuid[]` explícito
 // porque Prisma manda el arreglo como `text[]`. El `ORDER BY` y la sentencia
 // única son el contrato: no los "limpies".
 const LOCK_VARIANTS: Record<

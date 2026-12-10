@@ -1,6 +1,7 @@
 import { uuidGenerator } from "../adapters/uuidGenerator.js";
 import { createAccountingRouter } from "../modules/cashbox/router.js";
 import { createCatalogRouter } from "../modules/catalog/router.js";
+import { createDashboardRouter } from "../modules/dashboard/router.js";
 import { createMarketRouter } from "../modules/market/router.js";
 import { createSalesRouter } from "../modules/sales/router.js";
 import { createAuthRouter } from "../modules/auth/router.js";
@@ -43,6 +44,11 @@ export function createAppRouter(authDeps: AuthServiceDeps | null) {
     sales: createSalesRouter(authDeps?.db ?? null, authDeps ? { clock: authDeps.clock } : null),
     // Caja y arqueo (WP-C22): mismo reloj que los demás módulos. Sin asientos: eso es de WP-H01.
     accounting: createAccountingRouter(
+      authDeps?.db ?? null,
+      authDeps ? { clock: authDeps.clock } : null,
+    ),
+    // Inicio del admin (WP-E15): solo lecturas; el reloj decide qué día es «hoy» en Asunción.
+    dashboard: createDashboardRouter(
       authDeps?.db ?? null,
       authDeps ? { clock: authDeps.clock } : null,
     ),

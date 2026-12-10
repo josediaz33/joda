@@ -10,6 +10,11 @@ import { api } from "./api";
 vi.mock("./api", () => ({
   api: {
     current: vi.fn(),
+    // El inicio (WP-E15) queda cargando: acá no se prueba (routes/Home.test.tsx).
+    dashboardSales: vi.fn(() => new Promise(() => {})),
+    dashboardMargin: vi.fn(() => new Promise(() => {})),
+    dashboardInventory: vi.fn(() => new Promise(() => {})),
+    listUndeliveredSales: vi.fn(() => new Promise(() => {})),
     login: vi.fn(),
     logout: vi.fn(),
     refresh: vi.fn(),

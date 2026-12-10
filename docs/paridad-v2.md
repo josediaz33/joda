@@ -14,17 +14,17 @@ Quien cierra un WP de la columna «WP» actualiza sus filas.
 
 ### Dashboard (`Dashboard.tsx`)
 
-El panel nuevo es un menú de áreas, sin datos. Lo cubre WP-E15 (Dashboard por rol, Bloque UX); si E15 cierra sin alguna fila, hace falta un WP nuevo.
+El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es margen bruto (venta sin IVA menos costo) y la ven solo dueño y encargado. Lo que falta depende de las cuentas (Bloque T) y del tablero de entregas: [WP-E15b](wp/WP-E15b.md).
 
-| Función del v2                                  | Estado | WP           |
-| ----------------------------------------------- | ------ | ------------ |
-| Capital total y saldos por cuenta con su %      | falta  | E15, T06     |
-| Ventas de hoy, ingresos y utilidad del mes      | falta  | E15          |
-| Cantidad de productos y unidades selladas       | falta  | E15, E22     |
-| Pedidos activos (pendientes, en preparación)    | falta  | E15, C31     |
-| Gráfico de ventas y utilidad de 7 días          | falta  | E15          |
-| Alertas de stock bajo y de pedidos sin entregar | falta  | E15, E22     |
-| Últimos movimientos                             | falta  | E15, T01–T06 |
+| Función del v2                                  | Estado   | WP            |
+| ----------------------------------------------- | -------- | ------------- |
+| Capital total y saldos por cuenta con su %      | falta    | E15b, T06     |
+| Ventas de hoy, ingresos y utilidad del mes      | cubierto | E15           |
+| Cantidad de productos y unidades selladas       | cubierto | E15           |
+| Pedidos activos (pendientes, en preparación)    | parcial  | E15b, C31     |
+| Gráfico de ventas y utilidad de 7 días          | cubierto | E15           |
+| Alertas de stock bajo y de pedidos sin entregar | parcial  | E22, C31      |
+| Últimos movimientos                             | parcial  | E15b, T01–T06 |
 
 ### Cuentas (`Cuentas.tsx`)
 
@@ -96,7 +96,7 @@ El panel nuevo es un menú de áreas, sin datos. Lo cubre WP-E15 (Dashboard por 
 | Precio escrito por el vendedor                  | falta    | C33      |
 | Venta parcial (ml libres)                       | falta    | C33      |
 | Cliente nuevo al cargar el pedido               | falta    | E08e     |
-| Totales de hoy y del mes, utilidad del mes      | falta    | E15, E11 |
+| Totales de hoy y del mes, utilidad del mes      | parcial  | E11      |
 | Filtro por mes y búsqueda                       | falta    | E22      |
 | Detalle con costo, utilidad y margen por línea  | falta    | E11      |
 | Medio de pago y cuenta de cada venta            | falta    | T04      |
@@ -239,4 +239,4 @@ Una recepción contabilizada es inmutable por diseño: C15d solo corrige borrado
 
 ## Compuerta del corte
 
-T01–T06, C13b, C20c, C21b, C23, C30–C33, E06b, E07b, E08e, E09b, E09c, E11, E15, E19–E25 y D09 (con sus dependencias). WP-T07 no está en el v2 y no es compuerta.
+T01–T06, C13b, C20c, C21b, C23, C30–C33, E06b, E07b, E08e, E09b, E09c, E11, E15b, E19–E25 y D09 (con sus dependencias). WP-T07 no está en el v2 y no es compuerta.

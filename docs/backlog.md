@@ -258,7 +258,7 @@
 
 ## Paridad con el v2
 
-[Matriz](paridad-v2.md): estos WPs son compuerta de F02. El dashboard es WP-E15 (Bloque UX).
+[Matriz](paridad-v2.md): estos WPs son compuerta de F02. El dashboard es WP-E15 (Bloque UX); lo que le falta, E15b.
 
 | Estado | WP                     | Título                       | Depende de |
 | ------ | ---------------------- | ---------------------------- | ---------- |
@@ -330,7 +330,10 @@
 | ☐      | [WP-E12](wp/WP-E12.md)            | Accesibilidad del admin: foco, teclado…       | E04           |
 | ☐      | [WP-E13](wp/WP-E13.md)            | El admin envía Idempotency-Key…               | E06, E07      |
 | ☑      | [WP-E14](wp/cerrados/WP-E14.md)   | Layout y navegación del admin; humo móvil     | E04           |
-| ☐      | [WP-E15](wp/WP-E15.md)            | Dashboard por rol                             | E14           |
+| ☑      | [WP-E15](wp/cerrados/WP-E15.md)   | Dashboard por rol                             | E14           |
+| ☐      | [WP-E15b](wp/WP-E15b.md)          | Inicio: saldos, movimientos, entregas         | T06, C31      |
+| ☐      | [WP-E15c](wp/WP-E15c.md)          | La API rechaza lotes tRPC largos (414)        | —             |
+| ☐      | [WP-E15d](wp/WP-E15d.md)          | Lint: prohibir `$queryRawUnsafe`              | —             |
 | ☐      | [WP-E16](wp/WP-E16.md)            | Venta rápida de mostrador                     | E14, E08      |
 | ☐      | [WP-E17](wp/WP-E17.md)            | Responsivo: catálogo e inventario             | E14           |
 | ☐      | [WP-E17b](wp/WP-E17b.md)          | Responsivo: ventas y caja                     | E16           |
