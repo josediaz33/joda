@@ -4,6 +4,12 @@ import { archiveSmokeProducts, createSmokeDraftProduct, findProductRow } from ".
 import { expectFocusedAndVisible } from "../helpers/focus";
 import { loginAs } from "../helpers/login";
 
+interface Category {
+  readonly id: string;
+  readonly position: number;
+  readonly isVisible: boolean;
+}
+
 // WP-M17 · el foco de las acciones del admin, en un navegador real (docs/frontend-spec.md §10,
 // regla «foco visible siempre»). Las pantallas de categorías y de catálogo devuelven el foco
 // tras una acción (el botón se deshabilita, o desaparece, al releer la lista); las pruebas de
@@ -28,6 +34,12 @@ test.describe("el foco vuelve tras una acción, con teclado (WP-M17)", () => {
     const name = (await up.getAttribute("aria-label"))?.replace(/^Subir /, "") ?? "";
     expect(name).not.toBe("");
 
+    // La foto de antes: el spec reordena y oculta, y al terminar (o al cortarse) se restaura.
+    const owner = await apiAs("owner");
+    const listCategories = async (): Promise<Category[]> =>
+      (await owner.query("catalog.category.list", { limit: 200 })).items;
+    const before = await listCategories();
+
     try {
       // Subir: queda primera, «Subir» se deshabilita y el foco pasa a «Bajar» de la misma fila.
       await up.focus();
@@ -45,13 +57,15 @@ test.describe("el foco vuelve tras una acción, con teclado (WP-M17)", () => {
       await page.keyboard.press("Enter");
       await expectFocusedAndVisible(tree.getByRole("button", { name: `Ocultar ${name}` }));
     } finally {
-      // Si el spec se cortó con la categoría oculta, no se la deja así para los demás.
-      const owner = await apiAs("owner");
-      const categories: { items: Array<{ id: string; name: string; isVisible: boolean }> } =
-        await owner.query("catalog.category.list", { limit: 200 });
-      const hidden = categories.items.find((item) => item.name === name && !item.isVisible);
-      if (hidden) {
-        await owner.mutation("catalog.category.update", { id: hidden.id, isVisible: true });
+      // Orden de las categorías raíz (y visibilidad) como estaban, para los demás specs.
+      for (const now of await listCategories()) {
+        const was = before.find((item) => item.id === now.id);
+        if (!was || (was.position === now.position && was.isVisible === now.isVisible)) continue;
+        await owner.mutation("catalog.category.update", {
+          id: now.id,
+          position: was.position,
+          isVisible: was.isVisible,
+        });
       }
     }
   });

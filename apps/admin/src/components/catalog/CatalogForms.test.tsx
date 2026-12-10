@@ -484,16 +484,16 @@ describe("RN-SER-02 · el formulario del reloj manda del detalle solo lo que se 
     vi.mocked(api.updateProduct).mockResolvedValue({ id: "saved" } as Awaited<
       ReturnType<typeof api.updateProduct>
     >);
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ProductEditor
-          kind="watch"
-          product={watchProduct(variantCount)}
-          onSaved={vi.fn()}
-          onClose={vi.fn()}
-        />
-      </QueryClientProvider>,
+    const queryClient = new QueryClient();
+    const editor = (product: ReturnType<typeof watchProduct>) => (
+      <QueryClientProvider client={queryClient}>
+        <ProductEditor kind="watch" product={product} onSaved={vi.fn()} onClose={vi.fn()} />
+      </QueryClientProvider>
     );
+    const { rerender } = render(editor(watchProduct(variantCount)));
+    return {
+      refreshProduct: (product: ReturnType<typeof watchProduct>) => rerender(editor(product)),
+    };
   }
 
   function sentWatchDetails() {
@@ -513,6 +513,40 @@ describe("RN-SER-02 · el formulario del reloj manda del detalle solo lo que se 
       id: WATCH_ID,
       name: "Submariner Date",
     });
+    expect(sentWatchDetails()).toBeUndefined();
+  });
+
+  it("escribir y borrar un texto que se cargó en null es no haberlo tocado: no se manda", async () => {
+    const user = userEvent.setup();
+    renderWatchEditor(2);
+
+    for (const label of ["Material de correa", "Cristal"]) {
+      await user.type(await screen.findByLabelText(label), "zafiro");
+      await user.clear(screen.getByLabelText(label));
+    }
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(api.updateProduct).toHaveBeenCalledTimes(1));
+    expect(sentWatchDetails()).toBeUndefined();
+  });
+
+  it("si la prop product se refresca con el formulario abierto, se compara contra lo que se cargó: no pisa el cambio ajeno", async () => {
+    const user = userEvent.setup();
+    const { refreshProduct } = renderWatchEditor(2);
+    await screen.findByLabelText("Nombre *");
+
+    // Otra persona cambió el reloj y la pantalla relee el producto sin cerrar el formulario.
+    const refreshed = watchProduct(2) as unknown as {
+      watchDetails: { requiresSerial: boolean; warrantyMonths: number };
+    };
+    refreshed.watchDetails.requiresSerial = false;
+    refreshed.watchDetails.warrantyMonths = 36;
+    refreshProduct(refreshed as unknown as ReturnType<typeof watchProduct>);
+
+    await user.type(screen.getByLabelText("Nombre *"), " Date");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(api.updateProduct).toHaveBeenCalledTimes(1));
     expect(sentWatchDetails()).toBeUndefined();
   });
 

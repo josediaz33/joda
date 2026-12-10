@@ -358,7 +358,8 @@ function CommonFields({ categories }: { categories: AdminCategory[] }) {
 // corregir solo el nombre revertía `caseMaterial`, `warrantyMonths` y `requiresSerial`;
 // y como cambiar `requiresSerial` se propaga a todas las variantes (WP-C08h, RN-SER-02),
 // revertía también las variantes. Un campo cambiado y devuelto a su valor cargado es un
-// campo no tocado. Sin cambios en el detalle, no viaja `watchDetails`.
+// campo no tocado; por eso un texto cargado en null que se escribe y se borra (queda "")
+// vuelve a ser null. Sin cambios en el detalle, no viaja `watchDetails`.
 // Los campos comunes (nombre, slug, descripción, categorías, etiquetas) siguen viajando
 // enteros: WP-E05i.
 function watchDetailsToUpdate(
@@ -366,7 +367,8 @@ function watchDetailsToUpdate(
   loaded: Partial<Record<string, unknown>> | undefined,
 ): Partial<WatchInput["watchDetails"]> | undefined {
   const changed: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(details)) {
+  for (const [key, entered] of Object.entries(details)) {
+    const value = entered === "" && loaded?.[key] === null ? null : entered;
     if (JSON.stringify(value) !== JSON.stringify(loaded?.[key])) changed[key] = value;
   }
   return Object.keys(changed).length > 0
