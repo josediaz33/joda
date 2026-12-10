@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiAs, statusOfQuery } from "../helpers/api";
 import { loginAs } from "../helpers/login";
+import { goToSection, openMainNav } from "../helpers/navigation";
 import { SAMPLE_CUSTOMER } from "../../scripts/dev/lib/sampleData.mjs";
 import {
   depositIdByNotes,
@@ -47,10 +48,7 @@ test.describe("el dueÃ±o lleva un pedido de mostrador del borrador a la anulaciÃ
 
   test("crea el pedido, lo reserva, lo cobra y lo anula con motivo", async ({ page }) => {
     await loginAs(page, "owner");
-    await page
-      .getByRole("navigation", { name: "Principal" })
-      .getByRole("link", { name: "Ventas" })
-      .click();
+    await goToSection(page, "Ventas");
     await expect(page.getByRole("heading", { name: "Ventas", level: 1 })).toBeVisible();
     await page.getByRole("link", { name: "Nuevo pedido" }).click();
     await expect(page.getByRole("heading", { name: "Nuevo pedido", level: 1 })).toBeVisible();
@@ -119,7 +117,7 @@ test.describe("cada rol ve de ventas lo que su permiso deja (docs/security-spec.
     page,
   }) => {
     await loginAs(page, "deposito");
-    const nav = page.getByRole("navigation", { name: "Principal" });
+    const nav = await openMainNav(page);
     await expect(nav.getByRole("link", { name: "Ventas" })).toHaveCount(0);
 
     await nav.getByRole("link", { name: "Sin entrega" }).click();
@@ -137,10 +135,7 @@ test.describe("cada rol ve de ventas lo que su permiso deja (docs/security-spec.
 
   test("el vendedor ve la lista de pedidos y puede armar uno nuevo", async ({ page }) => {
     await loginAs(page, "vendedor");
-    await page
-      .getByRole("navigation", { name: "Principal" })
-      .getByRole("link", { name: "Ventas" })
-      .click();
+    await goToSection(page, "Ventas");
     await expect(page.getByRole("heading", { name: "Ventas", level: 1 })).toBeVisible();
     await expect(page.getByRole("link", { name: "Nuevo pedido" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Cobradas sin entrega" })).toBeVisible();
@@ -156,10 +151,7 @@ test.describe("el vendedor arma un pedido con cliente y reloj sin pegar identifi
     page,
   }) => {
     await loginAs(page, "vendedor");
-    await page
-      .getByRole("navigation", { name: "Principal" })
-      .getByRole("link", { name: "Ventas" })
-      .click();
+    await goToSection(page, "Ventas");
     await page.getByRole("link", { name: "Nuevo pedido" }).click();
     await expect(page.getByRole("heading", { name: "Nuevo pedido", level: 1 })).toBeVisible();
 

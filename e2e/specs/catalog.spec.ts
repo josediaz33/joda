@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { archiveSmokeProducts, findProductRow, SMOKE_PRODUCT_PREFIX } from "../helpers/catalog";
 import { loginAs } from "../helpers/login";
+import { goToSection } from "../helpers/navigation";
 
 // Módulo catálogo del admin (RF-CAT-01…09, WP-E05), contra los datos de muestra de
 // scripts/dev/lib/sampleData.mjs. Este archivo es el modelo para los demás módulos: un
@@ -16,10 +17,7 @@ test.describe("el dueño navega el catálogo sembrado (RF-CAT-01, WP-E05)", () =
   test("la lista muestra los productos de muestra con su estado", async ({ page }) => {
     await loginAs(page, "owner");
 
-    await page
-      .getByRole("navigation", { name: "Principal" })
-      .getByRole("link", { name: "Catálogo" })
-      .click();
+    await goToSection(page, "Catálogo");
 
     await expect(page.getByRole("heading", { name: "Productos" })).toBeVisible();
     for (const name of [

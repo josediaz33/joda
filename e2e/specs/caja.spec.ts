@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { closeOpenCashSession } from "../helpers/cashbox";
 import { loginAs } from "../helpers/login";
+import { goToSection, openMainNav } from "../helpers/navigation";
 
 // Caja y arqueo diario (WP-C22, RN-CAJ-01 a RN-CAJ-04).
 //
@@ -24,10 +25,7 @@ test.describe("el encargado abre la caja, registra un movimiento y la cierra con
     }) => {
       const closingNote = `Humo e2e: vuelto mal dado ${Date.now()}-${round}`;
       await loginAs(page, "manager");
-      await page
-        .getByRole("navigation", { name: "Principal" })
-        .getByRole("link", { name: "Caja" })
-        .click();
+      await goToSection(page, "Caja");
       await expect(page.getByRole("heading", { name: "Caja", level: 1 })).toBeVisible();
       await expect(page.getByRole("heading", { name: "Caja cerrada" })).toBeVisible();
 
@@ -76,9 +74,7 @@ test.describe("el encargado abre la caja, registra un movimiento y la cierra con
 test.describe("quien no maneja la caja no la ve (docs/security-spec.md §2.1, WP-C22)", () => {
   test("el vendedor no ve el enlace y la URL directa lo devuelve al inicio", async ({ page }) => {
     await loginAs(page, "vendedor");
-    await expect(
-      page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Caja" }),
-    ).toHaveCount(0);
+    await expect((await openMainNav(page)).getByRole("link", { name: "Caja" })).toHaveCount(0);
     await page.goto("/caja");
     await expect(page).toHaveURL(/\/$/);
   });

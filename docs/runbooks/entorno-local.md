@@ -102,7 +102,7 @@ Se acepta el código de la ventana anterior y de la siguiente (±30 s). Si prefe
 1. Abrí http://localhost:5173 en Chrome o Edge.
 2. Correo y contraseña de la tabla de arriba → «Ingresar».
 3. «Verificar segundo factor»: pegá el resultado de `pnpm dev:totp <rol>` → «Verificar».
-4. Probá con otro rol (en una ventana de incógnito o después de «Salir») y compará lo que cada uno ve: el menú de arriba depende de los permisos de la sesión, y la API los vuelve a comprobar.
+4. Probá con otro rol (en una ventana de incógnito o después de «Salir») y compará lo que cada uno ve: el menú lateral (en el celular, el botón «Abrir menú») depende de los permisos de la sesión, y la API los vuelve a comprobar.
 
 La cookie de sesión (`__Host-joda_a`, `httpOnly`, `Secure`, `SameSite=Strict`) funciona sobre `http://localhost` porque Chrome y Edge tratan `localhost` como origen seguro. El admin y la API comparten origen para el navegador: el servidor de desarrollo de Vite reenvía `/trpc` y `/media/products` a la API, sin CORS.
 
@@ -131,11 +131,14 @@ Sembrados **por SQL** (no hay API todavía; el mecanismo más fiel disponible), 
 pnpm e2e:smoke                     # corre todo
 pnpm e2e:smoke --headed            # con el navegador a la vista
 pnpm e2e:smoke --grep "vendedor"   # solo lo que coincida
+pnpm e2e:smoke:movil               # lo mismo con la pantalla de un celular (360 px)
 ```
 
 Compila los paquetes, instala Chromium de Playwright la primera vez y corre `e2e/`. Si la API y el admin ya están corriendo (`pnpm dev`) los reutiliza; si no, Playwright los levanta. Necesita el entorno sembrado (`pnpm dev:setup`).
 
 Se puede correr **cuantas veces quieras sobre la misma base**: el humo busca los productos sembrados por nombre (paginando, no por posición en la lista) y archiva por la API los que crea, así que no se rompe a medida que la base crece.
+
+**Escritorio y celular (WP-E14).** Son dos proyectos de Playwright (`chromium` y `celular`) y no se corren juntos sobre la misma base: varios specs la mutan (WP-E07e), así que entre una pasada y la otra hace falta `pnpm dev:setup`. CI corre cada una en su propio job. Un spec que navegue por el menú usa `e2e/helpers/navigation.ts`.
 
 Cubre: el ingreso de **cada rol** con contraseña y segundo factor (y los rechazos: contraseña mala, código malo, sin sesión, salir, también desde la pantalla del segundo factor, y un ingreso con la verificación lenta); la **lista de catálogo** sembrada y el **alta de un producto** desde el formulario; y que el **vendedor no ve costos**: ni el menú de contabilidad y sourcing, ni por URL directa, y la API le responde 404 en proveedores, órdenes de compra y costo de lotes mientras el dueño recibe el costo puesto.
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs } from "../helpers/login";
+import { goToSection, openMainNav } from "../helpers/navigation";
 import {
   cancelSmokeReceiptDrafts,
   closeSmokeOrders,
@@ -21,10 +22,6 @@ import {
 // puesto recalculado en vivo y vuelve atrás; contabilizar lo cubren las pruebas de componente del admin
 // y las de integración de la API (`market.receipt.post`). Mismo criterio que la apertura de frasco
 // (e2e/specs/inventario.spec.ts), registrado en docs/decisiones/WP-E09.md.
-
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name });
-}
 
 /** Espera la respuesta de una mutación (regla 3 de e2e/helpers/login.ts). */
 function mutation(page: Page, procedure: string) {
@@ -61,7 +58,7 @@ test.describe("el dueño mueve una orden de compra por la máquina de estados (R
     const orderId = await createDraftOrder(code);
     await loginAs(page, "owner");
 
-    await nav(page, "Compras").click();
+    await goToSection(page, "Compras");
     await expect(page.getByRole("heading", { name: "Compras", level: 1 })).toBeVisible();
     await page.getByLabel("Estado").selectOption({ label: "Enviada al proveedor" });
     await expect(
@@ -90,8 +87,9 @@ test.describe("el depósito carga una recepción sin ver precios (RF-MKT-04/05, 
     const code = uniqueCode("REC");
     await loginAs(page, "deposito");
 
-    await expect(nav(page, "Compras")).toHaveCount(0);
-    await nav(page, "Recepción").click();
+    const nav = await openMainNav(page);
+    await expect(nav.getByRole("link", { name: "Compras" })).toHaveCount(0);
+    await nav.getByRole("link", { name: "Recepción" }).click();
     await expect(
       page.getByRole("heading", { name: "Recepción de mercadería", level: 1 }),
     ).toBeVisible();
@@ -160,7 +158,7 @@ test.describe("el dueño guarda un escenario de sourcing (RF-SRC-01/02, WP-C16d,
     const sample = await sampleOrder();
     await loginAs(page, "owner");
 
-    await nav(page, "Sourcing").click();
+    await goToSection(page, "Sourcing");
     await expect(
       page.getByRole("heading", { name: "Escenarios de compra", level: 1 }),
     ).toBeVisible();
