@@ -212,10 +212,10 @@
 | ☑      | [WP-M11](wp/cerrados/WP-M11.md)   | Paridad entre permisos de contratos y seed               | C05, E04                 |
 | ☐      | [WP-M12](wp/WP-M12.md)            | Chequeo mecánico de migraciones consecutivas e…          | B03                      |
 | ☐      | [WP-M13](wp/WP-M13.md)            | Cabos documentales de la ronda 2 de la revisión cruzada… | B11f                     |
-| ☐      | [WP-M14](wp/WP-M14.md)            | Mensajes de validación de Zod en español en el admin     | E05, E05b                |
+| ☑      | [WP-M14](wp/cerrados/WP-M14.md)   | Mensajes de validación de Zod en español en el admin     | E05, E05b                |
 | ☑      | [WP-M15](wp/cerrados/WP-M15.md)   | Extraer a un módulo común los auxiliares de las pruebas… | C08d, E05b               |
 | ☑      | [WP-M16](wp/cerrados/WP-M16.md)   | Una prueba de market supera el tiempo límite de 5 s…     | M15                      |
-| ☐      | [WP-M17](wp/WP-M17.md)            | Probar el foco de las acciones del admin en un…          | E05b, C08e               |
+| ☑      | [WP-M17](wp/cerrados/WP-M17.md)   | Probar el foco de las acciones del admin en un…          | E05b, C08e               |
 | ☑      | [WP-M18](wp/cerrados/WP-M18.md)   | Entorno local probable de punta a punta                  | C03, C04, C09, E04       |
 | ☐      | [WP-M19](wp/WP-M19.md)            | Que pnpm db:* lea .env.local                             | M18                      |
 | ☐      | [WP-M20](wp/WP-M20.md)            | Separar las credenciales privilegiadas del entorno…      | M18                      |
@@ -232,6 +232,7 @@
 | ☑      | [WP-M31](wp/cerrados/WP-M31.md)   | Dieta de contexto: el backlog pasa a índice + un…        | —                        |
 | ☑      | [WP-M32](wp/cerrados/WP-M32.md)   | Backlog por debajo de 40 KB (límite de WP-M31)           | —                        |
 | ☑      | [WP-M33](wp/cerrados/WP-M33.md)   | Decisiones provisionales por debajo de 60 KB             | —                        |
+| ☐      | [WP-M34](wp/WP-M34.md)            | Foco visible de los botones con forced-colors            | M17                      |
 
 ## Bloque D — Migración
 
@@ -260,9 +261,10 @@
 | ☑      | [WP-E05c](wp/cerrados/WP-E05c.md) | Decidir con José si un reloj con requires_serial…        | E05           |
 | ☑      | [WP-E05d](wp/cerrados/WP-E05d.md) | Decidir con José si la variante de un reloj serializado… | E05c          |
 | ☑      | [WP-E05e](wp/cerrados/WP-E05e.md) | Aviso en el formulario del reloj                         | C08h          |
-| ☐      | [WP-E05f](wp/WP-E05f.md)          | Formulario del reloj: mostrar los details del 409 de…    | E05e          |
-| ☐      | [WP-E05g](wp/WP-E05g.md)          | Pulido de WP-E05e: hallazgos no bloqueantes de la…       | E05e          |
+| ☑      | [WP-E05f](wp/cerrados/WP-E05f.md) | Formulario del reloj: mostrar los details del 409 de…    | E05e          |
+| ☑      | [WP-E05g](wp/cerrados/WP-E05g.md) | Pulido de WP-E05e: hallazgos no bloqueantes de la…       | E05e          |
 | ☐      | [WP-E05h](wp/WP-E05h.md)          | Variantes de relojes con serie anteriores a E05d         | E05d          |
+| ☐      | [WP-E05i](wp/WP-E05i.md)          | Edición de producto: mandar solo lo que cambió           | E05f          |
 | ☑      | [WP-E04b](wp/cerrados/WP-E04b.md) | La sesión del admin a veces sigue visible después de…    | E04           |
 | ☐      | [WP-E04c](wp/WP-E04c.md)          | Admin: «Salir» del segundo factor sin error visible y…   | E04b          |
 | ☑      | [WP-E06](wp/cerrados/WP-E06.md)   | Módulo inventario en el admin                            | C10–C12, E04  |

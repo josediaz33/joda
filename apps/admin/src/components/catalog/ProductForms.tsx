@@ -20,6 +20,7 @@ import {
 } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../../api";
+import { productSaveError, type ProductSaveError } from "./productSaveError";
 
 type Props = {
   product?: AdminProduct;
@@ -351,21 +352,34 @@ function CommonFields({ categories }: { categories: AdminCategory[] }) {
   );
 }
 
-// WP-E05e. `requiresSerial` solo viaja si el operador lo cambió respecto de lo que cargó el
-// formulario (o sea, si está sucio). Mandarlo siempre pisaba el valor que otra persona
-// hubiera cambiado mientras este formulario estaba abierto: corregir solo el nombre
-// revertía el campo, y como cambiarlo se propaga a todas las variantes (WP-C08h,
-// RN-SER-02), revertía también las variantes. La API solo propaga si el valor cambia.
-function watchDetailsToUpdate(details: WatchInput["watchDetails"], loaded: boolean | undefined) {
-  if (details.requiresSerial !== loaded) return details;
-  const unchanged: Partial<typeof details> = { ...details };
-  delete unchanged.requiresSerial;
-  return unchanged;
+// WP-E05e / WP-E05f. Del detalle del reloj solo viajan los campos que el operador cambió
+// respecto de lo que cargó el formulario (`loaded`, sus `defaultValues`). Mandarlo entero
+// pisaba lo que otra persona hubiera cambiado mientras este formulario estaba abierto:
+// corregir solo el nombre revertía `caseMaterial`, `warrantyMonths` y `requiresSerial`;
+// y como cambiar `requiresSerial` se propaga a todas las variantes (WP-C08h, RN-SER-02),
+// revertía también las variantes. Un campo cambiado y devuelto a su valor cargado es un
+// campo no tocado; por eso un texto cargado en null que se escribe y se borra (queda "")
+// vuelve a ser null. Sin cambios en el detalle, no viaja `watchDetails`.
+// Los campos comunes (nombre, slug, descripción, categorías, etiquetas) siguen viajando
+// enteros: WP-E05i.
+function watchDetailsToUpdate(
+  details: WatchInput["watchDetails"],
+  loaded: Partial<Record<string, unknown>> | undefined,
+): Partial<WatchInput["watchDetails"]> | undefined {
+  const changed: Record<string, unknown> = {};
+  for (const [key, entered] of Object.entries(details)) {
+    const value = entered === "" && loaded?.[key] === null ? null : entered;
+    if (JSON.stringify(value) !== JSON.stringify(loaded?.[key])) changed[key] = value;
+  }
+  return Object.keys(changed).length > 0
+    ? (changed as Partial<WatchInput["watchDetails"]>)
+    : undefined;
 }
 
 async function saveProduct(
   input: CreateProductInput,
   product?: AdminProduct,
+  loadedWatchDetails?: Partial<Record<string, unknown>>,
 ): Promise<AdminProduct> {
   if (!product) return api.createProduct(createProductInput.parse(input));
   // El editor carga un producto completo en ambas modalidades para que el
@@ -389,10 +403,7 @@ async function saveProduct(
     case "watch":
       update = {
         ...common,
-        watchDetails: watchDetailsToUpdate(
-          input.watchDetails,
-          product.kind === "watch" ? product.watchDetails.requiresSerial : undefined,
-        ),
+        watchDetails: watchDetailsToUpdate(input.watchDetails, loadedWatchDetails),
       };
       break;
     case "accessory":
@@ -409,7 +420,7 @@ function EditorShell({
   onSaved,
   children,
 }: Props & { form: UseFormReturn<CreateProductInput>; children: ReactNode }) {
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ProductSaveError | null>(null);
   const [saving, setSaving] = useState(false);
   return (
     <FormProvider {...form}>
@@ -417,12 +428,17 @@ function EditorShell({
         noValidate
         className="space-y-5"
         onSubmit={form.handleSubmit(async (values) => {
-          setError("");
+          setError(null);
           setSaving(true);
           try {
-            onSaved(await saveProduct(values, product));
+            // Los `defaultValues` del formulario son lo que se cargó: contra eso se compara,
+            // no contra la prop `product`, que puede refrescarse con el formulario abierto.
+            const defaults = form.formState.defaultValues;
+            const loaded =
+              defaults && "watchDetails" in defaults ? defaults.watchDetails : undefined;
+            onSaved(await saveProduct(values, product, loaded));
           } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "No se pudo guardar el producto.");
+            setError(productSaveError(cause));
           } finally {
             setSaving(false);
           }
@@ -431,9 +447,10 @@ function EditorShell({
         <CommonFields categories={categories} />
         <div className="border-t border-border-subtle pt-5">{children}</div>
         {error && (
-          <p role="alert" className="text-sm text-error">
-            {error}
-          </p>
+          <div role="alert" className="text-sm text-error">
+            <p>{error.message}</p>
+            {error.hint && <p className="mt-1">{error.hint}</p>}
+          </div>
         )}
         <div className="sticky bottom-0 -mx-4 flex justify-end border-t border-border-subtle bg-surface px-4 py-3">
           <Button
@@ -542,14 +559,17 @@ function RequiresSerialNotice({ loaded, variantCount }: { loaded: boolean; varia
         ? "La variante de este reloj"
         : `Las ${variantCount} variantes de este reloj`;
     const plural = variantCount !== 1;
+    const which = plural ? "alguna" : "la variante";
     message = current
-      ? `${subject} pasa${plural ? "n" : ""} a llevar número de serie al guardar. Si alguna se mide en ml, el guardado se rechaza y no cambia nada.`
-      : `${subject} deja${plural ? "n" : ""} de llevar número de serie al guardar. Si alguna ya tiene unidades registradas, el guardado se rechaza y no cambia nada.`;
+      ? `${subject} pasa${plural ? "n" : ""} a llevar número de serie al guardar. Si ${which} se mide en ml, el guardado se rechaza y no cambia nada.`
+      : `${subject} deja${plural ? "n" : ""} de llevar número de serie al guardar. Si ${which} ya tiene unidades registradas, el guardado se rechaza y no cambia nada.`;
   }
   // La región existe siempre: un `status` que aparece junto con su texto no se anuncia bien.
+  // El margen va en el párrafo: la región vacía no reserva espacio. El conteo de variantes
+  // es el de la carga del formulario (no se relee mientras está abierto).
   return (
-    <div role="status" className="mt-2">
-      {message && <p className="text-sm text-text-secondary">{message}</p>}
+    <div role="status">
+      {message && <p className="mt-2 text-sm text-text-secondary">{message}</p>}
     </div>
   );
 }

@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { usarMensajesDeZodEnEspanol } from "@joda/contracts";
 import { api } from "../../api";
 import { ImageUpload, ProductEditor } from "./CatalogActions";
 import { CreateVariantForm, EditVariantForm } from "./VariantForms";
@@ -412,9 +413,35 @@ describe("RN-SER · un reloj sin elegir si lleva serie no se puede guardar (WP-E
   });
 });
 
+// WP-M14. `main.tsx` llama a esto una vez al arrancar; acá se llama igual, y se verifica
+// que un campo obligatorio vacío muestre el mensaje en español y no el de Zod en inglés.
+describe("WP-M14 · los formularios muestran los errores de validación en español", () => {
+  it("un nombre vacío muestra el mensaje en español, no «Too small»", async () => {
+    usarMensajesDeZodEnEspanol();
+    vi.mocked(api.listCategories).mockResolvedValue({
+      items: [{ id: categoryA, path: "accesorios", name: "Accesorios" }],
+      nextCursor: null,
+    } as Awaited<ReturnType<typeof api.listCategories>>);
+    const user = userEvent.setup();
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProductEditor kind="accessory" onSaved={vi.fn()} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByLabelText("Nombre *"));
+    await user.tab();
+
+    const alert = await screen.findByText(/caracteres/);
+    expect(alert.textContent).toMatch(/Demasiado pequeño/);
+    expect(document.body.textContent).not.toMatch(/Too small/);
+  });
+});
+
 // WP-E05e. Cambiar `requiresSerial` de un reloj se propaga a todas sus variantes (WP-C08h):
 // el formulario lo manda solo si el operador lo cambió, y avisa antes de guardar.
-describe("RN-SER-02 · el formulario del reloj manda requiresSerial solo si se tocó y avisa que se propaga (WP-E05e)", () => {
+// WP-E05f: lo mismo vale para el resto del detalle del reloj.
+describe("RN-SER-02 · el formulario del reloj manda del detalle solo lo que se tocó y avisa que se propaga (WP-E05e/f)", () => {
   const WATCH_ID = "22222222-2222-4222-a222-222222222299";
 
   function watchProduct(variantCount: number) {
@@ -457,27 +484,26 @@ describe("RN-SER-02 · el formulario del reloj manda requiresSerial solo si se t
     vi.mocked(api.updateProduct).mockResolvedValue({ id: "saved" } as Awaited<
       ReturnType<typeof api.updateProduct>
     >);
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <ProductEditor
-          kind="watch"
-          product={watchProduct(variantCount)}
-          onSaved={vi.fn()}
-          onClose={vi.fn()}
-        />
-      </QueryClientProvider>,
+    const queryClient = new QueryClient();
+    const editor = (product: ReturnType<typeof watchProduct>) => (
+      <QueryClientProvider client={queryClient}>
+        <ProductEditor kind="watch" product={product} onSaved={vi.fn()} onClose={vi.fn()} />
+      </QueryClientProvider>
     );
+    const { rerender } = render(editor(watchProduct(variantCount)));
+    return {
+      refreshProduct: (product: ReturnType<typeof watchProduct>) => rerender(editor(product)),
+    };
   }
 
   function sentWatchDetails() {
     return vi.mocked(api.updateProduct).mock.calls[0]?.[0].watchDetails;
   }
 
-  it("abrir el reloj, que otra persona cambie requiresSerial, corregir solo el nombre y guardar no manda el campo: no lo revierte", async () => {
+  it("corregir solo el nombre y guardar no manda el detalle del reloj: no pisa lo que otra persona haya cambiado", async () => {
     const user = userEvent.setup();
     renderWatchEditor(2);
 
-    // El servidor ya tiene otro valor (lo cambió otra persona); este formulario cargó `true`.
     await user.clear(await screen.findByLabelText("Nombre *"));
     await user.type(screen.getByLabelText("Nombre *"), "Submariner Date");
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
@@ -487,10 +513,53 @@ describe("RN-SER-02 · el formulario del reloj manda requiresSerial solo si se t
       id: WATCH_ID,
       name: "Submariner Date",
     });
-    expect(sentWatchDetails()).toBeDefined();
-    expect(sentWatchDetails()).not.toHaveProperty("requiresSerial");
-    // El resto del detalle sí viaja.
-    expect(sentWatchDetails()).toMatchObject({ caseMaterial: "acero", warrantyMonths: 12 });
+    expect(sentWatchDetails()).toBeUndefined();
+  });
+
+  it("escribir y borrar un texto que se cargó en null es no haberlo tocado: no se manda", async () => {
+    const user = userEvent.setup();
+    renderWatchEditor(2);
+
+    for (const label of ["Material de correa", "Cristal"]) {
+      await user.type(await screen.findByLabelText(label), "zafiro");
+      await user.clear(screen.getByLabelText(label));
+    }
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(api.updateProduct).toHaveBeenCalledTimes(1));
+    expect(sentWatchDetails()).toBeUndefined();
+  });
+
+  it("si la prop product se refresca con el formulario abierto, se compara contra lo que se cargó: no pisa el cambio ajeno", async () => {
+    const user = userEvent.setup();
+    const { refreshProduct } = renderWatchEditor(2);
+    await screen.findByLabelText("Nombre *");
+
+    // Otra persona cambió el reloj y la pantalla relee el producto sin cerrar el formulario.
+    const refreshed = watchProduct(2) as unknown as {
+      watchDetails: { requiresSerial: boolean; warrantyMonths: number };
+    };
+    refreshed.watchDetails.requiresSerial = false;
+    refreshed.watchDetails.warrantyMonths = 36;
+    refreshProduct(refreshed as unknown as ReturnType<typeof watchProduct>);
+
+    await user.type(screen.getByLabelText("Nombre *"), " Date");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(api.updateProduct).toHaveBeenCalledTimes(1));
+    expect(sentWatchDetails()).toBeUndefined();
+  });
+
+  it("cambiar la garantía manda solo la garantía: ni requiresSerial ni el resto del detalle", async () => {
+    const user = userEvent.setup();
+    renderWatchEditor(2);
+
+    await user.clear(await screen.findByLabelText("Garantía (meses)"));
+    await user.type(screen.getByLabelText("Garantía (meses)"), "24");
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    await waitFor(() => expect(api.updateProduct).toHaveBeenCalledTimes(1));
+    expect(sentWatchDetails()).toEqual({ warrantyMonths: 24 });
   });
 
   it("cambiar el campo lo manda, con el valor nuevo", async () => {
@@ -501,7 +570,7 @@ describe("RN-SER-02 · el formulario del reloj manda requiresSerial solo si se t
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     await waitFor(() => expect(api.updateProduct).toHaveBeenCalledTimes(1));
-    expect(sentWatchDetails()).toMatchObject({ requiresSerial: false });
+    expect(sentWatchDetails()).toEqual({ requiresSerial: false });
   });
 
   it("cambiarlo y volver al valor que se cargó es no haberlo tocado: no se manda", async () => {
@@ -513,7 +582,7 @@ describe("RN-SER-02 · el formulario del reloj manda requiresSerial solo si se t
     await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
 
     await waitFor(() => expect(api.updateProduct).toHaveBeenCalledTimes(1));
-    expect(sentWatchDetails()).not.toHaveProperty("requiresSerial");
+    expect(sentWatchDetails()).toBeUndefined();
   });
 
   it("antes de guardar, al cambiar el campo avisa a cuántas variantes llega y por qué la API puede rechazarlo, y el aviso se va si se vuelve al valor cargado", async () => {
@@ -555,8 +624,91 @@ describe("RN-SER-02 · el formulario del reloj manda requiresSerial solo si se t
     await user.click(await screen.findByRole("radio", { name: "Sí" }));
 
     expect(screen.getByRole("status").textContent).toBe(
-      "La variante de este reloj pasa a llevar número de serie al guardar. Si alguna se mide en ml, el guardado se rechaza y no cambia nada.",
+      "La variante de este reloj pasa a llevar número de serie al guardar. Si la variante se mide en ml, el guardado se rechaza y no cambia nada.",
     );
+  });
+
+  it("con una sola variante el aviso habla de «la variante», en singular", async () => {
+    const user = userEvent.setup();
+    renderWatchEditor(1);
+
+    await user.click(await screen.findByRole("radio", { name: "No" }));
+
+    expect(screen.getByRole("status").textContent).toBe(
+      "La variante de este reloj deja de llevar número de serie al guardar. Si la variante ya tiene unidades registradas, el guardado se rechaza y no cambia nada.",
+    );
+  });
+
+  it("en el alta de un reloj no hay aviso ni región de estado: no hay variantes que propagar", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.listCategories).mockResolvedValue({
+      items: [{ id: categoryA, path: "relojes", name: "Relojes" }],
+      nextCursor: null,
+    } as Awaited<ReturnType<typeof api.listCategories>>);
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <ProductEditor kind="watch" onSaved={vi.fn()} onClose={vi.fn()} />
+      </QueryClientProvider>,
+    );
+
+    await user.click(await screen.findByRole("radio", { name: "No" }));
+    await user.click(screen.getByRole("radio", { name: "Sí" }));
+
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  // WP-E05f. La API rechaza la propagación con un 409 y `details`; el formulario los muestra.
+  function rejectedWith(message: string, appCode: string, details: Record<string, unknown>) {
+    vi.mocked(api.updateProduct).mockRejectedValue(
+      Object.assign(new Error(message), { data: { appCode, details } }),
+    );
+  }
+
+  it("el rechazo por unidades registradas muestra cuántas son, además del mensaje de la API", async () => {
+    const user = userEvent.setup();
+    renderWatchEditor(2);
+    const message =
+      "Este reloj tiene unidades con número de serie registradas en sus variantes: requiresSerial no puede pasar a «no» mientras existan.";
+    rejectedWith(message, "CONFLICT_REQUIRES_SERIAL_UNITS_REGISTERED", { registeredUnits: 3 });
+
+    await user.click(await screen.findByRole("radio", { name: "No" }));
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    const alert = await screen.findByText(message);
+    expect(alert.closest("[role=alert]")?.textContent).toContain(
+      "Hay 3 unidades con número de serie registradas en las variantes.",
+    );
+  });
+
+  it("el rechazo por variantes en ml muestra los SKU solo si el mensaje no los trae", async () => {
+    const user = userEvent.setup();
+    renderWatchEditor(2);
+    rejectedWith("Hay variantes en ml.", "CONFLICT_REQUIRES_SERIAL_VARIANT_NOT_UNIT", {
+      skus: ["RELOJ-ML-1", "RELOJ-ML-2"],
+    });
+
+    await user.click(await screen.findByRole("radio", { name: "No" }));
+    await user.click(screen.getByRole("radio", { name: "Sí" }));
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    const alert = await screen.findByText("Hay variantes en ml.");
+    expect(alert.closest("[role=alert]")?.textContent).toContain(
+      "Variantes que lo impiden: RELOJ-ML-1, RELOJ-ML-2.",
+    );
+  });
+
+  it("si el mensaje ya nombra los SKU, no los repite", async () => {
+    const user = userEvent.setup();
+    renderWatchEditor(2);
+    rejectedWith("Se miden en ml: RELOJ-ML-1.", "CONFLICT_REQUIRES_SERIAL_VARIANT_NOT_UNIT", {
+      skus: ["RELOJ-ML-1"],
+    });
+
+    await user.click(await screen.findByRole("radio", { name: "No" }));
+    await user.click(screen.getByRole("button", { name: "Guardar cambios" }));
+
+    const alert = await screen.findByText("Se miden en ml: RELOJ-ML-1.");
+    expect(alert.closest("[role=alert]")?.textContent).toBe("Se miden en ml: RELOJ-ML-1.");
   });
 
   it("un reloj sin variantes no tiene nada que propagar: no avisa", async () => {
