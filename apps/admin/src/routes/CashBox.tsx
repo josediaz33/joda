@@ -120,29 +120,112 @@ function AmountInput({
   );
 }
 
-function OpenForm({ onDone, onStale }: { onDone: () => void; onStale: () => void }) {
+const FX_MISSING = "Escribí el tipo de cambio del día (por ejemplo, 7.300).";
+const FX_TOO_BIG = "El tipo de cambio tiene que ser menor que Gs. 1.000.000 por dólar.";
+
+interface CountErrors {
+  pyg?: string;
+  usd?: string;
+  note?: string;
+  fx?: string;
+}
+
+/** La nota de una apertura o un arqueo, y el tipo de cambio si la diferencia es en dólares. */
+function DifferenceFields({
+  id,
+  noteLabel,
+  note,
+  onNote,
+  fx,
+  onFx,
+  askFx,
+  errors,
+}: {
+  id: string;
+  noteLabel: string;
+  note: string;
+  onNote: (value: string) => void;
+  fx: string;
+  onFx: (value: string) => void;
+  askFx: boolean;
+  errors: CountErrors;
+}) {
+  return (
+    <>
+      {askFx && (
+        <Field
+          id={`${id}-fx`}
+          label="Tipo de cambio de la diferencia (Gs. por dólar)"
+          error={errors.fx}
+        >
+          <AmountInput id={`${id}-fx`} value={fx} error={errors.fx} onChange={onFx} />
+        </Field>
+      )}
+      <div className="sm:col-span-2">
+        <Field id={`${id}-note`} label={noteLabel} error={errors.note}>
+          <textarea
+            id={`${id}-note`}
+            rows={2}
+            maxLength={500}
+            value={note}
+            aria-invalid={errors.note ? true : undefined}
+            aria-describedby={errors.note ? `${id}-note-error` : undefined}
+            className={inputClass}
+            onChange={(event) => onNote(event.target.value)}
+          />
+        </Field>
+      </div>
+    </>
+  );
+}
+
+function OpenForm({
+  bookCash,
+  onDone,
+  onStale,
+}: {
+  bookCash: { pyg: string; usdMinor: string };
+  onDone: () => void;
+  onStale: () => void;
+}) {
   const [pyg, setPyg] = useState("");
   const [usd, setUsd] = useState("0");
-  const [errors, setErrors] = useState<{ pyg?: string; usd?: string }>({});
+  const [note, setNote] = useState("");
+  const [fx, setFx] = useState("");
+  const [errors, setErrors] = useState<CountErrors>({});
   const action = useCashAction(onStale);
+  const openingPyg = parseCashAmount(pyg, "PYG");
+  const openingUsd = parseCashAmount(usd, "USD");
+  const diffPyg = previewDifference(openingPyg, bookCash.pyg);
+  const diffUsd = previewDifference(openingUsd, bookCash.usdMinor);
+  const usdDiffers = diffUsd !== null && diffUsd !== "0";
+  const differs = usdDiffers || (diffPyg !== null && diffPyg !== "0");
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const fxRate = usdDiffers ? parseCashFxRate(fx) : null;
     const parsed = openCashSessionInput.safeParse({
-      openingPyg: parseCashAmount(pyg, "PYG") ?? "",
-      openingUsdMinor: parseCashAmount(usd, "USD") ?? "",
+      openingPyg: openingPyg ?? "",
+      openingUsdMinor: openingUsd ?? "",
+      ...(differs && note.trim() !== "" && { note }),
+      ...(fxRate !== null && { fxRateToPyg: fxRate }),
     });
+    const found: CountErrors = {};
     if (!parsed.success) {
-      const found: { pyg?: string; usd?: string } = {};
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === "openingPyg") found.pyg = "Escribí el fondo en guaraníes (0 o más).";
         if (issue.path[0] === "openingUsdMinor")
           found.usd = "Escribí el fondo en dólares (0 o más).";
+        if (issue.path[0] === "note") found.note = "La nota no puede pasar de 500 caracteres.";
+        if (issue.path[0] === "fxRateToPyg") found.fx = FX_TOO_BIG;
       }
-      setErrors(found);
-      return;
     }
-    setErrors({});
+    if (differs && note.trim() === "") {
+      found.note = "El fondo no coincide con lo que dejó la caja: explicá la diferencia.";
+    }
+    if (usdDiffers && fxRate === null) found.fx = FX_MISSING;
+    setErrors(found);
+    if (!parsed.success || Object.keys(found).length > 0) return;
     const done = await action.run(
       parsed.data,
       (key) => api.openCashSession(parsed.data, key),
@@ -164,6 +247,23 @@ function OpenForm({ onDone, onStale }: { onDone: () => void; onStale: () => void
       <Field id="open-usd" label="Fondo inicial en dólares" error={errors.usd} hint={AMOUNT_HINT}>
         <AmountInput id="open-usd" value={usd} error={errors.usd} onChange={setUsd} />
       </Field>
+      <p aria-live="polite" className="text-sm sm:col-span-2">
+        La caja debería tener {money(bookCash.pyg, "PYG")} y {money(bookCash.usdMinor, "USD")}.
+        {differs &&
+          ` Diferencia: ${differenceText(diffPyg ?? "0", "PYG")} en guaraníes; ${differenceText(diffUsd ?? "0", "USD")} en dólares.`}
+      </p>
+      {differs && (
+        <DifferenceFields
+          id="open"
+          noteLabel="Nota de apertura (obligatoria si no coincide)"
+          note={note}
+          onNote={setNote}
+          fx={fx}
+          onFx={setFx}
+          askFx={usdDiffers}
+          errors={errors}
+        />
+      )}
       {action.error && (
         <p role="alert" className="text-sm text-error sm:col-span-2">
           {action.error}
@@ -350,32 +450,38 @@ function CloseForm({
   const [pyg, setPyg] = useState("");
   const [usd, setUsd] = useState("");
   const [note, setNote] = useState("");
-  const [errors, setErrors] = useState<{ pyg?: string; usd?: string; note?: string }>({});
+  const [fx, setFx] = useState("");
+  const [errors, setErrors] = useState<CountErrors>({});
   const action = useCashAction(onStale);
   const countedPyg = parseCashAmount(pyg, "PYG");
   const countedUsd = parseCashAmount(usd, "USD");
   const diffPyg = previewDifference(countedPyg, session.expectedPyg);
   const diffUsd = previewDifference(countedUsd, session.expectedUsdMinor);
   const balanced = diffPyg === "0" && diffUsd === "0";
+  const usdDiffers = diffUsd !== null && diffUsd !== "0";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const fxRate = usdDiffers ? parseCashFxRate(fx) : null;
     const parsed = closeCashSessionInput.safeParse({
       sessionId: session.id,
       countedPyg: countedPyg ?? "",
       countedUsdMinor: countedUsd ?? "",
       note: note.trim() === "" ? null : note,
+      ...(fxRate !== null && { fxRateToPyg: fxRate }),
     });
-    const found: { pyg?: string; usd?: string; note?: string } = {};
+    const found: CountErrors = {};
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === "countedPyg") found.pyg = "Escribí lo contado en guaraníes.";
         if (issue.path[0] === "countedUsdMinor") found.usd = "Escribí lo contado en dólares.";
         if (issue.path[0] === "note") found.note = "La nota no puede pasar de 500 caracteres.";
+        if (issue.path[0] === "fxRateToPyg") found.fx = FX_TOO_BIG;
       }
     } else if (!balanced && parsed.data.note == null) {
       found.note = "El arqueo no cuadra: explicá la diferencia para cerrar la caja.";
     }
+    if (usdDiffers && fxRate === null) found.fx = FX_MISSING;
     setErrors(found);
     if (!parsed.success || Object.keys(found).length > 0) return;
     const done = await action.run(
@@ -404,24 +510,16 @@ function CloseForm({
           ? `Diferencia: ${differenceText(diffPyg, "PYG")} en guaraníes; ${differenceText(diffUsd, "USD")} en dólares.`
           : "Escribí lo contado en las dos monedas para ver la diferencia."}
       </p>
-      <div className="sm:col-span-2">
-        <Field
-          id="count-note"
-          label="Nota del arqueo (obligatoria si no cuadra)"
-          error={errors.note}
-        >
-          <textarea
-            id="count-note"
-            rows={2}
-            maxLength={500}
-            value={note}
-            aria-invalid={errors.note ? true : undefined}
-            aria-describedby={errors.note ? "count-note-error" : undefined}
-            className={inputClass}
-            onChange={(event) => setNote(event.target.value)}
-          />
-        </Field>
-      </div>
+      <DifferenceFields
+        id="count"
+        noteLabel="Nota del arqueo (obligatoria si no cuadra)"
+        note={note}
+        onNote={setNote}
+        fx={fx}
+        onFx={setFx}
+        askFx={usdDiffers}
+        errors={errors}
+      />
       {action.error && (
         <p role="alert" className="text-sm text-error sm:col-span-2">
           {action.error}
@@ -450,6 +548,9 @@ function OpenSession({
       <p className="mt-2 text-text-secondary">
         Abierta el {formatInstantDateTime(session.openedAt)}.
       </p>
+      {session.openingNote && (
+        <p className="text-text-secondary">Nota de apertura: {session.openingNote}</p>
+      )}
       <dl className="mt-4 grid max-w-2xl grid-cols-2 gap-x-6 gap-y-2 sm:grid-cols-4">
         <div>
           <dt className="text-sm text-text-secondary">Fondo en guaraníes</dt>
@@ -622,7 +723,12 @@ function History() {
                     <br />
                     {differenceText(item.differenceUsdMinor ?? "0", "USD")}
                   </td>
-                  <td className="py-2">{item.closingNote ?? "—"}</td>
+                  <td className="py-2">
+                    {item.closingNote ?? "—"}
+                    {item.openingNote && (
+                      <p className="text-text-secondary">Apertura: {item.openingNote}</p>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -692,7 +798,9 @@ export default function CashBox() {
                 ? "Contá el fondo inicial para abrirla."
                 : "Tu rol puede verla, no abrirla."}
             </p>
-            {canWrite && <OpenForm onDone={refresh} onStale={refresh} />}
+            {canWrite && (
+              <OpenForm bookCash={current.data.bookCash} onDone={refresh} onStale={refresh} />
+            )}
           </>
         )}
         {open && (

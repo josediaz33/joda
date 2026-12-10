@@ -10,10 +10,8 @@ export function toCashMovement(row: CashMovementRow): CashMovementDto {
     direction: row.direction as CashMovementDto["direction"],
     currency: row.currency as CashMovementDto["currency"],
     amountMinor: row.amount_minor.toString(),
-    // Un movimiento de la sesión siempre tiene cambio: solo las filas de diferencia del arqueo,
-    // que el repositorio no trae, pueden no tenerlo (CHECK `account_movement_pyg_snapshot`).
-    fxRateToPyg: row.fx_rate_to_pyg!.toString(),
-    amountPyg: row.amount_pyg!.toString(),
+    fxRateToPyg: row.fx_rate_to_pyg.toString(),
+    amountPyg: row.amount_pyg.toString(),
     concept: row.concept,
     createdAt: row.created_at.toISOString(),
     createdBy: row.created_by,
@@ -41,6 +39,9 @@ function sessionFields(row: CashSessionRow, expected: CashTotals) {
     closedAt: row.closed_at === null ? null : row.closed_at.toISOString(),
     closedBy: row.closed_by,
     closingNote: row.closing_note,
+    openingNote: row.opening_note,
+    openingFxRateToPyg: row.opening_fx_rate_to_pyg?.toString() ?? null,
+    closingFxRateToPyg: row.closing_fx_rate_to_pyg?.toString() ?? null,
   };
 }
 

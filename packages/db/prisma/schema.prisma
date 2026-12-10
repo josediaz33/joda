@@ -1563,6 +1563,9 @@ model cash_sessions {
   difference_pyg                                             BigInt?             @default(dbgenerated("((counted_pyg)::bigint - (expected_pyg)::bigint)"))
   difference_usd_minor                                       BigInt?             @default(dbgenerated("((counted_usd_minor)::bigint - (expected_usd_minor)::bigint)"))
   closing_note                                               String?
+  opening_note                                               String?
+  opening_fx_rate_to_pyg                                     Decimal?            @db.Decimal(18, 8)
+  closing_fx_rate_to_pyg                                     Decimal?            @db.Decimal(18, 8)
   account_movements                                          account_movements[]
   cash_movements                                             cash_movements[]
   staff_users_cash_sessions_closed_by_tenant_idTostaff_users staff_users?        @relation("cash_sessions_closed_by_tenant_idTostaff_users", fields: [closed_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "cash_sessions_closed_by_fkey")
@@ -1600,8 +1603,8 @@ model account_movements {
   direction               String
   currency                String              @db.Char(3)
   amount_minor            BigInt
-  fx_rate_to_pyg          Decimal?            @db.Decimal(18, 8)
-  amount_pyg              BigInt?
+  fx_rate_to_pyg          Decimal             @db.Decimal(18, 8)
+  amount_pyg              BigInt
   concept                 String
   reverses_movement_id    String?             @db.Uuid
   occurred_at             DateTime            @default(now()) @db.Timestamptz(6)

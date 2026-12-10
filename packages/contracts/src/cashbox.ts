@@ -82,6 +82,11 @@ const cashSessionFields = {
   closedAt: z.iso.datetime().nullable(),
   closedBy: uuid.nullable(),
   closingNote: z.string().nullable(),
+  /** Por qué el fondo difería del saldo de la caja al abrir. */
+  openingNote: z.string().nullable(),
+  /** Cambio con el que se valuó la diferencia en dólares, si la hubo. */
+  openingFxRateToPyg: z.string().nullable(),
+  closingFxRateToPyg: z.string().nullable(),
 };
 
 /** Una sesión con sus movimientos (la abierta, o una cerrada por id). */
@@ -96,9 +101,15 @@ export const cashSessionSummarySchema = z
   .strict();
 export type CashSessionSummaryDto = z.infer<typeof cashSessionSummarySchema>;
 
-/** La sesión abierta del tenant, o `null` si la caja está cerrada (RN-CAJ-01: a lo sumo una). */
+/**
+ * La sesión abierta del tenant, o `null` si la caja está cerrada (RN-CAJ-01: a lo sumo una).
+ * `bookCash` es el efectivo que dicen los libros: contra eso se compara el fondo al abrir.
+ */
 export const currentCashSessionOutput = z
-  .object({ session: cashSessionSchema.nullable() })
+  .object({
+    session: cashSessionSchema.nullable(),
+    bookCash: z.object({ pyg: pygAmountSchema, usdMinor: minorAmountSchema }).strict(),
+  })
   .strict();
 
 export const cashSessionByIdInput = z.object({ id: uuid }).strict();
@@ -106,11 +117,18 @@ export const cashSessionByIdInput = z.object({ id: uuid }).strict();
 export const listCashSessionsInput = paginationInputSchema;
 export const listCashSessionsOutput = paginatedOutputSchema(cashSessionSummarySchema);
 
-/** Abrir la caja con el fondo contado en cada moneda (RN-CAJ-01). */
+const countNote = z.string().trim().min(1).max(MAX_CASH_CLOSING_NOTE_LENGTH).nullable().optional();
+
+/**
+ * Abrir la caja con el fondo contado en cada moneda (RN-CAJ-01). Si difiere del efectivo de los
+ * libros, la nota es obligatoria y, si la diferencia es en dólares, también el tipo de cambio.
+ */
 export const openCashSessionInput = z
   .object({
     openingPyg: nonNegativeMinorInput,
     openingUsdMinor: nonNegativeMinorInput,
+    note: countNote,
+    fxRateToPyg: fxRateInputSchema.nullable().optional(),
   })
   .strict();
 export type OpenCashSessionInput = z.infer<typeof openCashSessionInput>;
@@ -138,7 +156,9 @@ export const closeCashSessionInput = z
     sessionId: uuid,
     countedPyg: nonNegativeMinorInput,
     countedUsdMinor: nonNegativeMinorInput,
-    note: z.string().trim().min(1).max(MAX_CASH_CLOSING_NOTE_LENGTH).nullable().optional(),
+    note: countNote,
+    /** Obligatorio si el arqueo en dólares no cuadra; si cuadra, no se manda. */
+    fxRateToPyg: fxRateInputSchema.nullable().optional(),
   })
   .strict();
 export type CloseCashSessionInput = z.infer<typeof closeCashSessionInput>;

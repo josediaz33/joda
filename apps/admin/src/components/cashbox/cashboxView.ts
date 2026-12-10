@@ -48,6 +48,10 @@ const STALE_CODES = new Set([
   "CONFLICT_CASH_SESSION_CLOSED",
   "CONFLICT_CASH_SESSION_ALREADY_OPEN",
   "CONFLICT_INSUFFICIENT_CASH",
+  // La apertura o el arqueo vieron un efectivo viejo: releerlo muestra los campos que faltan.
+  "VALIDATION_CASH_OPENING_NOTE_REQUIRED",
+  "VALIDATION_FX_RATE_REQUIRED",
+  "VALIDATION_FX_RATE_NOT_ALLOWED",
 ]);
 
 export function isStaleCashError(cause: unknown): boolean {

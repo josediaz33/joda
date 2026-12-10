@@ -40,8 +40,8 @@ const ROLES = {
   otherWriter: { n: 4, permissions: ["accounting.cashbox:read", "accounting.cashbox:write"] },
 } as const;
 
-const INSERT_SESSION = `INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor)
-  VALUES ('${TENANT_ID}', 100000, 0)`;
+const INSERT_SESSION = `INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor, opening_note)
+  VALUES ('${TENANT_ID}', 100000, 0, 'Fondo')`;
 const INSERT_MOVEMENT = (sessionId: string, direction: "in" | "out", amount: number) =>
   `INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                    fx_rate_to_pyg, amount_pyg, concept)
@@ -137,8 +137,8 @@ describe("la caja: quién lee, quién escribe y a nombre de quién (WP-C22, RN-C
       [PEER_USER_ID, PEER_TENANT_ID],
     );
     await db.client.query(
-      `INSERT INTO app.cash_sessions (id, tenant_id, opening_pyg, opening_usd_minor, opened_by)
-       VALUES ($1, $2, $3, 0, $4)`,
+      `INSERT INTO app.cash_sessions (id, tenant_id, opening_pyg, opening_usd_minor, opening_note, opened_by)
+       VALUES ($1, $2, $3, 0, 'Fondo', $4)`,
       [PEER_SESSION_ID, PEER_TENANT_ID, PEER_OPENING, PEER_USER_ID],
     );
     await db.client.query(`ALTER ROLE joda_api PASSWORD '${JODA_API_TEST_PASSWORD}'`);
@@ -374,8 +374,8 @@ describe("dos salidas simultáneas se serializan por la sesión (WP-C22, RN-CAJ-
 
   it("la segunda espera a la primera, la ve al despertar y se rechaza: nunca quedan dos salidas sobre un saldo que alcanza para una", async () => {
     const opened = await a.query(
-      `INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor, opened_by)
-       VALUES ('${TENANT_ID}', 100000, 0, '${OWNER_ID}') RETURNING id`,
+      `INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor, opening_note, opened_by)
+       VALUES ('${TENANT_ID}', 100000, 0, 'Fondo', '${OWNER_ID}') RETURNING id`,
     );
     const sessionId = opened.rows[0].id as string;
 

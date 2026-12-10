@@ -43,6 +43,24 @@ export const listMovements = (tx: TenantTx, tenantId: string, sessionId: string)
   });
 
 /**
+ * El efectivo que dicen los libros, por moneda: Σ de los movimientos de las sesiones, que son los
+ * únicos de las cuentas de caja. Se lee con el permiso de caja, sin leer saldos de cuentas.
+ */
+export async function cashOnBooks(
+  tx: TenantTx,
+  tenantId: string,
+): Promise<{ pyg: bigint; usdMinor: bigint }> {
+  const rows = await tx.$queryRaw<{ currency: string; total: bigint }[]>`
+    SELECT currency::text AS currency,
+           sum(CASE direction WHEN 'in' THEN amount_minor ELSE -amount_minor END)::bigint AS total
+      FROM app.account_movements
+     WHERE tenant_id = ${tenantId}::uuid AND session_id IS NOT NULL
+     GROUP BY currency`;
+  const total = (currency: string) => rows.find((r) => r.currency === currency)?.total ?? 0n;
+  return { pyg: total("PYG"), usdMinor: total("USD") };
+}
+
+/**
  * Bloquea la sesión (`FOR UPDATE`) y devuelve su estado, o `null` si no hay fila visible. Es lo
  * primero que toman registrar un movimiento y cerrar: dos salidas concurrentes no leen el mismo
  * efectivo, y un cierre no calcula el esperado con un movimiento a medio entrar (el disparador
@@ -71,13 +89,16 @@ export async function insertOpenSession(
     userId: string;
     openingPyg: bigint;
     openingUsdMinor: bigint;
+    note: string | null;
+    fxRateToPyg: string | null;
     openedAt: Date;
   },
 ): Promise<string | null> {
   const rows = await tx.$queryRaw<{ id: string }[]>`
-    INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor, opened_at, opened_by)
-    VALUES (${input.tenantId}::uuid, ${input.openingPyg}, ${input.openingUsdMinor},
-            ${input.openedAt}, ${input.userId}::uuid)
+    INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor, opening_note,
+                                   opening_fx_rate_to_pyg, opened_at, opened_by)
+    VALUES (${input.tenantId}::uuid, ${input.openingPyg}, ${input.openingUsdMinor}, ${input.note},
+            ${input.fxRateToPyg}::numeric, ${input.openedAt}, ${input.userId}::uuid)
     ON CONFLICT (tenant_id) WHERE status = 'open' DO NOTHING
     RETURNING id`;
   return rows[0]?.id ?? null;
@@ -125,6 +146,7 @@ export async function closeSession(
     countedPyg: bigint;
     countedUsdMinor: bigint;
     note: string | null;
+    fxRateToPyg: string | null;
   },
 ): Promise<number> {
   return tx.$executeRaw`
@@ -132,6 +154,7 @@ export async function closeSession(
        SET status = 'closed', closed_at = ${input.closedAt}, closed_by = ${input.userId}::uuid,
            expected_pyg = ${input.expectedPyg}, expected_usd_minor = ${input.expectedUsdMinor},
            counted_pyg = ${input.countedPyg}, counted_usd_minor = ${input.countedUsdMinor},
-           closing_note = ${input.note}
+           closing_note = ${input.note},
+           closing_fx_rate_to_pyg = ${input.fxRateToPyg}::numeric
      WHERE id = ${input.id}::uuid AND tenant_id = ${input.tenantId}::uuid AND status = 'open'`;
 }

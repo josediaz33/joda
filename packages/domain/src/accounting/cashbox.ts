@@ -64,7 +64,8 @@ export type CashboxError =
       readonly available: Money;
       readonly requested: Money;
     }
-  | { readonly code: "CLOSING_NOTE_REQUIRED"; readonly differences: CashTotals };
+  | { readonly code: "CLOSING_NOTE_REQUIRED"; readonly differences: CashTotals }
+  | { readonly code: "OPENING_NOTE_REQUIRED"; readonly differences: CashTotals };
 
 const PYG_FX_RATE = "1";
 
@@ -164,6 +165,44 @@ export function checkCashMovement(
 }
 
 /**
+ * RN-TES-05 · una diferencia en dólares entra al ledger con sus cuatro campos: pide el tipo de
+ * cambio. Sin diferencia en dólares no se manda ninguno.
+ */
+function checkDifferenceRate(
+  differences: CashTotals,
+  fxRateToPyg: string | null,
+): Result<void, CashboxError> {
+  if (differences.USD.isZero()) {
+    return fxRateToPyg === null ? ok(undefined) : err({ code: "FX_RATE_NOT_ALLOWED" });
+  }
+  return fxRateToPyg === null ? err({ code: "FX_RATE_REQUIRED" }) : ok(undefined);
+}
+
+/**
+ * RN-CAJ-01 · abrir: el fondo contado contra el efectivo que dicen los libros (`onBooks`, lo que
+ * dejó el último arqueo; cero en la primera apertura). Si difieren, la nota es obligatoria, igual
+ * que al cerrar.
+ */
+export function openCashSession(input: {
+  readonly onBooks: CashTotals;
+  readonly opening: CashTotals;
+  readonly note: string | null;
+  readonly fxRateToPyg: string | null;
+}): Result<{ readonly differences: CashTotals }, CashboxError> {
+  assertNotNegative(input.opening, "El fondo inicial");
+  const differences: CashTotals = {
+    PYG: input.opening.PYG.minus(input.onBooks.PYG),
+    USD: input.opening.USD.minus(input.onBooks.USD),
+  };
+  const balanced = differences.PYG.isZero() && differences.USD.isZero();
+  if (!balanced && (input.note?.trim() ?? "").length === 0) {
+    return err({ code: "OPENING_NOTE_REQUIRED", differences });
+  }
+  const rate = checkDifferenceRate(differences, input.fxRateToPyg);
+  return rate.ok ? ok({ differences }) : rate;
+}
+
+/**
  * RN-CAJ-04 · el arqueo: lo contado contra lo esperado, por moneda (diferencia = contado −
  * esperado; negativa es faltante, positiva sobrante). Si no cuadra en alguna moneda, la nota que lo
  * explica es obligatoria. Una sesión ya cerrada no se vuelve a arquear.
@@ -173,6 +212,7 @@ export function closeCashSession(input: {
   readonly expected: CashTotals;
   readonly counted: CashTotals;
   readonly note: string | null;
+  readonly fxRateToPyg: string | null;
 }): Result<CashCount, CashboxError> {
   if (input.status !== "open") return err({ code: "CASH_SESSION_CLOSED" });
   assertNotNegative(input.counted, "Lo contado");
@@ -183,5 +223,7 @@ export function closeCashSession(input: {
   const balanced = differences.PYG.isZero() && differences.USD.isZero();
   const note = input.note?.trim() ?? "";
   if (!balanced && note.length === 0) return err({ code: "CLOSING_NOTE_REQUIRED", differences });
+  const rate = checkDifferenceRate(differences, input.fxRateToPyg);
+  if (!rate.ok) return rate;
   return ok({ expected: input.expected, counted: input.counted, differences, balanced });
 }

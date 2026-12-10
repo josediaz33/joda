@@ -179,6 +179,11 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     message: /^La cuenta contable .* no corresponde/,
     why: "trg_financial_account_guard (BEFORE, 0057) busca la cuenta contable en el tenant de la cuenta",
   },
+  "financial_accounts.archived_by": {
+    code: "23514",
+    message: /^El archivo de la cuenta .* no se reescribe/,
+    why: "trg_financial_account_guard (BEFORE, 0057): quién archivó no se reescribe",
+  },
   "financial_accounts.created_by": {
     code: "23514",
     message: /^La naturaleza, la moneda y el origen de la cuenta .* no cambian/,

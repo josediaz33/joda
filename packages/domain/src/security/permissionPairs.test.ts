@@ -72,6 +72,20 @@ describe("docs/security-spec.md §3.1 · la trampa de la lectura: un permiso de 
     ).toEqual([]);
   });
 
+  it("administrar cuentas exige leerlas y leer el plan de cuentas (WP-T01)", () => {
+    expect(findMissingReadPermissions(["accounting.account:write"])).toEqual([
+      { write: "accounting.account:write", read: "accounting.account:read" },
+      { write: "accounting.account:write", read: "accounting.journal:read" },
+    ]);
+    expect(
+      findMissingReadPermissions([
+        "accounting.account:write",
+        "accounting.account:read",
+        "accounting.journal:read",
+      ]),
+    ).toEqual([]);
+  });
+
   it("un conjunto vacío o solo de lecturas no tiene pares pendientes", () => {
     expect(findMissingReadPermissions([])).toEqual([]);
     expect(findMissingReadPermissions(["sales.cogs:read", "settings.audit:read"])).toEqual([]);

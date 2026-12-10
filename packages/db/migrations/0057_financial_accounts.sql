@@ -20,19 +20,25 @@
 --    entradas − salidas; en tarjeta y deuda el saldo es LO QUE SE DEBE
 --    (salidas − entradas), así que pagar es una entrada.
 -- 3. `app.account_balances`: proyección mantenida por trigger. `joda_api`
---    solo la lee. Ningún saldo queda negativo (RN-TES-04). La vista
+--    solo la lee. Las cuentas de la caja nunca quedan negativas; las demás
+--    pueden (sobregiro, saldo a favor, saldo de corte) (RN-TES-04). La vista
 --    `v_account_balance_drift` tiene que estar siempre vacía.
 -- 4. La caja (RN-TES-05): una cuenta de caja solo se mueve con una sesión
 --    abierta. Al abrir, la diferencia entre el fondo contado y el saldo, y
 --    al cerrar la diferencia del arqueo, las escribe la propia base
 --    (`kind` `cash_opening` y `cash_count`): después de abrir el saldo es el
 --    fondo, mientras está abierta es el esperado y al cerrar es lo contado.
---    Esas dos filas no entran en el esperado de la sesión y, en dólares, no
---    llevan tipo de cambio (nadie lo declaró; lo valúa WP-H01).
+--    Esas dos filas no entran en el esperado de la sesión. Como todo
+--    movimiento llevan los cuatro campos: una diferencia en dólares exige el
+--    tipo de cambio al abrir o al cerrar, y abrir con un fondo distinto del
+--    saldo exige además una nota.
 -- 5. EXPAND/CONTRACT. Los movimientos de `cash_movements` se copian (mismo
 --    id) a `account_movements` y las diferencias de las sesiones viejas se
 --    reconstruyen. `cash_movements` queda congelada (sin INSERT) y la borra
---    WP-C22d. Sesiones y arqueos no cambian.
+--    WP-C22d. Sesiones y arqueos no cambian. Una diferencia vieja en dólares
+--    se valúa con el último cambio declarado en la sesión o, si no tuvo, en el
+--    tenant; sin ninguno la migración falla y pide
+--    `app.backfill_usd_fx_rate` (ver packages/db/README.md).
 -- 6. RLS: cuentas, saldos y extractos se leen con `accounting.account:read`
 --    (dueño y encargado) y se escriben con `accounting.account:write`
 --    (dueño). La caja sigue con `accounting.cashbox:*` y ve solo los
@@ -128,8 +134,7 @@ CREATE TABLE app.account_balances (
   balance_minor bigint NOT NULL DEFAULT 0,
   CONSTRAINT account_balances_account_id_fkey
     FOREIGN KEY (account_id, tenant_id)
-    REFERENCES app.financial_accounts (id, tenant_id) ON DELETE RESTRICT,
-  CONSTRAINT account_balance_not_negative CHECK (balance_minor >= 0)
+    REFERENCES app.financial_accounts (id, tenant_id) ON DELETE RESTRICT
 );
 
 COMMENT ON TABLE app.account_balances IS
@@ -149,8 +154,8 @@ CREATE TABLE app.account_movements (
   direction            text NOT NULL,
   currency             app.currency_code NOT NULL,
   amount_minor         app.minor_amount NOT NULL,
-  fx_rate_to_pyg       app.fx_rate,
-  amount_pyg           app.pyg,
+  fx_rate_to_pyg       app.fx_rate NOT NULL,
+  amount_pyg           app.pyg NOT NULL,
   concept              text NOT NULL,
   reverses_movement_id uuid,
   -- Cuándo ocurrió (para el extracto) y cuándo se registró.
@@ -173,17 +178,11 @@ CREATE TABLE app.account_movements (
   CONSTRAINT account_movement_direction CHECK (direction IN ('in', 'out')),
   CONSTRAINT account_movement_currency CHECK (currency IN ('PYG', 'USD')),
   CONSTRAINT account_movement_amount_positive CHECK (amount_minor > 0),
-  -- RN-DIN-04. Sin cambio solo en las dos filas que deriva el arqueo en moneda extranjera.
+  -- RN-DIN-04, sin excepciones: también las diferencias de apertura y de arqueo.
   CONSTRAINT account_movement_pyg_snapshot CHECK (
     CASE
-      WHEN currency = 'PYG' THEN
-        fx_rate_to_pyg IS NOT NULL AND amount_pyg IS NOT NULL
-        AND fx_rate_to_pyg = 1 AND amount_pyg = amount_minor
-      WHEN fx_rate_to_pyg IS NULL AND amount_pyg IS NULL THEN
-        kind IN ('cash_opening', 'cash_count')
-      ELSE
-        fx_rate_to_pyg IS NOT NULL AND amount_pyg IS NOT NULL
-        AND amount_pyg = app.round_pyg(amount_minor::numeric * fx_rate_to_pyg / 100)
+      WHEN currency = 'PYG' THEN fx_rate_to_pyg = 1 AND amount_pyg = amount_minor
+      ELSE amount_pyg = app.round_pyg(amount_minor::numeric * fx_rate_to_pyg / 100)
     END),
   CONSTRAINT account_movement_concept_length CHECK (length(btrim(concept)) BETWEEN 1 AND 200),
   CONSTRAINT account_movement_reversal_has_target CHECK (
@@ -255,6 +254,16 @@ END $$;
 REVOKE ALL ON FUNCTION app.ensure_cashbox_accounts(uuid, uuid) FROM PUBLIC;
 REVOKE ALL ON FUNCTION app.init_account_balance() FROM PUBLIC;
 
+-- Lo que la apertura y el cierre declaran cuando hay diferencia con el saldo.
+ALTER TABLE app.cash_sessions
+  ADD COLUMN opening_note           text,
+  ADD COLUMN opening_fx_rate_to_pyg app.fx_rate,
+  ADD COLUMN closing_fx_rate_to_pyg app.fx_rate,
+  ADD CONSTRAINT cash_session_opening_note_length
+    CHECK (opening_note IS NULL OR length(btrim(opening_note)) BETWEEN 1 AND 500),
+  ADD CONSTRAINT cash_session_closing_fx_only_closed
+    CHECK (status = 'closed' OR closing_fx_rate_to_pyg IS NULL);
+
 -- ---------------------------------------------------------------------
 -- 4. Backfill: la caja de C22, copiada al ledger
 -- ---------------------------------------------------------------------
@@ -276,6 +285,7 @@ SELECT m.id, m.tenant_id, a.id, m.session_id, 'regular', m.direction, m.currency
 
 -- Las diferencias de las sesiones que ya existen: al abrir, fondo − contado del arqueo anterior
 -- (0 en la primera); al cerrar, contado − esperado. La abierta, si hay, es la última.
+CREATE TEMPORARY TABLE t01_differences ON COMMIT DROP AS
 WITH ordered AS (
   SELECT s.*,
          lag(s.counted_pyg) OVER w AS previous_pyg,
@@ -301,18 +311,39 @@ WITH ordered AS (
          AS c(currency, counted, expected)
    WHERE o.status = 'closed'
 )
+SELECT d.*,
+       -- Nunca un cambio inventado: uno que alguien ya declaró, o el que indique quien migra.
+       CASE d.currency WHEN 'PYG' THEN 1 ELSE COALESCE(
+         (SELECT m.fx_rate_to_pyg::numeric FROM app.cash_movements m
+           WHERE m.session_id = d.session_id AND m.currency = 'USD'
+           ORDER BY m.created_at DESC, m.id DESC LIMIT 1),
+         (SELECT m.fx_rate_to_pyg::numeric FROM app.cash_movements m
+           WHERE m.tenant_id = d.tenant_id AND m.currency = 'USD'
+           ORDER BY m.created_at DESC, m.id DESC LIMIT 1),
+         NULLIF(current_setting('app.backfill_usd_fx_rate', true), '')::numeric)
+       END AS rate
+  FROM differences d
+ WHERE d.diff <> 0;
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM t01_differences WHERE rate IS NULL) THEN
+    RAISE EXCEPTION '0057: hay diferencias de caja en dólares sin ningún tipo de cambio registrado: indicá app.backfill_usd_fx_rate (packages/db/README.md)';
+  END IF;
+END $$;
+
 INSERT INTO app.account_movements
   (tenant_id, account_id, session_id, kind, direction, currency, amount_minor,
    fx_rate_to_pyg, amount_pyg, concept, occurred_at, created_at, created_by)
 SELECT d.tenant_id, a.id, d.session_id, d.kind,
        CASE WHEN d.diff > 0 THEN 'in' ELSE 'out' END, d.currency::app.currency_code, abs(d.diff),
-       CASE d.currency WHEN 'PYG' THEN 1 END,
-       CASE d.currency WHEN 'PYG' THEN abs(d.diff) END,
+       d.rate,
+       CASE d.currency WHEN 'PYG' THEN abs(d.diff)
+            ELSE app.round_pyg(abs(d.diff)::numeric * d.rate / 100) END,
        d.concept, d.at, d.at, d.by
-  FROM differences d
+  FROM t01_differences d
   JOIN app.financial_accounts a
-    ON a.tenant_id = d.tenant_id AND a.is_cashbox AND a.currency = d.currency
- WHERE d.diff <> 0;
+    ON a.tenant_id = d.tenant_id AND a.is_cashbox AND a.currency = d.currency;
 
 UPDATE app.account_balances b
    SET balance_minor = s.total
@@ -414,6 +445,12 @@ BEGIN
       RAISE EXCEPTION 'La naturaleza, la moneda y el origen de la cuenta % no cambian', OLD.id
         USING ERRCODE = 'check_violation';
     END IF;
+    -- Cuándo y quién archivó no se reescriben: solo se reactiva.
+    IF OLD.archived_at IS NOT NULL AND NEW.archived_at IS NOT NULL
+       AND (NEW.archived_at, NEW.archived_by) IS DISTINCT FROM (OLD.archived_at, OLD.archived_by) THEN
+      RAISE EXCEPTION 'El archivo de la cuenta % no se reescribe', OLD.id
+        USING ERRCODE = 'check_violation';
+    END IF;
     IF OLD.archived_at IS NULL AND NEW.archived_at IS NOT NULL THEN
       IF app.current_user_id() IS NOT NULL AND NEW.archived_by IS DISTINCT FROM app.current_user_id() THEN
         RAISE EXCEPTION 'La cuenta % se archiva a nombre de quien la archiva', OLD.id
@@ -478,6 +515,9 @@ BEGIN
   ELSIF NOT app.account_writer_allowed() THEN
     RAISE EXCEPTION 'Sin permiso para escribir en las cuentas'
       USING ERRCODE = 'insufficient_privilege';
+  -- Anular un movimiento de caja mueve la caja: pide además su permiso.
+  ELSIF NEW.session_id IS NOT NULL AND NOT app.cash_writer_allowed() THEN
+    RAISE EXCEPTION 'Sin permiso para escribir en la caja' USING ERRCODE = 'insufficient_privilege';
   END IF;
 
   IF app.current_tenant_id() IS NOT NULL AND NEW.tenant_id <> app.current_tenant_id() THEN
@@ -538,12 +578,6 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
 
-  IF NEW.kind = 'opening_balance'
-     AND app.account_balance_delta(v_account.account_type, NEW.direction, 1) < 0 THEN
-    RAISE EXCEPTION 'El saldo inicial de la cuenta % no puede restar', NEW.account_id
-      USING ERRCODE = 'check_violation';
-  END IF;
-
   IF NEW.kind = 'reversal' THEN
     SELECT m.account_id, m.session_id, m.kind, m.direction, m.currency, m.amount_minor,
            m.fx_rate_to_pyg, m.amount_pyg
@@ -582,9 +616,10 @@ CREATE FUNCTION app.apply_account_movement() RETURNS trigger
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
 DECLARE
   v_type    text;
+  v_cashbox boolean;
   v_balance bigint;
 BEGIN
-  SELECT a.account_type, b.balance_minor INTO v_type, v_balance
+  SELECT a.account_type, a.is_cashbox, b.balance_minor INTO v_type, v_cashbox, v_balance
     FROM app.account_balances b
     JOIN app.financial_accounts a ON a.id = b.account_id
    WHERE b.account_id = NEW.account_id AND b.tenant_id = NEW.tenant_id
@@ -594,14 +629,11 @@ BEGIN
       USING ERRCODE = 'check_violation';
   END IF;
   v_balance := v_balance + app.account_balance_delta(v_type, NEW.direction, NEW.amount_minor);
-  IF v_balance < 0 THEN
-    -- Sin la cifra del saldo: el mensaje de un guarda no es un canal de lectura.
-    IF NEW.session_id IS NOT NULL THEN
-      RAISE EXCEPTION 'La salida de % % deja negativo el efectivo de la sesión de caja %',
-        NEW.amount_minor, NEW.currency, NEW.session_id USING ERRCODE = 'check_violation';
-    END IF;
-    RAISE EXCEPTION 'El movimiento de % % deja negativo el saldo de la cuenta %',
-      NEW.amount_minor, NEW.currency, NEW.account_id USING ERRCODE = 'check_violation';
+  -- El efectivo de la caja no puede faltar; las demás cuentas sí pueden quedar negativas
+  -- (sobregiro, saldo a favor). Sin la cifra del saldo: un mensaje no es un canal de lectura.
+  IF v_cashbox AND v_balance < 0 THEN
+    RAISE EXCEPTION 'La salida de % % deja negativo el efectivo de la sesión de caja %',
+      NEW.amount_minor, NEW.currency, NEW.session_id USING ERRCODE = 'check_violation';
   END IF;
   UPDATE app.account_balances SET balance_minor = v_balance WHERE account_id = NEW.account_id;
   RETURN NULL;
@@ -650,9 +682,11 @@ BEGIN
     RAISE EXCEPTION 'Una sesión de caja abierta solo cambia para cerrarse'
       USING ERRCODE = 'check_violation';
   END IF;
-  IF (NEW.id, NEW.tenant_id, NEW.opening_pyg, NEW.opening_usd_minor, NEW.opened_at, NEW.opened_by)
+  IF (NEW.id, NEW.tenant_id, NEW.opening_pyg, NEW.opening_usd_minor, NEW.opened_at, NEW.opened_by,
+      NEW.opening_note, NEW.opening_fx_rate_to_pyg)
      IS DISTINCT FROM
-     (OLD.id, OLD.tenant_id, OLD.opening_pyg, OLD.opening_usd_minor, OLD.opened_at, OLD.opened_by) THEN
+     (OLD.id, OLD.tenant_id, OLD.opening_pyg, OLD.opening_usd_minor, OLD.opened_at, OLD.opened_by,
+      OLD.opening_note, OLD.opening_fx_rate_to_pyg) THEN
     RAISE EXCEPTION 'La apertura de la sesión de caja % no cambia', OLD.id
       USING ERRCODE = 'check_violation';
   END IF;
@@ -684,9 +718,21 @@ DECLARE
   r        record;
   v_opened boolean := TG_OP = 'INSERT';
   v_diff   bigint;
+  v_rate   numeric;
 BEGIN
   IF v_opened THEN
     PERFORM app.ensure_cashbox_accounts(NEW.tenant_id, NEW.opened_by);
+  END IF;
+
+  -- Mismo orden que un movimiento: la sesión (ya tomada), las cuentas y después sus saldos.
+  PERFORM 1 FROM app.financial_accounts a
+    WHERE a.tenant_id = NEW.tenant_id AND a.is_cashbox ORDER BY a.id FOR SHARE;
+  -- Sin las dos cuentas el arqueo quedaría fuera del ledger: falla cerrado.
+  IF (SELECT count(*) FROM app.financial_accounts a
+        JOIN app.account_balances b ON b.account_id = a.id
+       WHERE a.tenant_id = NEW.tenant_id AND a.is_cashbox) <> 2 THEN
+    RAISE EXCEPTION 'El tenant no tiene las dos cuentas de la caja con su saldo'
+      USING ERRCODE = 'check_violation';
   END IF;
 
   FOR r IN
@@ -711,6 +757,18 @@ BEGIN
     END IF;
     CONTINUE WHEN v_diff = 0;
 
+    IF v_opened AND NEW.opening_note IS NULL THEN
+      RAISE EXCEPTION 'El fondo de apertura difiere del saldo de la caja: la nota es obligatoria'
+        USING ERRCODE = 'check_violation';
+    END IF;
+    v_rate := CASE WHEN r.currency = 'PYG' THEN 1
+                   WHEN v_opened THEN NEW.opening_fx_rate_to_pyg
+                   ELSE NEW.closing_fx_rate_to_pyg END;
+    IF v_rate IS NULL THEN
+      RAISE EXCEPTION 'La diferencia en dólares de la caja exige el tipo de cambio'
+        USING ERRCODE = 'check_violation';
+    END IF;
+
     INSERT INTO app.account_movements
       (tenant_id, account_id, session_id, kind, direction, currency, amount_minor,
        fx_rate_to_pyg, amount_pyg, concept, occurred_at, created_at, created_by)
@@ -718,8 +776,9 @@ BEGIN
       NEW.tenant_id, r.id, NEW.id,
       CASE WHEN v_opened THEN 'cash_opening' ELSE 'cash_count' END,
       CASE WHEN v_diff > 0 THEN 'in' ELSE 'out' END, r.currency, abs(v_diff),
-      CASE r.currency WHEN 'PYG' THEN 1 END,
-      CASE r.currency WHEN 'PYG' THEN abs(v_diff) END,
+      v_rate,
+      CASE r.currency WHEN 'PYG' THEN abs(v_diff)
+           ELSE app.round_pyg(abs(v_diff)::numeric * v_rate / 100) END,
       CASE WHEN v_opened THEN 'Ajuste al abrir la caja (fondo contado)'
            ELSE 'Diferencia de arqueo de caja' END,
       CASE WHEN v_opened THEN NEW.opened_at ELSE NEW.closed_at END,
@@ -813,6 +872,8 @@ CREATE POLICY account_movements_insert_manage ON app.account_movements
   FOR INSERT WITH CHECK (
     (SELECT app.has_permission('accounting.account:write'))
     AND kind IN ('opening_balance', 'adjustment', 'reversal')
+    -- El inverso de un movimiento de caja pide además el permiso de caja.
+    AND (session_id IS NULL OR (SELECT app.has_permission('accounting.cashbox:write')))
     AND created_by = app.current_user_id());
 
 -- ---------------------------------------------------------------------

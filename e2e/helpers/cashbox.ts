@@ -2,6 +2,25 @@ import { apiAs } from "./api";
 
 interface CurrentSession {
   session: { id: string; expectedPyg: string; expectedUsdMinor: string } | null;
+  bookCash: { pyg: string; usdMinor: string };
+}
+
+/**
+ * Deja la caja cerrada y con los libros en cero: así el fondo que abre el humo difiere siempre y la
+ * pantalla pide la nota de apertura en cada corrida.
+ */
+export async function resetCashBox(): Promise<void> {
+  await closeOpenCashSession();
+  const owner = await apiAs("owner");
+  const { bookCash }: CurrentSession = await owner.query("accounting.cashbox.current", undefined);
+  if (bookCash.pyg === "0" && bookCash.usdMinor === "0") return;
+  await owner.mutation("accounting.cashbox.open", {
+    openingPyg: "0",
+    openingUsdMinor: "0",
+    note: "Humo e2e: reinicio de la caja",
+    ...(bookCash.usdMinor !== "0" && { fxRateToPyg: "7300" }),
+  });
+  await closeOpenCashSession();
 }
 
 /**

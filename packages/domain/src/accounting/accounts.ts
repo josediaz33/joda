@@ -97,8 +97,9 @@ export interface AccountState {
 }
 
 /**
- * RN-TES-04 · un movimiento no entra en una cuenta archivada ni deja el saldo negativo (en una
- * deuda: no se paga más de lo que se debe). Otra moneda que la de la cuenta es un bug del llamador.
+ * RN-TES-04 · un movimiento no entra en una cuenta archivada, y el efectivo de la caja no queda
+ * negativo. Las demás cuentas sí pueden (sobregiro; en una tarjeta o deuda, saldo a favor). Otra
+ * moneda que la de la cuenta es un bug del llamador.
  */
 export function checkAccountMovement(
   account: AccountState,
@@ -112,7 +113,7 @@ export function checkAccountMovement(
   }
   if (account.archived) return err({ code: "ACCOUNT_ARCHIVED" });
   const next = account.balance.plus(balanceDelta(account.type, direction, amount));
-  if (next.isNegative()) {
+  if (account.isCashbox && next.isNegative()) {
     return err({ code: "INSUFFICIENT_FUNDS", balance: account.balance, requested: amount });
   }
   return ok(next);

@@ -82,9 +82,8 @@ export const accountMovementSchema = z
     amountMinor: minorAmountSchema,
     /** Cuánto cambió el saldo, con signo: en tarjeta y deuda una salida lo sube. */
     balanceChangeMinor: minorAmountSchema,
-    /** `null` solo en las diferencias de arqueo en moneda extranjera. */
-    fxRateToPyg: z.string().nullable(),
-    amountPyg: minorAmountSchema.nullable(),
+    fxRateToPyg: z.string(),
+    amountPyg: minorAmountSchema,
     concept: z.string(),
     cashSessionId: uuid.nullable(),
     reversesMovementId: uuid.nullable(),
@@ -114,7 +113,8 @@ export const listAccountMovementsOutput = paginatedOutputSchema(accountMovementS
 
 /**
  * Crear una cuenta (RN-TES-01). Sin `chartAccountId`, la cuenta contable por defecto de su tipo. El
- * saldo inicial se registra como un movimiento; en tarjeta y deuda es lo que se debe.
+ * saldo inicial se registra como un movimiento; en tarjeta y deuda es lo que se debe. Con
+ * `change: "decrease"` es negativo: un banco sobregirado o una tarjeta con saldo a favor.
  */
 export const createAccountInput = z
   .object({
@@ -125,6 +125,7 @@ export const createAccountInput = z
     openingBalance: z
       .object({
         amountMinor: positiveMinorInput,
+        change: z.enum(["increase", "decrease"]).optional(),
         fxRateToPyg: fxRateInputSchema.nullable().optional(),
       })
       .strict()

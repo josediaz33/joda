@@ -35,6 +35,7 @@ import { withIdempotentTx, type IdempotencyRequest } from "../../db/withIdempote
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
 import { appError, hasSqlState, toTRPCError } from "../../middleware/errorMapper.js";
 import { lockSession } from "../cashbox/repository.js";
+import { sessionHasPermission } from "../sales/repository.js";
 import { toAccount, toAccountMovement, toAccountOption } from "./mappers.js";
 import * as repo from "./repository.js";
 
@@ -92,7 +93,7 @@ function rejectWith(error: AccountError | CashboxError): never {
       return fail(
         "CONFLICT_INSUFFICIENT_FUNDS",
         409,
-        "El importe es mayor que el saldo de la cuenta (en una deuda, que lo que se debe).",
+        "El importe es mayor que el efectivo que hay en esa cuenta de la caja.",
         {
           balanceMinor: error.balance.minor.toString(),
           requestedMinor: error.requested.minor.toString(),
@@ -133,6 +134,7 @@ function rejectWith(error: AccountError | CashboxError): never {
       );
     // Los dos que siguen son de la caja y estas operaciones no los producen.
     case "INSUFFICIENT_CASH":
+    case "OPENING_NOTE_REQUIRED":
     case "CLOSING_NOTE_REQUIRED":
       return fail("INTERNAL", 500, "Ocurrió un error interno. Intentá de nuevo en unos minutos.");
   }
@@ -316,7 +318,10 @@ export async function createAccount(
       input.openingBalance === undefined
         ? null
         : prepareCashMovement({
-            direction: increasingDirection(input.type),
+            direction:
+              input.openingBalance.change === "decrease"
+                ? decreasingDirection(input.type)
+                : increasingDirection(input.type),
             currency: input.currency,
             amountMinor: BigInt(input.openingBalance.amountMinor),
             fxRateToPyg: input.openingBalance.fxRateToPyg ?? null,
@@ -358,6 +363,7 @@ export async function createAccount(
       currency: input.currency,
       chartAccountId,
       openingBalanceMinor: input.openingBalance?.amountMinor ?? null,
+      openingBalanceChange: input.openingBalance?.change ?? null,
     });
     return { result: await loadAccount(tx, ctx.tenantId, id), statusCode: 200 };
   });
@@ -510,6 +516,14 @@ export async function reverseMovement(
   const { result } = await withIdempotentTx(db, ctx, idempotency, async (tx) => {
     const original = await repo.findMovement(tx, ctx.tenantId, input.movementId);
     if (!original) throw toTRPCError(NOT_FOUND);
+    // Anular un movimiento de caja mueve la caja: pide además su permiso (la base lo vuelve a
+    // comprobar). 403 y antes de escribir: quien llega acá ya ve el movimiento.
+    if (
+      original.session_id !== null &&
+      !(await sessionHasPermission(tx, "accounting.cashbox:write"))
+    ) {
+      fail("FORBIDDEN_INSUFFICIENT_PERMISSION", 403, "No tenés permiso para escribir en la caja.");
+    }
     // Orden de bloqueo: la sesión de caja, después la cuenta.
     const session =
       original.session_id === null
@@ -524,9 +538,8 @@ export async function reverseMovement(
         kind: original.kind as AccountMovementKind,
         direction: original.direction === "out" ? "out" : "in",
         amount: Money.of(original.amount_minor, original.currency as AccountCurrency),
-        // Solo las diferencias de arqueo vienen sin cambio, y `planReversal` las rechaza antes.
-        fxRateToPyg: original.fx_rate_to_pyg?.toString() ?? "",
-        amountPyg: Money.pyg(original.amount_pyg ?? 0n),
+        fxRateToPyg: original.fx_rate_to_pyg.toString(),
+        amountPyg: Money.pyg(original.amount_pyg),
         sessionId: original.session_id,
         reversed: reversals.length > 0,
       },

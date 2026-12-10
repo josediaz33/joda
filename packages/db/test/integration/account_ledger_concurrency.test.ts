@@ -94,7 +94,7 @@ describe("dos transacciones sobre la misma cuenta (RN-TES-04, RN-TES-07, WP-T01)
     await db.stop();
   });
 
-  it("dos salidas que juntas no alcanzan: la segunda espera y se rechaza", async () => {
+  it("dos salidas a la vez no se pisan: la segunda espera y el saldo refleja las dos", async () => {
     const id = await account("Concurrencia salidas", 100);
     await first.query("BEGIN");
     await first.query(MOVEMENT(id, "out", 60));
@@ -103,11 +103,31 @@ describe("dos transacciones sobre la misma cuenta (RN-TES-04, RN-TES-07, WP-T01)
     await waitUntilBlocked(second);
     await first.query("COMMIT");
 
+    expect((await pending).code).toBe("ACEPTADO");
+    await second.query("COMMIT");
+    expect(await state(id)).toEqual({ balance: "-20", archived: false });
+    expect((await db.client.query("SELECT * FROM app.v_account_balance_drift")).rows).toEqual([]);
+  });
+
+  it("en la caja, dos salidas que juntas no alcanzan: la segunda espera y se rechaza", async () => {
+    const { rows } = await db.client.query(
+      `INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor, opening_note, opened_by)
+       VALUES ('${TENANT_ID}', 100, 0, 'Concurrencia T01', '${OWNER_ID}') RETURNING id`,
+    );
+    const out = `INSERT INTO app.account_movements (tenant_id, session_id, direction, currency,
+                   amount_minor, fx_rate_to_pyg, amount_pyg, concept, created_by)
+                 VALUES ('${TENANT_ID}', '${rows[0].id}', 'out', 'PYG', 60, 1, 60,
+                         'Concurrencia T01', '${OWNER_ID}')`;
+    await first.query("BEGIN");
+    await first.query(out);
+    await second.query("BEGIN");
+    const pending = outcome(second.query(out));
+    await waitUntilBlocked(second);
+    await first.query("COMMIT");
+
     const result = await pending;
     expect(result.code).toBe("23514");
-    expect(result.message).toMatch(/deja negativo el saldo/);
-    await second.query("ROLLBACK");
-    expect(await state(id)).toEqual({ balance: "40", archived: false });
+    expect(result.message).toMatch(/negativ/);
   });
 
   it("un movimiento que llega mientras se archiva la cuenta espera y se rechaza", async () => {

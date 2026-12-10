@@ -79,7 +79,7 @@ describe("RN-TES-01 · cada tipo tiene su cuenta contable por defecto", () => {
   });
 });
 
-describe("RN-TES-04 · ningún saldo queda negativo y una cuenta archivada no se mueve", () => {
+describe("RN-TES-04 · la caja no queda negativa y una cuenta archivada no se mueve", () => {
   it("devuelve el saldo nuevo cuando alcanza, incluso hasta cero", () => {
     expect(checkAccountMovement(bank(100n), "out", pyg(100n))).toEqual({
       ok: true,
@@ -87,18 +87,24 @@ describe("RN-TES-04 · ningún saldo queda negativo y una cuenta archivada no se
     });
   });
 
-  it("rechaza una salida mayor que el saldo", () => {
-    expect(checkAccountMovement(bank(100n), "out", pyg(101n))).toEqual({
+  it("rechaza una salida de la caja mayor que el efectivo", () => {
+    const cash = bank(100n, { type: "cash", isCashbox: true });
+    expect(checkAccountMovement(cash, "out", pyg(101n))).toEqual({
       ok: false,
       error: { code: "INSUFFICIENT_FUNDS", balance: pyg(100n), requested: pyg(101n) },
     });
   });
 
-  it("en una deuda, rechaza pagar más de lo que se debe", () => {
-    const debt = bank(100n, { type: "debt" });
-    expect(checkAccountMovement(debt, "in", pyg(101n))).toMatchObject({
-      error: { code: "INSUFFICIENT_FUNDS" },
+  it("deja sobregirada una cuenta que no es la caja", () => {
+    expect(checkAccountMovement(bank(100n), "out", pyg(101n))).toEqual({
+      ok: true,
+      value: pyg(-1n),
     });
+  });
+
+  it("en una deuda, pagar de más deja saldo a favor", () => {
+    const debt = bank(100n, { type: "debt" });
+    expect(checkAccountMovement(debt, "in", pyg(101n))).toEqual({ ok: true, value: pyg(-1n) });
     expect(checkAccountMovement(debt, "out", pyg(101n))).toEqual({ ok: true, value: pyg(201n) });
   });
 
@@ -163,8 +169,9 @@ describe("RN-TES-02 · corregir es el movimiento inverso, una sola vez", () => {
     });
   });
 
-  it("no anula una entrada si el saldo ya no alcanza", () => {
-    expect(planReversal(bank(499n), movement(), null)).toMatchObject({
+  it("no anula una entrada de caja si el efectivo ya no alcanza", () => {
+    const cash = bank(499n, { type: "cash", isCashbox: true });
+    expect(planReversal(cash, movement({ sessionId: "sesion-1" }), "sesion-1")).toMatchObject({
       error: { code: "INSUFFICIENT_FUNDS" },
     });
   });

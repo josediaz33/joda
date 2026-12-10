@@ -10,6 +10,7 @@ import {
   closeCashSession,
   expectedCash,
   Money,
+  openCashSession,
   prepareCashMovement,
   type CashboxError,
   type CashMovement,
@@ -96,13 +97,13 @@ function rejectWith(error: CashboxError): never {
       return fail(
         "VALIDATION_FX_RATE_REQUIRED",
         400,
-        "Un movimiento en dólares necesita el tipo de cambio.",
+        "Falta el tipo de cambio: los importes y las diferencias en dólares lo necesitan.",
       );
     case "FX_RATE_NOT_ALLOWED":
       return fail(
         "VALIDATION_FX_RATE_NOT_ALLOWED",
         400,
-        "Un movimiento en guaraníes no lleva tipo de cambio.",
+        "El tipo de cambio sobra: solo va con un importe o una diferencia en dólares.",
       );
     case "INSUFFICIENT_CASH":
       return fail(
@@ -113,6 +114,16 @@ function rejectWith(error: CashboxError): never {
           currency: error.currency,
           availableMinor: error.available.minor.toString(),
           requestedMinor: error.requested.minor.toString(),
+        },
+      );
+    case "OPENING_NOTE_REQUIRED":
+      return fail(
+        "VALIDATION_CASH_OPENING_NOTE_REQUIRED",
+        400,
+        "El fondo no coincide con lo que dejó la caja: explicá la diferencia en la nota.",
+        {
+          differencePyg: error.differences.PYG.minor.toString(),
+          differenceUsdMinor: error.differences.USD.minor.toString(),
         },
       );
     case "CLOSING_NOTE_REQUIRED":
@@ -163,10 +174,14 @@ async function loadSession(
 export async function getCurrentSession(
   db: PrismaClient,
   ctx: TenantTxContext,
-): Promise<{ session: CashSessionDto | null }> {
+): Promise<{ session: CashSessionDto | null; bookCash: { pyg: string; usdMinor: string } }> {
   return withTenantTx(db, ctx, async (tx) => {
     const row = await repo.findOpenSession(tx, ctx.tenantId);
-    return { session: row === null ? null : await loadSession(tx, ctx.tenantId, row) };
+    const onBooks = await repo.cashOnBooks(tx, ctx.tenantId);
+    return {
+      session: row === null ? null : await loadSession(tx, ctx.tenantId, row),
+      bookCash: { pyg: onBooks.pyg.toString(), usdMinor: onBooks.usdMinor.toString() },
+    };
   });
 }
 
@@ -217,6 +232,14 @@ export async function listSessions(
   });
 }
 
+function alreadyOpen(): never {
+  return fail(
+    "CONFLICT_CASH_SESSION_ALREADY_OPEN",
+    409,
+    "La caja ya está abierta: cerrala con el arqueo antes de abrir otra.",
+  );
+}
+
 /** RN-CAJ-01 · abrir la caja con el fondo contado. Si ya hay una abierta en el tenant, 409. */
 export async function openSession(
   db: PrismaClient,
@@ -226,23 +249,39 @@ export async function openSession(
   idempotency: IdempotencyRequest | null,
 ): Promise<CashSessionDto> {
   const { result } = await withIdempotentTx(db, ctx, idempotency, async (tx) => {
+    // Antes de comparar el fondo: con una sesión abierta la respuesta es esa, no la diferencia.
+    if ((await repo.findOpenSession(tx, ctx.tenantId)) !== null) alreadyOpen();
+    const onBooks = await repo.cashOnBooks(tx, ctx.tenantId);
+    const note = input.note ?? null;
+    const fxRateToPyg = input.fxRateToPyg ?? null;
+    const opened = openCashSession({
+      onBooks: { PYG: Money.pyg(onBooks.pyg), USD: Money.of(onBooks.usdMinor, "USD") },
+      opening: {
+        PYG: Money.pyg(BigInt(input.openingPyg)),
+        USD: Money.of(BigInt(input.openingUsdMinor), "USD"),
+      },
+      note,
+      fxRateToPyg,
+    });
+    if (!opened.ok) rejectWith(opened.error);
+
     const id = await repo.insertOpenSession(tx, {
       tenantId: ctx.tenantId,
       userId: ctx.userId,
       openingPyg: BigInt(input.openingPyg),
       openingUsdMinor: BigInt(input.openingUsdMinor),
+      note,
+      fxRateToPyg,
       openedAt: deps.clock.now(),
     });
-    if (id === null) {
-      fail(
-        "CONFLICT_CASH_SESSION_ALREADY_OPEN",
-        409,
-        "La caja ya está abierta: cerrala con el arqueo antes de abrir otra.",
-      );
-    }
+    if (id === null) alreadyOpen();
     await audit(tx, ctx, "accounting.cashbox.open", id, {
       openingPyg: input.openingPyg,
       openingUsdMinor: input.openingUsdMinor,
+      differencePyg: opened.value.differences.PYG.minor.toString(),
+      differenceUsdMinor: opened.value.differences.USD.minor.toString(),
+      note,
+      fxRateToPyg,
     });
     const row = await repo.findSession(tx, ctx.tenantId, id);
     return { result: await loadSession(tx, ctx.tenantId, row!), statusCode: 200 };
@@ -328,6 +367,7 @@ export async function closeSession(
         USD: Money.of(BigInt(input.countedUsdMinor), "USD"),
       },
       note,
+      fxRateToPyg: input.fxRateToPyg ?? null,
     });
     if (!count.ok) rejectWith(count.error);
 
@@ -341,6 +381,7 @@ export async function closeSession(
       countedPyg: count.value.counted.PYG.minor,
       countedUsdMinor: count.value.counted.USD.minor,
       note,
+      fxRateToPyg: input.fxRateToPyg ?? null,
     });
     // Defensa en profundidad: el bloqueo `FOR UPDATE` de arriba ya exige la política de escritura, así
     // que quien no la tiene no llega acá (404). Si el UPDATE igual no cambió ninguna fila, no se
@@ -356,6 +397,7 @@ export async function closeSession(
       differencePyg: count.value.differences.PYG.minor.toString(),
       differenceUsdMinor: count.value.differences.USD.minor.toString(),
       note,
+      fxRateToPyg: input.fxRateToPyg ?? null,
     });
     const closed = await repo.findSession(tx, ctx.tenantId, input.sessionId);
     return { result: await loadSession(tx, ctx.tenantId, closed!), statusCode: 200 };

@@ -24,6 +24,8 @@ const MANAGER_SESSION = "10100000-0000-4000-a000-0000000000b2";
 const SELLER_SESSION = "10100000-0000-4000-a000-0000000000b3";
 const WAREHOUSE_SESSION = "10100000-0000-4000-a000-0000000000b4";
 const OTHER_SESSION = "10100000-0000-4000-a000-0000000000b6";
+const TREASURER = "10100000-0000-4000-a000-0000000000a5";
+const TREASURER_SESSION = "10100000-0000-4000-a000-0000000000b5";
 
 const NOW = new Date("2026-12-10T12:00:00.000Z");
 const deps: accounts.AccountsServiceDeps = { clock: { now: () => NOW } };
@@ -241,12 +243,21 @@ describe("WP-T01 · cuentas de dinero (RN-TES-01…07)", { timeout: 180_000 }, (
       });
     });
 
-    it("no deja el saldo negativo ni paga más de lo que se debe", async () => {
+    it("una cuenta que no es la caja puede quedar en negativo, también al cargar el saldo inicial", async () => {
+      // Sobregiro en un banco y saldo a favor en una tarjeta.
       const account = await create({ openingBalance: { amountMinor: "100" } });
-      expect(await code(adjust(account.id, "decrease", "101"))).toBe("CONFLICT_INSUFFICIENT_FUNDS");
-      const debt = await create({ type: "credit_card", openingBalance: { amountMinor: "100" } });
-      expect(await code(adjust(debt.id, "decrease", "101"))).toBe("CONFLICT_INSUFFICIENT_FUNDS");
-      expect((await adjust(debt.id, "decrease", "100")).balanceMinor).toBe("0");
+      expect((await adjust(account.id, "decrease", "101")).balanceMinor).toBe("-1");
+      const card = await create({ type: "credit_card", openingBalance: { amountMinor: "100" } });
+      expect((await adjust(card.id, "decrease", "101")).balanceMinor).toBe("-1");
+
+      const overdrawn = await create({
+        openingBalance: { amountMinor: "5000", change: "decrease" },
+      });
+      expect(overdrawn.balanceMinor).toBe("-5000");
+      expect(await statement(overdrawn.id)).toMatchObject([
+        { kind: "opening_balance", direction: "out", balanceChangeMinor: "-5000" },
+      ]);
+      expect(await drift()).toEqual([]);
     });
 
     it("la misma Idempotency-Key no ajusta dos veces", async () => {
@@ -268,7 +279,7 @@ describe("WP-T01 · cuentas de dinero (RN-TES-01…07)", { timeout: 180_000 }, (
       expect(await balanceOf(account.id)).toBe("700");
     });
 
-    it("dos salidas simultáneas que juntas no alcanzan: entra una sola", async () => {
+    it("dos salidas simultáneas no se pisan: el saldo refleja las dos", async () => {
       const account = await create({ openingBalance: { amountMinor: "100" } });
 
       const results = await Promise.all([
@@ -276,8 +287,9 @@ describe("WP-T01 · cuentas de dinero (RN-TES-01…07)", { timeout: 180_000 }, (
         code(adjust(account.id, "decrease", "60")),
       ]);
 
-      expect(results.sort()).toEqual(["ACEPTADO", "CONFLICT_INSUFFICIENT_FUNDS"]);
-      expect(await balanceOf(account.id)).toBe("40");
+      expect(results).toEqual(["ACEPTADO", "ACEPTADO"]);
+      expect(await balanceOf(account.id)).toBe("-20");
+      expect(await drift()).toEqual([]);
     });
 
     it("dos anulaciones simultáneas del mismo movimiento: anula una sola", async () => {
@@ -317,7 +329,7 @@ describe("WP-T01 · cuentas de dinero (RN-TES-01…07)", { timeout: 180_000 }, (
       const session = await cashbox.openSession(
         db,
         ownerCtx,
-        { openingPyg: "100000", openingUsdMinor: "0" },
+        { openingPyg: "100000", openingUsdMinor: "0", note: "Fondo inicial" },
         deps,
         null,
       );
@@ -386,6 +398,67 @@ describe("WP-T01 · cuentas de dinero (RN-TES-01…07)", { timeout: 180_000 }, (
       const late = (await statement(cash.id)).find((m) => m.concept === "Vuelto")!;
       expect(await code(reverse(late.id))).toBe("CONFLICT_CASH_SESSION_CLOSED");
       expect(await drift()).toEqual([]);
+    });
+
+    it("sin permiso de caja no se anula un movimiento de caja, aunque se administren las cuentas", async () => {
+      const role = await q<{ id: string }>(
+        "INSERT INTO app.roles (tenant_id, code, name) VALUES ($1, 'tesorero', 'Tesorero') RETURNING id",
+        [TENANT],
+      );
+      await q(
+        `INSERT INTO app.role_permissions (tenant_id, role_id, permission_code)
+           SELECT $1, $2, unnest($3::text[])`,
+        [
+          TENANT,
+          role.rows[0]!.id,
+          ["accounting.account:read", "accounting.account:write", "accounting.journal:read"],
+        ],
+      );
+      await q(
+        "INSERT INTO app.staff_users (id, tenant_id, auth_subject, email, full_name) VALUES ($1, $2, 't01-tesorero', 't01-tesorero@test.local', 'Tesorero')",
+        [TREASURER, TENANT],
+      );
+      await q(
+        "INSERT INTO app.staff_user_roles (tenant_id, staff_user_id, role_id) VALUES ($1, $2, $3)",
+        [TENANT, TREASURER, role.rows[0]!.id],
+      );
+      await q(
+        "INSERT INTO app.staff_sessions (id, tenant_id, staff_user_id, expires_at) VALUES ($1, $2, $3, now() + interval '1 day')",
+        [TREASURER_SESSION, TENANT, TREASURER],
+      );
+      const treasurer = ctxOf(TREASURER, TREASURER_SESSION);
+      const reverseAs = (movementId: string) =>
+        accounts.reverseMovement(db, treasurer, { movementId, reason: "Anular" }, deps, null);
+
+      const { bookCash } = await cashbox.getCurrentSession(db, ownerCtx);
+      const session = await cashbox.openSession(
+        db,
+        ownerCtx,
+        { openingPyg: bookCash.pyg, openingUsdMinor: bookCash.usdMinor },
+        deps,
+        null,
+      );
+      const out = {
+        sessionId: session.id,
+        direction: "out" as const,
+        currency: "PYG" as const,
+        amountMinor: "400",
+        concept: "Salida del tesorero",
+      };
+      await cashbox.recordMovement(db, ownerCtx, out, deps, null);
+      const cash = await cashAccount();
+      const target = (await statement(cash.id)).find((m) => m.concept === out.concept)!;
+      const before = await balanceOf(cash.id);
+
+      expect(await code(reverseAs(target.id))).toBe("FORBIDDEN_INSUFFICIENT_PERMISSION");
+      expect(await balanceOf(cash.id)).toBe(before);
+
+      // Control: ese mismo rol sí anula fuera de la caja.
+      const bank = await create({ openingBalance: { amountMinor: "100" } });
+      const opening = (await statement(bank.id))[0]!;
+      expect((await reverseAs(opening.id)).balanceMinor).toBe("0");
+
+      await reverse(target.id);
     });
   });
 
