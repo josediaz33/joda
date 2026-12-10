@@ -2,8 +2,8 @@
 -- every_tenant_table.sql  (WP-B08b)
 --
 -- Se carga DESPUÉS de tests/smoke_business_flow.sql. El smoke deja filas
--- del tenant real en 33 de las 61 tablas con tenant_id; este archivo pone
--- al menos una en cada una de las 28 restantes. Sin fila del tenant real,
+-- del tenant real en 33 de las 63 tablas con tenant_id; este archivo pone
+-- al menos una en cada una de las 30 restantes. Sin fila del tenant real,
 -- "otro tenant ve cero filas" es cierto sobre una tabla vacía y no prueba
 -- nada (lección de B06/B10).
 --
@@ -144,3 +144,12 @@ VALUES ('11111111-1111-1111-1111-111111111111', '66666666-6666-6666-6666-6666666
 INSERT INTO unposted_events (tenant_id, event_code, source_type, source_id, payload, reason)
 VALUES ('11111111-1111-1111-1111-111111111111', 'sale.confirmed', 'sale_order',
         'cccccccc-0000-0000-0000-000000000001', '{}', 'rule_disabled');
+
+-- WP-C22 (0054): una sesión de caja abierta del tenant real, con una entrada en guaraníes.
+INSERT INTO cash_sessions (id, tenant_id, opening_pyg, opening_usd_minor, opened_by)
+VALUES ('b08b0000-0000-0000-0000-000000000c22', '11111111-1111-1111-1111-111111111111',
+        100000, 0, '22222222-2222-2222-2222-222222222222');
+INSERT INTO cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                            fx_rate_to_pyg, amount_pyg, concept, created_by)
+VALUES ('11111111-1111-1111-1111-111111111111', 'b08b0000-0000-0000-0000-000000000c22',
+        'in', 'PYG', 5000, 1, 5000, 'Fixture C22', '22222222-2222-2222-2222-222222222222');

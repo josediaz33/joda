@@ -1,6 +1,6 @@
 # WP-C20c — Revertir la aplicación de una seña
 
-**Estado:** ☐ pendiente · **Bloque:** C · **Depende de:** C20, C22 · [Índice](../backlog.md)
+**Estado:** ☐ pendiente · **Bloque:** C · **Depende de:** C20, C22b, H01 · [Índice](../backlog.md)
 
 ## Paquete
 

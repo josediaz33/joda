@@ -992,6 +992,32 @@ Impuesto por la base desde WP-B14 (`0020_journal_immutability.sql`), con el mism
 
 ---
 
+## RN-CAJ — Caja y arqueo
+
+Implementado por WP-C22 (`0054_cash_sessions.sql`, `packages/domain/src/accounting/cashbox.ts`, `apps/api/src/modules/cashbox/`). Lo que José no decidió está marcado como **provisional** y explicado en `docs/decisiones/WP-C22.md`.
+
+### RN-CAJ-01 · Una caja por tenant, una sesión abierta
+
+La caja es una sola por tenant y tiene **a lo sumo una sesión abierta** (índice único parcial `cash_sessions_one_open`). Abrirla cuando ya hay una abierta da 409 `CONFLICT_CASH_SESSION_ALREADY_OPEN`; dos aperturas simultáneas dejan pasar a una sola. **Provisional:** no hay varias cajas (por sucursal o por vendedor), y abre y cierra cualquiera que tenga `accounting.cashbox:write` (dueño y encargado), no solo quien abrió.
+
+### RN-CAJ-02 · El efectivo esperado se deriva
+
+El esperado de cada moneda es **fondo inicial + entradas − salidas** de los movimientos de la sesión (`cash_movements`, append-only: ni UPDATE ni DELETE). No existe un saldo editable. El fondo inicial se cuenta al abrir y **no se arrastra** del arqueo anterior (provisional). Al cerrar, la base vuelve a sumar los movimientos y rechaza un esperado que no coincida.
+
+### RN-CAJ-03 · Monedas y tipo de cambio
+
+Solo guaraníes y dólares (provisional). Un movimiento en guaraníes lleva `fx_rate_to_pyg = 1`; uno en dólares lleva el tipo de cambio que ingresa quien lo registra (provisional; el contrato lo acota a menos de Gs. 1.000.000 por dólar y el importe a 14 dígitos, 400 si se pasa) y su `amount_pyg` es el snapshot `round_pyg(amount_minor × fx / 100)` (RN-DIN-04, `convertToPygAtRate` en `money.ts`). El esperado y el arqueo se llevan **por moneda**: los dólares se cuentan en dólares. Una salida que deja negativo el efectivo de su moneda se rechaza con 409 `CONFLICT_INSUFFICIENT_CASH`; dos salidas simultáneas se serializan con el bloqueo de la sesión.
+
+### RN-CAJ-04 · El arqueo
+
+Cerrar es contar el efectivo de cada moneda. La diferencia es **contado − esperado** (negativa = faltante, positiva = sobrante), columna generada. Si alguna moneda no cuadra, la **nota es obligatoria** (400 `VALIDATION_CASH_CLOSING_NOTE_REQUIRED`, y la base lo exige). Una sesión cerrada es inmutable y no admite movimientos (409 `CONFLICT_CASH_SESSION_CLOSED`). **Provisional:** la diferencia solo queda registrada; no genera ajuste ni asiento (el asiento de diferencias de arqueo contra `5.3.02.001` es de WP-H01).
+
+### RN-CAJ-05 · Qué entra a la caja
+
+Solo lo que se registra en ella. **Provisional:** los cobros en efectivo de una venta y las señas en efectivo todavía no entran solos; se cargan como entrada manual hasta WP-C22b. La caja no genera asientos: RN-CTB-01 se cumple cuando WP-H01 derive el asiento de cada movimiento.
+
+---
+
 ## RN-FIS — Documentos fiscales
 
 ### RN-FIS-01 · Cardinalidad

@@ -89,9 +89,16 @@ BEGIN
       ('5',           'EGRESOS',                         'expense',   false),
       ('5.1.01.001',  'Costo de mercadería vendida',     'expense',   true),
       ('5.1.02.001',  'Merma de fraccionamiento',        'expense',   true),
+      -- WP-C22: el fondo que no se extrae de un frasco agotado (`waste` con
+      -- `reference_type = 'lot_depletion'`, WP-C13e) no es merma de fraccionamiento
+      -- ni costo de ventas. La plantilla que lo imputa es de WP-H01.
+      ('5.1.02.002',  'Fondo no recuperable de frasco agotado', 'expense', true),
       ('5.2.01.001',  'Fletes y logística',              'expense',   true),
       ('5.2.02.001',  'Comisiones de pasarela',          'expense',   true),
-      ('5.3.01.001',  'Diferencia de cambio',            'expense',   true)
+      ('5.3.01.001',  'Diferencia de cambio',            'expense',   true),
+      -- WP-C22: faltantes (débito) y sobrantes (crédito) del arqueo de caja. La
+      -- plantilla que contabiliza el arqueo es de WP-H01.
+      ('5.3.02.001',  'Diferencias de arqueo de caja',   'expense',   true)
     ) AS t(code, name, atype, postable)
     ORDER BY t.code
   LOOP

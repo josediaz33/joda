@@ -256,3 +256,52 @@ export class Money {
     return { minor: this.minor.toString(), currency: this.currency };
   }
 }
+
+// RN-DIN-04 en aritmética exacta (WP-C22). El tipo de cambio llega como el
+// decimal de la base (`fx_rate`, numeric(18,8)): hasta 10 dígitos enteros y 8
+// decimales, positivo.
+const FX_RATE_PATTERN = /^(\d{1,10})(?:\.(\d{1,8}))?$/;
+const FX_RATE_DECIMALS = 8;
+const FX_RATE_SCALE = 10n ** BigInt(FX_RATE_DECIMALS);
+// El minor de USD, BRL y ARS son centavos (ver FOREIGN_CURRENCY_MINOR_SCALE en
+// procurement/landedCost.ts).
+const FOREIGN_MINOR_PER_MAJOR = 100n;
+
+/**
+ * RN-DIN-04 · `amount_pyg = round_pyg(amount_minor / 100 × fx_rate_to_pyg)`, todo en bigint: el tipo
+ * de cambio se escala a 8 decimales y la media unidad se redondea hacia arriba (RN-DIN-02) sobre el
+ * cociente exacto, sin pasar por punto flotante. Así coincide al guaraní con el espejo de la base,
+ * `app.round_pyg(amount_minor::numeric * fx_rate_to_pyg / 100)`, que un CHECK de `cash_movements`
+ * (0054) exige: con `number`, una media unidad exacta podía caer de un lado en la aplicación y del
+ * otro en la base. Solo importes no negativos: `app.round_pyg` redondea la mitad «lejos del cero» y
+ * RN-DIN-02 «hacia +infinito»; coinciden en los positivos, no en los negativos.
+ *
+ * Un importe en PYG, negativo o un tipo de cambio que no es un decimal positivo de hasta 8
+ * decimales es un bug del llamador (el contrato los rechaza antes): excepción.
+ */
+export function convertToPygAtRate(amount: Money, fxRateToPyg: string): Money {
+  if (amount.currency === "PYG") {
+    throw new InvalidMoneyAmountError(
+      "convertToPygAtRate requiere un importe en moneda extranjera; recibió uno en PYG.",
+    );
+  }
+  if (amount.minor < 0n) {
+    throw new InvalidMoneyAmountError(
+      `convertToPygAtRate requiere un importe no negativo, recibido ${amount.minor}.`,
+    );
+  }
+  const match = FX_RATE_PATTERN.exec(fxRateToPyg);
+  const scaledRate =
+    match === null
+      ? 0n
+      : BigInt(match[1]!) * FX_RATE_SCALE + BigInt((match[2] ?? "").padEnd(FX_RATE_DECIMALS, "0"));
+  if (scaledRate === 0n) {
+    throw new InvalidMoneyAmountError(
+      `El tipo de cambio debe ser un decimal positivo de hasta ${FX_RATE_DECIMALS} decimales, recibido "${fxRateToPyg}".`,
+    );
+  }
+  const numerator = amount.minor * scaledRate;
+  const denominator = FOREIGN_MINOR_PER_MAJOR * FX_RATE_SCALE;
+  // Media unidad hacia arriba sobre el cociente exacto: floor((n + d/2) / d) = floor((2n + d) / 2d).
+  return Money.pyg(floorDiv(2n * numerator + denominator, 2n * denominator));
+}

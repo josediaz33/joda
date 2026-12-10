@@ -36,6 +36,8 @@ const TENANT_TABLES = [
   "audit_log",
   "bom_components",
   "brands",
+  "cash_movements",
+  "cash_sessions",
   "categories",
   "channel_listings",
   "chart_of_accounts",
@@ -99,6 +101,14 @@ const TENANT_TABLES = [
 // joda_api. El test de cobertura falla si aparece uno que no está acá.
 const TRIGGER_COVERAGE: Record<string, string> = {
   "audit_log.trg_audit_immutable": "este archivo: REVOKE de 0010 frena antes (42501)",
+  "cash_movements.trg_cash_movement_guard":
+    "invariantes 278 a 280 (WP-C22) y apps/api cashbox.integration.test.ts (registrar como joda_api)",
+  "cash_movements.trg_cash_movements_immutable":
+    "invariante 287 (WP-C22); este archivo: el REVOKE de 0054 frena antes (42501)",
+  "cash_sessions.trg_cash_session_guard":
+    "invariantes 282 a 286 (WP-C22) y apps/api cashbox.integration.test.ts (cerrar como joda_api)",
+  "cash_sessions.trg_cash_session_no_delete":
+    "invariante 288 (WP-C22); a joda_api lo frena antes el REVOKE de 0054",
   "categories.trg_categories_no_cycle":
     "invariantes 255 a 257 (WP-B19), categoryTree.integration.test.ts y catalog.integration.test.ts (el movimiento como joda_api)",
   "categories.trg_categories_path_coherent":
@@ -196,6 +206,8 @@ const UPDATED_AT_TABLES = [
 // joda_api tiene UPDATE y el que frena es el trigger.
 const APPEND_ONLY_TABLES = [
   { table: "audit_log", code: "42501" },
+  // WP-C22 (0054): un movimiento de caja se corrige con otro; joda_api no tiene UPDATE.
+  { table: "cash_movements", code: "42501" },
   { table: "fiscal_events", code: "42501" },
   { table: "inventory_movements", code: "42501" },
   { table: "movement_cost_allocations", code: "42501" },

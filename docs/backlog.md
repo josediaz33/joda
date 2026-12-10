@@ -74,6 +74,7 @@
 | ☐      | [WP-B23](wp/WP-B23.md)            | Interbloqueo de categories entre cargas y la API         | B19        |
 | ☐      | [WP-B24](wp/WP-B24.md)            | Índice único parcial de lot_restoration                  | C11b       |
 | ☐      | [WP-B25](wp/WP-B25.md)            | Lectura de customers por permiso en la base              | E08c       |
+| ☐      | [WP-B26](wp/WP-B26.md)            | Fijar el search_path de app.vat_from_gross               | C22        |
 
 ## Bloque C — API
 
@@ -170,7 +171,7 @@
 | ☐      | [WP-C19i](wp/WP-C19i.md)          | Guarda `paid` del decant cuando exista preparing         | C19g                     |
 | ☑      | [WP-C20](wp/cerrados/WP-C20.md)   | Módulo ventas: señas y aplicación                        | C17, A09                 |
 | ☐      | [WP-C20b](wp/WP-C20b.md)          | Seña en moneda extranjera                                | C20                      |
-| ☐      | [WP-C20c](wp/WP-C20c.md)          | Revertir la aplicación de una seña                       | C20, C22                 |
+| ☐      | [WP-C20c](wp/WP-C20c.md)          | Revertir la aplicación de una seña                       | C20, C22b, H01           |
 | ☐      | [WP-C20d](wp/WP-C20d.md)          | RLS de unposted_events y regla deposit.refunded          | C20                      |
 | ☐      | [WP-C20e](wp/WP-C20e.md)          | Retención de stock por seña (deposit_hold)               | C20, C18b                |
 | ☐      | [WP-C20f](wp/WP-C20f.md)          | Reporte de señas vencidas con saldo (RN-SEN-04)          | C20                      |
@@ -179,14 +180,16 @@
 | ☐      | [WP-C20i](wp/WP-C20i.md)          | Cancelar con señas: traducción 23514 y código            | C20                      |
 | ☑      | [WP-C21](wp/cerrados/WP-C21.md)   | Módulo ventas: anulación por reversión                   | C19                      |
 | ☐      | [WP-C21b](wp/WP-C21b.md)          | Anular un pedido con decants (caso borde 13)             | C21, C13c                |
-| ☐      | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas, cobro y fiscal               | C21, C20, C22, C23       |
+| ☐      | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas, cobro y fiscal               | C21, C20, C22b, H01, C23 |
 | ☑      | [WP-C21d](wp/cerrados/WP-C21d.md) | Liberar una unidad serializada devuelta (inspección)     | C21                      |
 | ☐      | [WP-C21e](wp/WP-C21e.md)          | Anulación: prueba del orden de bloqueo y despliegue      | C21                      |
 | ☐      | [WP-C21f](wp/WP-C21f.md)          | Dar de baja contable una unidad serializada dañada       | C21d                     |
 | ☐      | [WP-C21g](wp/WP-C21g.md)          | Sacar una unidad de quarantine, damaged o refurbished    | C21d                     |
 | ☐      | [WP-C21h](wp/WP-C21h.md)          | Política por comando en serialized_units                 | C21d, B11                |
 | ☐      | [WP-C21i](wp/WP-C21i.md)          | El disponible excluye los lotes que no se venden         | C21d                     |
-| ☐      | [WP-C22](wp/WP-C22.md)            | Módulo contabilidad: plan de cuentas, caja, arqueo       | C02                      |
+| ☑      | [WP-C22](wp/cerrados/WP-C22.md)   | Módulo contabilidad: plan de cuentas, caja, arqueo       | C02                      |
+| ☐      | [WP-C22b](wp/WP-C22b.md)          | Cobros y señas en efectivo entran solos a la caja        | C22, C19                 |
+| ☐      | [WP-C22c](wp/WP-C22c.md)          | Administrar el plan de cuentas                           | C22                      |
 | ☐      | [WP-C23](wp/WP-C23.md)            | Módulo fiscal: documentos, adaptador manual, puerto      | C17                      |
 | ☐      | [WP-C24](wp/WP-C24.md)            | Módulo seguridad: administración de usuarios y roles     | C05, B11c, B20           |
 | ☑      | [WP-C25](wp/cerrados/WP-C25.md)   | Observabilidad: bitácoras estructuradas, identificador…  | C01                      |
@@ -284,7 +287,7 @@
 | ☑      | [WP-E09](wp/cerrados/WP-E09.md)   | Módulo compras y sourcing en el admin                    | C14–C16, E04  |
 | ☐      | [WP-E09b](wp/WP-E09b.md)          | Admin: alta de proveedores y órdenes de compra manuales  | E09           |
 | ☐      | [WP-E09c](wp/WP-E09c.md)          | Sourcing: elegir la variante por nombre y borrar         | E09           |
-| ☐      | [WP-E10](wp/WP-E10.md)            | Módulo contabilidad y caja en el admin                   | C22, E04      |
+| ☐      | [WP-E10](wp/WP-E10.md)            | Módulo contabilidad y caja en el admin                   | C22c,H01,E04  |
 | ☐      | [WP-E11](wp/WP-E11.md)            | Reportes con Recharts                                    | C25,E04,B11g  |
 | ☐      | [WP-E12](wp/WP-E12.md)            | Accesibilidad del admin: foco visible, navegación por…   | E04           |
 | ☐      | [WP-E13](wp/WP-E13.md)            | El admin envía Idempotency-Key en las mutaciones…        | E06, E07      |

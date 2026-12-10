@@ -227,7 +227,11 @@ Bandeja de hechos económicos que todavía no generaron asiento, porque su regla
 
 ### Arqueo
 
-Conteo físico de caja contra el saldo del sistema. La diferencia dispara alerta.
+Conteo físico del efectivo de la caja, por moneda, contra el esperado que sale de sus movimientos, al cerrar la sesión de caja (`cash_sessions`). La diferencia (contado − esperado) queda registrada y, si no es cero, exige una nota (RN-CAJ-04).
+
+### Sesión de caja (`cash_sessions`) · Movimiento de caja (`cash_movements`)
+
+El período entre la apertura de la caja (con su fondo inicial contado) y su cierre con el arqueo. Hay a lo sumo una abierta por tenant. Cada entrada o salida de efectivo es un movimiento append-only de la sesión (RN-CAJ-01 a RN-CAJ-03).
 
 ---
 

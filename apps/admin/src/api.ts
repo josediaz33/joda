@@ -78,6 +78,12 @@ import {
   type PostReceiptInput,
   type TransitionPurchaseOrderInput,
   type PurchaseOrderDto,
+  currentCashSessionOutput,
+  cashSessionSchema,
+  listCashSessionsOutput,
+  type CloseCashSessionInput,
+  type OpenCashSessionInput,
+  type RecordCashMovementInput,
 } from "@joda/contracts";
 import { createCsrfFetch } from "./csrf";
 
@@ -107,6 +113,28 @@ const trpc = createTRPCUntypedClient({
 
 export const api = {
   current: async () => staffSessionCurrentOutput.parse(await trpc.query("auth.session.current")),
+  // WP-C22/E10. Caja y arqueo (`accounting.cashbox:*`). Abrir, registrar y cerrar mueven plata: llevan
+  // `Idempotency-Key` y reintentar con la MISMA clave no repite el efecto.
+  currentCashSession: async () =>
+    currentCashSessionOutput.parse(await trpc.query("accounting.cashbox.current")),
+  listCashSessions: async (cursor?: string) =>
+    listCashSessionsOutput.parse(
+      await trpc.query("accounting.cashbox.list", { cursor, limit: 20 }),
+    ),
+  openCashSession: async (input: OpenCashSessionInput, idempotencyKey: string) =>
+    cashSessionSchema.parse(
+      await trpc.mutation("accounting.cashbox.open", input, { context: { idempotencyKey } }),
+    ),
+  recordCashMovement: async (input: RecordCashMovementInput, idempotencyKey: string) =>
+    cashSessionSchema.parse(
+      await trpc.mutation("accounting.cashbox.recordMovement", input, {
+        context: { idempotencyKey },
+      }),
+    ),
+  closeCashSession: async (input: CloseCashSessionInput, idempotencyKey: string) =>
+    cashSessionSchema.parse(
+      await trpc.mutation("accounting.cashbox.close", input, { context: { idempotencyKey } }),
+    ),
   login: async (input: StaffLoginInput) =>
     staffSessionProfile.parse(await trpc.mutation("auth.session.login", input)),
   refresh: async () => staffSessionRefreshOutput.parse(await trpc.mutation("auth.session.refresh")),

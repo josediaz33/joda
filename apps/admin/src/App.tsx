@@ -12,6 +12,7 @@ const Home = lazy(() => import("./routes/Home"));
 const CatalogPreview = lazy(() => import("./routes/CatalogPreview"));
 const Categories = lazy(() => import("./routes/Categories"));
 const Accounting = lazy(() => import("./routes/Accounting"));
+const CashBox = lazy(() => import("./routes/CashBox"));
 const Sourcing = lazy(() => import("./routes/Sourcing"));
 const Decants = lazy(() => import("./routes/Decants"));
 const Inventory = lazy(() => import("./routes/Inventory"));
@@ -101,6 +102,10 @@ function SessionBoundary() {
             </Can>
             <Can perform="accounting.journal:read">
               <Link to="/contabilidad">Contabilidad</Link>
+            </Can>
+            {/* Caja y arqueo (WP-E10, parte de caja): dueño y encargado. El vendedor no ve caja. */}
+            <Can perform="accounting.cashbox:read">
+              <Link to="/caja">Caja</Link>
             </Can>
             <Can perform="market.purchase_order:read">
               <Link to="/compras">Compras</Link>
@@ -221,6 +226,14 @@ function SessionBoundary() {
             element={
               <Guard perform="accounting.journal:read">
                 <Accounting />
+              </Guard>
+            }
+          />
+          <Route
+            path="/caja"
+            element={
+              <Guard perform="accounting.cashbox:read">
+                <CashBox />
               </Guard>
             }
           />

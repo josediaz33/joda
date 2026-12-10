@@ -55,6 +55,7 @@ VENTAS                 sales_channels · channel_listings
                        returns · return_items
 
 CONTABILIDAD           chart_of_accounts · accounting_periods
+                       cash_sessions · cash_movements
                        journal_entries · journal_lines
                        posting_rules · unposted_events
 
@@ -482,6 +483,21 @@ Convertir un escenario de sourcing (RF-SRC-05) escribe `sourcing_scenarios.conve
 
 Además, `sourcing_scenario_lines.position` (`NOT NULL DEFAULT 0`, expand) guarda el orden en que se cargaron las líneas: sin él, leerlas por `id` (un uuid aleatorio) las devolvía mezcladas. Borrar un escenario convertido lo permite la base (0032) y lo rechaza la API (decisión provisional de C16b): un `DELETE` en cascada desde `tenants` no se distingue de uno manual.
 
+### 4.21 La caja: sesiones y movimientos (WP-C22, `0054_cash_sessions.sql`)
+
+`cash_sessions` es el período entre abrir la caja (con su fondo contado) y cerrarla con el arqueo; `cash_movements` son las entradas y salidas de efectivo, append-only. El efectivo esperado **no se guarda editable**: es el fondo más los movimientos, por moneda (PYG y USD). La base sostiene, sin lógica de negocio:
+
+- **Una sesión abierta por tenant** (índice único parcial `cash_sessions_one_open`, invariante 282).
+- **Sesión cerrada, inmutable y sin movimientos nuevos** (`trg_cash_session_guard`, `trg_cash_movement_guard`, invariantes 278, 283 y 285): nace abierta, solo pasa de abierta a cerrada, y la apertura no se reescribe.
+- **El esperado coincide con los movimientos** al cerrar (invariante 284) y **la diferencia sin nota se rechaza** (CHECK `cash_session_difference_explained`, invariante 286). `difference_*` es una columna generada (contado − esperado).
+- **Una salida no deja negativo el efectivo de su moneda** (invariante 279); el guarda toma la sesión `FOR UPDATE`, igual que el servicio, así que dos salidas simultáneas se serializan (prueba con dos conexiones en `packages/db/test/integration/cashbox_permissions.test.ts`).
+- **Los dos guardas comprueban quién escribe antes de leer** (`app.cash_writer_allowed()`): a un rol sujeto a RLS le exigen `cashbox:read` y `:write` (42501) y sin contexto de tenant fallan cerrado; el dueño de la tabla pasa. Son `SECURITY DEFINER` y corren antes que el `WITH CHECK` de las políticas: sin esto revelaban si una sesión existe (también la de otro tenant) o si un esperado coincide. El mensaje de una salida de más no lleva la cifra del efectivo. Invariante 289 y `cashbox_permissions.test.ts`.
+- **La apertura no cambia al cerrar** (fondo, fecha y quién abrió; invariante 292) y **una sesión no se cierra antes de abrirse** (CHECK `cash_session_closed_after_opened`, invariante 294).
+- **Snapshot de moneda extranjera** (CHECK `cash_movement_pyg_snapshot`, invariantes 280 y 281): PYG con `fx_rate_to_pyg = 1`; USD con `amount_pyg = round_pyg(amount_minor × fx / 100)`.
+- **Append-only:** `cash_movements` no admite UPDATE ni DELETE y `cash_sessions` no admite DELETE (invariantes 287 y 288, `guard_append_only`, más `REVOKE` a `joda_api`).
+
+`0054` también fija el `search_path` de `app.round_pyg(numeric)` (`app, pg_temp`): el CHECK del snapshot la evalúa con el rol `joda_api`, cuyo `search_path` no incluye `app`, y sin eso fallaba con «type "pyg" does not exist». RLS y permisos: §7.
+
 ## 5. Vistas
 
 | Vista                          | Propósito                                                                    | Consumidor                   |
@@ -559,6 +575,7 @@ Qué comandos cubre la política de permiso, en cada una:
 - **Escritura:** `suppliers`, `purchase_orders`, `inventory_lots`, `chart_of_accounts` y `customer_deposits` desde 0030 (WP-B11): INSERT y UPDATE con su permiso de escritura, una política por comando, y DELETE denegado salvo en `purchase_orders` en borrador. `journal_entries` tiene su INSERT desde 0010 y su mapa de estados desde 0020. `sourcing_scenarios` tiene INSERT desde 0010 y UPDATE y DELETE desde 0032 (WP-B11b), los tres con `market.sourcing:write`, y su tabla hija `sourcing_scenario_lines` tiene los cuatro comandos con permiso desde 0032 (lectura con `market.sourcing:read`, escritura con `:write`); son las únicas de estas tablas donde el DELETE existe sin condición de estado. Las tablas que cuelgan de ellas y el ledger, desde 0034 (WP-B11d): `inventory_movements` (INSERT según `movement_type`, sin UPDATE ni DELETE), `purchase_order_lines` (la lectura exige `market.purchase_order:read`; agregar y quitar líneas, la orden padre en borrador), `goods_receipts` y `goods_receipt_lines` (recepciones sin DELETE) y el DELETE de `sale_orders` (solo en borrador); el SELECT de las demás sigue por tenant. `customer_deposits.sale_order_id` pasa a `ON DELETE RESTRICT`.
 - **El costo del ledger (0037, WP-B11f):** `inventory_movements` y `movement_cost_allocations` se leen con `inventory.stock:read`, como `inventory_lots`. El vendedor no obtiene `inventory_movements.total_cost_pyg` por ninguna vía. RLS decide por fila, no por columna: se cierra la tabla entera, y las capas de costo también, porque su suma por `movement_id` es ese mismo total. En `movement_cost_allocations` la `tenant_access` `FOR ALL` pasó a una política por comando: el INSERT exige el permiso del movimiento y que sea de la transacción (0039, WP-B11e, 4.10), UPDATE y DELETE no tienen política.
 
+- **La caja (0054, WP-C22):** `cash_sessions` y `cash_movements` se leen con `accounting.cashbox:read` y se escriben con `accounting.cashbox:write` (que exige además poder leer, §3.1), una política por comando. El INSERT de una sesión exige `opened_by` = el usuario de la sesión, el cierre `closed_by` y el de un movimiento `created_by`. Vendedor y depósito no leen ni escriben (invariantes 289 a 291) y quien solo lee no escribe ni cierra (`cashbox_permissions.test.ts`).
 - **El COGS y los snapshots de costo fuera del alcance del vendedor (0053, WP-B11g):** `sale_cogs_entries` se lee con `sales.cogs:read` y se inserta con el permiso de su origen, sin UPDATE ni DELETE (y con `guard_append_only`). `audit_log` se lee con `settings.audit:read`, `idempotency_keys` solo con el usuario que la escribió (`created_by`) y `unposted_events` con `accounting.journal:read`: las tres dejaron la `tenant_access` `FOR ALL` por políticas por comando. `goods_receipts` y sus líneas: con `market.purchase_order:receive` sin `:read`, solo las que no están `posted`. El depósito sigue leyendo el costo de lote y del ledger con `inventory.stock:read` (WP-B11k).
 
 La tabla de permisos por comando y la trampa de la lectura (un rol que escribe sin poder leer) están en `docs/security-spec.md` §3.1.

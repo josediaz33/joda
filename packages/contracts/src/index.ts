@@ -7,6 +7,7 @@ export * from "./locale.js";
 export * from "./auth.js";
 export * from "./catalog.js";
 export * from "./catalog-defaults.js";
+export * from "./cashbox.js";
 export * from "./decant.js";
 export * from "./deposits.js";
 export * from "./inventory.js";
