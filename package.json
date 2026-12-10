@@ -14,6 +14,7 @@
     "dev:seed": "node scripts/dev/seed.mjs",
     "dev:totp": "node scripts/dev/totp.mjs",
     "e2e:smoke": "node scripts/dev/e2e-smoke.mjs",
+    "e2e:smoke:movil": "node scripts/dev/e2e-smoke.mjs --project=celular",
     "build": "turbo run build",
     "test": "turbo run test && pnpm test:hooks && pnpm test:dev-scripts && pnpm test:checks",
     "test:domain": "turbo run test --filter=@joda/domain",

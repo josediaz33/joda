@@ -125,3 +125,33 @@ jobs:
             e2e/playwright-report
             e2e/test-results
           if-no-files-found: ignore
+
+  # WP-E14 — el mismo humo con la pantalla de un celular (360 px). Job aparte porque necesita su
+  # propio entorno recién sembrado: varios specs mutan la base (WP-E07e).
+  e2e-movil:
+    name: E2E smoke celular (360 px)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Caché de navegadores de Playwright
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.64.1
+      - run: pnpm --filter @joda/e2e exec playwright install --with-deps chromium
+      - run: pnpm dev:setup
+      - run: pnpm e2e:smoke:movil
+      - name: Registros de docker compose
+        if: failure()
+        run: docker compose -p joda --env-file .env.local -f infra/docker/docker-compose.yml --profile auth logs --tail=200
+      - name: Informe y trazas de Playwright
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-e2e-movil
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          if-no-files-found: ignore

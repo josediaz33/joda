@@ -7,6 +7,7 @@ import {
   restoreInventoryFixture,
 } from "../helpers/inventory";
 import { loginAs } from "../helpers/login";
+import { goToSection, openMainNav } from "../helpers/navigation";
 
 // Módulo inventario del admin (RF-INV-03…05, RF-INV-08, WP-E06), contra los datos de muestra
 // (scripts/dev/lib/sampleData.mjs).
@@ -27,10 +28,7 @@ const BULK_LOT_NAME = INVENTORY_FIXTURE_BULK_LOT_CODE;
 
 /** Va a «Inventario» por el menú y de ahí al lote por su identificador (no hay un listado de lotes: WP-C27). */
 async function openLot(page: Page, lotId: string) {
-  await page
-    .getByRole("navigation", { name: "Principal" })
-    .getByRole("link", { name: "Inventario" })
-    .click();
+  await goToSection(page, "Inventario");
   await expect(page.getByRole("heading", { name: "Inventario", level: 1 })).toBeVisible();
   await page.getByLabel("Identificador del lote").fill(lotId);
   await page.getByRole("button", { name: "Ver lote" }).click();
@@ -76,10 +74,7 @@ test.describe("el de depósito consulta saldos y ajusta un lote sin editar el sa
     await loginAs(page, "deposito");
 
     // Saldo por variante.
-    await page
-      .getByRole("navigation", { name: "Principal" })
-      .getByRole("link", { name: "Inventario" })
-      .click();
+    await goToSection(page, "Inventario");
     await expect(page.getByRole("heading", { name: "Inventario", level: 1 })).toBeVisible();
     await page.getByLabel("Producto", { exact: true }).selectOption({ label: "Aventus — Creed" });
     await page
@@ -189,9 +184,9 @@ test.describe("quien no puede leer inventario no ve el módulo (docs/security-sp
   test("el vendedor no ve el enlace y la URL directa lo devuelve al inicio", async ({ page }) => {
     await loginAs(page, "vendedor");
 
-    await expect(
-      page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name: "Inventario" }),
-    ).toHaveCount(0);
+    await expect((await openMainNav(page)).getByRole("link", { name: "Inventario" })).toHaveCount(
+      0,
+    );
     await page.goto("/inventario");
     await expect(page).toHaveURL(/\/$/);
     await expect(page.getByRole("heading", { name: /^Buen día/ })).toBeVisible();

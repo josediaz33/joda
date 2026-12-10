@@ -4,6 +4,8 @@
 // navegador si falta y corre e2e/. Playwright mismo levanta la API y el admin si no
 // están corriendo (e2e/playwright.config.ts) y reutiliza los que ya estén.
 // Argumentos extra pasan a Playwright: `pnpm e2e:smoke --headed`, `... --grep Catálogo`.
+// Sin `--project` corre solo el de escritorio: los dos tamaños no se mezclan sobre la misma base
+// (`pnpm e2e:smoke:movil` es el del celular, WP-E14).
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { REPO_ROOT } from "./lib/config.mjs";
@@ -35,7 +37,9 @@ async function main() {
   });
 
   log("corriendo el humo…");
-  const { code } = await run(process.execPath, [playwrightCli, "test", ...process.argv.slice(2)], {
+  const args = process.argv.slice(2);
+  if (!args.some((arg) => arg.startsWith("--project"))) args.push("--project=chromium");
+  const { code } = await run(process.execPath, [playwrightCli, "test", ...args], {
     cwd: join(REPO_ROOT, "e2e"),
     // NODE_ENV explícito: lo hereda la API que Playwright levanta, y con `test` no arrancaría.
     env: { NODE_ENV: "development" },

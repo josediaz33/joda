@@ -36,7 +36,17 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // Dos tamaños (WP-E14). Se corren POR SEPARADO y cada uno sobre un entorno recién sembrado:
+  // varios specs mutan la base y no son repetibles sobre la misma (WP-E07e). `pnpm e2e:smoke`
+  // corre `chromium`; `pnpm e2e:smoke:movil`, `celular`.
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "celular",
+      // Chromium con pantalla táctil y 360 px, el ancho mínimo del admin.
+      use: { ...devices["Pixel 5"], viewport: { width: 360, height: 740 } },
+    },
+  ],
   // Levanta lo que falte y reutiliza lo que ya esté corriendo (`pnpm dev`) fuera de CI.
   // Los paquetes compilados los deja listos `pnpm e2e:smoke` (scripts/dev/e2e-smoke.mjs).
   webServer: [

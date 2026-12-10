@@ -297,6 +297,13 @@
 | ☐      | [WP-E11](wp/WP-E11.md)            | Reportes con Recharts                         | C25,E04,B11g  |
 | ☐      | [WP-E12](wp/WP-E12.md)            | Accesibilidad del admin: foco, teclado…       | E04           |
 | ☐      | [WP-E13](wp/WP-E13.md)            | El admin envía Idempotency-Key…               | E06, E07      |
+| ☑      | [WP-E14](wp/cerrados/WP-E14.md)   | Layout y navegación del admin; humo móvil     | E04           |
+| ☐      | [WP-E15](wp/WP-E15.md)            | Dashboard por rol                             | E14           |
+| ☐      | [WP-E16](wp/WP-E16.md)            | Venta rápida de mostrador                     | E14, E08      |
+| ☐      | [WP-E17](wp/WP-E17.md)            | Responsivo: catálogo e inventario             | E14           |
+| ☐      | [WP-E17b](wp/WP-E17b.md)          | Responsivo: ventas y caja                     | E16           |
+| ☐      | [WP-E17c](wp/WP-E17c.md)          | Responsivo: compras, admin e ingreso          | E14           |
+| ☐      | [WP-E18](wp/WP-E18.md)            | Pulido: estados, formatos, foco               | E15–E17c      |
 
 ## Bloque F — Corte
 

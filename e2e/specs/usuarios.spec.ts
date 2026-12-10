@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiAs, statusOfQuery } from "../helpers/api";
 import { loginAs } from "../helpers/login";
+import { goToSection } from "../helpers/navigation";
 import { devUser } from "../helpers/roles";
 
 // Usuarios y roles del personal (RF-SEG-03, RF-SEG-06, WP-C24), contra los usuarios de desarrollo
@@ -13,10 +14,6 @@ import { devUser } from "../helpers/roles";
 // lastOwner.integration.test.ts) y las de componente del admin.
 
 const E2E_ROLE_PREFIX = "e2e_";
-
-function nav(page: Page, name: string) {
-  return page.getByRole("navigation", { name: "Principal" }).getByRole("link", { name });
-}
 
 /** Espera la respuesta de una mutación (regla 3 de e2e/helpers/login.ts). */
 function mutation(page: Page, procedure: string) {
@@ -43,7 +40,7 @@ test.describe("usuarios y roles del personal (RF-SEG-03, WP-C24)", () => {
   test("el dueño ve al personal con sus roles", async ({ page }) => {
     await loginAs(page, "owner");
 
-    await nav(page, "Usuarios").click();
+    await goToSection(page, "Usuarios");
 
     await expect(page.getByRole("heading", { name: "Usuarios", level: 1 })).toBeVisible();
     const table = page.getByRole("table", { name: "Usuarios del personal" });
@@ -58,7 +55,7 @@ test.describe("usuarios y roles del personal (RF-SEG-03, WP-C24)", () => {
   test("el dueño crea un rol personalizado con su par de lectura y lo borra", async ({ page }) => {
     const code = `${E2E_ROLE_PREFIX}${Date.now()}`;
     await loginAs(page, "owner");
-    await nav(page, "Roles").click();
+    await goToSection(page, "Roles");
     await expect(page.getByRole("heading", { name: "Nuevo rol personalizado" })).toBeVisible();
 
     const form = page.locator("form").filter({ has: page.getByLabel("Código *") });

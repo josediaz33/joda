@@ -1,5 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { readTotpSecrets, totpCode } from "../../scripts/dev/lib/totp.mjs";
+import { sessionShell } from "./navigation";
 import { devUser, type DevRole } from "./roles";
 
 // ───────────────────────────────────────────────────────────────────────────────────────────
@@ -7,8 +8,9 @@ import { devUser, type DevRole } from "./roles";
 //
 // 1. Entrá siempre con `loginAs`, y no hagas NADA que dependa de la sesión hasta que vuelva.
 //    Vuelve cuando la sesión está COMPLETA: el servidor ya respondió la verificación del
-//    segundo factor y el admin ya dibujó la navegación «Principal», que solo existe con la
-//    sesión satisfecha. No lo reemplaces por «veo el botón Salir»: la pantalla «Verificar
+//    segundo factor y el admin ya dibujó el menú («Principal», o su botón «Abrir menú» en el
+//    celular), que solo existe con la sesión satisfecha. Para navegar por el menú usá
+//    e2e/helpers/navigation.ts, que sirve en los dos tamaños. No lo reemplaces por «veo el botón Salir»: la pantalla «Verificar
 //    segundo factor» también lo tiene, y un `page.goto` en ese instante tira la verificación
 //    que sigue en vuelo; el admin vuelve a leer la sesión, todavía pendiente, y el spec
 //    termina en `/verificar-mfa` (la causa de WP-M24).
@@ -70,8 +72,8 @@ export async function submitPassword(page: Page, role: DevRole, password?: strin
  * obligatorio para todo el personal (docs/security-spec.md §4.3, WP-C04), el código TOTP.
  *
  * Al volver, la sesión está COMPLETA en el servidor y en pantalla (ver la regla 1 de arriba):
- * se esperó la respuesta de `auth.mfa.verify` y la navegación «Principal», que el admin solo
- * dibuja con el segundo factor satisfecho. Es seguro navegar (`page.goto`) a continuación.
+ * se esperó la respuesta de `auth.mfa.verify` y el menú, que el admin solo dibuja con el
+ * segundo factor satisfecho. Es seguro navegar (`page.goto`) a continuación.
  */
 export async function loginAs(page: Page, role: DevRole): Promise<void> {
   await submitPassword(page, role);
@@ -87,7 +89,11 @@ export async function loginAs(page: Page, role: DevRole): Promise<void> {
   const response = await verification;
   expect(response.ok(), `auth.mfa.verify respondió HTTP ${response.status()}`).toBe(true);
 
-  // La señal de «ingreso completado» es la navegación «Principal», no el botón «Salir»:
-  // este también está en la pantalla «Verificar segundo factor».
-  await expect(page.getByRole("navigation", { name: "Principal" })).toBeVisible();
+  // La señal de «ingreso completado» es el menú, no el botón «Salir»: este también está en la
+  // pantalla «Verificar segundo factor».
+  await expect(sessionShell(page)).toBeVisible();
+  // Y la pantalla de Inicio: el admin llega a «/» desde «/verificar-mfa» con una transición (la
+  // pantalla es diferida). Hasta que no está dibujada la ruta sigue cambiando, y en el celular ese
+  // cambio cierra el menú que se haya abierto antes.
+  await expect(page.getByRole("heading", { name: /^Buen día/ })).toBeVisible();
 }
