@@ -3,6 +3,7 @@ import { findMissingReadPermissions, type Clock } from "@joda/domain";
 import { RedisContainer, type StartedRedisContainer } from "@testcontainers/redis";
 import type { FastifyInstance } from "fastify";
 import { Redis } from "ioredis";
+import { Client } from "pg";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createFakeStaffAuthProvider } from "../../adapters/staffAuth/fakeStaffAuthProvider.js";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
@@ -126,6 +127,18 @@ describe("WP-C24 · usuarios y roles del personal (RF-SEG-03, RF-SEG-06)", () =>
       payload: input as object,
       headers: { cookie },
     });
+  }
+
+  /** Espera a que alguna conexión quede detenida en el candado del último dueño. */
+  async function waitForAdvisoryLockWaiter() {
+    for (let attempt = 0; attempt < 80; attempt += 1) {
+      const rows = await testDb.superuserClient.query(
+        `SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
+      );
+      if (rows.rowCount !== 0) return;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error("la petición nunca llegó al candado del último dueño");
   }
 
   beforeAll(async () => {
@@ -355,6 +368,83 @@ describe("WP-C24 · usuarios y roles del personal (RF-SEG-03, RF-SEG-06)", () =>
 
       expect(response.statusCode).toBe(403);
       expect(response.json().error.data.appCode).toBe("FORBIDDEN_OWNER_ONLY");
+    });
+  });
+
+  describe("WP-B11c · la baja que pierde la carrera por el último dueño recibe un mensaje (0056)", () => {
+    it("desactivar a un dueño mientras al otro se le quita el rol responde 409 CONFLICT_LAST_OWNER", async () => {
+      const tenant = await createTenant();
+      const actor = await createUser(tenant, "duena", tenant.roles.owner);
+      const target = await createUser(tenant, "otra", tenant.roles.owner);
+      const cookie = await login(actor.email);
+      const other = new Client({ connectionString: testDb.connectionUri });
+      await other.connect();
+      await other.query("BEGIN");
+      await other.query(`DELETE FROM app.staff_user_roles WHERE staff_user_id = $1`, [actor.id]);
+
+      const pending = mutate("settings.user.setActive", cookie, {
+        userId: target.id,
+        isActive: false,
+      }).then((response) => response);
+      await waitForAdvisoryLockWaiter();
+      await other.query("COMMIT");
+      const response = await pending;
+      await other.end();
+
+      expect(response.statusCode).toBe(409);
+      expect(response.json().error.data.appCode).toBe("CONFLICT_LAST_OWNER");
+    }, 20_000);
+  });
+
+  describe("RF-SEG-03 · el correo repetido en otro negocio no bloquea ni confunde el login", () => {
+    it("otro negocio carga el correo de una persona ajena y ella sigue entrando a su cuenta", async () => {
+      const victimTenant = await createTenant();
+      const otherTenant = await createTenant();
+      const victim = await createUser(victimTenant, "victima", victimTenant.roles.vendedor);
+      const attacker = await createUser(otherTenant, "duena", otherTenant.roles.owner);
+      const attackerCookie = await login(attacker.email);
+      const planted = await mutate("settings.user.create", attackerCookie, {
+        email: victim.email,
+        fullName: "Copia",
+        authSubject: `auth|copia-${otherTenant.id}`,
+      });
+
+      const response = await app.inject({
+        method: "POST",
+        url: "/trpc/auth.session.login",
+        payload: { email: victim.email, password: PASSWORD },
+      });
+      const session = await testDb.superuserClient.query<{ staff_user_id: string }>(
+        `SELECT staff_user_id FROM app.staff_sessions WHERE tenant_id = ANY($1::uuid[])
+            AND staff_user_id <> $2`,
+        [[victimTenant.id, otherTenant.id], attacker.id],
+      );
+
+      expect(planted.statusCode).toBe(200);
+      expect(response.statusCode).toBe(200);
+      expect(session.rows).toEqual([{ staff_user_id: victim.id }]);
+    });
+
+    it("si ninguna fila con ese correo es la identidad que verificó el proveedor, no entra", async () => {
+      const first = await createTenant();
+      const second = await createTenant();
+      const email = `nadie-${first.id.slice(-4)}@joda.test`;
+      for (const tenant of [first, second]) {
+        await testDb.superuserClient.query(
+          `INSERT INTO app.staff_users (tenant_id, auth_subject, email, full_name)
+           VALUES ($1, $2, $3, 'Otra identidad')`,
+          [tenant.id, `auth|ajena-${tenant.id}`, email],
+        );
+      }
+      credentials.set(email, { password: PASSWORD, authSubject: "auth|ninguna-fila" });
+
+      const response = await app.inject({
+        method: "POST",
+        url: "/trpc/auth.session.login",
+        payload: { email, password: PASSWORD },
+      });
+
+      expect(response.statusCode).toBe(401);
     });
   });
 
@@ -667,6 +757,69 @@ describe("WP-C24 · usuarios y roles del personal (RF-SEG-03, RF-SEG-06)", () =>
       expect(byOwner.statusCode).toBe(200);
     });
 
+    it("un delegado no reactiva a un encargado: le devolvería permisos que él no tiene", async () => {
+      const { tenant, owner, delegate } = await setupDelegate();
+      const manager = await createUser(tenant, "enca", tenant.roles.manager);
+      const delegateCookie = await login(delegate.email);
+      const ownerCookie = await login(owner.email);
+      await mutate("settings.user.setActive", ownerCookie, { userId: manager.id, isActive: false });
+      const permissions = await testDb.superuserClient.query(
+        `SELECT 1 FROM app.role_permissions WHERE role_id = $1`,
+        [tenant.roles.manager],
+      );
+
+      const refused = await mutate("settings.user.setActive", delegateCookie, {
+        userId: manager.id,
+        isActive: true,
+      });
+      const stillInactive = await testDb.superuserClient.query<{ is_active: boolean }>(
+        `SELECT is_active FROM app.staff_users WHERE id = $1`,
+        [manager.id],
+      );
+      const allowed = await mutate("settings.user.setActive", ownerCookie, {
+        userId: manager.id,
+        isActive: true,
+      });
+
+      expect(permissions.rowCount).toBeGreaterThanOrEqual(29);
+      expect(refused.statusCode).toBe(403);
+      expect(refused.json().error.data.appCode).toBe("FORBIDDEN_PERMISSION_ESCALATION");
+      expect(stillInactive.rows).toEqual([{ is_active: false }]);
+      expect(allowed.statusCode).toBe(200);
+    });
+
+    it("un delegado no le asigna a un dueño ni siquiera un rol cuyos permisos sí tiene", async () => {
+      const { tenant, owner, delegate } = await setupDelegate();
+      const roleId = await createRawRole(tenant, "solo_ver", ["settings.user:read"]);
+      const cookie = await login(delegate.email);
+
+      const response = await mutate("settings.user.assignRole", cookie, {
+        userId: owner.id,
+        roleId,
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.data.appCode).toBe("FORBIDDEN_OWNER_ONLY");
+    });
+
+    it("un delegado no le quita a un dueño un rol que no es el de dueño", async () => {
+      const { tenant, owner, delegate } = await setupDelegate();
+      const roleId = await createRawRole(tenant, "solo_ver", ["settings.user:read"]);
+      await testDb.superuserClient.query(
+        `INSERT INTO app.staff_user_roles (tenant_id, staff_user_id, role_id) VALUES ($1, $2, $3)`,
+        [tenant.id, owner.id, roleId],
+      );
+      const cookie = await login(delegate.email);
+
+      const response = await mutate("settings.user.removeRole", cookie, {
+        userId: owner.id,
+        roleId,
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(response.json().error.data.appCode).toBe("FORBIDDEN_OWNER_ONLY");
+    });
+
     it("el dueño asigna el rol de dueño a otra persona", async () => {
       const tenant = await createTenant();
       const owner = await createUser(tenant, "duena", tenant.roles.owner);
@@ -751,32 +904,38 @@ describe("WP-C24 · usuarios y roles del personal (RF-SEG-03, RF-SEG-06)", () =>
   });
 
   describe("RF-SEG-06 · una baja que no terminó de limpiar los cachés se repara", () => {
-    it("repetir la baja de un usuario ya inactivo revoca sus sesiones y borra su caché de sesión", async () => {
+    it("repetir la baja borra el caché de las sesiones que la primera ya revocó en la base", async () => {
       const tenant = await createTenant();
       const owner = await createUser(tenant, "duena", tenant.roles.owner);
       const seller = await createUser(tenant, "vende", tenant.roles.vendedor);
       const sellerCookie = await login(seller.email);
       const ownerCookie = await login(owner.email);
       await query("auth.session.current", sellerCookie);
-      // La baja de una petición anterior llegó a la base pero no a los cachés (Redis caído).
+      // La primera baja confirmó en la base (usuario inactivo y sesiones revocadas) y falló al
+      // borrar Redis: la sesión y los permisos siguen cacheados.
+      const revoked = await testDb.superuserClient.query<{ id: string }>(
+        `UPDATE app.staff_sessions SET revoked_at = now(), revoked_reason = 'user_deactivated'
+          WHERE staff_user_id = $1 RETURNING id`,
+        [seller.id],
+      );
       await testDb.superuserClient.query(
         `UPDATE app.staff_users SET is_active = false WHERE id = $1`,
         [seller.id],
       );
+      const sessionKey = `staff-session:${revoked.rows[0]!.id}`;
+      const cachedBefore = await redis.get(sessionKey);
 
       const retry = await mutate("settings.user.setActive", ownerCookie, {
         userId: seller.id,
         isActive: false,
       });
+      const cachedAfter = await redis.get(sessionKey);
       const after = await query("catalog.product.list", sellerCookie, { limit: 1 });
-      const sessions = await testDb.superuserClient.query<{ revoked_reason: string | null }>(
-        `SELECT revoked_reason FROM app.staff_sessions WHERE staff_user_id = $1`,
-        [seller.id],
-      );
 
+      expect(cachedBefore).not.toBeNull();
       expect(retry.statusCode).toBe(200);
+      expect(cachedAfter).toBeNull();
       expect(after.statusCode).toBe(404);
-      expect(sessions.rows).toEqual([{ revoked_reason: "user_deactivated" }]);
     });
 
     it("sin ningún borrado de Redis, la sesión cacheada deja de valer apenas vence el caché de permisos (60 s)", async () => {

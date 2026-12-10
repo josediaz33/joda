@@ -7896,6 +7896,7 @@ SELECT pg_temp.expect_true(277,
     || COALESCE(' — excepción vencida: ' || (SELECT string_agg(col, ', ' ORDER BY col) FROM faltan), ''),
   NOT EXISTS (SELECT 1 FROM sin_revisar) AND NOT EXISTS (SELECT 1 FROM retiradas)
   AND NOT EXISTS (SELECT 1 FROM sobran) AND NOT EXISTS (SELECT 1 FROM faltan));
+SET search_path = app, public;
 
 -- ─────────────────────────────────────────────────────────────────────
 -- 278 a 294 ─ La caja y el arqueo (WP-C22, `0054_cash_sessions.sql`, RN-CAJ-01…05).
@@ -8497,8 +8498,6 @@ SELECT pg_temp.expect_true(302, 'Triggers del último dueño (AFTER) y de la ses
             AND f.proname = 'guard_session_active_user'
             AND (t.tgtype & 2) = 2          -- BEFORE
             AND (t.tgtype & 4) = 4))));     -- INSERT
-
-SET search_path = app, public;
 
 \echo ''
 \echo '=============================================================='

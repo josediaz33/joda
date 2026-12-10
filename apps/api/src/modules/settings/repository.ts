@@ -282,3 +282,35 @@ export async function listPermissionCodesOfRole(
   });
   return rows.map((row) => row.permission_code);
 }
+
+/** Los permisos que suman los roles de un usuario: lo que reactivarlo le devuelve. */
+export async function listPermissionCodesOfUser(
+  tx: TenantTx,
+  userId: string,
+): Promise<readonly string[]> {
+  const rows = await tx.role_permissions.findMany({
+    where: { roles: { staff_user_roles: { some: { staff_user_id: userId } } } },
+    select: { permission_code: true },
+    distinct: ["permission_code"],
+  });
+  return rows.map((row) => row.permission_code);
+}
+
+/** Las sesiones de un usuario que todavía no vencieron, revocadas o no: las que pueden estar en caché. */
+export async function listUnexpiredSessionIdsOfUser(
+  tx: TenantTx,
+  input: { readonly userId: string; readonly now: Date },
+): Promise<readonly string[]> {
+  const rows = await tx.staff_sessions.findMany({
+    where: { staff_user_id: input.userId, expires_at: { gt: input.now } },
+    select: { id: true },
+  });
+  return rows.map((row) => row.id);
+}
+
+/** Toma el candado de la fila del rol hasta el fin de la transacción. `false` si ya no está. */
+export async function lockRole(tx: TenantTx, id: string): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM app.roles WHERE id = ${id}::uuid FOR UPDATE`;
+  return rows.length === 1;
+}

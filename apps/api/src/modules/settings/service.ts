@@ -33,12 +33,14 @@ import * as repo from "./repository.js";
 // borrar el caché de sesión falla, la sesión cacheada vive hasta 15 min (`sessionCache.ts`), pero
 // `resolveGrantedPermissions` (modules/auth/service.ts) revalida contra la base que la sesión siga
 // viva y el usuario activo cada vez que vence el caché de permisos: el techo real son esos 60 s.
-// Repetir la baja repara un borrado que falló: la rama «ya está inactivo» revoca y borra igual.
+// Repetir la baja repara un borrado que falló: cada baja, también la de un usuario ya inactivo,
+// borra el caché de TODAS sus sesiones sin vencer, estén revocadas o no.
 //
 // EL TOPE DE LO QUE SE PUEDE CONCEDER (decisión de WP-C24, docs/decisiones/WP-C24.md). Tener
 // `settings.user:write` no basta para darse el poder de otro: nadie concede, a través de un rol,
-// un permiso que no tiene, y solo un dueño asigna, quita o desactiva a un dueño o asigna el rol
-// `owner`. Se evalúa acá, con los permisos de la sesión (`ctx.grantedPermissions`).
+// un permiso que no tiene (tampoco reactivando a quien ya lo tiene en sus roles), y solo un dueño
+// asigna, quita o desactiva a un dueño o asigna el rol `owner`. Se evalúa acá, con los permisos de
+// la sesión (`ctx.grantedPermissions`).
 //
 // LA REGLA DEL ÚLTIMO DUEÑO la impone la base (0056, `guard_last_owner`), con un candado por
 // tenant que resuelve la carrera de dos peticiones concurrentes: acá solo se traduce su rechazo.
@@ -75,6 +77,14 @@ export const SELF_DEACTIVATION_ERROR = appError(
   409,
   "No podés desactivar tu propio usuario. Pedíselo a otra persona que administre usuarios.",
 );
+/**
+ * El único 23514 que puede dar quitar una asignación o desactivar a un usuario es la guarda del
+ * último dueño (0056).
+ */
+function translateLastOwnerError(error: unknown): never {
+  if (hasSqlState(error, "23514")) throw toTRPCError(LAST_OWNER_ERROR);
+  throw error;
+}
 export const SYSTEM_ROLE_ERROR = appError(
   "CONFLICT_SYSTEM_ROLE",
   409,
@@ -326,9 +336,7 @@ export async function removeUserRole(
       return loadUser(tx, input.userId);
     });
   } catch (error) {
-    // El único 23514 que puede dar quitar una asignación es la guarda del último dueño (0056).
-    if (hasSqlState(error, "23514")) throw toTRPCError(LAST_OWNER_ERROR);
-    throw error;
+    return translateLastOwnerError(error);
   }
   await invalidatePermissions(deps, [input.userId]);
   return user;
@@ -342,7 +350,7 @@ export async function setActive(
 ): Promise<StaffUserDto> {
   if (!input.isActive && input.userId === ctx.userId) throw toTRPCError(SELF_DEACTIVATION_ERROR);
 
-  let result: { user: StaffUserDto; revokedSessionIds: readonly string[] };
+  let result: { user: StaffUserDto; sessionIdsToForget: readonly string[] };
   try {
     result = await withTenantTx(db, ctx, async (tx) => {
       const current = await repo.findStaffUser(tx, input.userId);
@@ -350,12 +358,14 @@ export async function setActive(
       const ownerRoleId = await requireOwnerRoleId(tx);
       if (await repo.userHasRole(tx, { userId: input.userId, roleId: ownerRoleId }))
         await assertActorIsOwner(tx, ctx, ownerRoleId);
+      // Reactivar devuelve el acceso con los roles que ya tiene: es una concesión, y pasa por el tope.
+      if (input.isActive)
+        assertActorHolds(ctx, await repo.listPermissionCodesOfUser(tx, input.userId));
       const changed = current.is_active !== input.isActive;
       if (changed) await repo.setStaffUserActive(tx, input);
       // Después del UPDATE: la sentencia ve también una sesión que un login concurrente creó antes
-      // de que esta baja tomara la fila (0056, `guard_session_active_user`). Si el usuario YA
-      // estaba inactivo, igual se revoca y se devuelven los ids: es el reintento tras un fallo de
-      // Redis, y tiene que dejar los cachés limpios (idempotente).
+      // de que esta baja tomara la fila (0056, `guard_session_active_user`). También corre si el
+      // usuario YA estaba inactivo, por si quedó alguna viva.
       const revokedSessionIds = input.isActive
         ? []
         : await repo.revokeLiveSessionsOfUser(tx, {
@@ -371,16 +381,23 @@ export async function setActive(
           input.userId,
           { isActive: input.isActive, revokedSessions: String(revokedSessionIds.length) },
         );
-      return { user: await loadUser(tx, input.userId), revokedSessionIds };
+      // Lo que se borra de Redis no son las recién revocadas sino todas las que no vencieron: en el
+      // reintento tras un fallo de Redis, la primera baja ya las revocó y la lista de arriba está
+      // vacía, pero su caché de 15 min puede seguir ahí.
+      const sessionIdsToForget = input.isActive
+        ? []
+        : await repo.listUnexpiredSessionIdsOfUser(tx, {
+            userId: input.userId,
+            now: deps.clock.now(),
+          });
+      return { user: await loadUser(tx, input.userId), sessionIdsToForget };
     });
   } catch (error) {
-    // Desactivar: el único 23514 posible es la guarda del último dueño (0056).
-    if (hasSqlState(error, "23514")) throw toTRPCError(LAST_OWNER_ERROR);
-    throw error;
+    return translateLastOwnerError(error);
   }
 
   await Promise.all(
-    result.revokedSessionIds.map((sessionId) => deleteCachedStaffSession(deps.redis, sessionId)),
+    result.sessionIdsToForget.map((sessionId) => deleteCachedStaffSession(deps.redis, sessionId)),
   );
   await invalidatePermissions(deps, [input.userId]);
   return result.user;
@@ -495,6 +512,11 @@ export async function updateRole(
       const role = await repo.findRole(tx, input.id);
       if (!role) throw toTRPCError(NOT_FOUND);
       if (role.is_system) throw toTRPCError(SYSTEM_ROLE_ERROR);
+      // Candado de la fila del rol antes de leer sus permisos: sin él, dos ediciones concurrentes
+      // calculan «lo que se agrega» contra la misma foto vieja, y una reescribe sin tope un permiso
+      // que la otra acababa de quitar. Va después de descartar los de sistema: `FOR UPDATE` evalúa
+      // la política de UPDATE.
+      if (!(await repo.lockRole(tx, input.id))) throw toTRPCError(NOT_FOUND);
       // Solo lo que se AGREGA es una concesión: conservar un permiso que el rol ya tenía no lo es.
       const current = new Set(await repo.listPermissionCodesOfRole(tx, input.id));
       assertActorHolds(

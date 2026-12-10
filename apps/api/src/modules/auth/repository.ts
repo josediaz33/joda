@@ -17,10 +17,10 @@ export interface StaffLoginLookup {
   readonly mfaEnrolled: boolean;
 }
 
-export async function findStaffLoginByEmail(
+export async function findStaffLoginsByEmail(
   db: PrismaClient,
   email: string,
-): Promise<StaffLoginLookup | null> {
+): Promise<readonly StaffLoginLookup[]> {
   // La función toma `text`, no `citext` (packages/db/migrations/
   // 0012_fix_staff_login_lookup_param_type.sql): `joda_api` no tiene
   // `USAGE` sobre el schema `public`, así que ni un cast `::citext` en el
@@ -36,19 +36,15 @@ export async function findStaffLoginByEmail(
     }[]
   >`SELECT * FROM app.find_staff_login_by_email(${email})`;
   // WP-C24: el correo es único por tenant (`UNIQUE (tenant_id, email)`), no en toda la base, y esta
-  // búsqueda corre antes de saber el tenant. Con más de una fila no hay forma de saber quién es
-  // quién llega: se falla cerrado (como si no existiera, igual que una credencial inválida) en vez
-  // de entrar como el primero que devuelva la base. Unicidad global: WP-C24e.
-  if (rows.length > 1) return null;
-  const row = rows[0];
-  if (!row) return null;
-  return {
+  // búsqueda corre antes de saber el tenant: puede devolver varias filas. Cuál es la de quien entra
+  // lo decide `login` con el `auth_subject` que verificó el proveedor (único en toda la base).
+  return rows.map((row) => ({
     staffUserId: row.id,
     tenantId: row.tenant_id,
     authSubject: row.auth_subject,
     isActive: row.is_active,
     mfaEnrolled: row.mfa_enrolled,
-  };
+  }));
 }
 
 export interface StaffRefreshTokenLookup {
@@ -179,7 +175,7 @@ export async function getStaffUserProfile(
 
 // ---------------------------------------------------------------------
 // Segundo factor (WP-C04, docs/security-spec.md §4.3). Estas, a diferencia
-// de findStaffLoginByEmail/findRefreshTokenByHash, corren DENTRO de
+// de findStaffLoginsByEmail/findRefreshTokenByHash, corren DENTRO de
 // withTenantTx — el request ya trae una sesión de personal resuelta
 // (ctx.userId/ctx.tenantId), así que RLS evalúa normalmente, sin necesitar
 // una función SECURITY DEFINER.

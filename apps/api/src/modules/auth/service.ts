@@ -24,7 +24,7 @@ import {
   consumeRefreshToken,
   createStaffSession,
   findRefreshTokenByHash,
-  findStaffLoginByEmail,
+  findStaffLoginsByEmail,
   getGrantedPermissionCodes,
   isStaffSessionLive,
   getStaffUserProfile,
@@ -89,7 +89,7 @@ export interface LoginResult {
  * `clientIp` identifica el intento para el guardia de fuerza bruta
  * (docs/security-spec.md §5.1, `bruteForceGuard.ts`) — nunca para decidir
  * si la credencial es válida, eso lo sigue resolviendo únicamente
- * `authProvider`/`findStaffLoginByEmail`.
+ * `authProvider`/`findStaffLoginsByEmail`.
  */
 export async function login(
   deps: AuthServiceDeps,
@@ -104,17 +104,20 @@ export async function login(
   // email, ni te molestes en llamar al proveedor": eso sería justo la
   // asimetría de tiempo de respuesta que docs/security-spec.md §5.1 pide
   // evitar entre "usuario inexistente" y "contraseña incorrecta".
-  const [lookup, authResult] = await Promise.all([
-    findStaffLoginByEmail(deps.db, credentials.email),
+  const [candidates, authResult] = await Promise.all([
+    findStaffLoginsByEmail(deps.db, credentials.email),
     deps.authProvider.verifyPassword(credentials),
   ]);
 
-  if (
-    !authResult.ok ||
-    !lookup ||
-    !lookup.isActive ||
-    lookup.authSubject !== authResult.value.authSubject
-  ) {
+  // WP-C24: el mismo correo puede estar en más de un tenant (y otro negocio puede cargar el de una
+  // persona ajena). La fila que vale es la de la identidad que el proveedor acaba de verificar; si
+  // no coincide ninguna, o más de una, se falla cerrado.
+  const matches = authResult.ok
+    ? candidates.filter((candidate) => candidate.authSubject === authResult.value.authSubject)
+    : [];
+  const lookup = matches.length === 1 ? matches[0] : undefined;
+
+  if (!lookup || !lookup.isActive) {
     await recordFailedLoginAttempt(deps.redis, clientIp, credentials.email);
     return err({ code: "INVALID_CREDENTIALS" });
   }

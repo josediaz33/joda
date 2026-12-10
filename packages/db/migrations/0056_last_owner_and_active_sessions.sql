@@ -28,10 +28,15 @@
 --      · UPDATE de esa fila que la saca del rol o la pasa a otro usuario;
 --      · UPDATE de `staff_users.is_active` de true a false de un dueño.
 --    La asignación de un usuario INACTIVO no cuenta: quitársela no cambia
---    cuántos dueños activos hay, y se permite.
+--    cuántos dueños activos hay, y se permite. Que esté inactivo (o que no
+--    tenga el rol, al desactivarlo) se lee DESPUÉS de tomar el candado: sin
+--    eso, tres transacciones concurrentes (una que quita la asignación de un
+--    inactivo sin candado, una que lo reactiva y una que quita al otro dueño
+--    contándolo) dejaban el tenant sin dueño activo.
 --
 --    En REPEATABLE READ la sentencia nueva no ve lo confirmado después del
---    comienzo de la transacción y el candado no alcanza: falla cerrado con
+--    comienzo de la transacción y el candado no alcanza: quitar una
+--    asignación de dueño o desactivar a cualquiera falla cerrado con
 --    40001 (serialization_failure), para que quien llame reintente en READ
 --    COMMITTED. SERIALIZABLE queda cubierto por SSI. Falla cerrado también si
 --    no puede leer el rol `owner` del tenant (.claude/rules/database.md).
@@ -104,10 +109,30 @@ BEGIN
       USING ERRCODE = 'check_violation', CONSTRAINT = 'staff_last_owner';
   END IF;
 
+  -- Única salida antes del candado: depende solo del rol de la fila vieja y del
+  -- rol `owner` del tenant, que no cambian (0033).
   IF TG_TABLE_NAME = 'staff_user_roles' THEN
     IF OLD.role_id <> v_owner_role THEN
       RETURN NULL;
     END IF;
+  END IF;
+
+  IF current_setting('transaction_isolation') = 'repeatable read' THEN
+    RAISE EXCEPTION
+      'Quitar un dueño o desactivar a alguien exige READ COMMITTED o SERIALIZABLE: en REPEATABLE READ no se ven los cambios concurrentes'
+      USING ERRCODE = 'serialization_failure';
+  END IF;
+
+  -- Un candado por tenant serializa a todos los que pueden reducir dueños, y se
+  -- toma ANTES de las salidas que leen datos que otra transacción cambia: «el
+  -- usuario está inactivo» o «no tiene el rol de dueño» dejan de ser ciertos si
+  -- mientras tanto se lo reactiva o se le asigna el rol, y un tercero que quita
+  -- a otro dueño lo contaría como activo. Con el candado puesto, ese tercero
+  -- espera este commit. Las sentencias que siguen toman una foto nueva en READ
+  -- COMMITTED, posterior al commit de quien tuvo el candado antes.
+  PERFORM pg_advisory_xact_lock(hashtextextended('app.last_owner:' || v_tenant::text, 0));
+
+  IF TG_TABLE_NAME = 'staff_user_roles' THEN
     -- La asignación de un usuario inactivo no cuenta como dueño activo. Si
     -- la fila del usuario ya no está (la borró la misma transacción y esto
     -- es la cascada), se lo trata como activo: falla cerrado.
@@ -121,17 +146,6 @@ BEGIN
       RETURN NULL;
     END IF;
   END IF;
-
-  IF current_setting('transaction_isolation') = 'repeatable read' THEN
-    RAISE EXCEPTION
-      'Quitar un dueño exige READ COMMITTED o SERIALIZABLE: en REPEATABLE READ no se ven los cambios concurrentes'
-      USING ERRCODE = 'serialization_failure';
-  END IF;
-
-  -- Un candado por tenant serializa a todos los que reducen dueños. El
-  -- recuento que sigue es otra sentencia: en READ COMMITTED toma una foto
-  -- nueva, posterior al commit de quien tuvo el candado antes.
-  PERFORM pg_advisory_xact_lock(hashtextextended('app.last_owner:' || v_tenant::text, 0));
 
   SELECT count(*) INTO v_remaining
     FROM app.staff_user_roles sur
