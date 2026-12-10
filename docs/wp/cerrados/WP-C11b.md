@@ -20,7 +20,7 @@ Caso borde 22 de `docs/domain-rules.md`: una apertura registrada por error no se
 - **Ledger:** lote nuevo `available`, sin padre, con `received_at` del original (FIFO) y los cuatro campos de moneda copiados; entrada `adjustment` positiva con `total_cost_pyg`, `reference_type = 'lot_restoration'`. Una entrada no registra capas.
 - **Bloqueo (RN-RES-07):** variantes (sellada y granel) y después los lotes (abierto y granel hijo) por id ascendente, antes de leer saldo y lo ya repuesto.
 - **Pruebas:** integración con Postgres real (caso 22 de punta a punta, USD, rechazos, 404/403, idempotencia, bloqueo del lote abierto y del granel, carrera con 4 altas y pool de 8, `v_balance_drift` en cero), dominio, contrato y 5 mutaciones.
-- **Residuo de redondeo:** con un costo que no divide al volumen, la baja del granel valúa el costo por ml redondeado y el alta repone el costo entero del frasco: a lo sumo la mitad de los ml en Gs. por ciclo (1 Gs. con 1.496.501 sobre 100 ml). Fijado por una prueba y registrado, a confirmar por José.
+- **Residuo de redondeo:** con un costo que no divide al volumen, la baja del granel valúa el costo por ml redondeado y el alta repone el costo entero del frasco: a lo sumo la mitad de los ml en Gs. por ciclo (1 Gs. con 1.496.501 sobre 100 ml). Fijado por una prueba y **confirmado por José el 2026-12-08** (RN-LOT-06, #148).
 - **Fuera de alcance:** E06c (pantalla), C11c (costo declarado), B24 (índice único parcial de `lot_restoration`).
 
 **PRs:** #142

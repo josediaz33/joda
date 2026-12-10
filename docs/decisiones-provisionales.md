@@ -31,7 +31,7 @@ Este archivo es el **índice**: dice qué WP tiene decisiones abiertas y en qué
 | C19g | [decisiones/WP-C19g.md](decisiones/WP-C19g.md) | 2     |
 | C20  | [decisiones/WP-C20.md](decisiones/WP-C20.md)   | 8     |
 | C21  | [decisiones/WP-C21.md](decisiones/WP-C21.md)   | 5     |
-| C21d | [decisiones/WP-C21d.md](decisiones/WP-C21d.md) | 6     |
+| C21d | [decisiones/WP-C21d.md](decisiones/WP-C21d.md) | 7     |
 | C22  | [decisiones/WP-C22.md](decisiones/WP-C22.md)   | 10    |
 | C24  | [decisiones/WP-C24.md](decisiones/WP-C24.md)   | 10    |
 | C25  | [decisiones/WP-C25.md](decisiones/WP-C25.md)   | 6     |

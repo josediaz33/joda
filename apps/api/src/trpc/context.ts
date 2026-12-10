@@ -22,8 +22,9 @@ export type Audience = "staff" | "customer" | "system";
 
 // El contexto de petición (docs/api-conventions.md §1, §8.1, §9).
 //
-// - `requestId` es `req.id`: un UUID por petición, o el `x-request-id` que llegó
-//   con formato válido (requestLog.ts, WP-C25). El mismo de la bitácora.
+// - `requestId` es `req.id`: un UUID que genera siempre el servidor; el
+//   `x-request-id` que mande el cliente se ignora (requestLog.ts, WP-C25). Es el
+//   mismo de la bitácora.
 // - `userId`/`tenantId`/`audience`/`sessionId` salen de la cookie de
 //   personal `__Host-joda_a` (WP-C03, docs/security-spec.md §4) — nunca de
 //   un header sin verificar: `resolveRequestSession`

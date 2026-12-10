@@ -128,6 +128,8 @@ export const moneySchema = z.object({
 
 Excepción: dentro de una sesión de staff válida, si el usuario tiene acceso al módulo pero no a la acción concreta, sí corresponde 403 — ya sabe que el módulo existe y necesita un mensaje útil. Qué cuenta exactamente como "el mismo módulo" está definido en §9.2, no acá.
 
+Excepción de CSRF (WP-C26, `docs/security-spec.md` §5): toda petición que no sea `GET`/`HEAD`/`OPTIONS` y no traiga el token recibe **403 `FORBIDDEN_CSRF` antes de resolver la sesión**, haya o no sesión y permisos. Vale para los procedimientos de tRPC que existen y para cualquier ruta fuera de tRPC, **también las inexistentes**. En tRPC, un procedimiento que no existe responde el 404 de tRPC antes de llegar a la guarda.
+
 ### 4.4 Traducción de errores de base
 
 Los invariantes de PostgreSQL llegan como excepciones con `ERRCODE`. Un mapeador único los traduce:
