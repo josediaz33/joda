@@ -16,6 +16,7 @@ Formulario del reloj: mostrar los `details` del 409 de C08h y no pisar el resto 
 
 - (1) `productSaveError.ts` lee `error.data.details` del rechazo de C08h: con `registeredUnits` agrega «Hay N unidades con número de serie registradas en las variantes.»; con `skus` agrega «Variantes que lo impiden: …» solo si el mensaje de la API no los nombra (hoy ya los nombra, así que el cambio visible es el conteo; ver E05g (6)).
 - (2) El formulario del reloj manda de `watchDetails` solo los campos cambiados respecto de sus `defaultValues` (comparación por valor, así que cambiar y volver es no tocar); sin cambios, no manda `watchDetails`. Reemplaza a `watchDetailsToUpdate` de E05e, que solo cubría `requiresSerial`.
-- Fuera de alcance, ya anotado en E05g (6): los campos comunes (nombre, slug, descripción, categorías, etiquetas) y los demás formularios siguen viajando enteros.
+- Fuera de alcance (WP-E05i): los campos comunes (nombre, slug, descripción, categorías, etiquetas) y los demás formularios siguen viajando enteros.
 - Pruebas en `CatalogForms.test.tsx`: solo el nombre no manda detalle; solo la garantía manda solo la garantía; los tres casos del 409 (unidades, SKU ausentes del mensaje, SKU ya en el mensaje).
-- PR pendiente de número
+
+**PRs:** [#158](https://github.com/josediaz33/joda/pull/158)

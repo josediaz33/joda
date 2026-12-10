@@ -232,6 +232,7 @@
 | ☑      | [WP-M31](wp/cerrados/WP-M31.md)   | Dieta de contexto: el backlog pasa a índice + un…        | —                        |
 | ☑      | [WP-M32](wp/cerrados/WP-M32.md)   | Backlog por debajo de 40 KB (límite de WP-M31)           | —                        |
 | ☑      | [WP-M33](wp/cerrados/WP-M33.md)   | Decisiones provisionales por debajo de 60 KB             | —                        |
+| ☐      | [WP-M34](wp/WP-M34.md)            | Foco visible de los botones con forced-colors            | M17                      |
 
 ## Bloque D — Migración
 
@@ -263,6 +264,7 @@
 | ☑      | [WP-E05f](wp/cerrados/WP-E05f.md) | Formulario del reloj: mostrar los details del 409 de…    | E05e          |
 | ☑      | [WP-E05g](wp/cerrados/WP-E05g.md) | Pulido de WP-E05e: hallazgos no bloqueantes de la…       | E05e          |
 | ☐      | [WP-E05h](wp/WP-E05h.md)          | Variantes de relojes con serie anteriores a E05d         | E05d          |
+| ☐      | [WP-E05i](wp/WP-E05i.md)          | Edición de producto: mandar solo lo que cambió           | E05f          |
 | ☑      | [WP-E04b](wp/cerrados/WP-E04b.md) | La sesión del admin a veces sigue visible después de…    | E04           |
 | ☐      | [WP-E04c](wp/WP-E04c.md)          | Admin: «Salir» del segundo factor sin error visible y…   | E04b          |
 | ☑      | [WP-E06](wp/cerrados/WP-E06.md)   | Módulo inventario en el admin                            | C10–C12, E04  |

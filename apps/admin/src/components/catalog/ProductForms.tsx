@@ -360,7 +360,7 @@ function CommonFields({ categories }: { categories: AdminCategory[] }) {
 // revertía también las variantes. Un campo cambiado y devuelto a su valor cargado es un
 // campo no tocado. Sin cambios en el detalle, no viaja `watchDetails`.
 // Los campos comunes (nombre, slug, descripción, categorías, etiquetas) siguen viajando
-// enteros: WP-E05g (6).
+// enteros: WP-E05i.
 function watchDetailsToUpdate(
   details: WatchInput["watchDetails"],
   loaded: Partial<Record<string, unknown>> | undefined,

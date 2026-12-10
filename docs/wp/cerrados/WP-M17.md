@@ -16,7 +16,8 @@ Hallazgo de las revisiones cruzadas de #94 y #100. Las pantallas de categorías 
 
 - `e2e/specs/foco.spec.ts`: con el teclado (foco por script y Enter) sube una categoría, la baja, la oculta y la muestra; y activa un producto en borrador. Después de cada acción comprueba `toBeFocused()` sobre el elemento esperado y que el foco se vea (`e2e/helpers/focus.ts`: `:focus-visible` y, o un contorno que no sea `outline-style: none`, o un anillo de sombra).
 - El orden de render y de notificaciones de React Query resultó NO frágil en Chromium: los `setPendingFocus` / `setRefocus` posteriores a `await refresh()` funcionan, así que no se cambió el código de las pantallas.
-- Los botones de `@joda/ui` dibujan el foco con `ring` (sombra) y `outline-none`: se ve, pero en modo de alto contraste (`forced-colors`) las sombras se descartan. Queda anotado como posible pulido (`outline-hidden`), fuera de este WP.
+- Los botones de `@joda/ui` dibujan el foco con `ring` (sombra) y `outline-none`: se ve, pero en modo de alto contraste (`forced-colors`) las sombras se descartan. Quedó como WP-M34.
 - Datos: las dos categorías raíz sembradas (el spec las deja como estaban, también si se corta) y un accesorio que crea por la API, que `archiveSmokeProducts` archiva (ahora barre también los activos).
 - Corrido en un entorno propio (`pnpm dev:setup` con puertos 55719/56719+): foco.spec y catalog.spec en verde.
-- PR pendiente de número
+
+**PRs:** [#158](https://github.com/josediaz33/joda/pull/158)

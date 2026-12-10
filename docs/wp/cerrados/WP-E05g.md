@@ -21,4 +21,5 @@ Pulido de WP-E05e: hallazgos no bloqueantes de la revisión de #105
 - (5) El aviso con una sola variante dice «Si la variante se mide en ml» / «Si la variante ya tiene unidades registradas»; el margen pasó del `status` vacío al párrafo; el conteo de variantes es el de la carga del formulario (queda dicho en un comentario, no se relee).
 - (6) Ya cubierto: ver E05f.
 - Los puntos (2) a (5) van en el commit de E05f porque tocan las mismas líneas y las mismas pruebas.
-- PR pendiente de número
+
+**PRs:** [#158](https://github.com/josediaz33/joda/pull/158)

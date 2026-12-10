@@ -20,4 +20,5 @@ Los formularios del admin muestran el mensaje por defecto de Zod, en inglés («
 - Una pantalla nueva (C22, C24, ...) no hace nada: hereda el mensaje al usar el esquema de contracts.
 - Pruebas: `locale.test.ts` (inglés sin configurar, español configurado, idempotencia) y, en `CatalogForms.test.tsx`, un nombre vacío muestra «Demasiado pequeño: …» y no «Too small».
 - Los mensajes de la locale de Zod son literales (p. ej. «se esperaba texto, recibido número»); un texto propio para un campo concreto sigue siendo posible con `message` en su esquema.
-- PR pendiente de número
+
+**PRs:** [#158](https://github.com/josediaz33/joda/pull/158)
