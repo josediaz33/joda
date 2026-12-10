@@ -13,3 +13,11 @@ Coherencia entre pantallas una vez hechas las anteriores.
 - Foco visible y recorrido completo con teclado en las operaciones frecuentes (`docs/frontend-spec.md` §7).
 - Relación con [WP-E12](WP-E12.md): E18 cubre foco y teclado de las pantallas existentes; la paleta de comandos (cmdk) y el código QR de la inscripción de MFA siguen siendo de E12. Si E18 deja resuelta la parte de foco y teclado de E12, anotarlo allá.
 - El PR trae capturas antes y después a 360 px y a 1280 px (en una rama `capturas/`, no en la del PR), solo con datos de muestra.
+
+## Notas
+
+De la revisión de WP-E14 (#161):
+
+- Las animaciones del `Sheet` y del `Dialog` (`packages/ui`) están muertas: usan las variantes `data-open`/`data-closed` y Radix emite `data-state`.
+- Con el menú contraído, quien navega con teclado no ve ninguna etiqueta (solo `title`, que aparece con el puntero).
+- A 1280×800 «Contabilidad» queda bajo el pliegue del menú sin indicio de que hay scroll.

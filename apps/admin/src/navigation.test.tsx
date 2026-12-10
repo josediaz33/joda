@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, configure, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { PermissionCode } from "@joda/contracts";
@@ -57,6 +57,7 @@ const mainNav = () => screen.findByRole("navigation", { name: "Principal" });
 
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   window.localStorage.clear();
 });
 
@@ -68,6 +69,19 @@ describe("docs/security-spec.md §3.4 · el menú muestra solo lo que el rol pue
     expect(within(nav).getAllByRole("link")).toHaveLength(1);
     expect(within(nav).getByRole("link", { name: "Inicio" })).toBeTruthy();
     expect(within(nav).queryByRole("group")).toBeNull();
+  });
+
+  it("fija los grupos, su orden y las entradas de cada uno", () => {
+    expect(
+      NAVIGATION.map((group) => [group.label ?? null, group.entries.map((entry) => entry.label)]),
+    ).toEqual([
+      [null, ["Inicio"]],
+      ["Ventas", ["Ventas", "Sin entrega", "Devueltos", "Caja"]],
+      ["Inventario", ["Inventario", "Fraccionamiento", "Recepción"]],
+      ["Compras", ["Compras", "Sourcing"]],
+      ["Catálogo", ["Catálogo", "Categorías"]],
+      ["Administración", ["Usuarios", "Roles", "Contabilidad"]],
+    ]);
   });
 
   it("un grupo sin entradas visibles no aparece", () => {
@@ -155,6 +169,26 @@ describe("docs/frontend-spec.md §7 · ruta activa marcada y menú usable con te
 
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
     expect(window.location.pathname).toBe("/roles");
+  });
+
+  it("el panel del celular se cierra si la ventana pasa a 1024 px o más", async () => {
+    const listeners = new Set<(event: { matches: boolean }) => void>();
+    const matchMedia = vi.fn(() => ({
+      addEventListener: (_: string, listener: (event: { matches: boolean }) => void) =>
+        listeners.add(listener),
+      removeEventListener: (_: string, listener: (event: { matches: boolean }) => void) =>
+        listeners.delete(listener),
+    }));
+    vi.stubGlobal("matchMedia", matchMedia);
+    const user = userEvent.setup();
+    renderApp("/", PERMISSIONS);
+
+    await user.click(await screen.findByRole("button", { name: "Abrir menú" }));
+    await screen.findByRole("dialog", { name: "Menú" });
+    expect(matchMedia).toHaveBeenCalledWith("(min-width: 1024px)");
+    act(() => listeners.forEach((listener) => listener({ matches: true })));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
   it("contraer el menú conserva los nombres de los enlaces y se recuerda", async () => {

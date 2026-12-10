@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { Button } from "@joda/ui/primitives/button";
@@ -8,6 +8,8 @@ import { useLogout, useSession } from "../../session";
 
 // Preferencia de presentación (menú contraído en escritorio); no guarda nada de la sesión.
 const COLLAPSED_KEY = "joda.admin.menu-contraido";
+// El mismo corte que las clases `lg:` de este archivo.
+const DESKTOP_QUERY = "(min-width: 1024px)";
 
 function readCollapsed(): boolean {
   try {
@@ -103,6 +105,17 @@ function MobileMenu({ groups }: { groups: readonly NavGroup[] }) {
     setShownAt(pathname);
     setOpen(false);
   }
+  // Y al pasar a escritorio (girar la tableta, agrandar la ventana): ahí está el menú fijo.
+  useEffect(() => {
+    // jsdom no implementa matchMedia.
+    const desktop = window.matchMedia?.(DESKTOP_QUERY);
+    if (!desktop) return;
+    const closeOnDesktop = (event: MediaQueryListEvent) => {
+      if (event.matches) setOpen(false);
+    };
+    desktop.addEventListener("change", closeOnDesktop);
+    return () => desktop.removeEventListener("change", closeOnDesktop);
+  }, []);
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
