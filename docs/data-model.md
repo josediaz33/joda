@@ -514,7 +514,7 @@ Dos guardas de invariante sobre la administración de usuarios. Ninguna decide q
 
 - **El signo vive en `app.account_balance_delta`**; `v_account_balance_drift` compara el saldo con Σ movimientos y tiene que estar vacía.
 - **La caja son dos cuentas** (`is_cashbox`, una por moneda). `cash_opening` y `cash_count` solo los escribe la base desde `trg_cash_session_settle`; no cuentan para el esperado de la sesión.
-- **Guardas:** `guard_financial_account` (naturaleza y moneda fijas, archivar con saldo cero, cuenta contable coherente), `guard_account_movement` (permiso antes de leer, sesión `FOR UPDATE`, cuenta `FOR SHARE`, inverso exacto y único) y `apply_account_movement` (saldo `FOR UPDATE`, nunca negativo). Invariantes 303 a 322 y `account_ledger_concurrency.test.ts`.
+- **Guardas:** `guard_financial_account` (naturaleza y moneda fijas, archivar con saldo cero, cuenta contable coherente), `guard_account_movement` (permiso antes de leer, sesión `FOR UPDATE`, cuenta `FOR SHARE`, inverso exacto y único) y `apply_account_movement` (saldo `FOR UPDATE`, nunca negativo). Invariantes 303 a 322, `account_ledger_concurrency.test.ts` y `account_ledger_backfill.test.ts` (la migración sobre una caja en uso).
 - **Expand/contract:** `0057` copia `cash_movements` al ledger (mismo id), reconstruye las diferencias de apertura y arqueo de las sesiones existentes y falla si no cuadra. La tabla vieja queda congelada; la borra WP-C22d.
 
 ## 5. Vistas
