@@ -27,8 +27,17 @@ configure({ asyncUtilTimeout: 8_000 });
 
 const ENTRIES = NAVIGATION.flatMap((group) => group.entries);
 const PERMISSIONS = [
-  ...new Set(ENTRIES.flatMap((entry) => (entry.permission ? [entry.permission] : []))),
+  ...new Set(
+    ENTRIES.flatMap((entry) => [
+      ...(entry.permission ? [entry.permission] : []),
+      ...(entry.also ?? []),
+    ]),
+  ),
 ];
+const ALSO = ENTRIES.flatMap((entry) =>
+  (entry.also ?? []).map((code) => [entry.to, code] as const),
+);
+const alsoOf = (to: string) => ENTRIES.find((entry) => entry.to === to)?.also ?? [];
 const GUARDED = ENTRIES.flatMap((entry) =>
   entry.permission ? [[entry.to, entry.permission] as const] : [],
 );
@@ -76,7 +85,7 @@ describe("docs/security-spec.md §3.4 · el menú muestra solo lo que el rol pue
       NAVIGATION.map((group) => [group.label ?? null, group.entries.map((entry) => entry.label)]),
     ).toEqual([
       [null, ["Inicio"]],
-      ["Ventas", ["Ventas", "Sin entrega", "Devueltos", "Caja"]],
+      ["Ventas", ["Venta rápida", "Ventas", "Sin entrega", "Devueltos", "Caja"]],
       ["Inventario", ["Inventario", "Fraccionamiento", "Recepción"]],
       ["Compras", ["Compras", "Sourcing"]],
       ["Catálogo", ["Catálogo", "Categorías"]],
@@ -103,21 +112,25 @@ describe("docs/security-spec.md §3.4 · el menú muestra solo lo que el rol pue
 
 describe("docs/security-spec.md §3.4 · el menú y la guarda de la ruta piden el mismo permiso (WP-E14)", () => {
   it.each(GUARDED)("%s se abre con %s", async (to, permission) => {
-    renderApp(to, [permission]);
+    renderApp(to, [permission, ...alsoOf(to)]);
     const nav = await mainNav();
 
     await waitFor(() => expect(within(nav).getByRole("link", { current: "page" })).toBeTruthy());
     expect(window.location.pathname).toBe(to);
   });
 
-  it.each(GUARDED)("%s vuelve al inicio sin %s", async (to, permission) => {
+  it.each([...GUARDED, ...ALSO])("%s vuelve al inicio sin %s", async (to, permission) => {
     renderApp(
       to,
       PERMISSIONS.filter((candidate) => candidate !== permission),
     );
-    await mainNav();
+    const nav = await mainNav();
 
     await waitFor(() => expect(window.location.pathname).toBe("/"));
+    const hrefs = within(nav)
+      .getAllByRole("link")
+      .map((link) => link.getAttribute("href"));
+    expect(hrefs).not.toContain(to);
   });
 });
 
@@ -126,6 +139,7 @@ describe("docs/frontend-spec.md §7 · ruta activa marcada y menú usable con te
     ["/", "/"],
     ["/ventas", "/ventas"],
     ["/ventas/nueva", "/ventas"],
+    ["/ventas/rapida", "/ventas/rapida"],
     ["/ventas/sin-entrega", "/ventas/sin-entrega"],
     ["/inventario/lotes/abc", "/inventario"],
     ["/inventario/devueltos", "/inventario/devueltos"],

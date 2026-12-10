@@ -21,6 +21,7 @@ const InventoryLot = lazy(() => import("./routes/InventoryLot"));
 const ReturnedSerials = lazy(() => import("./routes/ReturnedSerials"));
 const Sales = lazy(() => import("./routes/Sales"));
 const SaleNew = lazy(() => import("./routes/SaleNew"));
+const QuickSale = lazy(() => import("./routes/QuickSale"));
 const SaleDetail = lazy(() => import("./routes/SaleDetail"));
 const SalesUndelivered = lazy(() => import("./routes/SalesUndelivered"));
 const PurchaseOrders = lazy(() => import("./routes/PurchaseOrders"));
@@ -136,6 +137,17 @@ function SessionBoundary() {
             }
           />
           <Route
+            path="/ventas/rapida"
+            element={
+              <Guard
+                perform="sales.order:write"
+                also={["sales.order:read", "catalog.product:read"]}
+              >
+                <QuickSale />
+              </Guard>
+            }
+          />
+          <Route
             path="/ventas/nueva"
             element={
               <Guard perform="sales.order:write">
@@ -238,11 +250,23 @@ function SessionBoundary() {
   );
 }
 
-function Guard({ perform, children }: { perform: PermissionCode; children: React.ReactNode }) {
-  return (
-    <Can perform={perform} fallback={<Navigate to="/" replace />}>
-      {children}
-    </Can>
+function Guard({
+  perform,
+  also = [],
+  children,
+}: {
+  perform: PermissionCode;
+  also?: readonly PermissionCode[];
+  children: React.ReactNode;
+}) {
+  const denied = <Navigate to="/" replace />;
+  return [perform, ...also].reduceRight<React.ReactNode>(
+    (inner, code) => (
+      <Can perform={code} fallback={denied}>
+        {inner}
+      </Can>
+    ),
+    children,
   );
 }
 

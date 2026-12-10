@@ -14,6 +14,7 @@ Que todo cobro y toda seña dejen la plata en una cuenta. **Absorbe [WP-C22b](WP
 - Una devolución de dinero (seña devuelta, venta anulada) es un **egreso**; en efectivo, sale de la caja abierta.
 - Idempotente (un reintento no duplica el movimiento) y con pruebas de concurrencia contra el cierre de la caja.
 - **Permisos:** el `vendedor` elige la cuenta al cobrar, pero **no lee saldos ni extractos**, y su único camino de escritura es el movimiento que nace de su cobro, verificado en la base (RLS), no solo en la API. Hoy no tiene `accounting.cashbox:read` ni `:write`.
+- **La venta rápida** (`/ventas/rapida`, WP-E16) también debe pedir la cuenta destino: hoy el medio de pago queda solo como nota del pedido (`apps/admin/src/components/sales/quickSale.ts`).
 
 ## Lo que hay hoy (verificado en `main`, 2026-12-10)
 
