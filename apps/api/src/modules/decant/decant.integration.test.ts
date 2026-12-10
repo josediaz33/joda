@@ -4007,18 +4007,30 @@ describe(
         });
         await seedSupplies(scenario);
         const orderId = await plannedAndStarted(scenario);
-        // Una política RESTRICTIVE que impide dejar un lote en `depleted`, como lo haría una
-        // política mal puesta: el cierre falla DESPUÉS de escribir los movimientos.
+        // Un trigger que impide dejar un lote en `depleted` con un error interno (XX000), como lo haría
+        // un defecto del servidor: el cierre falla DESPUÉS de escribir los movimientos. Antes era una
+        // política RESTRICTIVE, pero su 42501 es ahora un 403 (WP-C24 traduce todo 42501 como una
+        // negativa de autorización, no como una falla interna), y esta prueba necesita un 500 real.
         await testDb.superuserClient.query(
-          `CREATE POLICY c13e_no_depleted ON app.inventory_lots AS RESTRICTIVE FOR UPDATE
-             TO joda_api USING (true) WITH CHECK (status <> 'depleted')`,
+          `CREATE FUNCTION app.c13e_no_depleted() RETURNS trigger LANGUAGE plpgsql AS $f$
+             BEGIN
+               IF NEW.status = 'depleted' THEN
+                 RAISE EXCEPTION 'falla interna simulada' USING ERRCODE = 'XX000';
+               END IF;
+               RETURN NEW;
+             END $f$`,
+        );
+        await testDb.superuserClient.query(
+          `CREATE TRIGGER c13e_no_depleted BEFORE UPDATE ON app.inventory_lots
+             FOR EACH ROW EXECUTE FUNCTION app.c13e_no_depleted()`,
         );
         try {
           const response = await execute(orderId, 0.2);
 
           expect(response.statusCode).toBe(500);
         } finally {
-          await testDb.superuserClient.query(`DROP POLICY c13e_no_depleted ON app.inventory_lots`);
+          await testDb.superuserClient.query(`DROP TRIGGER c13e_no_depleted ON app.inventory_lots`);
+          await testDb.superuserClient.query(`DROP FUNCTION app.c13e_no_depleted()`);
         }
 
         expect(await lotStatus(bulkLotId)).toBe("open_for_decant");

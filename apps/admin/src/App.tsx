@@ -26,6 +26,8 @@ const PurchaseOrders = lazy(() => import("./routes/PurchaseOrders"));
 const PurchaseOrderDetail = lazy(() => import("./routes/PurchaseOrderDetail"));
 const GoodsReceipt = lazy(() => import("./routes/GoodsReceipt"));
 const Receiving = lazy(() => import("./routes/Receiving"));
+const Users = lazy(() => import("./routes/Users"));
+const Roles = lazy(() => import("./routes/Roles"));
 
 function Loading() {
   return <main className="p-8 text-text-secondary">Cargando…</main>;
@@ -116,6 +118,11 @@ function SessionBoundary() {
             </Can>
             <Can perform="market.sourcing:read">
               <Link to="/sourcing">Sourcing</Link>
+            </Can>
+            {/* Usuarios y roles (WP-C24): los ve quien lee la administración; cambiarlos es del dueño. */}
+            <Can perform="settings.user:read">
+              <Link to="/usuarios">Usuarios</Link>
+              <Link to="/roles">Roles</Link>
             </Can>
           </nav>
           <div className="flex items-center gap-3 text-sm">
@@ -274,6 +281,22 @@ function SessionBoundary() {
             element={
               <Guard perform="market.purchase_order:receive">
                 <Receiving />
+              </Guard>
+            }
+          />
+          <Route
+            path="/usuarios"
+            element={
+              <Guard perform="settings.user:read">
+                <Users />
+              </Guard>
+            }
+          />
+          <Route
+            path="/roles"
+            element={
+              <Guard perform="settings.user:read">
+                <Roles />
               </Guard>
             }
           />

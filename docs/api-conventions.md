@@ -138,11 +138,14 @@ const PG_ERROR_MAP: Record<string, (e: PgError) => ApiError> = {
   "23514": mapCheckViolation, // check_violation
   "23505": mapUniqueViolation, // unique_violation
   "23503": mapForeignKeyViolation,
+  "42501": () => appError("FORBIDDEN_INSUFFICIENT_PERMISSION", 403, "..."), // insufficient_privilege
   "2F004": () => appError("CONFLICT_IMMUTABLE_LEDGER", 409, "..."),
 };
 ```
 
 **Nunca dejes que un mensaje de PostgreSQL llegue al usuario.** Ni siquiera "traducido a medias".
+
+`42501` (`insufficient_privilege`, RLS) es **403**, no 500 ni 404: la petición ya pasó la capa 2 (el permiso del procedimiento) y la base la rechazó. El caso típico es «la trampa de la lectura» (`docs/security-spec.md` §3.1): un rol que escribe pero no lee la tabla recibe 42501 en el `INSERT ... RETURNING`. Con el cliente tipado de Prisma el 42501 llega como `PrismaClientUnknownRequestError` sin código (solo dentro del texto del conector), y `sqlStateOfUnknownPrismaError` lo reconoce; con SQL crudo llega como `P2010`.
 
 Una FK `RESTRICT` que se rompe al borrar a propósito, para que borrar no pierda nada en silencio, tiene su mensaje propio, por el nombre de la restricción (`PgError.constraint`) y no el genérico de `mapForeignKeyViolation`: hoy, `customer_deposits_sale_order_id_fkey` → `CONFLICT_ORDER_HAS_DEPOSIT` (409, «el pedido tiene una seña asociada: desvinculala antes de borrarlo», WP-B11d) y `decant_wo_order_fk` → `CONFLICT_ORDER_HAS_DECANT_ORDERS` (409, el pedido tiene órdenes de fraccionamiento). **El mensaje propio solo sale con el cliente tipado:** Prisma lanza `P2003` con `meta.constraint` y el mapeador lo traduce. Con SQL crudo, Prisma lanza `P2010` y el nombre de la restricción solo va dentro del texto de `meta.message`, que no se lee: sale el 409 genérico de `mapForeignKeyViolation` (cuyo texto, «no existe o fue eliminado», no describe un borrado bloqueado: las otras FK `RESTRICT` de `sale_orders` caen ahí).
 

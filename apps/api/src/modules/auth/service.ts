@@ -12,6 +12,7 @@ import type { PrismaClient } from "@joda/db";
 import type { Redis } from "ioredis";
 import { generateRefreshSecret, hashRefreshSecret } from "../../adapters/secureToken.js";
 import { withTenantTx } from "../../db/withTenantTx.js";
+import { hasSqlState } from "../../middleware/errorMapper.js";
 import {
   checkBruteForceGuard,
   delay,
@@ -23,8 +24,9 @@ import {
   consumeRefreshToken,
   createStaffSession,
   findRefreshTokenByHash,
-  findStaffLoginByEmail,
+  findStaffLoginsByEmail,
   getGrantedPermissionCodes,
+  isStaffSessionLive,
   getStaffUserProfile,
   insertRefreshToken,
   revokeStaffSession,
@@ -87,7 +89,7 @@ export interface LoginResult {
  * `clientIp` identifica el intento para el guardia de fuerza bruta
  * (docs/security-spec.md §5.1, `bruteForceGuard.ts`) — nunca para decidir
  * si la credencial es válida, eso lo sigue resolviendo únicamente
- * `authProvider`/`findStaffLoginByEmail`.
+ * `authProvider`/`findStaffLoginsByEmail`.
  */
 export async function login(
   deps: AuthServiceDeps,
@@ -102,17 +104,20 @@ export async function login(
   // email, ni te molestes en llamar al proveedor": eso sería justo la
   // asimetría de tiempo de respuesta que docs/security-spec.md §5.1 pide
   // evitar entre "usuario inexistente" y "contraseña incorrecta".
-  const [lookup, authResult] = await Promise.all([
-    findStaffLoginByEmail(deps.db, credentials.email),
+  const [candidates, authResult] = await Promise.all([
+    findStaffLoginsByEmail(deps.db, credentials.email),
     deps.authProvider.verifyPassword(credentials),
   ]);
 
-  if (
-    !authResult.ok ||
-    !lookup ||
-    !lookup.isActive ||
-    lookup.authSubject !== authResult.value.authSubject
-  ) {
+  // WP-C24: el mismo correo puede estar en más de un tenant (y otro negocio puede cargar el de una
+  // persona ajena). La fila que vale es la de la identidad que el proveedor acaba de verificar; si
+  // no coincide ninguna, o más de una, se falla cerrado.
+  const matches = authResult.ok
+    ? candidates.filter((candidate) => candidate.authSubject === authResult.value.authSubject)
+    : [];
+  const lookup = matches.length === 1 ? matches[0] : undefined;
+
+  if (!lookup || !lookup.isActive) {
     await recordFailedLoginAttempt(deps.redis, clientIp, credentials.email);
     return err({ code: "INVALID_CREDENTIALS" });
   }
@@ -124,32 +129,42 @@ export async function login(
   const secret = generateRefreshSecret();
   const tokenHash = hashRefreshSecret(secret);
 
-  const { sessionId, profile } = await withTenantTx(
-    deps.db,
-    {
-      userId: lookup.staffUserId,
-      tenantId: lookup.tenantId,
-      audience: "staff",
-      // La sesión nace DENTRO de esta transacción: todavía no hay una que
-      // nombrar. Sin sesión, has_permission() da false (WP-B13), y esta
-      // transacción no toca ninguna tabla con política de permiso.
-      sessionId: null,
-    },
-    async (tx) => {
-      const session = await createStaffSession(tx, {
+  // Una baja concurrente (WP-C24) puede desactivar al usuario entre la lectura de arriba y esta
+  // transacción: la guarda de la base (0056) rechaza la sesión con 23514 y se responde igual que a
+  // un usuario inactivo, credenciales inválidas.
+  let created: { readonly sessionId: string; readonly profile: StaffUserProfileRow };
+  try {
+    created = await withTenantTx(
+      deps.db,
+      {
+        userId: lookup.staffUserId,
         tenantId: lookup.tenantId,
-        staffUserId: lookup.staffUserId,
-        expiresAt,
-      });
-      await insertRefreshToken(tx, {
-        tenantId: lookup.tenantId,
-        sessionId: session.sessionId,
-        tokenHash,
-      });
-      const profile = await getStaffUserProfile(tx, lookup.staffUserId);
-      return { sessionId: session.sessionId, profile };
-    },
-  );
+        audience: "staff",
+        // La sesión nace DENTRO de esta transacción: todavía no hay una que
+        // nombrar. Sin sesión, has_permission() da false (WP-B13), y esta
+        // transacción no toca ninguna tabla con política de permiso.
+        sessionId: null,
+      },
+      async (tx) => {
+        const session = await createStaffSession(tx, {
+          tenantId: lookup.tenantId,
+          staffUserId: lookup.staffUserId,
+          expiresAt,
+        });
+        await insertRefreshToken(tx, {
+          tenantId: lookup.tenantId,
+          sessionId: session.sessionId,
+          tokenHash,
+        });
+        const profile = await getStaffUserProfile(tx, lookup.staffUserId);
+        return { sessionId: session.sessionId, profile };
+      },
+    );
+  } catch (error) {
+    if (hasSqlState(error, "23514")) return err({ code: "INVALID_CREDENTIALS" });
+    throw error;
+  }
+  const { sessionId, profile } = created;
 
   // WP-C04: una sesión recién creada NUNCA nace "satisfied" — ni para un
   // usuario ya inscripto. Si naciera satisfecha, el segundo factor dejaría
@@ -312,11 +327,14 @@ export interface ResolvedStaffSession {
 async function resolveGrantedPermissions(
   deps: AuthServiceDeps,
   session: { readonly userId: string; readonly tenantId: string; readonly sessionId: string },
-): Promise<ReadonlySet<string>> {
+): Promise<ReadonlySet<string> | null> {
   const cached = await getCachedPermissions(deps.redis, session.userId);
   if (cached) return new Set(cached);
 
-  const codes = await withTenantTx(
+  // WP-C24 (RF-SEG-06): cada vez que el caché de permisos vence (≤ 60 s) se revalida también, en la
+  // misma transacción, que la sesión no esté revocada y el usuario siga activo. Es lo que acota a
+  // 60 s una sesión cacheada (15 min) cuyo borrado de Redis falló al desactivar al usuario.
+  const resolved = await withTenantTx(
     deps.db,
     {
       userId: session.userId,
@@ -324,10 +342,20 @@ async function resolveGrantedPermissions(
       audience: "staff",
       sessionId: session.sessionId,
     },
-    (tx) => getGrantedPermissionCodes(tx, session.userId),
+    async (tx) => {
+      const live = await isStaffSessionLive(tx, {
+        sessionId: session.sessionId,
+        staffUserId: session.userId,
+      });
+      return live ? { codes: await getGrantedPermissionCodes(tx, session.userId) } : null;
+    },
   );
-  await setCachedPermissions(deps.redis, session.userId, codes);
-  return new Set(codes);
+  if (resolved === null) {
+    await deleteCachedStaffSession(deps.redis, session.sessionId);
+    return null;
+  }
+  await setCachedPermissions(deps.redis, session.userId, resolved.codes);
+  return new Set(resolved.codes);
 }
 
 /**
@@ -365,6 +393,7 @@ export async function resolveRequestSession(
       ...cached,
       sessionId: cookie.sessionId,
     });
+    if (grantedPermissions === null) return null;
     return { ...cached, sessionId: cookie.sessionId, grantedPermissions };
   }
 
@@ -424,5 +453,6 @@ export async function resolveRequestSession(
     tenantId: lookup.tenantId,
     sessionId: lookup.sessionId,
   });
+  if (grantedPermissions === null) return null;
   return { ...cacheable, sessionId: lookup.sessionId, grantedPermissions };
 }

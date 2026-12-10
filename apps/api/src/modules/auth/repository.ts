@@ -17,10 +17,10 @@ export interface StaffLoginLookup {
   readonly mfaEnrolled: boolean;
 }
 
-export async function findStaffLoginByEmail(
+export async function findStaffLoginsByEmail(
   db: PrismaClient,
   email: string,
-): Promise<StaffLoginLookup | null> {
+): Promise<readonly StaffLoginLookup[]> {
   // La función toma `text`, no `citext` (packages/db/migrations/
   // 0012_fix_staff_login_lookup_param_type.sql): `joda_api` no tiene
   // `USAGE` sobre el schema `public`, así que ni un cast `::citext` en el
@@ -35,15 +35,16 @@ export async function findStaffLoginByEmail(
       mfa_enrolled: boolean;
     }[]
   >`SELECT * FROM app.find_staff_login_by_email(${email})`;
-  const row = rows[0];
-  if (!row) return null;
-  return {
+  // WP-C24: el correo es único por tenant (`UNIQUE (tenant_id, email)`), no en toda la base, y esta
+  // búsqueda corre antes de saber el tenant: puede devolver varias filas. Cuál es la de quien entra
+  // lo decide `login` con el `auth_subject` que verificó el proveedor (único en toda la base).
+  return rows.map((row) => ({
     staffUserId: row.id,
     tenantId: row.tenant_id,
     authSubject: row.auth_subject,
     isActive: row.is_active,
     mfaEnrolled: row.mfa_enrolled,
-  };
+  }));
 }
 
 export interface StaffRefreshTokenLookup {
@@ -95,15 +96,14 @@ export async function createStaffSession(
   tx: TenantTx,
   input: { readonly tenantId: string; readonly staffUserId: string; readonly expiresAt: Date },
 ): Promise<{ readonly sessionId: string }> {
-  const session = await tx.staff_sessions.create({
-    data: {
-      tenant_id: input.tenantId,
-      staff_user_id: input.staffUserId,
-      expires_at: input.expiresAt,
-    },
-    select: { id: true },
-  });
-  return { sessionId: session.id };
+  // SQL crudo (WP-C24): la guarda `guard_session_active_user` (0056) rechaza la sesión de un usuario
+  // que una baja concurrente acaba de desactivar con 23514, que el cliente tipado entregaría sin
+  // código (un 500); así llega como P2010 con el SQLSTATE y `login` lo reconoce.
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    INSERT INTO app.staff_sessions (tenant_id, staff_user_id, expires_at)
+    VALUES (${input.tenantId}::uuid, ${input.staffUserId}::uuid, ${input.expiresAt})
+    RETURNING id`;
+  return { sessionId: rows[0]!.id };
 }
 
 export async function insertRefreshToken(
@@ -175,7 +175,7 @@ export async function getStaffUserProfile(
 
 // ---------------------------------------------------------------------
 // Segundo factor (WP-C04, docs/security-spec.md §4.3). Estas, a diferencia
-// de findStaffLoginByEmail/findRefreshTokenByHash, corren DENTRO de
+// de findStaffLoginsByEmail/findRefreshTokenByHash, corren DENTRO de
 // withTenantTx — el request ya trae una sesión de personal resuelta
 // (ctx.userId/ctx.tenantId), así que RLS evalúa normalmente, sin necesitar
 // una función SECURITY DEFINER.
@@ -254,4 +254,24 @@ export async function getGrantedPermissionCodes(
     distinct: ["permission_code"],
   });
   return rows.map((row) => row.permission_code);
+}
+
+/**
+ * WP-C24: la sesión sigue viva (no revocada) y su usuario sigue activo. Es la revalidación barata
+ * que acompaña a cada vez que vence el caché de permisos (60 s): lo que revoca una baja llega a una
+ * sesión cacheada (15 min) aunque Redis no haya podido borrarla.
+ */
+export async function isStaffSessionLive(
+  tx: TenantTx,
+  input: { readonly sessionId: string; readonly staffUserId: string },
+): Promise<boolean> {
+  const rows = await tx.$queryRaw<{ live: boolean }[]>`
+    SELECT true AS live
+      FROM app.staff_sessions s
+      JOIN app.staff_users u ON u.id = s.staff_user_id
+     WHERE s.id = ${input.sessionId}::uuid
+       AND s.staff_user_id = ${input.staffUserId}::uuid
+       AND s.revoked_at IS NULL
+       AND u.is_active`;
+  return rows.length === 1;
 }

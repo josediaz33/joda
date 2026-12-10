@@ -8,6 +8,7 @@ import {
   isPrismaKnownError,
   mapPgError,
   mapPrismaError,
+  sqlStateOfUnknownPrismaError,
   toTRPCError,
 } from "./errorMapper.js";
 
@@ -233,5 +234,45 @@ describe("toTRPCError — httpStatus del ApiError al código nativo de tRPC (api
     const trpcError = toTRPCError(appError("INTERNAL", 500, "x"));
 
     expect(trpcError.code).toBe("INTERNAL_SERVER_ERROR");
+  });
+});
+
+describe("WP-C24 · docs/security-spec.md §3.1 · el 42501 de escribir sin leer", () => {
+  it("42501 (insufficient_privilege) es 403 FORBIDDEN_INSUFFICIENT_PERMISSION, en español y sin el texto de la base", () => {
+    const result = mapPgError({
+      code: "42501",
+      message: `new row violates row-level security policy for table "suppliers"`,
+    });
+
+    expect(result.code).toBe("FORBIDDEN_INSUFFICIENT_PERMISSION");
+    expect(result.httpStatus).toBe(403);
+    expect(result.message).toContain("permiso de lectura");
+    expect(result.message).not.toContain("suppliers");
+  });
+
+  it("lee el SQLSTATE del error sin clasificar del cliente tipado de Prisma", () => {
+    const error = {
+      name: "PrismaClientUnknownRequestError",
+      message: `Error occurred during query execution:
+ConnectorError(ConnectorError { user_facing_error: None, kind: QueryError(PostgresError { code: "42501", message: "new row violates row-level security policy for table \\"suppliers\\"" }) })`,
+    };
+
+    expect(sqlStateOfUnknownPrismaError(error)).toBe("42501");
+  });
+
+  it("no inventa un código para otros errores", () => {
+    expect(sqlStateOfUnknownPrismaError(new Error('PostgresError { code: "42501" }'))).toBe(
+      undefined,
+    );
+    expect(
+      sqlStateOfUnknownPrismaError({
+        name: "PrismaClientUnknownRequestError",
+        message: "otra cosa",
+      }),
+    ).toBe(undefined);
+    expect(sqlStateOfUnknownPrismaError(null)).toBe(undefined);
+    expect(
+      sqlStateOfUnknownPrismaError({ name: "PrismaClientUnknownRequestError", message: 42 }),
+    ).toBe(undefined);
   });
 });

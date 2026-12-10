@@ -1944,6 +1944,7 @@ enum watch_movement {
 enum staff_session_revocation_reason {
   logout
   reuse_detected
+  user_deactivated
 
   @@schema("app")
 }

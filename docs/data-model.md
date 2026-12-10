@@ -498,6 +498,15 @@ Además, `sourcing_scenario_lines.position` (`NOT NULL DEFAULT 0`, expand) guard
 
 `0054` también fija el `search_path` de `app.round_pyg(numeric)` (`app, pg_temp`): el CHECK del snapshot la evalúa con el rol `joda_api`, cuyo `search_path` no incluye `app`, y sin eso fallaba con «type "pyg" does not exist». RLS y permisos: §7.
 
+### 4.22 El último dueño y la sesión de un usuario activo (WP-C24, `0055` y `0056_last_owner_and_active_sessions.sql`)
+
+Dos guardas de invariante sobre la administración de usuarios. Ninguna decide quién puede administrar: eso es de `apps/api` (`modules/settings`).
+
+- **`guard_last_owner`** (`trg_staff_user_roles_last_owner`, AFTER DELETE OR UPDATE sobre `staff_user_roles`; `trg_staff_users_last_owner`, AFTER UPDATE OF `is_active` de true a false sobre `staff_users`): un tenant conserva al menos un usuario ACTIVO con el rol de sistema `owner`. Cada cambio que reduce dueños activos toma un candado de transacción por tenant (`pg_advisory_xact_lock`) y recién entonces cuenta, en una sentencia nueva: en READ COMMITTED la segunda de dos peticiones concurrentes ve el commit de la primera y se rechaza. La inactividad del usuario (o que no tenga el rol) se lee después de tomar el candado, para que tres transacciones concurrentes no dejen cero dueños activos. En REPEATABLE READ falla cerrado con `40001`; falla cerrado también si el tenant no tiene el rol `owner` sembrado. Error `23514` con `CONSTRAINT = 'staff_last_owner'`. Un dueño inactivo no cuenta (decisión de WP-C24).
+- **`guard_session_active_user`** (`trg_staff_sessions_active_user`, BEFORE INSERT sobre `staff_sessions`): una sesión nace solo para un usuario activo de su tenant. Lee la fila del usuario con `FOR SHARE`: choca con la baja concurrente (que espera o se resuelve contra la sesión recién creada) y cierra la carrera entre un login y una desactivación. Error `23514` con `CONSTRAINT = 'staff_session_active_user'`.
+- **Mecanismo.** Las dos son `SECURITY DEFINER` con `search_path = app, pg_temp` (invariante 29: leen tablas) y sin `EXECUTE` para PUBLIC. `0055` agrega el valor `user_deactivated` a `staff_session_revocation_reason` (`ALTER TYPE ... ADD VALUE` va en su propia migración).
+- **Verificación.** Invariantes 295 a 302 (con control positivo en cada prueba de comportamiento) y, con dos conexiones reales, `lastOwner.integration.test.ts` (incluida la carrera de tres transacciones) y `sessionActiveUser.integration.test.ts`.
+
 ## 5. Vistas
 
 | Vista                          | Propósito                                                                    | Consumidor                   |

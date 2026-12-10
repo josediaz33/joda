@@ -28,3 +28,16 @@ export async function setCachedPermissions(
 ): Promise<void> {
   await redis.set(cacheKey(userId), JSON.stringify(codes), "EX", PERMISSION_TTL_SECONDS);
 }
+
+/**
+ * WP-C24 (RF-SEG-06): borra las entradas de estos usuarios, para que su próxima petición resuelva
+ * los permisos de nuevo contra la base en vez de esperar los 60 s del TTL. Se llama DESPUÉS del
+ * commit del cambio de roles: antes, otra petición podría volver a llenar el caché con lo viejo.
+ */
+export async function deleteCachedPermissions(
+  redis: Redis,
+  userIds: readonly string[],
+): Promise<void> {
+  if (userIds.length === 0) return;
+  await redis.del(...userIds.map(cacheKey));
+}
