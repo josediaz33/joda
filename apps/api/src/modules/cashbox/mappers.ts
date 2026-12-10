@@ -39,6 +39,9 @@ function sessionFields(row: CashSessionRow, expected: CashTotals) {
     closedAt: row.closed_at === null ? null : row.closed_at.toISOString(),
     closedBy: row.closed_by,
     closingNote: row.closing_note,
+    openingNote: row.opening_note,
+    openingFxRateToPyg: row.opening_fx_rate_to_pyg?.toString() ?? null,
+    closingFxRateToPyg: row.closing_fx_rate_to_pyg?.toString() ?? null,
   };
 }
 
@@ -54,5 +57,5 @@ export function toCashSessionSummary(
   row: CashSessionSummaryRow,
   expected: CashTotals,
 ): CashSessionSummaryDto {
-  return { ...sessionFields(row, expected), movementCount: row._count.cash_movements };
+  return { ...sessionFields(row, expected), movementCount: row._count.account_movements };
 }

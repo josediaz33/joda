@@ -5,6 +5,7 @@ import {
   checkCashMovement,
   closeCashSession,
   expectedCash,
+  openCashSession,
   prepareCashMovement,
   zeroCashTotals,
   type CashTotals,
@@ -189,6 +190,7 @@ describe("RN-CAJ-04 · closeCashSession: el arqueo", () => {
         expected: totals(120_000n, 6_500n),
         counted: totals(120_000n, 6_500n),
         note: null,
+        fxRateToPyg: null,
       }),
     ).toEqual({
       ok: true,
@@ -208,6 +210,7 @@ describe("RN-CAJ-04 · closeCashSession: el arqueo", () => {
         expected: totals(120_000n, 6_500n),
         counted: totals(110_000n, 7_000n),
         note: "Faltan 10.000 Gs.; sobran USD 5,00",
+        fxRateToPyg: "7300",
       }),
     ).toEqual({
       ok: true,
@@ -227,6 +230,7 @@ describe("RN-CAJ-04 · closeCashSession: el arqueo", () => {
         expected: totals(120_000n, 0n),
         counted: totals(120_000n, 1n),
         note,
+        fxRateToPyg: null,
       }),
     ).toEqual({
       ok: false,
@@ -241,6 +245,7 @@ describe("RN-CAJ-04 · closeCashSession: el arqueo", () => {
         expected: totals(0n, 0n),
         counted: totals(0n, 0n),
         note: null,
+        fxRateToPyg: null,
       }),
     ).toEqual({ ok: false, error: { code: "CASH_SESSION_CLOSED" } });
   });
@@ -252,7 +257,62 @@ describe("RN-CAJ-04 · closeCashSession: el arqueo", () => {
         expected: totals(0n, 0n),
         counted: totals(0n, -1n),
         note: "x",
+        fxRateToPyg: null,
       }),
     ).toThrow(InvalidMoneyAmountError);
+  });
+});
+
+describe("RN-CAJ-01 · openCashSession: el fondo contra el efectivo de los libros", () => {
+  const open = (opening: CashTotals, note: string | null, fxRateToPyg: string | null) =>
+    openCashSession({ onBooks: totals(1_000n, 500n), opening, note, fxRateToPyg });
+
+  it("el mismo fondo que dejó el arqueo no pide nota ni tipo de cambio", () => {
+    expect(open(totals(1_000n, 500n), null, null)).toEqual({
+      ok: true,
+      value: { differences: totals(0n, 0n) },
+    });
+  });
+
+  it.each([null, "", "   "])("un fondo distinto exige la nota (nota %j)", (note) => {
+    expect(open(totals(900n, 500n), note, null)).toEqual({
+      ok: false,
+      error: { code: "OPENING_NOTE_REQUIRED", differences: totals(-100n, 0n) },
+    });
+  });
+
+  it("una diferencia en dólares exige además el tipo de cambio", () => {
+    expect(open(totals(1_000n, 600n), "Sobran dólares", null)).toMatchObject({
+      error: { code: "FX_RATE_REQUIRED" },
+    });
+    expect(open(totals(1_000n, 600n), "Sobran dólares", "7300")).toMatchObject({ ok: true });
+  });
+
+  it("sin diferencia en dólares el tipo de cambio sobra", () => {
+    expect(open(totals(900n, 500n), "Falta", "7300")).toMatchObject({
+      error: { code: "FX_RATE_NOT_ALLOWED" },
+    });
+  });
+});
+
+describe("RN-CAJ-04 · el arqueo con diferencia en dólares", () => {
+  const close = (counted: CashTotals, fxRateToPyg: string | null) =>
+    closeCashSession({
+      status: "open",
+      expected: totals(0n, 500n),
+      counted,
+      note: "Diferencia",
+      fxRateToPyg,
+    });
+
+  it("exige el tipo de cambio", () => {
+    expect(close(totals(0n, 400n), null)).toMatchObject({ error: { code: "FX_RATE_REQUIRED" } });
+    expect(close(totals(0n, 400n), "7300")).toMatchObject({ ok: true });
+  });
+
+  it("sin diferencia en dólares, el tipo de cambio sobra", () => {
+    expect(close(totals(10n, 500n), "7300")).toMatchObject({
+      error: { code: "FX_RATE_NOT_ALLOWED" },
+    });
   });
 });

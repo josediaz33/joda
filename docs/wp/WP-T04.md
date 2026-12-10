@@ -39,3 +39,5 @@ Que todo cobro y toda seña dejen la plata en una cuenta. **Absorbe [WP-C22b](WP
 - ¿El vuelto desde otra cuenta lo puede registrar el `vendedor`?
 - ¿Qué cuentas ve el `vendedor` en el selector (todas las activas, o una lista permitida por medio)?
 - ¿La fecha de un cobro puede ser anterior a hoy? (el v2 lo permite)
+
+**Nota de WP-T01 (`0057`):** La base de WP-T01 es `account_movements` (no `cash_movements`, congelada). El vendedor necesita una política de INSERT estrecha (sin lectura: sin `RETURNING`) y que `guard_account_movement` la admita; hoy exige `cashbox:write` o `account:write`. El selector es `accounting.accounts.options`. Un cobro en efectivo lleva `session_id`; la base elige la cuenta de caja por la moneda.

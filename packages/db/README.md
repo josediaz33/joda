@@ -94,7 +94,7 @@ igual en Windows sin cliente de Postgres y en CI (`.github/workflows/ci.yml`,
 job `db`, con un servicio `postgres:16`). `db:test` no se conforma con que no
 haya un error de SQL: `invariants.sql` atrapa sus propias excepciones y las
 registra en una tabla en vez de relanzarlas, así que el runner falla si el
-conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 302), y en
+conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 327), y en
 `smoke_business_flow.sql` verifica en código que `v_balance_drift` da cero
 filas y que el asiento de la venta cuadra.
 
@@ -126,7 +126,7 @@ archivos):
 ```bash
 createdb joda
 for f in migrations/0*.sql seed/0001_seed_base.sql; do
-  psql -d joda -v ON_ERROR_STOP=1 -f "$f"
+  psql -d joda -v ON_ERROR_STOP=1 --single-transaction -f "$f"
 done
 
 # opcional: verificar a mano, leyendo la salida
@@ -292,6 +292,15 @@ Con una vista materializada el riesgo es de lectura, no de escritura: PostgreSQL
 ## Decisiones no obvias del esquema
 
 **Despliegue de `0046` (WP-B18c): la API primero, o las dos juntas.** La política de UPDATE de `decant_work_orders` deja a `FOR UPDATE` bloquear solo lo que quien escribe puede escribir. La API anterior a #131 leía por los `id` bloqueados, así que con la `0046` aplicada y esa API cancelar una venta con órdenes abiertas como un usuario sin permiso las ignoraba (sin 403) y, para el vendedor, una orden `done` dejaba de dar 409. La API nueva funciona con las dos versiones de la base. Si hubiera una ventana entre migrar y desplegar, esas dos rutas (`sales.order.transition` a `cancelled` e `inventory.decant.cancel` sobre una orden terminal) se vuelven inconsistentes: no se migra sin la API nueva.
+
+**Despliegue de `0057` (WP-T01): con la API nueva y con la caja sin uso.** La migración copia `cash_movements` al ledger y congela la tabla: la API anterior ya no puede registrar movimientos y no manda la nota ni el tipo de cambio que la apertura y el cierre exigen cuando hay diferencia. Migrar y desplegar en la misma ventana. Si hay diferencias de caja en dólares de sesiones viejas y el tenant nunca registró un movimiento en dólares, la migración no tiene de dónde sacar el cambio y falla: se indica con `app.backfill_usd_fx_rate` (guaraníes por dólar **sin separador de miles**: `7300`, no `7.300`; la migración rechaza un valor menor que 1.000 o desde 1.000.000). `pnpm db:migrate` no sirve sobre una base existente (reaplica desde `0001` y corta en la primera que ya está): se aplica **solo `0057`, en una transacción**, con una URL sin `?schema=app` y un rol no sujeto a RLS:
+
+```bash
+PGOPTIONS="-c app.backfill_usd_fx_rate=7300" psql "$URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -f packages/db/migrations/0057_financial_accounts.sql
+```
+
+Sin diferencias viejas en dólares, el mismo comando sin `PGOPTIONS`. Después, `app.v_account_balance_drift` tiene que dar cero filas.
 
 **El ledger es inmutable, y ni la API puede tocarlo.** `REVOKE UPDATE, DELETE ... FROM joda_api`, más triggers que rechazan la operación. La corrección de un error es un movimiento de ajuste, no una edición.
 

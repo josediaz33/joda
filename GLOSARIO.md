@@ -229,9 +229,17 @@ Bandeja de hechos económicos que todavía no generaron asiento, porque su regla
 
 Conteo físico del efectivo de la caja, por moneda, contra el esperado que sale de sus movimientos, al cerrar la sesión de caja (`cash_sessions`). La diferencia (contado − esperado) queda registrada y, si no es cero, exige una nota (RN-CAJ-04).
 
-### Sesión de caja (`cash_sessions`) · Movimiento de caja (`cash_movements`)
+### Sesión de caja (`cash_sessions`) · Movimiento de caja
 
-El período entre la apertura de la caja (con su fondo inicial contado) y su cierre con el arqueo. Hay a lo sumo una abierta por tenant. Cada entrada o salida de efectivo es un movimiento append-only de la sesión (RN-CAJ-01 a RN-CAJ-03).
+El período entre la apertura de la caja (con su fondo inicial contado) y su cierre con el arqueo. Hay a lo sumo una abierta por tenant. Cada entrada o salida de efectivo es un movimiento de cuenta con la sesión (RN-CAJ-01 a RN-CAJ-03, RN-TES-05).
+
+### Cuenta financiera (`financial_accounts`)
+
+Dónde está la plata o qué se debe: efectivo, banco, billetera, tarjeta de crédito, deuda u otra, en una sola moneda. No es la cuenta del plan contable: se liga a una. La caja son dos cuentas de efectivo (guaraníes y dólares) (RN-TES-01, RN-TES-05).
+
+### Movimiento de cuenta (`account_movements`) · Saldo (`account_balances`)
+
+La entrada o salida de dinero de una cuenta financiera: append-only y único registro del dinero. El saldo es su suma proyectada; en tarjeta y deuda es lo que se debe. Un error se corrige con el movimiento inverso (RN-TES-02, RN-TES-03).
 
 ---
 

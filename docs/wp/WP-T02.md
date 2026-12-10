@@ -24,3 +24,5 @@ Clasificar cada movimiento de una cuenta, con categorías administrables.
 - ¿«Otros» sirve para ingresos y egresos? El v2 lo ofrece como «Otro ingreso», pero lo usa también en egresos (vuelto y ajuste de saldo).
 - ¿Quién administra las categorías: solo `owner`, o también `manager`?
 - Las comisiones del v2 están en «servicios»: ¿el ETL las pasa a «comisiones»? (queda para WP-D07)
+
+**Nota de WP-T01 (`0057`):** La categoría es una columna nueva en `account_movements` (0057), que no admite UPDATE: las filas existentes quedan sin categoría o se completan en la migración. `cash_opening`, `cash_count`, `opening_balance` e inversos los genera el sistema.

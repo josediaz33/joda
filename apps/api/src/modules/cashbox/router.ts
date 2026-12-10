@@ -13,6 +13,7 @@ import { appError, toTRPCError } from "../../middleware/errorMapper.js";
 import { buildIdempotencyRequest } from "../../middleware/idempotency.js";
 import { router, staffProcedure } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
+import { createAccountsRouter } from "../accounts/router.js";
 import * as service from "./service.js";
 
 function requireDb(db: PrismaClient | null): PrismaClient {
@@ -55,12 +56,13 @@ function staff(ctx: RequestContext): service.CashboxContext {
 const READ = { permission: "accounting.cashbox:read" } as const;
 const WRITE = { permission: "accounting.cashbox:write" } as const;
 
-/** Contabilidad: por ahora, la caja y su arqueo (WP-C22). */
+/** Contabilidad: la caja y su arqueo (WP-C22) y las cuentas de dinero (WP-T01). */
 export function createAccountingRouter(
   db: PrismaClient | null,
   deps: service.CashboxServiceDeps | null,
 ) {
   return router({
+    accounts: createAccountsRouter(db, deps),
     cashbox: router({
       current: staffProcedure
         .meta(READ)

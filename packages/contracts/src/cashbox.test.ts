@@ -152,6 +152,9 @@ describe("RN-CAJ-03 · la sesión que devuelve la API", () => {
     closedAt: null,
     closedBy: null,
     closingNote: null,
+    openingNote: null,
+    openingFxRateToPyg: null,
+    closingFxRateToPyg: null,
   };
   const movement = {
     id: MOVEMENT,
@@ -168,7 +171,8 @@ describe("RN-CAJ-03 · la sesión que devuelve la API", () => {
   it("acepta la sesión con sus movimientos, el resumen y la caja cerrada", () => {
     expect(cashSessionSchema.safeParse({ ...session, movements: [movement] }).success).toBe(true);
     expect(cashSessionSummarySchema.safeParse({ ...session, movementCount: 1 }).success).toBe(true);
-    expect(currentCashSessionOutput.safeParse({ session: null }).success).toBe(true);
+    const bookCash = { pyg: "0", usdMinor: "0" };
+    expect(currentCashSessionOutput.safeParse({ session: null, bookCash }).success).toBe(true);
   });
 
   it("no deja colar claves ajenas, como un costo o el tenant", () => {
@@ -187,5 +191,37 @@ describe("RN-CAJ-03 · la sesión que devuelve la API", () => {
     expect(
       cashSessionSchema.safeParse({ ...session, expectedPyg: 650000, movements: [] }).success,
     ).toBe(false);
+  });
+});
+
+describe("RN-CAJ-03 · fondo y contado en dólares: contrato de entrada", () => {
+  it("acepta 14 cifras y rechaza 15: valuar la diferencia no desborda la base", () => {
+    const accepted = (usd: string) => [
+      openCashSessionInput.safeParse({ openingPyg: "0", openingUsdMinor: usd }).success,
+      closeCashSessionInput.safeParse({
+        sessionId: SESSION,
+        countedPyg: "0",
+        countedUsdMinor: usd,
+      }).success,
+    ];
+
+    expect(accepted("99999999999999")).toEqual([true, true]);
+    expect(accepted("100000000000000")).toEqual([false, false]);
+  });
+});
+
+describe("RN-CAJ-01, RN-CAJ-04 · nota y tipo de cambio de una diferencia: contrato de entrada", () => {
+  const open = { openingPyg: "0", openingUsdMinor: "100" };
+  const close = { sessionId: SESSION, countedPyg: "0", countedUsdMinor: "100" };
+
+  it("abrir y cerrar aceptan la nota y el tipo de cambio", () => {
+    const extra = { note: "Sobran dólares", fxRateToPyg: "7300" };
+    expect(openCashSessionInput.safeParse({ ...open, ...extra }).success).toBe(true);
+    expect(closeCashSessionInput.safeParse({ ...close, ...extra }).success).toBe(true);
+  });
+
+  it.each(["0", "-1", "abc", "1000000"])("rechazan el tipo de cambio %s", (fxRateToPyg) => {
+    expect(openCashSessionInput.safeParse({ ...open, fxRateToPyg }).success).toBe(false);
+    expect(closeCashSessionInput.safeParse({ ...close, fxRateToPyg }).success).toBe(false);
   });
 });

@@ -314,7 +314,7 @@ const UPDATE_ALL_SALE_ORDERS = `UPDATE app.sale_orders SET notes = 'editado'`;
 const COUNT_SALE_ORDER = (id: string) =>
   `SELECT count(*)::int AS n FROM app.sale_orders WHERE id = '${id}'`;
 // Los permisos de los roles de sistema son la matriz de security-spec §2.1: los
-// cambia el seed, no la API. Del tenant real: dueño 31, encargado 29, vendedor 7,
+// cambia el seed, no la API. Del tenant real: dueño 33, encargado 30, vendedor 7,
 // depósito 6.
 const COUNT_OWNER_ROLE_PERMISSIONS = `SELECT count(*)::int AS n FROM app.role_permissions rp
   JOIN app.roles r ON r.id = rp.role_id
@@ -2675,24 +2675,24 @@ describe("escribir en las tablas sensibles exige el permiso de escritura, no sol
     // bloqueado como si lo hubiera borrado. Los permisos de un rol de sistema son
     // la matriz de security-spec §2.1 y los cambia el seed.
     describe("los permisos de un rol de sistema no se modifican en tiempo de ejecución", () => {
-      it("el dueño no se vacía su propio rol: el DELETE afecta cero filas, conserva los 31 permisos y sigue administrando", async () => {
+      it("el dueño no se vacía su propio rol: el DELETE afecta cero filas, conserva los 33 permisos y sigue administrando", async () => {
         const { rowCount } = await as(owner, DELETE_OWNER_ROLE_PERMISSIONS);
         const remaining = await countAsOwner(COUNT_OWNER_ROLE_PERMISSIONS);
         const { rows } = await api.query(CAN_ADMINISTER_USERS);
 
         expect({ deleted: rowCount, remaining, canAdminister: rows[0].ok }).toEqual({
           deleted: 0,
-          remaining: 31,
+          remaining: 33,
           canAdminister: true,
         });
       });
 
-      it("un DELETE sin WHERE del dueño solo alcanza a los roles personalizados: los de sistema conservan sus 73 permisos", async () => {
+      it("un DELETE sin WHERE del dueño solo alcanza a los roles personalizados: los de sistema conservan sus 76 permisos", async () => {
         const { rowCount } = await as(owner, DELETE_ALL_ROLE_PERMISSIONS);
         const remaining = await countAsOwner(COUNT_SYSTEM_ROLE_PERMISSIONS);
 
         expect(rowCount).toBeGreaterThan(0);
-        expect(remaining).toBe(73);
+        expect(remaining).toBe(76);
       });
 
       it("el dueño no le agrega un permiso a un rol de sistema (42501)", async () => {
@@ -2725,7 +2725,7 @@ describe("escribir en las tablas sensibles exige el permiso de escritura, no sol
         await db.client.query(`SELECT app.seed_roles('${REAL_TENANT_ID}')`);
         const remaining = await countAsSuperuser(COUNT_SYSTEM_ROLE_PERMISSIONS);
 
-        expect(remaining).toBe(73);
+        expect(remaining).toBe(76);
       });
     });
 
@@ -2754,10 +2754,10 @@ describe("escribir en las tablas sensibles exige el permiso de escritura, no sol
         });
       });
 
-      it("joda_api sigue leyendo el catálogo: las 31 filas", async () => {
+      it("joda_api sigue leyendo el catálogo: las 33 filas", async () => {
         const { rows } = await as(seller, `SELECT count(*)::int AS n FROM app.permissions`);
 
-        expect(rows[0].n).toBe(31);
+        expect(rows[0].n).toBe(33);
       });
     });
 

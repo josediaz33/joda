@@ -19,6 +19,8 @@ describe("docs/security-spec.md §2 · permissionCode — catálogo exacto", () 
       "sales.order:write",
       "sales.order:refund",
       "sales.cogs:read",
+      "accounting.account:read",
+      "accounting.account:write",
       "accounting.cashbox:read",
       "accounting.cashbox:write",
       "accounting.deposit:read",

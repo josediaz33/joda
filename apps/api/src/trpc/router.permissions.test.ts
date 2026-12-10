@@ -61,6 +61,16 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
     const procedures = flattenProcedures(createAppRouter(null));
 
     expect(Object.keys(procedures).sort()).toEqual([
+      "accounting.accounts.adjust",
+      "accounting.accounts.archive",
+      "accounting.accounts.byId",
+      "accounting.accounts.create",
+      "accounting.accounts.list",
+      "accounting.accounts.movements",
+      "accounting.accounts.options",
+      "accounting.accounts.restore",
+      "accounting.accounts.reverseMovement",
+      "accounting.accounts.update",
       "accounting.cashbox.byId",
       "accounting.cashbox.close",
       "accounting.cashbox.current",

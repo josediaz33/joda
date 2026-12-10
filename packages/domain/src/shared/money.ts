@@ -271,8 +271,8 @@ const FOREIGN_MINOR_PER_MAJOR = 100n;
  * RN-DIN-04 · `amount_pyg = round_pyg(amount_minor / 100 × fx_rate_to_pyg)`, todo en bigint: el tipo
  * de cambio se escala a 8 decimales y la media unidad se redondea hacia arriba (RN-DIN-02) sobre el
  * cociente exacto, sin pasar por punto flotante. Así coincide al guaraní con el espejo de la base,
- * `app.round_pyg(amount_minor::numeric * fx_rate_to_pyg / 100)`, que un CHECK de `cash_movements`
- * (0054) exige: con `number`, una media unidad exacta podía caer de un lado en la aplicación y del
+ * `app.round_pyg(amount_minor::numeric * fx_rate_to_pyg / 100)`, que un CHECK de
+ * `account_movements` (0057) exige: con `number`, una media unidad exacta podía caer de un lado en la aplicación y del
  * otro en la base. Solo importes no negativos: `app.round_pyg` redondea la mitad «lejos del cero» y
  * RN-DIN-02 «hacia +infinito»; coinciden en los positivos, no en los negativos.
  *

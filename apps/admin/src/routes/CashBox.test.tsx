@@ -44,6 +44,9 @@ const OPEN: CashSessionDto = {
   closedAt: null,
   closedBy: null,
   closingNote: null,
+  openingNote: null,
+  openingFxRateToPyg: null,
+  closingFxRateToPyg: null,
   movements: [
     {
       id: "33333333-3333-4333-a333-333333333333",
@@ -75,12 +78,18 @@ const CLOSED: CashSessionSummaryDto = {
   movementCount: 2,
 };
 
-function renderScreen(permissions: readonly string[], session: CashSessionDto | null) {
+const EMPTY_BOOKS = { pyg: "0", usdMinor: "0" };
+
+function renderScreen(
+  permissions: readonly string[],
+  session: CashSessionDto | null,
+  bookCash = EMPTY_BOOKS,
+) {
   vi.mocked(api.current).mockResolvedValue({
     profile: { fullName: "Encargado", mfaStatus: "satisfied" },
     permissions: [...permissions],
   } as Awaited<ReturnType<typeof api.current>>);
-  vi.mocked(api.currentCashSession).mockResolvedValue({ session });
+  vi.mocked(api.currentCashSession).mockResolvedValue({ session, bookCash });
   vi.mocked(api.listCashSessions).mockResolvedValue({ items: [CLOSED], nextCursor: null });
   return render(
     <QueryClientProvider
@@ -104,7 +113,7 @@ describe("RN-CAJ-01 · abrir la caja", () => {
   it("con la caja cerrada, abre con el fondo en las dos monedas y manda Idempotency-Key", async () => {
     const user = userEvent.setup();
     vi.mocked(api.openCashSession).mockResolvedValue(OPEN);
-    renderScreen(WRITE, null);
+    renderScreen(WRITE, null, { pyg: "100000", usdMinor: "5025" });
 
     const form = await screen.findByRole("form", { name: "Abrir la caja" });
     await user.type(within(form).getByLabelText("Fondo inicial en guaraníes"), "100.000");
@@ -118,6 +127,59 @@ describe("RN-CAJ-01 · abrir la caja", () => {
         expect.any(String),
       ),
     );
+  });
+
+  it("un fondo distinto del que dejó la caja exige nota y, en dólares, tipo de cambio", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.openCashSession).mockResolvedValue(OPEN);
+    renderScreen(WRITE, null, { pyg: "100000", usdMinor: "0" });
+
+    const form = await screen.findByRole("form", { name: "Abrir la caja" });
+    await user.type(within(form).getByLabelText("Fondo inicial en guaraníes"), "90.000");
+    await user.clear(within(form).getByLabelText("Fondo inicial en dólares"));
+    await user.type(within(form).getByLabelText("Fondo inicial en dólares"), "10");
+    await user.click(within(form).getByRole("button", { name: "Abrir la caja" }));
+    expect(api.openCashSession).not.toHaveBeenCalled();
+
+    await user.type(
+      within(form).getByLabelText("Nota de apertura (obligatoria si no coincide)"),
+      "Cambio chico",
+    );
+    await user.type(
+      within(form).getByLabelText("Tipo de cambio de la diferencia (Gs. por dólar)"),
+      "7.300",
+    );
+    await user.click(within(form).getByRole("button", { name: "Abrir la caja" }));
+
+    await waitFor(() =>
+      expect(api.openCashSession).toHaveBeenCalledWith(
+        {
+          openingPyg: "90000",
+          openingUsdMinor: "1000",
+          note: "Cambio chico",
+          fxRateToPyg: "7300",
+        },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("no anuncia faltante ni pide nota o cambio hasta que se escriben los dos importes", async () => {
+    const user = userEvent.setup();
+    renderScreen(WRITE, null, { pyg: "100000", usdMinor: "1000" });
+
+    const form = await screen.findByRole("form", { name: "Abrir la caja" });
+    const usd = within(form).getByLabelText<HTMLInputElement>("Fondo inicial en dólares");
+    expect(usd.value).toBe("");
+    await user.type(within(form).getByLabelText("Fondo inicial en guaraníes"), "90.000");
+    expect(form.textContent).not.toContain("Diferencia:");
+    expect(within(form).queryByLabelText(/Nota de apertura/)).toBeNull();
+    expect(within(form).queryByLabelText(/Tipo de cambio/)).toBeNull();
+
+    await user.type(usd, "5");
+    expect(form.textContent).toContain("de faltante");
+    expect(within(form).queryByLabelText(/Nota de apertura/)).not.toBeNull();
+    expect(within(form).queryByLabelText(/Tipo de cambio/)).not.toBeNull();
   });
 
   it("un fondo que no es un importe no se manda", async () => {
@@ -282,6 +344,39 @@ describe("RN-CAJ-04 · el arqueo", () => {
           countedPyg: "145000",
           countedUsdMinor: "19000",
           note: "Vuelto mal dado",
+        },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("una diferencia en dólares pide además el tipo de cambio", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.closeCashSession).mockResolvedValue({ ...OPEN, status: "closed" });
+    renderScreen(WRITE, OPEN);
+
+    const form = await screen.findByRole("form", { name: "Cerrar la caja con el arqueo" });
+    await user.type(within(form).getByLabelText("Contado en guaraníes"), "150.000");
+    await user.type(within(form).getByLabelText("Contado en dólares"), "180");
+    await user.type(within(form).getByLabelText(/Nota del arqueo/), "Faltan dólares");
+    await user.click(within(form).getByRole("button", { name: "Cerrar la caja" }));
+    expect(await within(form).findByText(/Escribí el tipo de cambio/)).toBeTruthy();
+    expect(api.closeCashSession).not.toHaveBeenCalled();
+
+    await user.type(
+      within(form).getByLabelText("Tipo de cambio de la diferencia (Gs. por dólar)"),
+      "7.300",
+    );
+    await user.click(within(form).getByRole("button", { name: "Cerrar la caja" }));
+
+    await waitFor(() =>
+      expect(api.closeCashSession).toHaveBeenCalledWith(
+        {
+          sessionId: SESSION,
+          countedPyg: "150000",
+          countedUsdMinor: "18000",
+          note: "Faltan dólares",
+          fxRateToPyg: "7300",
         },
         expect.any(String),
       ),

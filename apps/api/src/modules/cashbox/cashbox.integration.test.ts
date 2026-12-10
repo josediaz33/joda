@@ -76,8 +76,27 @@ describe(
       requestHash: hashIdempotencyRequestBody(input),
     });
 
-    const open = (openingPyg = "100000", openingUsdMinor = "0", who = ownerCtx) =>
-      cashbox.openSession(db, who, { openingPyg, openingUsdMinor }, deps, null);
+    /** La apertura con la nota y el tipo de cambio que pida la diferencia con los libros. */
+    async function openingInput(openingPyg: string, openingUsdMinor: string, who = ownerCtx) {
+      const reader = who.tenantId === OTHER_TENANT ? otherCtx : ownerCtx;
+      const { bookCash } = await cashbox.getCurrentSession(db, reader);
+      const usdDiffers = openingUsdMinor !== bookCash.usdMinor;
+      return {
+        openingPyg,
+        openingUsdMinor,
+        ...((usdDiffers || openingPyg !== bookCash.pyg) && { note: "Prueba: fondo" }),
+        ...(usdDiffers && { fxRateToPyg: "7300" }),
+      };
+    }
+
+    const open = async (openingPyg = "100000", openingUsdMinor = "0", who = ownerCtx) =>
+      cashbox.openSession(
+        db,
+        who,
+        await openingInput(openingPyg, openingUsdMinor, who),
+        deps,
+        null,
+      );
 
     const record = (
       sessionId: string,
@@ -223,7 +242,7 @@ describe(
           closedAt: null,
           movements: [],
         });
-        expect(await cashbox.getCurrentSession(db, managerCtx)).toEqual({ session });
+        expect(await cashbox.getCurrentSession(db, managerCtx)).toMatchObject({ session });
         const audit = await q("SELECT action FROM app.audit_log WHERE entity_id = $1", [
           session.id,
         ]);
@@ -251,7 +270,7 @@ describe(
       });
 
       it("reintentar la apertura con la misma Idempotency-Key no abre otra", async () => {
-        const input = { openingPyg: "7000", openingUsdMinor: "0" };
+        const input = await openingInput("7000", "0");
         const first = await cashbox.openSession(
           db,
           ownerCtx,
@@ -382,7 +401,7 @@ describe(
         expect(again).toEqual(first);
         expect(again).toMatchObject({ expectedPyg: "140000" });
         const rows = await q<{ n: number }>(
-          "SELECT count(*)::int AS n FROM app.cash_movements WHERE session_id = $1",
+          "SELECT count(*)::int AS n FROM app.account_movements WHERE session_id = $1 AND kind = 'regular'",
           [session.id],
         );
         expect(rows.rows[0]).toEqual({ n: 1 });
@@ -482,7 +501,11 @@ describe(
           closedBy: MANAGER,
           closingNote: "Faltan 5.000: vuelto mal dado",
         });
-        expect(await cashbox.getCurrentSession(db, ownerCtx)).toEqual({ session: null });
+        // Los libros quedan en lo contado.
+        expect(await cashbox.getCurrentSession(db, ownerCtx)).toEqual({
+          session: null,
+          bookCash: { pyg: "75000", usdMinor: "1000" },
+        });
         // El reloj es fijo: todas las sesiones abren a la misma hora, así que se busca por id.
         const history = await cashbox.listSessions(db, ownerCtx, { limit: 100 });
         expect(history.items.find((item) => item.id === session.id)).toMatchObject({
@@ -490,6 +513,72 @@ describe(
           differencePyg: "-5000",
           movementCount: 1,
         });
+      });
+
+      it("abrir con otro fondo exige la nota y, en dólares, el tipo de cambio (400)", async () => {
+        const session = await open("5000", "2000");
+        await cashbox.closeSession(
+          db,
+          ownerCtx,
+          { sessionId: session.id, countedPyg: "5000", countedUsdMinor: "2000" },
+          deps,
+          null,
+        );
+        const opening = (extra: { note?: string; fxRateToPyg?: string }) =>
+          cashbox.openSession(
+            db,
+            ownerCtx,
+            { openingPyg: "5000", openingUsdMinor: "1500", ...extra },
+            deps,
+            null,
+          );
+
+        expect(await rejection(opening({}))).toEqual({
+          code: "VALIDATION_CASH_OPENING_NOTE_REQUIRED",
+          httpStatus: 400,
+        });
+        expect(await rejection(opening({ note: "Faltan USD 5" }))).toEqual({
+          code: "VALIDATION_FX_RATE_REQUIRED",
+          httpStatus: 400,
+        });
+        const opened = await opening({ note: "Faltan USD 5", fxRateToPyg: "7300" });
+
+        expect(opened).toMatchObject({ openingNote: "Faltan USD 5" });
+        const rows = await q<{ amount: string; pyg: string }>(
+          "SELECT amount_minor::text AS amount, amount_pyg::text AS pyg FROM app.account_movements WHERE session_id = $1 AND kind = 'cash_opening'",
+          [opened.id],
+        );
+        expect(rows.rows).toEqual([{ amount: "500", pyg: "36500" }]);
+      });
+
+      it("un arqueo con diferencia en dólares exige el tipo de cambio y lo guarda en el ledger", async () => {
+        const session = await open("0", "1000");
+        const count = (fxRateToPyg?: string) =>
+          cashbox.closeSession(
+            db,
+            ownerCtx,
+            {
+              sessionId: session.id,
+              countedPyg: "0",
+              countedUsdMinor: "1100",
+              note: "Sobra un dólar",
+              ...(fxRateToPyg && { fxRateToPyg }),
+            },
+            deps,
+            null,
+          );
+
+        expect(await rejection(count())).toEqual({
+          code: "VALIDATION_FX_RATE_REQUIRED",
+          httpStatus: 400,
+        });
+        expect(await count("7000")).toMatchObject({ status: "closed" });
+
+        const rows = await q<{ amount: string; pyg: string }>(
+          "SELECT amount_minor::text AS amount, amount_pyg::text AS pyg FROM app.account_movements WHERE session_id = $1 AND kind = 'cash_count'",
+          [session.id],
+        );
+        expect(rows.rows).toEqual([{ amount: "100", pyg: "7000" }]);
       });
 
       it("reintentar el cierre con la misma Idempotency-Key devuelve el arqueo ya hecho, no un 409, y audita una vez", async () => {
@@ -684,7 +773,7 @@ describe(
           expect([first.statusCode, again.statusCode]).toEqual([200, 200]);
           expect(again.json()).toEqual(first.json());
           const rows = await q<{ n: number }>(
-            "SELECT count(*)::int AS n FROM app.cash_movements WHERE session_id = $1",
+            "SELECT count(*)::int AS n FROM app.account_movements WHERE session_id = $1 AND kind = 'regular'",
             [session.id],
           );
           expect(rows.rows[0]).toEqual({ n: 1 });
@@ -703,7 +792,11 @@ describe(
         await expect(open("1", "0", sellerCtx)).rejects.toBeDefined();
         expect(await openSessions()).toBe(0);
         const session = await open();
-        expect(await cashbox.getCurrentSession(db, sellerCtx)).toEqual({ session: null });
+        // Ni la sesión ni lo que hay en los libros.
+        expect(await cashbox.getCurrentSession(db, sellerCtx)).toEqual({
+          session: null,
+          bookCash: { pyg: "0", usdMinor: "0" },
+        });
         expect(await rejection(cashbox.getSession(db, sellerCtx, session.id))).toEqual({
           code: "NOT_FOUND",
           httpStatus: 404,

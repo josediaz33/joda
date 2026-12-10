@@ -32,6 +32,8 @@ const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../fixtures/every
 // fixture, y con eso las tres pruebas de abajo la cubren.
 const TENANT_TABLES = [
   "accessory_details",
+  "account_balances",
+  "account_movements",
   "accounting_periods",
   "audit_log",
   "bom_components",
@@ -46,6 +48,7 @@ const TENANT_TABLES = [
   "customer_deposits",
   "customers",
   "decant_work_orders",
+  "financial_accounts",
   "fiscal_config",
   "fiscal_document_lines",
   "fiscal_documents",
@@ -100,15 +103,23 @@ const TENANT_TABLES = [
 // Todo trigger no interno de app.*, con dónde se lo ejercita como
 // joda_api. El test de cobertura falla si aparece uno que no está acá.
 const TRIGGER_COVERAGE: Record<string, string> = {
+  "account_movements.trg_account_movement_apply":
+    "invariantes 303 a 311 (WP-T01), account_ledger_concurrency.test.ts y apps/api accounts.integration.test.ts",
+  "account_movements.trg_account_movement_guard":
+    "invariantes 278 a 280 y 309 a 317, y apps/api accounts y cashbox.integration.test.ts (como joda_api)",
+  "account_movements.trg_account_movements_immutable":
+    "invariantes 287 y 307; este archivo: el REVOKE de 0057 frena antes (42501)",
   "audit_log.trg_audit_immutable": "este archivo: REVOKE de 0010 frena antes (42501)",
-  "cash_movements.trg_cash_movement_guard":
-    "invariantes 278 a 280 (WP-C22) y apps/api cashbox.integration.test.ts (registrar como joda_api)",
   "cash_movements.trg_cash_movements_immutable":
-    "invariante 287 (WP-C22); este archivo: el REVOKE de 0054 frena antes (42501)",
+    "tabla congelada (0057): a joda_api lo frena antes el REVOKE de 0054 (42501)",
+  "cash_movements.trg_cash_movements_retired":
+    "invariante 321 (WP-T01); a joda_api lo frena antes el REVOKE de 0057",
   "cash_sessions.trg_cash_session_guard":
     "invariantes 282 a 286 (WP-C22) y apps/api cashbox.integration.test.ts (cerrar como joda_api)",
   "cash_sessions.trg_cash_session_no_delete":
     "invariante 288 (WP-C22); a joda_api lo frena antes el REVOKE de 0054",
+  "cash_sessions.trg_cash_session_settle":
+    "invariante 311 (WP-T01) y apps/api accounts.integration.test.ts (abrir y cerrar como joda_api)",
   "categories.trg_categories_no_cycle":
     "invariantes 255 a 257 (WP-B19), categoryTree.integration.test.ts y catalog.integration.test.ts (el movimiento como joda_api)",
   "categories.trg_categories_path_coherent":
@@ -124,6 +135,12 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "customers.trg_customers_updated": "este archivo: set_updated_at",
   "decant_work_orders.trg_decant_wo_status_guard":
     "apps/api decant.integration.test.ts (WP-C13c: cancelar como joda_api) e invariantes 219 a 221",
+  "financial_accounts.trg_financial_account_balance":
+    "invariante 318 y apps/api accounts.integration.test.ts (crear como joda_api)",
+  "financial_accounts.trg_financial_account_guard":
+    "invariantes 314 a 316 y apps/api accounts.integration.test.ts (crear y archivar como joda_api)",
+  "financial_accounts.trg_financial_account_no_delete":
+    "invariante 307; a joda_api lo frena antes el REVOKE de 0057",
   "fiscal_documents.trg_fiscal_updated": "este archivo: set_updated_at",
   "fiscal_events.trg_fiscal_events_immutable": "este archivo: REVOKE de 0010 frena antes (42501)",
   "goods_receipt_lines.trg_receipt_line_draft_only":
@@ -210,6 +227,8 @@ const UPDATED_AT_TABLES = [
 // superusuario (invariantes 1, 2, 18, 275 y 276). En las transiciones,
 // joda_api tiene UPDATE y el que frena es el trigger.
 const APPEND_ONLY_TABLES = [
+  // WP-T01 (0057): un movimiento de dinero se corrige con su inverso; joda_api no tiene UPDATE.
+  { table: "account_movements", code: "42501" },
   { table: "audit_log", code: "42501" },
   // WP-C22 (0054): un movimiento de caja se corrige con otro; joda_api no tiene UPDATE.
   { table: "cash_movements", code: "42501" },

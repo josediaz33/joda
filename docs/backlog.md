@@ -190,6 +190,7 @@
 | ☑      | [WP-C22](wp/cerrados/WP-C22.md)   | Contabilidad: plan de cuentas, caja, arqueo  | C02            |
 | ☐      | [WP-C22b](wp/WP-C22b.md)          | Absorbido por T04: cobros a la caja          | C22, C19       |
 | ☐      | [WP-C22c](wp/WP-C22c.md)          | Administrar el plan de cuentas               | C22            |
+| ☐      | [WP-C22d](wp/WP-C22d.md)          | Borrar `cash_movements` (contract)           | T01            |
 | ☐      | [WP-C23](wp/WP-C23.md)            | Fiscal: documentos, adaptador manual, puerto | C17            |
 | ☑      | [WP-C24](wp/cerrados/WP-C24.md)   | Seguridad: administrar usuarios y roles      | C05, B11c, B20 |
 | ☐      | [WP-C24b](wp/WP-C24b.md)          | staff_users exige settings.user:write        | C24            |
@@ -245,15 +246,15 @@
 
 ## Bloque T — Tesorería
 
-| Estado | WP                     | Título                      | Depende de    |
-| ------ | ---------------------- | --------------------------- | ------------- |
-| ☐      | [WP-T01](wp/WP-T01.md) | Cuentas financieras         | C22           |
-| ☐      | [WP-T02](wp/WP-T02.md) | Categorías de movimiento    | T01           |
-| ☐      | [WP-T03](wp/WP-T03.md) | Transferencias              | T01           |
-| ☐      | [WP-T04](wp/WP-T04.md) | Cobros y señas a una cuenta | T02, C19, C20 |
-| ☐      | [WP-T05](wp/WP-T05.md) | Egresos y pagos a proveedor | T02, C14      |
-| ☐      | [WP-T06](wp/WP-T06.md) | Tesorería en el admin       | T01–T05       |
-| ☐      | [WP-T07](wp/WP-T07.md) | Conciliación del extracto   | T06           |
+| Estado | WP                              | Título                      | Depende de    |
+| ------ | ------------------------------- | --------------------------- | ------------- |
+| ☑      | [WP-T01](wp/cerrados/WP-T01.md) | Cuentas financieras         | C22           |
+| ☐      | [WP-T02](wp/WP-T02.md)          | Categorías de movimiento    | T01           |
+| ☐      | [WP-T03](wp/WP-T03.md)          | Transferencias              | T01           |
+| ☐      | [WP-T04](wp/WP-T04.md)          | Cobros y señas a una cuenta | T02, C19, C20 |
+| ☐      | [WP-T05](wp/WP-T05.md)          | Egresos y pagos a proveedor | T02, C14      |
+| ☐      | [WP-T06](wp/WP-T06.md)          | Tesorería en el admin       | T01–T05       |
+| ☐      | [WP-T07](wp/WP-T07.md)          | Conciliación del extracto   | T06           |
 
 ## Paridad con el v2
 

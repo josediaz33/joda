@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { closeOpenCashSession } from "../helpers/cashbox";
+import { closeOpenCashSession, resetCashBox } from "../helpers/cashbox";
 import { loginAs } from "../helpers/login";
 import { goToSection, openMainNav } from "../helpers/navigation";
 
@@ -13,7 +13,7 @@ import { goToSection, openMainNav } from "../helpers/navigation";
 
 test.describe("el encargado abre la caja, registra un movimiento y la cierra con el arqueo (RN-CAJ-01 a RN-CAJ-04)", () => {
   test.beforeEach(async () => {
-    await closeOpenCashSession();
+    await resetCashBox();
   });
   test.afterEach(async () => {
     await closeOpenCashSession();
@@ -32,6 +32,9 @@ test.describe("el encargado abre la caja, registra un movimiento y la cierra con
       const openForm = page.getByRole("form", { name: "Abrir la caja" });
       await openForm.getByLabel("Fondo inicial en guaraníes").fill("100.000");
       await openForm.getByLabel("Fondo inicial en dólares").fill("0");
+      await openForm
+        .getByLabel("Nota de apertura (obligatoria si no coincide)")
+        .fill("Humo e2e: fondo repuesto");
       const opened = page.waitForResponse(
         (response) =>
           response.url().includes("/trpc/accounting.cashbox.open") &&

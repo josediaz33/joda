@@ -31,3 +31,5 @@ Ensayado en staging con datos reales anonimizados; configurar y comprobar el ree
 El guion verifica además, por cada tenant, los permisos que agregue el Bloque T (como los de `seed_roles` de arriba).
 
 **Preguntas abiertas:** el v2 permite corregir los precios de un pedido ya recibido y borrarlo; aquí una recepción contabilizada es inmutable (C15d solo corrige borradores): ¿se acepta la diferencia? `SupplierPrice` no tiene pantalla en el v2: ¿tiene datos que conservar?
+
+**Nota de WP-T01 (`0057`):** después de `pnpm db:seed`, correr por cada tenant `SELECT app.seed_roles('<tenant>')` y `SET search_path = app, public; SELECT app.seed_chart_of_accounts('<tenant>')` (idempotentes: crean las cuentas contables nuevas y las dos cuentas de la caja). Verificar que `accounting.account:read` lo tengan solo `owner` y `manager`, `accounting.account:write` solo `owner`, y que `app.v_account_balance_drift` dé cero filas. `0057` bloquea las tablas de la caja mientras copia: se aplica con la caja sin uso.
