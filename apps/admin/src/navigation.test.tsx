@@ -76,7 +76,7 @@ describe("docs/security-spec.md §3.4 · el menú muestra solo lo que el rol pue
       NAVIGATION.map((group) => [group.label ?? null, group.entries.map((entry) => entry.label)]),
     ).toEqual([
       [null, ["Inicio"]],
-      ["Ventas", ["Ventas", "Sin entrega", "Devueltos", "Caja"]],
+      ["Ventas", ["Venta rápida", "Ventas", "Sin entrega", "Devueltos", "Caja"]],
       ["Inventario", ["Inventario", "Fraccionamiento", "Recepción"]],
       ["Compras", ["Compras", "Sourcing"]],
       ["Catálogo", ["Catálogo", "Categorías"]],
@@ -126,6 +126,7 @@ describe("docs/frontend-spec.md §7 · ruta activa marcada y menú usable con te
     ["/", "/"],
     ["/ventas", "/ventas"],
     ["/ventas/nueva", "/ventas"],
+    ["/ventas/rapida", "/ventas/rapida"],
     ["/ventas/sin-entrega", "/ventas/sin-entrega"],
     ["/inventario/lotes/abc", "/inventario"],
     ["/inventario/devueltos", "/inventario/devueltos"],

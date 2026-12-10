@@ -21,6 +21,7 @@ const InventoryLot = lazy(() => import("./routes/InventoryLot"));
 const ReturnedSerials = lazy(() => import("./routes/ReturnedSerials"));
 const Sales = lazy(() => import("./routes/Sales"));
 const SaleNew = lazy(() => import("./routes/SaleNew"));
+const QuickSale = lazy(() => import("./routes/QuickSale"));
 const SaleDetail = lazy(() => import("./routes/SaleDetail"));
 const SalesUndelivered = lazy(() => import("./routes/SalesUndelivered"));
 const PurchaseOrders = lazy(() => import("./routes/PurchaseOrders"));
@@ -132,6 +133,14 @@ function SessionBoundary() {
             element={
               <Guard perform="sales.order:read">
                 <Sales />
+              </Guard>
+            }
+          />
+          <Route
+            path="/ventas/rapida"
+            element={
+              <Guard perform="sales.order:write">
+                <QuickSale />
               </Guard>
             }
           />
