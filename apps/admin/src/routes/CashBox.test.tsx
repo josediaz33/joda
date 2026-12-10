@@ -200,6 +200,35 @@ describe("RN-CAJ-02 · RN-CAJ-03 · la caja abierta y sus movimientos", () => {
     expect(api.recordCashMovement).not.toHaveBeenCalled();
   });
 
+  it("un tipo de cambio de siete cifras dice por qué no se manda: el botón no queda mudo", async () => {
+    const user = userEvent.setup();
+    renderScreen(WRITE, OPEN);
+
+    const form = await screen.findByRole("form", { name: "Registrar un movimiento" });
+    await user.click(within(form).getByRole("radio", { name: "Dólares" }));
+    await user.type(within(form).getByLabelText("Importe (USD)"), "20");
+    await user.type(within(form).getByLabelText("Tipo de cambio (Gs. por dólar)"), "7.300.000");
+    await user.type(within(form).getByLabelText("Concepto"), "Cambio mal tipeado");
+    await user.click(within(form).getByRole("button", { name: "Registrar el movimiento" }));
+
+    expect(await within(form).findByText(/menor que Gs\. 1\.000\.000 por dólar/)).toBeTruthy();
+    expect(api.recordCashMovement).not.toHaveBeenCalled();
+  });
+
+  it("un importe de quince cifras dice que es demasiado grande, no que falta uno mayor a cero", async () => {
+    const user = userEvent.setup();
+    renderScreen(WRITE, OPEN);
+
+    const form = await screen.findByRole("form", { name: "Registrar un movimiento" });
+    await user.type(within(form).getByLabelText("Importe (Gs.)"), "100000000000000");
+    await user.type(within(form).getByLabelText("Concepto"), "Dedazo");
+    await user.click(within(form).getByRole("button", { name: "Registrar el movimiento" }));
+
+    expect(await within(form).findByText(/demasiado grande/)).toBeTruthy();
+    expect(within(form).queryByText(/mayor a cero/)).toBeNull();
+    expect(api.recordCashMovement).not.toHaveBeenCalled();
+  });
+
   it("una salida mayor que el efectivo muestra el mensaje de la API y relee la caja", async () => {
     const user = userEvent.setup();
     vi.mocked(api.recordCashMovement).mockRejectedValue(

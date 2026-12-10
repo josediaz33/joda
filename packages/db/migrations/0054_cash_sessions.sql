@@ -36,11 +36,14 @@
 --    movimiento a medio entrar. Es SECURITY DEFINER para sumar TODOS los
 --    movimientos de la sesión aunque quien inserta no pudiera leerlos: si
 --    RLS le ocultara filas, la suma sería otra y la guarda fallaría abierta.
---    Por eso compara primero el tenant de la fila con el de la sesión, y
---    antes de leer nada exige `cashbox:read` y `:write` al actor: el
---    guarda corre antes que el WITH CHECK de la política y no puede
---    revelar la cifra del efectivo a quien no puede verla (el mensaje de
---    una salida de más la lleva).
+--    Por eso compara primero el tenant de la fila con el de la sesión, y su
+--    mensaje no lleva la cifra del efectivo.
+--
+--    Los dos guardas (este y el del punto 4) llaman primero a
+--    `app.cash_writer_allowed()`: a un rol sujeto a RLS le exigen
+--    `cashbox:read` y `:write` y sin contexto fallan cerrado. Corren antes
+--    que el WITH CHECK de las políticas y no pueden ser un canal de lectura
+--    de la caja.
 --
 -- 4. `trg_cash_session_guard` (BEFORE INSERT OR UPDATE, SECURITY DEFINER):
 --    una sesión nace abierta; la única transición es abierta → cerrada; la
@@ -176,6 +179,32 @@ COMMENT ON TABLE app.cash_movements IS
   'Efectivo que entra y sale de una sesión de caja (WP-C22): filas que solo se agregan.';
 
 -- ---------------------------------------------------------------------
+-- 3a. Quién puede escribir la caja, comprobado ANTES de leerla
+--
+-- Los dos guardas de abajo son SECURITY DEFINER (ven todas las filas) y los
+-- triggers BEFORE corren antes que el WITH CHECK de las políticas: sin este
+-- control, quien no puede leer la caja averiguaba si una sesión existe y qué
+-- le pasa, y sin contexto de tenant lo hacía incluso sobre la de otro tenant.
+--
+-- Pasa quien no está sujeto a RLS (el dueño de la tabla: migraciones,
+-- invariantes y pruebas) o quien tiene `cashbox:read` y `:write` (escribir
+-- exige poder leer, security-spec §3.1). Sin contexto `has_permission` no da
+-- verdadero: falla cerrado. Se llama desde una función SECURITY DEFINER, donde
+-- `current_user` es el dueño: el rol que llama es el de `SET ROLE`
+-- (`current_setting('role')`) o, sin él, el de la conexión (`session_user`).
+-- ---------------------------------------------------------------------
+CREATE FUNCTION app.cash_writer_allowed() RETURNS boolean
+LANGUAGE sql STABLE SET search_path = app, pg_temp AS $$
+  SELECT EXISTS (
+           SELECT 1 FROM pg_catalog.pg_roles r
+            WHERE r.rolname = COALESCE(NULLIF(current_setting('role', true), 'none'), session_user::text)
+              AND (r.rolsuper OR r.rolbypassrls))
+      OR (app.has_permission('accounting.cashbox:write')
+          AND app.has_permission('accounting.cashbox:read')) IS TRUE
+$$;
+REVOKE ALL ON FUNCTION app.cash_writer_allowed() FROM PUBLIC;
+
+-- ---------------------------------------------------------------------
 -- 3. El movimiento: sesión abierta y sin dejar negativo el efectivo
 -- ---------------------------------------------------------------------
 CREATE FUNCTION app.guard_cash_movement() RETURNS trigger
@@ -186,21 +215,16 @@ DECLARE
   v_opening_usd bigint;
   v_balance     bigint;
 BEGIN
-  -- Quién puede ver la caja se comprueba ANTES de leerla: este guarda es SECURITY DEFINER y corre
-  -- antes que el WITH CHECK de la política de INSERT, así que sin esto un actor sin permiso
-  -- averiguaba si la sesión existe y, con una salida de más, cuánto efectivo hay (el mensaje de
-  -- abajo lleva la cifra). Escribir exige poder leer (la trampa de la lectura, security-spec §3.1).
-  -- Sin contexto de tenant (el dueño de la tabla) no hay actor al que comprobar.
-  IF app.current_tenant_id() IS NOT NULL
-     AND NOT (app.has_permission('accounting.cashbox:write')
-              AND app.has_permission('accounting.cashbox:read')) THEN
-    RAISE EXCEPTION 'Sin permiso para registrar movimientos de caja'
+  -- Antes de leer nada (ver 3a).
+  IF NOT app.cash_writer_allowed() THEN
+    RAISE EXCEPTION 'Sin permiso para escribir en la caja'
       USING ERRCODE = 'insufficient_privilege';
   END IF;
 
   -- SECURITY DEFINER ve todos los tenants y corre antes que la política de INSERT: una fila de
   -- otro tenant que el de la sesión se rechaza igual que una sesión inexistente. Sin contexto de
-  -- tenant (el dueño de la tabla, en una migración o en las pruebas) no hay RLS que eludir.
+  -- tenant solo llega acá quien no está sujeto a RLS (el dueño de la tabla, en una migración o en
+  -- las pruebas): a los demás los corta `cash_writer_allowed` arriba.
   IF app.current_tenant_id() IS NOT NULL AND NEW.tenant_id <> app.current_tenant_id() THEN
     RAISE EXCEPTION 'La sesión de caja % no existe en el tenant del movimiento', NEW.session_id
       USING ERRCODE = 'check_violation';
@@ -229,8 +253,9 @@ BEGIN
      WHERE m.session_id = NEW.session_id AND m.tenant_id = NEW.tenant_id
        AND m.currency = NEW.currency;
     IF v_balance < NEW.amount_minor THEN
-      RAISE EXCEPTION 'La salida de % % deja negativo el efectivo de la sesión de caja % (hay %)',
-        NEW.amount_minor, NEW.currency, NEW.session_id, v_balance
+      -- Sin la cifra del efectivo: el mensaje de un guarda no es un canal de lectura de la caja.
+      RAISE EXCEPTION 'La salida de % % deja negativo el efectivo de la sesión de caja %',
+        NEW.amount_minor, NEW.currency, NEW.session_id
         USING ERRCODE = 'check_violation';
     END IF;
   END IF;
@@ -256,6 +281,12 @@ DECLARE
   v_expected_pyg bigint;
   v_expected_usd bigint;
 BEGIN
+  -- Mismo control que el guarda de movimientos (3a).
+  IF NOT app.cash_writer_allowed() THEN
+    RAISE EXCEPTION 'Sin permiso para escribir en la caja'
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+
   IF TG_OP = 'INSERT' THEN
     IF NEW.status <> 'open' THEN
       RAISE EXCEPTION 'Una sesión de caja nace abierta: el arqueo se registra al cerrarla'

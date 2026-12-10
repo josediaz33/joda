@@ -202,17 +202,27 @@ function MovementForm({
     if (currency === "USD" && fxRate === null) {
       found.fx = "Escribí el tipo de cambio del día (por ejemplo, 7.300).";
     }
+    const amountMinor = parseCashAmount(amount, currency);
     const parsed = recordCashMovementInput.safeParse({
       sessionId: session.id,
       direction,
       currency,
-      amountMinor: parseCashAmount(amount, currency) ?? "",
+      amountMinor: amountMinor ?? "",
       fxRateToPyg: fxRate,
       concept,
     });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
-        if (issue.path[0] === "amountMinor") found.amount = "Escribí un importe mayor a cero.";
+        // El contrato acota el importe y el tipo de cambio: sin su mensaje, el botón queda mudo.
+        if (issue.path[0] === "amountMinor") {
+          found.amount =
+            amountMinor !== null && BigInt(amountMinor) > 0n
+              ? "El importe es demasiado grande: revisá las cifras."
+              : "Escribí un importe mayor a cero.";
+        }
+        if (issue.path[0] === "fxRateToPyg") {
+          found.fx = "El tipo de cambio tiene que ser menor que Gs. 1.000.000 por dólar.";
+        }
         if (issue.path[0] === "concept") {
           found.concept = "Escribí el concepto: es obligatorio y queda registrado.";
         }

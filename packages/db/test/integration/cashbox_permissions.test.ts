@@ -16,6 +16,12 @@ import { runSmokeBusinessFlow } from "../../scripts/lib/smoke.mjs";
 const TENANT_ID = "11111111-1111-1111-1111-111111111111";
 const OWNER_ID = "22222222-2222-2222-2222-222222222222";
 const JODA_API_TEST_PASSWORD = "cashbox-permissions-test-only";
+// Otro tenant con su caja abierta: el blanco de quien llega sin contexto. Su fondo es una cifra
+// reconocible, para comprobar que ningún mensaje la lleva.
+const PEER_TENANT_ID = "c2200000-0000-0000-0000-0000000000ff";
+const PEER_USER_ID = "c2200000-0000-0000-0000-00000000a0ff";
+const PEER_SESSION_ID = "c2200000-0000-0000-0000-0000000000f0";
+const PEER_OPENING = 777000;
 const WAIT_MS = 10_000;
 
 interface Actor {
@@ -120,6 +126,21 @@ describe("la caja: quién lee, quién escribe y a nombre de quién (WP-C22, RN-C
       );
       actors[name as keyof typeof ROLES] = actor;
     }
+    await db.client.query(
+      `INSERT INTO app.tenants (id, slug, legal_name, trade_name)
+       VALUES ($1, 'c22-vecino', 'Vecino C22 SA', 'Vecino C22')`,
+      [PEER_TENANT_ID],
+    );
+    await db.client.query(
+      `INSERT INTO app.staff_users (id, tenant_id, auth_subject, email, full_name)
+       VALUES ($1, $2, 'sub-c22-vecino', 'c22-vecino@joda.test', 'Vecino C22')`,
+      [PEER_USER_ID, PEER_TENANT_ID],
+    );
+    await db.client.query(
+      `INSERT INTO app.cash_sessions (id, tenant_id, opening_pyg, opening_usd_minor, opened_by)
+       VALUES ($1, $2, $3, 0, $4)`,
+      [PEER_SESSION_ID, PEER_TENANT_ID, PEER_OPENING, PEER_USER_ID],
+    );
     await db.client.query(`ALTER ROLE joda_api PASSWORD '${JODA_API_TEST_PASSWORD}'`);
     api = new Client({
       host: db.container.getHost(),
@@ -201,6 +222,62 @@ describe("la caja: quién lee, quién escribe y a nombre de quién (WP-C22, RN-C
       );
 
       expect(error.code).toBe("42501");
+    });
+  });
+
+  describe("sin contexto de tenant, los guardas fallan cerrado (joda_api sin set_config)", () => {
+    const peerMovement = (sessionId: string) =>
+      `INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                       fx_rate_to_pyg, amount_pyg, concept, created_by)
+       VALUES ('${PEER_TENANT_ID}', '${sessionId}', 'out', 'PYG', 999999999, 1, 999999999,
+               'Sin contexto', '${PEER_USER_ID}')`;
+
+    it("una salida de más sobre la sesión de otro tenant se rechaza sin decir cuánto efectivo hay", async () => {
+      const error = await rejection(api.query(peerMovement(PEER_SESSION_ID)));
+
+      expect(error.code).toBe("42501");
+      expect(error.message).toBe("Sin permiso para escribir en la caja");
+    });
+
+    it("una sesión que existe y una que no existe dan exactamente el mismo rechazo", async () => {
+      const existing = await rejection(api.query(peerMovement(PEER_SESSION_ID)));
+      const missing = await rejection(
+        api.query(peerMovement("c2200000-0000-0000-0000-00000000dead")),
+      );
+
+      expect({ code: missing.code, message: missing.message }).toEqual({
+        code: existing.code,
+        message: existing.message,
+      });
+    });
+
+    it("tampoco abre una sesión: el guarda de la sesión corta antes que la política", async () => {
+      const error = await rejection(
+        api.query(
+          `INSERT INTO app.cash_sessions (tenant_id, status, opening_pyg, opening_usd_minor, opened_by)
+           VALUES ('${PEER_TENANT_ID}', 'closed', 0, 0, '${PEER_USER_ID}')`,
+        ),
+      );
+
+      expect(error.code).toBe("42501");
+      expect(error.message).toBe("Sin permiso para escribir en la caja");
+    });
+
+    it("quien escribe sin leer no adivina el esperado probando un cierre: no recibe «no coincide»", async () => {
+      await openSessionAs(actors.writer);
+      await actAs(actors.writerNoRead);
+
+      // Sin WHERE: no lee columnas, así que RLS de lectura no lo filtra y el guarda sí corre.
+      const error = await rejection(
+        api.query(
+          `UPDATE app.cash_sessions
+              SET status = 'closed', closed_at = now(), closed_by = '${actors.writerNoRead.userId}',
+                  expected_pyg = 1, expected_usd_minor = 0, counted_pyg = 1, counted_usd_minor = 0`,
+        ),
+      );
+
+      expect(error.code).toBe("42501");
+      expect(error.message).toBe("Sin permiso para escribir en la caja");
     });
   });
 

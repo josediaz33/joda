@@ -656,6 +656,49 @@ describe(
         expect(await openSessions()).toBe(0);
       });
 
+      it("por HTTP, la cabecera Idempotency-Key llega a recordMovement y a close: reintentar no duplica ni da 409", async () => {
+        const session = await open("100000", "0");
+        const manager = appFor({
+          userId: MANAGER,
+          sessionId: MANAGER_SESSION,
+          granted: ["accounting.cashbox:read", "accounting.cashbox:write"],
+        });
+        const post = (procedure: string, key: string, payload: Record<string, string>) =>
+          manager.inject({
+            method: "POST",
+            url: `/trpc/accounting.cashbox.${procedure}`,
+            headers: { "idempotency-key": key },
+            payload,
+          });
+        const movement = {
+          sessionId: session.id,
+          direction: "in",
+          currency: "PYG",
+          amountMinor: "40000",
+          concept: "Reintento por HTTP",
+        };
+        const count = { sessionId: session.id, countedPyg: "140000", countedUsdMinor: "0" };
+        try {
+          const first = await post("recordMovement", "c22-http-mov", movement);
+          const again = await post("recordMovement", "c22-http-mov", movement);
+          expect([first.statusCode, again.statusCode]).toEqual([200, 200]);
+          expect(again.json()).toEqual(first.json());
+          const rows = await q<{ n: number }>(
+            "SELECT count(*)::int AS n FROM app.cash_movements WHERE session_id = $1",
+            [session.id],
+          );
+          expect(rows.rows[0]).toEqual({ n: 1 });
+
+          const closed = await post("close", "c22-http-close", count);
+          const replay = await post("close", "c22-http-close", count);
+          // Sin la clave, el segundo cierre sería un 409 CONFLICT_CASH_SESSION_CLOSED.
+          expect([closed.statusCode, replay.statusCode]).toEqual([200, 200]);
+          expect(replay.json()).toEqual(closed.json());
+        } finally {
+          await manager.close();
+        }
+      });
+
       it("aunque el servicio se llame directo, RLS no deja al vendedor abrir ni ver la caja", async () => {
         await expect(open("1", "0", sellerCtx)).rejects.toBeDefined();
         expect(await openSessions()).toBe(0);
