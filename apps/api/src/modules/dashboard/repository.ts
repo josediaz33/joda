@@ -45,8 +45,6 @@ const collectedSales = (tenantId: string) => Prisma.sql`
 
 export interface SalesDayRow {
   readonly day: string;
-  readonly in_week: boolean;
-  readonly in_month: boolean;
   readonly sales: number;
   readonly total_pyg: string;
 }
@@ -54,18 +52,21 @@ export interface SalesDayRow {
 export const salesByDay = (tx: TenantTx, tenantId: string, now: Date, days: number) =>
   tx.$queryRaw<SalesDayRow[]>`
     WITH ${calendar(now, days)}, ${collectedSales(tenantId)}
-    SELECT c.day::text AS day, c.in_week, c.in_month,
+    SELECT c.day::text AS day,
            count(s.id)::int AS sales,
            COALESCE(sum(s.total_pyg), 0)::text AS total_pyg
       FROM calendar c
       LEFT JOIN sales s ON s.day = c.day
-     GROUP BY c.day, c.in_week, c.in_month
+     WHERE c.in_week
+     GROUP BY c.day
      ORDER BY c.day`;
 
 export interface MarginDayRow {
   readonly day: string;
   readonly in_week: boolean;
   readonly in_month: boolean;
+  readonly sales: number;
+  readonly total_pyg: string;
   readonly pending_cost_sales: number;
   readonly net_sales_pyg: string;
   readonly cogs_pyg: string;
@@ -80,7 +81,7 @@ export const marginByDay = (tx: TenantTx, tenantId: string, now: Date, days: num
   tx.$queryRaw<MarginDayRow[]>`
     WITH ${calendar(now, days)}, ${collectedSales(tenantId)},
     costed AS (
-      SELECT s.day,
+      SELECT s.day, s.total_pyg,
              EXISTS (
                SELECT 1
                  FROM app.sale_order_lines l
@@ -100,6 +101,8 @@ export const marginByDay = (tx: TenantTx, tenantId: string, now: Date, days: num
         FROM sales s
     )
     SELECT c.day::text AS day, c.in_week, c.in_month,
+           count(k.day)::int AS sales,
+           COALESCE(sum(k.total_pyg), 0)::text AS total_pyg,
            (count(*) FILTER (WHERE k.cost_pending))::int AS pending_cost_sales,
            COALESCE(sum(k.net_pyg) FILTER (WHERE NOT k.cost_pending), 0)::text AS net_sales_pyg,
            COALESCE(sum(k.cogs_pyg) FILTER (WHERE NOT k.cost_pending), 0)::text AS cogs_pyg

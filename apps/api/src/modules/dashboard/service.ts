@@ -36,21 +36,14 @@ export async function getSales(
     const recent = await repo.recentSales(tx, ctx.tenantId, DASHBOARD_RECENT_SALES);
 
     const today = todayOf(rows);
-    const month = rows.filter((row) => row.in_month);
     return {
       date: today.day,
       today: { count: today.sales, totalPyg: today.total_pyg },
-      month: {
-        count: month.reduce((total, row) => total + row.sales, 0),
-        totalPyg: sum(month, (row) => BigInt(row.total_pyg)).toString(),
-      },
       awaitingPayment: {
         count: pending._count._all,
         totalPyg: (pending._sum.total_pyg ?? 0n).toString(),
       },
-      days: rows
-        .filter((row) => row.in_week)
-        .map((row) => ({ date: row.day, count: row.sales, totalPyg: row.total_pyg })),
+      days: rows.map((row) => ({ date: row.day, count: row.sales, totalPyg: row.total_pyg })),
       recent: recent.map((row) => ({
         id: row.id,
         code: row.code,
@@ -66,11 +59,13 @@ export async function getSales(
  * El margen exige DOS permisos: `sales.cogs:read` (el del procedimiento) y `sales.order:read`, y los
  * dos se vuelven a comprobar en la transacción con la función que usan las políticas. Sin esto, un
  * permiso recién revocado y todavía en el caché daría cero filas de costo por RLS y la respuesta
- * mostraría la venta entera como margen.
+ * mostraría la venta entera como margen. Con uno de los dos es 403 y sin ninguno 404 (§9.2).
  */
 async function assertCanReadMargin(tx: TenantTx): Promise<void> {
-  if (!(await sessionHasPermission(tx, "sales.cogs:read"))) throw toTRPCError(NOT_FOUND_ERROR);
-  if (!(await sessionHasPermission(tx, "sales.order:read"))) throw toTRPCError(FORBIDDEN_ERROR);
+  const costs = await sessionHasPermission(tx, "sales.cogs:read");
+  const orders = await sessionHasPermission(tx, "sales.order:read");
+  if (costs && orders) return;
+  throw toTRPCError(costs || orders ? FORBIDDEN_ERROR : NOT_FOUND_ERROR);
 }
 
 function marginTotal(rows: readonly repo.MarginDayRow[]): DashboardMarginDto["month"] {
@@ -93,10 +88,15 @@ export async function getMargin(
     await assertCanReadMargin(tx);
     const rows = await repo.marginByDay(tx, ctx.tenantId, deps.clock.now(), DASHBOARD_DAYS);
     const today = todayOf(rows);
+    const month = rows.filter((row) => row.in_month);
     return {
       date: today.day,
       today: marginTotal([today]),
-      month: marginTotal(rows.filter((row) => row.in_month)),
+      month: marginTotal(month),
+      monthSales: {
+        count: month.reduce((total, row) => total + row.sales, 0),
+        totalPyg: sum(month, (row) => BigInt(row.total_pyg)).toString(),
+      },
       days: rows
         .filter((row) => row.in_week)
         .map((row) => ({

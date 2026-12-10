@@ -31,6 +31,10 @@ describe("docs/security-spec.md §3 · el tablero sin `sales.cogs:read` no lleva
     expect(keys.filter((key) => FORBIDDEN.test(key))).toEqual([]);
   });
 
+  it("el total del mes no es parte de las ventas que lee el vendedor (WP-E15)", () => {
+    expect(keysOf(dashboardSalesSchema)).not.toContain("month");
+  });
+
   it("rechaza un campo de costo agregado a una venta reciente", () => {
     const result = dashboardSalesSchema.shape.recent.element.safeParse({
       id: "11111111-1111-4111-a111-111111111111",

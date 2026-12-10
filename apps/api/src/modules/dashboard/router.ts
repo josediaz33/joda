@@ -39,8 +39,8 @@ function staff(ctx: RequestContext): TenantTxContext {
   );
 }
 
-// Un procedimiento por permiso (WP-E15): quien no lo tiene recibe 404 (o 403 si ya tiene otro del
-// mismo módulo, docs/api-conventions.md §9.2), no una respuesta recortada.
+// Un procedimiento por permiso (WP-E15): quien no lo tiene recibe 404, o 403 si ya tiene algún otro
+// de los módulos que exige (docs/api-conventions.md §9.2), no una respuesta recortada.
 export function createDashboardRouter(
   db: PrismaClient | null,
   deps: service.DashboardServiceDeps | null,
@@ -51,9 +51,9 @@ export function createDashboardRouter(
       .input(dashboardInput)
       .output(dashboardSalesSchema)
       .query(({ ctx }) => service.getSales(requireDb(db), staff(ctx), requireDeps(deps))),
-    // Costo y margen: dueño y encargado. El servicio exige además `sales.order:read`.
+    // Costo, margen y total del mes: dueño y encargado. El servicio exige además `sales.order:read`.
     margin: staffProcedure
-      .meta({ permission: "sales.cogs:read" })
+      .meta({ permission: "sales.cogs:read", additionalPermissionModules: ["sales.order"] })
       .input(dashboardInput)
       .output(dashboardMarginSchema)
       .query(({ ctx }) => service.getMargin(requireDb(db), staff(ctx), requireDeps(deps))),

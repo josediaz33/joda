@@ -2,7 +2,8 @@
 //
 // Tres respuestas, tres permisos y tres esquemas distintos, no uno con campos opcionales:
 //   · `dashboard.sales`      `sales.order:read`      ventas. SIN costos ni márgenes.
-//   · `dashboard.margin`     `sales.cogs:read`       costo y margen bruto (solo dueño y encargado).
+//   · `dashboard.margin`     `sales.cogs:read`       costo, margen bruto y total vendido del mes (solo
+//                                                    dueño y encargado).
 //   · `dashboard.inventory`  `inventory.stock:read`  productos, frascos sellados y stock bajo. SIN costos.
 //
 // Los importes viajan como string y los días son fechas calendario de America/Asuncion.
@@ -45,7 +46,6 @@ export const dashboardSalesSchema = z
     /** Hoy en America/Asuncion: el último de `days`. */
     date: z.iso.date(),
     today: dashboardSalesTotalSchema,
-    month: dashboardSalesTotalSchema,
     /** Pedidos que esperan el pago ahora, sin importar de qué día son. */
     awaitingPayment: dashboardSalesTotalSchema,
     /** Los últimos 7 días en orden, también los que no vendieron nada. */
@@ -79,6 +79,8 @@ export const dashboardMarginSchema = z
     date: z.iso.date(),
     today: dashboardMarginTotalSchema,
     month: dashboardMarginTotalSchema,
+    /** Todo lo cobrado del mes, con IVA: acá y no en `dashboard.sales`, que lee también el vendedor. */
+    monthSales: dashboardSalesTotalSchema,
     days: z.array(dashboardMarginDaySchema).length(DASHBOARD_DAYS),
   })
   .strict();

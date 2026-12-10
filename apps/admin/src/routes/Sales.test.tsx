@@ -29,7 +29,7 @@ const ORDER = (code: string, status: SaleOrderDto["status"]) =>
     createdAt: "2026-12-01T12:00:00.000Z",
   }) as SaleOrderDto;
 
-function renderScreen(permissions: readonly string[]) {
+function renderScreen(permissions: readonly string[], url = "/ventas") {
   vi.mocked(api.current).mockResolvedValue({
     profile: { fullName: "Operador", mfaStatus: "satisfied" },
     permissions: [...permissions],
@@ -38,7 +38,7 @@ function renderScreen(permissions: readonly string[]) {
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>
         <Sales />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -58,6 +58,19 @@ afterEach(() => {
 });
 
 describe("RF-VTA-01…03 · la lista de pedidos del mostrador (WP-E08)", () => {
+  it("abre filtrada por el estado de la URL e ignora uno que no existe (WP-E15)", async () => {
+    renderScreen(["sales.order:read"], "/ventas?estado=awaiting_payment");
+    await screen.findByRole("table", { name: "Pedidos de venta" });
+    cleanup();
+    renderScreen(["sales.order:read"], "/ventas?estado=cualquiera");
+    await screen.findByRole("table", { name: "Pedidos de venta" });
+
+    expect(vi.mocked(api.listSaleOrders).mock.calls.map(([input]) => input.status)).toEqual([
+      "awaiting_payment",
+      undefined,
+    ]);
+  });
+
   it("lista los pedidos con su estado y total, sin costos", async () => {
     renderScreen(["sales.order:read"]);
 

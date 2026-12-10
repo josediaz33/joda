@@ -12,8 +12,8 @@ Alertas (stock bajo, decants por preparar, pedidos esperando pago, cobradas sin 
 
 ## Resolución
 
-- API `dashboard.sales` (`sales.order:read`), `dashboard.margin` (`sales.cogs:read` + `sales.order:read`) y `dashboard.inventory` (`inventory.stock:read`), un esquema Zod por permiso.
+- API `dashboard.sales` (`sales.order:read`), `dashboard.margin` (`sales.cogs:read` + `sales.order:read`; lleva el total del mes) y `dashboard.inventory` (`inventory.stock:read`), un esquema Zod por permiso.
 - Decants y cobradas sin entrega reutilizan `inventory.decant.list` e `inventory.decant.undeliveredSales`.
 - Días en America/Asuncion; importes como string, sumados en la base y en `bigint`.
-- Decisiones: [docs/decisiones/WP-E15.md](../../decisiones/WP-E15.md). Pendiente: [E15b](../WP-E15b.md) y [E15c](../WP-E15c.md).
-- PR: [feat/e15-dashboard](https://github.com/josediaz33/joda/pulls?q=head%3Afeat%2Fe15-dashboard).
+- Decisiones: [docs/decisiones/WP-E15.md](../../decisiones/WP-E15.md). Pendiente: [E15b](../WP-E15b.md), [E15c](../WP-E15c.md) y [E15d](../WP-E15d.md).
+- PR: [#164](https://github.com/josediaz33/joda/pull/164).

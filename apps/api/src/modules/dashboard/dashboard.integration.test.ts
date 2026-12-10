@@ -281,6 +281,21 @@ describe(
       await sale({ confirmedAt: "2026-12-04T02:59:59Z", total: 7_000 });
       // 30/11 a las 23:59:59: fuera del mes.
       await sale({ confirmedAt: "2026-12-01T02:59:59Z", total: 900_000 });
+      // 2/12: cobradas con la orden de decant sin terminar o cancelada. Se vendieron, sin costo todavía.
+      for (const status of ["pending", "in_progress", "cancelled"]) {
+        const open = await seedSale({
+          variantId: decant.variantId,
+          confirmedAt: "2026-12-02T12:00:00Z",
+          total: 22_000,
+          vat: 2_000,
+        });
+        await q(
+          `INSERT INTO app.decant_work_orders (tenant_id, source_lot_id, target_variant_id, sale_order_id, sale_order_line_id,
+             qty_units, ml_per_unit, ml_expected, waste_expected, status)
+           VALUES ($1, $2, $3, $4, $5, 1, 10, 10, 0, $6::app.decant_wo_status)`,
+          [TENANT, bulk.lotId, decant.variantId, open.orderId, open.lineId, status],
+        );
+      }
       // No suman: anulada, mañana, sin cobrar y de otro tenant.
       await sale({
         confirmedAt: "2026-12-10T10:00:00Z",
@@ -313,13 +328,12 @@ describe(
       await testDb?.stop();
     });
 
-    it("RN-VTA-03 · hoy, el mes y los 7 días suman solo lo cobrado, con el corte a la medianoche de Asunción", async () => {
+    it("RN-VTA-03 · hoy y los 7 días suman solo lo cobrado, con el corte a la medianoche de Asunción", async () => {
       const result = await dashboard.getSales(db, STAFF.vendedor, NOW);
 
       expect(result.date).toBe("2026-12-10");
       // La de las 11:00 y la de las 00:00; la de las 12:00 de mañana no.
       expect(result.today).toEqual({ count: 2, totalPyg: "143000" });
-      expect(result.month).toEqual({ count: 5, totalPyg: "216000" });
       expect(result.days).toEqual([
         { date: "2026-12-04", count: 1, totalPyg: "11000" },
         { date: "2026-12-05", count: 0, totalPyg: "0" },
@@ -340,11 +354,14 @@ describe(
     });
 
     it("al empezar el mes, los 7 días siguen trayendo los del mes anterior y el mes no los suma", async () => {
-      const result = await dashboard.getSales(db, STAFF.owner, at("2026-12-03T12:00:00.000Z"));
+      const early = at("2026-12-03T12:00:00.000Z");
 
-      expect(result.days.map((day) => day.date)[0]).toBe("2026-11-27");
-      expect(result.days.find((day) => day.date === "2026-11-30")?.totalPyg).toBe("900000");
-      expect(result.month).toEqual({ count: 1, totalPyg: "7000" });
+      const sales = await dashboard.getSales(db, STAFF.owner, early);
+      const margin = await dashboard.getMargin(db, STAFF.owner, early);
+
+      expect(sales.days.map((day) => day.date)[0]).toBe("2026-11-27");
+      expect(sales.days.find((day) => day.date === "2026-11-30")?.totalPyg).toBe("900000");
+      expect(margin.monthSales).toEqual({ count: 4, totalPyg: "73000" });
     });
 
     it("las últimas ventas son las cobradas, la más reciente primero, con el nombre del cliente", async () => {
@@ -369,13 +386,15 @@ describe(
         grossMarginPyg: "40000",
         pendingCostSales: 1,
       });
-      // 100.000 + 50.000 + 10.000 + 7.000 de venta; 60.000 + 20.000 + 15.000 de costo.
+      // 100.000 + 50.000 + 10.000 + 7.000 de venta; 60.000 + 20.000 + 15.000 de costo. Afuera: la de
+      // hoy sin orden y las tres con la orden pendiente, en curso o cancelada.
       expect(result.month).toEqual({
         netSalesPyg: "167000",
         cogsPyg: "95000",
         grossMarginPyg: "72000",
-        pendingCostSales: 1,
+        pendingCostSales: 4,
       });
+      expect(result.monthSales).toEqual({ count: 8, totalPyg: "282000" });
       expect(result.days.map((day) => day.grossMarginPyg)).toEqual([
         "-5000",
         "0",
@@ -388,10 +407,11 @@ describe(
     });
 
     it("los importes se suman sin perder precisión y cada tenant ve solo lo suyo", async () => {
-      const result = await dashboard.getSales(db, STAFF.otro, NOW);
+      const sales = await dashboard.getSales(db, STAFF.otro, NOW);
+      const margin = await dashboard.getMargin(db, STAFF.otro, NOW);
 
-      expect(result.today).toEqual({ count: 2, totalPyg: "9007199254740995" });
-      expect(result.month.totalPyg).toBe("9007199254740995");
+      expect(sales.today).toEqual({ count: 2, totalPyg: "9007199254740995" });
+      expect(margin.monthSales.totalPyg).toBe("9007199254740995");
     });
 
     it("RF-INV-11 · stock bajo: solo las variantes por debajo de su mínimo, las más faltantes primero", async () => {
@@ -441,7 +461,7 @@ describe(
     it.each([
       ["owner", [200, 200, 200]],
       ["manager", [200, 200, 200]],
-      ["vendedor", [200, 404, 404]],
+      ["vendedor", [200, 403, 404]],
       ["deposito", [404, 404, 200]],
     ] as const)(
       "con los permisos sembrados de %s, la API responde o niega cada bloque",
@@ -453,10 +473,10 @@ describe(
       },
     );
 
-    it("al vendedor no le llega ningún costo ni margen en lo que sí puede leer", async () => {
+    it("al vendedor no le llega ningún costo, margen ni total del mes en lo que sí puede leer", async () => {
       const body = (await call("vendedor", "dashboard.sales")).body;
 
-      expect(body).not.toMatch(/cost|cogs|margin|landed|supplier/i);
+      expect(body).not.toMatch(/cost|cogs|margin|landed|supplier|month/i);
     });
 
     it("sin ventas legibles, el costo no alcanza para ver el margen (403)", async () => {
@@ -464,14 +484,20 @@ describe(
     });
 
     // El caché de permisos dura 60 s: la transacción vuelve a preguntarle a la base.
-    it("un permiso de costo que la base ya no da no devuelve la venta entera como margen (404)", async () => {
-      const response = await call("vendedor", "dashboard.margin", [
-        "sales.order:read",
-        "sales.cogs:read",
-      ]);
+    it.each([
+      ["vendedor", 403],
+      ["deposito", 404],
+    ] as const)(
+      "un permiso de costo que la base ya no le da a %s no devuelve la venta entera como margen (%i)",
+      async (who, status) => {
+        const response = await call(who, "dashboard.margin", [
+          "sales.order:read",
+          "sales.cogs:read",
+        ]);
 
-      expect(response.statusCode).toBe(404);
-      expect(response.body).not.toContain("grossMarginPyg");
-    });
+        expect(response.statusCode).toBe(status);
+        expect(response.body).not.toContain("grossMarginPyg");
+      },
+    );
   },
 );

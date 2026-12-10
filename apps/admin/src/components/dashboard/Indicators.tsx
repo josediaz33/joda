@@ -25,29 +25,29 @@ export function Indicators({ dashboard }: { dashboard: Dashboard }) {
   return (
     <dl className="mt-6 grid gap-x-8 sm:grid-cols-2 lg:grid-cols-4">
       {sales && (
-        <>
-          <Indicator
-            label="Ventas de hoy"
-            value={pygOrDash(sales.today.totalPyg)}
-            detail={plural(sales.today.count, "venta cobrada", "ventas cobradas")}
-          />
-          <Indicator
-            label="Ventas del mes"
-            value={pygOrDash(sales.month.totalPyg)}
-            detail={plural(sales.month.count, "venta cobrada", "ventas cobradas")}
-          />
-        </>
+        <Indicator
+          label="Ventas de hoy"
+          value={pygOrDash(sales.today.totalPyg)}
+          detail={plural(sales.today.count, "venta cobrada", "ventas cobradas")}
+        />
       )}
       {margin && (
-        <Indicator
-          label="Margen bruto del mes"
-          value={pygOrDash(margin.month.grossMarginPyg)}
-          detail={
-            margin.month.pendingCostSales > 0
-              ? `Sin IVA y menos el costo. ${plural(margin.month.pendingCostSales, "venta queda", "ventas quedan")} afuera: falta fraccionar.`
-              : "Venta sin IVA menos el costo."
-          }
-        />
+        <>
+          <Indicator
+            label="Ventas del mes"
+            value={pygOrDash(margin.monthSales.totalPyg)}
+            detail={plural(margin.monthSales.count, "venta cobrada", "ventas cobradas")}
+          />
+          <Indicator
+            label="Margen bruto del mes"
+            value={pygOrDash(margin.month.grossMarginPyg)}
+            detail={
+              margin.month.pendingCostSales > 0
+                ? `Sin IVA y menos el costo. ${plural(margin.month.pendingCostSales, "venta queda", "ventas quedan")} afuera: falta fraccionar.`
+                : "Venta sin IVA menos el costo."
+            }
+          />
+        </>
       )}
       {inventory && (
         <Indicator

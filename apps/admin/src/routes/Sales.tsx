@@ -1,5 +1,4 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
@@ -16,7 +15,9 @@ const STATUS_OPTIONS = Object.entries(STATUS_LABEL) as Array<[keyof typeof STATU
 // reservar, cobrar, registrar señas o anular. Ver pedidos exige `sales.order:read`; crear, `sales.order:write`.
 // La lista no muestra el costo de lo vendido (WP-B11g): la API no lo trae.
 export default function Sales() {
-  const [status, setStatus] = useState<keyof typeof STATUS_LABEL | "">("");
+  // El filtro vive en la URL: el inicio enlaza a los que esperan el pago (WP-E15).
+  const [params, setParams] = useSearchParams();
+  const status = STATUS_OPTIONS.find(([value]) => value === params.get("estado"))?.[0] ?? "";
   const orders = useInfiniteQuery({
     queryKey: ["sale-orders", status],
     queryFn: ({ pageParam }) =>
@@ -59,7 +60,9 @@ export default function Sales() {
           id="sales-status"
           className={selectClass}
           value={status}
-          onChange={(event) => setStatus(event.target.value as keyof typeof STATUS_LABEL | "")}
+          onChange={(event) =>
+            setParams(event.target.value ? { estado: event.target.value } : {}, { replace: true })
+          }
         >
           <option value="">Todos</option>
           {STATUS_OPTIONS.map(([value, label]) => (

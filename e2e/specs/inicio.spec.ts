@@ -52,7 +52,7 @@ test.describe("el inicio muestra a cada rol solo lo suyo (docs/security-spec.md 
     await expect(page.getByRole("region", { name: "Ventas de los últimos 7 días" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Pedidos esperando el pago/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Cobradas sin entrega/ })).toBeVisible();
-    await expect(page.getByText(/Margen/)).toHaveCount(0);
+    await expect(page.getByText(/Margen|del mes/)).toHaveCount(0);
     await expect(page.getByRole("link", { name: /Stock bajo/ })).toHaveCount(0);
     await expectNoHorizontalScroll(page);
 
@@ -60,7 +60,7 @@ test.describe("el inicio muestra a cada rol solo lo suyo (docs/security-spec.md 
     expect([
       await statusOfQuery(seller, "dashboard.margin", {}),
       await statusOfQuery(seller, "dashboard.inventory", {}),
-    ]).toEqual([404, 404]);
+    ]).toEqual([403, 404]);
   });
 
   test("el dueño ve además el margen y el stock bajo", async ({ page }) => {
@@ -68,6 +68,7 @@ test.describe("el inicio muestra a cada rol solo lo suyo (docs/security-spec.md 
     await loginAs(page, "owner");
 
     await expect(page.getByText("Margen bruto del mes")).toBeVisible();
+    await expect(page.getByText("Ventas del mes")).toBeVisible();
     await expect(page.getByRole("link", { name: /Stock bajo/ })).toBeVisible();
     await expect(page.getByRole("list", { name: "Variantes con stock bajo" })).toContainText(
       LOW_STOCK_SKU,

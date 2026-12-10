@@ -115,7 +115,7 @@ export function Alerts({ dashboard }: { dashboard: Dashboard }) {
         )}
         {seesSales && sales.data && (
           <Alert
-            to="/ventas"
+            to="/ventas?estado=awaiting_payment"
             icon={Clock}
             label="Pedidos esperando el pago"
             count={sales.data.awaitingPayment.count}
@@ -142,7 +142,7 @@ export function Alerts({ dashboard }: { dashboard: Dashboard }) {
       </ul>
       {seesStock && <QueryNotice query={inventory} what="el stock" />}
       {seesStock && <QueryNotice query={decants} what="los decants" />}
-      {seesSales && !seesStock && <QueryNotice query={sales} what="los pedidos pendientes" />}
+      {seesSales && <QueryNotice query={sales} what="los pedidos pendientes" />}
       {seesUndelivered && <QueryNotice query={undelivered} what="las ventas sin entrega" />}
     </Section>
   );

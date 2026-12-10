@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { PermissionCode } from "@joda/contracts";
@@ -53,7 +53,6 @@ beforeEach(() => {
   vi.mocked(api.dashboardSales).mockResolvedValue({
     date: "2026-12-10",
     today: { count: 1, totalPyg: "1450000" },
-    month: { count: 3, totalPyg: "3000000" },
     awaitingPayment: { count: 2, totalPyg: "500000" },
     days,
     recent: [
@@ -75,6 +74,7 @@ beforeEach(() => {
       grossMarginPyg: "927273",
       pendingCostSales: 1,
     },
+    monthSales: { count: 3, totalPyg: "3000000" },
     days: days.map((day) => ({
       date: day.date,
       grossMarginPyg: day.count ? "243182" : "0",
@@ -116,7 +116,7 @@ describe("docs/security-spec.md §3 · cada bloque del inicio es de un permiso (
       "Gs. 500.000",
     );
     expect(screen.getByRole("link", { name: /Cobradas sin entrega/ })).toBeTruthy();
-    expect(screen.queryByText(/Margen|costo/i)).toBeNull();
+    expect(screen.queryByText(/Margen|costo|del mes/i)).toBeNull();
     expect(screen.queryByRole("link", { name: /Stock bajo|Decants por preparar/ })).toBeNull();
     expect(api.dashboardMargin).not.toHaveBeenCalled();
     expect(api.dashboardInventory).not.toHaveBeenCalled();
@@ -127,6 +127,8 @@ describe("docs/security-spec.md §3 · cada bloque del inicio es de un permiso (
     renderHome(OWNER);
 
     expect(await screen.findByText("Gs. 927.273")).toBeTruthy();
+    expect(screen.getByText("Ventas del mes")).toBeTruthy();
+    expect(screen.getByText("Gs. 3.000.000")).toBeTruthy();
     expect(screen.getByText(/1 venta queda afuera: falta fraccionar/)).toBeTruthy();
     expect(await screen.findByText(/Margen Gs. 243.182/)).toBeTruthy();
     const low = await screen.findByRole("list", { name: "Variantes con stock bajo" });
@@ -148,6 +150,25 @@ describe("docs/security-spec.md §3 · cada bloque del inicio es de un permiso (
 
     await screen.findByRole("link", { name: /Stock bajo/ });
     expect(api.dashboardMargin).not.toHaveBeenCalled();
+  });
+
+  it("si fallan las ventas, «Para atender» lo avisa, el resto se ve y Reintentar las vuelve a pedir", async () => {
+    vi.mocked(api.dashboardSales).mockRejectedValueOnce(new Error("sin red"));
+    renderHome(OWNER);
+
+    const pending = await screen.findByRole("region", { name: "Para atender" });
+    expect((await within(pending).findByRole("alert")).textContent).toContain(
+      "No se pudo consultar los pedidos pendientes",
+    );
+    expect(await within(pending).findByRole("link", { name: /Stock bajo/ })).toBeTruthy();
+    expect(within(pending).queryByRole("link", { name: /esperando el pago/ })).toBeNull();
+
+    fireEvent.click(within(pending).getByRole("button", { name: "Reintentar" }));
+
+    const awaiting = await within(pending).findByRole("link", { name: /esperando el pago/ });
+    expect(awaiting.getAttribute("href")).toBe("/ventas?estado=awaiting_payment");
+    expect(within(pending).queryByRole("alert")).toBeNull();
+    expect(api.dashboardSales).toHaveBeenCalledTimes(2);
   });
 
   it("sin ningún indicador lo dice, sin pedir nada", async () => {
