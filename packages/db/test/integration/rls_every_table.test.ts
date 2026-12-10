@@ -178,11 +178,10 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "sourcing_scenarios.trg_scenario_conversion_write_once":
     "invariantes 261 y 262 y apps/api sourcing.integration.test.ts (WP-C16b: el origen no se reescribe como joda_api)",
   "staff_sessions.trg_staff_sessions_active_user":
-    "invariantes 283 y 284 (WP-C24) y apps/api settings.integration.test.ts (el login de un usuario recién desactivado)",
+    "invariantes 300 y 301 (WP-C24) y apps/api sessionActiveUser.integration.test.ts (login contra baja con dos conexiones)",
   "staff_user_roles.trg_staff_user_roles_last_owner":
-    "invariantes 278, 281 y 282 (WP-C24, este último como joda_api) y apps/api lastOwner.integration.test.ts (dos conexiones como joda_api)",
-  "staff_users.trg_staff_users_last_owner":
-    "invariantes 279 y 280 (WP-C24) y apps/api settings.integration.test.ts (desactivar al único dueño)",
+    "invariantes 295, 298 y 299 (WP-C24, este último como joda_api) y apps/api lastOwner.integration.test.ts (dos conexiones como joda_api)",
+  "staff_users.trg_staff_users_last_owner": "invariantes 296 y 297 (WP-C24)",
   "staff_users.trg_staff_users_updated": "este archivo: set_updated_at",
   "suppliers.trg_suppliers_updated": "este archivo: set_updated_at",
   "tenants.trg_tenants_updated": "este archivo: set_updated_at",

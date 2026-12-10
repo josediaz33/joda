@@ -507,7 +507,6 @@ Dos guardas de invariante sobre la administración de usuarios. Ninguna decide q
 - **Mecanismo.** Las dos son `SECURITY DEFINER` con `search_path = app, pg_temp` (invariante 29: leen tablas) y sin `EXECUTE` para PUBLIC. `0055` agrega el valor `user_deactivated` a `staff_session_revocation_reason` (`ALTER TYPE ... ADD VALUE` va en su propia migración).
 - **Verificación.** Invariantes 295 a 302 (con control positivo en cada prueba de comportamiento) y, con dos conexiones reales, `lastOwner.integration.test.ts` y `sessionActiveUser.integration.test.ts`.
 
-
 ## 5. Vistas
 
 | Vista                          | Propósito                                                                    | Consumidor                   |

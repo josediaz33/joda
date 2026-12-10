@@ -19,7 +19,7 @@ RF-SEG-03, RF-SEG-06; revocación efectiva en menos de 2 min. **Permisos de escr
 - **Sesiones:** desactivar revoca sesiones (`user_deactivated`, `0055`) y borra los cachés; repetir la baja repara un borrado fallido; cada vencimiento del caché de permisos (60 s) revalida sesión viva y usuario activo. `guard_session_active_user` (`FOR SHARE`) cierra la carrera login contra baja (prueba con dos conexiones).
 - **Tope de lo que se concede:** nadie concede permisos que no tiene y solo un dueño toca a otro dueño (capa de servicio, con los permisos de la sesión); la pantalla de roles advierte que `settings.user:write` equivale a ser dueño.
 - **Errores:** 23514 de rol de sistema → 409; todo 42501 → 403 en español (antes 500); el login con el mismo correo en dos tenants falla cerrado.
-- Invariantes 278 a 285 (285 en total). Mutaciones detectadas: candado, AFTER, `is_active` del recuento, guarda de sesión, caché, `FOR SHARE` y el tope. 10 decisiones en `docs/decisiones/WP-C24.md`.
+- Invariantes 295 a 302 (302 en total). Mutaciones detectadas: candado, AFTER, `is_active` del recuento, guarda de sesión, caché, `FOR SHARE` y el tope. 10 decisiones en `docs/decisiones/WP-C24.md`.
 - Fuera de alcance, como WP: C24b (escritura de `staff_users` por permiso), C24c (invitar por correo), C24d (una sesión revocada no revive), C24e (correo único global), C24f (paridad pares y políticas).
 
 **PRs:** https://github.com/josediaz33/joda/pull/157
