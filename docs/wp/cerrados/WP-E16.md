@@ -17,8 +17,8 @@ Una sola pantalla para la venta de mostrador más frecuente, sobre la API de ven
 
 ## Resolución
 
-- Ruta `/ventas/rapida` («Venta rápida», `sales.order:write`; dentro exige además ver pedidos y catálogo): `routes/QuickSale.tsx`.
-- Secuencia crear → reservar → confirmar en `components/sales/quickSale.ts`, sin cambios de API ni de base. El intento se guarda en `sessionStorage`: se retoma desde el estado real del pedido.
+- Ruta `/ventas/rapida` («Venta rápida», `sales.order:write`, `sales.order:read` y `catalog.product:read`): `routes/QuickSale.tsx`.
+- Secuencia crear → reservar → confirmar en `components/sales/quickSale.ts`, sin cambios de API ni de base. El intento se guarda en `localStorage` por usuario (visible en otras pestañas, con Web Locks) y se retoma desde el estado real del pedido.
 - La clave de idempotencia solo existe en la confirmación y se reutiliza; la creación se protege con una referencia en las notas (WP-E16b).
 - El medio de pago queda como nota del historial: no hay cobro ni movimiento de caja. WP-T04 debe pedir acá la cuenta destino.
 - Un decant queda cobrado y pendiente de fraccionar; la entrega no se registra.

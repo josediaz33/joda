@@ -19,16 +19,19 @@ import { CustomerPicker, customerLabel } from "../components/sales/CustomerPicke
 import {
   PAYMENT_METHODS,
   abandonQuickSale,
-  beginQuickSale,
   changeQuickSaleMethod,
   clearQuickSale,
   paymentLabel,
   paymentNote,
+  quickSaleMessage,
   readQuickSale,
   runQuickSale,
+  startQuickSale,
   useQuickSale,
   useQuickSaleRunning,
+  useQuickSaleUnsaved,
   type PaymentMethod,
+  type QuickSaleOutcome,
   type QuickSaleState,
   type QuickSaleStep,
 } from "../components/sales/quickSale";
@@ -41,12 +44,15 @@ import {
 import { SaleEstimateSummary } from "../components/sales/SaleEstimateSummary";
 import { WHOLE_QTY, estimateSaleOrder } from "../components/sales/saleEstimate";
 import { saleErrorMessage, saleReadErrorMessage } from "../components/sales/salesErrors";
-import { pygOrDash } from "../components/sales/salesView";
+import { dateTimeOrDash, pygOrDash } from "../components/sales/salesView";
 import { SerialUnitSelect } from "../components/sales/SerialUnitSelect";
 import { SALE_CATALOG_KEY, useSaleCatalog } from "../components/sales/useSaleCatalog";
 import { useSession } from "../session";
 
 const MAX_RESULTS = 12;
+const ONLY_A_NOTE =
+  "El medio de pago queda solo como una nota del pedido: no registra dinero en caja ni en cuentas.";
+const BUSY_ELSEWHERE = "Hay una venta en curso en otra pestaña: esperá a que termine.";
 
 const fieldClass =
   "min-h-11 min-w-0 rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
@@ -112,6 +118,9 @@ function Counter({
   const [methodError, setMethodError] = useState("");
   const [formError, setFormError] = useState("");
   const [confirming, setConfirming] = useState(false);
+  const [notice, setNotice] = useState("");
+  // El nombre del cliente de la venta en curso: solo en memoria, no se guarda.
+  const [soldTo, setSoldTo] = useState("");
 
   useEffect(() => {
     mounted.current = true;
@@ -226,21 +235,27 @@ function Counter({
     setFormError(
       failed.failure?.priceChanged
         ? `Un precio cambió: actualizamos el catálogo. Revisá el total nuevo y volvé a cobrar. No se creó ningún pedido.${lostCustomer}`
-        : `${failed.failure?.message ?? ""} No se creó ningún pedido.${lostCustomer}`,
+        : `${quickSaleMessage(userKey) ?? "No se pudo crear el pedido."} No se creó ningún pedido.${lostCustomer}`,
     );
     if (failed.failure?.priceChanged) {
       void queryClient.invalidateQueries({ queryKey: SALE_CATALOG_KEY });
     }
-    clearQuickSale(userKey);
+    void clearQuickSale(userKey);
   }
 
-  async function run() {
-    await runQuickSale(userKey);
+  async function run(operation: Promise<QuickSaleOutcome>) {
+    setNotice("");
+    const outcome = await operation;
+    if (outcome === "busy-here") return;
+    if (outcome === "busy-elsewhere") {
+      if (mounted.current) setNotice(BUSY_ELSEWHERE);
+      return;
+    }
     void queryClient.invalidateQueries({ queryKey: ["sale-orders"] });
     void queryClient.invalidateQueries({ queryKey: ["sale-order"] });
     void queryClient.invalidateQueries({ queryKey: ["undelivered-sales"] });
     void queryClient.invalidateQueries({ queryKey: ["sale-new-serials"] });
-    if (!mounted.current) return;
+    if (!mounted.current || outcome === "exists") return;
     const after = readQuickSale(userKey);
     if (after?.phase === "failed" && after.orderId === null && !after.createSent) backToCart(after);
   }
@@ -248,21 +263,23 @@ function Counter({
   function charge() {
     setConfirming(false);
     if (estimate.kind !== "ready" || !channel || !method) return;
-    const started = beginQuickSale(
-      userKey,
-      {
-        channelId: channel.id,
-        customerId: customer?.id ?? null,
-        totalPyg: estimate.totalPyg,
-        lines: lines.map((line) => ({
-          variantId: line.variantId,
-          qty: line.qty,
-          ...(line.serialUnitId === "" ? {} : { serialUnitId: line.serialUnitId }),
-        })),
-      },
-      method,
+    setSoldTo(customer ? customerLabel(customer) : "");
+    void run(
+      startQuickSale(
+        userKey,
+        {
+          channelId: channel.id,
+          customerId: customer?.id ?? null,
+          totalPyg: estimate.totalPyg,
+          lines: lines.map((line) => ({
+            variantId: line.variantId,
+            qty: line.qty,
+            ...(line.serialUnitId === "" ? {} : { serialUnitId: line.serialUnitId }),
+          })),
+        },
+        method,
+      ),
     );
-    if (started) void run();
   }
 
   if (sale) {
@@ -271,16 +288,25 @@ function Counter({
         userKey={userKey}
         sale={sale}
         permissions={permissions}
-        hasDecant={sale.input.lines.some((line) => {
+        notice={notice}
+        soldTo={soldTo}
+        items={sale.input.lines.map((line) => {
           const item = byVariant.get(line.variantId);
-          return item ? isDecantOnDemand(item.variant) : false;
+          return {
+            label: item
+              ? `${line.qty} × ${item.product.name} · ${variantLabel(item.variant)}`
+              : `${line.qty} × producto del catálogo`,
+            decant: item ? isDecantOnDemand(item.variant) : false,
+          };
         })}
-        onRetry={() => void run()}
+        onRetry={() => void run(runQuickSale(userKey))}
         onBackToCart={() => backToCart(sale)}
         onNewSale={() => {
           resetCart();
-          clearQuickSale(userKey);
+          setNotice("");
+          void clearQuickSale(userKey);
         }}
+        onBusyElsewhere={() => setNotice(BUSY_ELSEWHERE)}
         onAbandoned={() => {
           void queryClient.invalidateQueries({ queryKey: ["sale-orders"] });
           if (readQuickSale(userKey) === null) resetCart();
@@ -353,7 +379,7 @@ function Counter({
                       onClick={() => add({ product, variant })}
                     >
                       <span className="min-w-0">
-                        <span className="block break-words font-semibold">{product.name}</span>
+                        <span className="block wrap-anywhere font-semibold">{product.name}</span>
                         <span className="block text-sm text-text-secondary">
                           {variantLabel(variant)} · {variant.sku}
                         </span>
@@ -435,19 +461,15 @@ function Counter({
                 {methodError}
               </p>
             )}
-            {method === "cash" && (
-              <p className="mt-2 text-sm text-text-secondary">
-                El efectivo no entra solo a la caja: registrá la entrada en{" "}
-                {permissions.includes("accounting.cashbox:read") ? (
-                  <Link to="/caja" className="underline">
-                    Caja
-                  </Link>
-                ) : (
-                  "Caja (avisale al encargado)"
-                )}
-                .
-              </p>
-            )}
+            <p className="mt-2 text-sm text-text-secondary">
+              {ONLY_A_NOTE}
+              {method === "cash" && (
+                <>
+                  {" "}
+                  Registrá la entrada del efectivo en <CashboxLink permissions={permissions} />.
+                </>
+              )}
+            </p>
           </fieldset>
 
           {lines.length > 0 && <SaleEstimateSummary estimate={estimate} />}
@@ -483,7 +505,8 @@ function Counter({
                 se deshace desde acá. La entrega no se registra.
               </DialogDescription>
             </DialogHeader>
-            <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1">
+            <p className="text-sm text-text-secondary">{ONLY_A_NOTE}</p>
+            <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 wrap-anywhere">
               <dt className="text-text-secondary">Total</dt>
               <dd className="text-right font-semibold tabular-nums">
                 {pygOrDash(estimate.totalPyg)}
@@ -537,7 +560,7 @@ function CartItem({
     <li aria-label={name} className="space-y-3 border border-border-subtle p-3">
       <div className="flex items-start justify-between gap-3">
         <p className="min-w-0">
-          <span className="block break-words font-semibold">{item?.product.name ?? name}</span>
+          <span className="block wrap-anywhere font-semibold">{item?.product.name ?? name}</span>
           {item && (
             <span className="block text-sm text-text-secondary">
               {variantLabel(item.variant)} · {item.variant.sku}
@@ -627,32 +650,60 @@ const STEPS: readonly { readonly step: QuickSaleStep; readonly label: string }[]
   { step: "confirm", label: "Confirmar el cobro" },
 ];
 
+function CashboxLink({ permissions }: { permissions: readonly PermissionCode[] }) {
+  return permissions.includes("accounting.cashbox:read") ? (
+    <Link to="/caja" className="underline">
+      Caja
+    </Link>
+  ) : (
+    "Caja (avisale al encargado)"
+  );
+}
+
 /** La venta en curso, a medias o hecha. Mientras hay un intento guardado no se arma otra. */
 function SaleProgress({
   userKey,
   sale,
   permissions,
-  hasDecant,
+  notice,
+  soldTo,
+  items,
   onRetry,
   onBackToCart,
   onNewSale,
   onAbandoned,
+  onBusyElsewhere,
 }: {
   userKey: string;
   sale: QuickSaleState;
   permissions: readonly PermissionCode[];
-  hasDecant: boolean;
+  notice: string;
+  soldTo: string;
+  items: readonly { readonly label: string; readonly decant: boolean }[];
   onRetry: () => void;
   onBackToCart: () => void;
   onNewSale: () => void;
   onAbandoned: () => void;
+  onBusyElsewhere: () => void;
 }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [abandoning, setAbandoning] = useState(false);
   const [abandonError, setAbandonError] = useState("");
   const running = useQuickSaleRunning(userKey);
+  const unsaved = useQuickSaleUnsaved(userKey);
   const paid = sale.phase === "paid";
   const nothingCreated = sale.phase === "failed" && sale.orderId === null && !sale.createSent;
+  const unfinished = !paid && !nothingCreated;
+  // Tras recargar, el nombre del cliente se lee del pedido (no se guarda en el navegador).
+  const order = useQuery({
+    queryKey: ["sale-order", sale.orderId],
+    queryFn: () => api.saleOrderById(sale.orderId!),
+    enabled: Boolean(sale.orderId && sale.input.customerId && !soldTo),
+    retry: false,
+  });
+  const customerText = !sale.input.customerId
+    ? "Sin cliente"
+    : soldTo || order.data?.customerName || "Con cliente";
   const title = paid
     ? "Venta cobrada"
     : abandoning
@@ -667,23 +718,21 @@ function SaleProgress({
     headingRef.current?.focus();
   }, [title]);
 
-  // Recargar o cerrar la pestaña a mitad de la venta pide confirmación al navegador.
+  // Recargar o cerrar la pestaña con la venta en curso o sin terminar pide confirmación.
   useEffect(() => {
-    if (!running) return;
+    if (!unfinished) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, [running]);
-
-  // El medio que el servidor dejó anotado al cobrar; si lo cobró otra pantalla, no es el de acá.
-  const chargedHere = sale.paidNote === paymentNote(sale.method);
+  }, [unfinished]);
 
   async function abandon() {
     setAbandonError("");
     setAbandoning(true);
     try {
-      await abandonQuickSale(userKey);
-      onAbandoned();
+      const outcome = await abandonQuickSale(userKey);
+      if (outcome === "busy-elsewhere") onBusyElsewhere();
+      else onAbandoned();
     } catch (cause) {
       setAbandonError(saleErrorMessage(cause, "No se pudo cancelar el pedido."));
     } finally {
@@ -708,6 +757,27 @@ function SaleProgress({
         <strong className="tabular-nums">{pygOrDash(sale.input.totalPyg ?? "0")}</strong>
         {paid ? "" : ` · ${paymentLabel(sale.method)}`}
       </p>
+      <div className="text-sm wrap-anywhere text-text-secondary">
+        <ul aria-label="Productos de la venta">
+          {items.map((item, index) => (
+            <li key={index}>{item.label}</li>
+          ))}
+        </ul>
+        <p>
+          {customerText} · empezada el {dateTimeOrDash(sale.startedAt)}
+        </p>
+      </div>
+      {unsaved && (
+        <p role="alert" className="text-error">
+          Este navegador no dejó guardar la venta en curso: no cierres ni recargues esta pestaña, y
+          no la repitas en otra, hasta que termine.
+        </p>
+      )}
+      {notice && (
+        <p role="alert" className="text-error">
+          {notice}
+        </p>
+      )}
 
       {!paid && !nothingCreated && (
         <ol aria-label="Pasos de la venta" className="space-y-1">
@@ -728,16 +798,21 @@ function SaleProgress({
 
       {!running && !paid && (
         <p role="alert" className="text-error">
-          {sale.failure?.message ??
-            "La pantalla se cerró o se recargó a mitad de la venta. Reintentá: primero se revisa en qué quedó."}
+          {quickSaleMessage(userKey) ??
+            "La venta no terminó: se cerró o recargó la pantalla, o sigue en otra pestaña. Reintentá: primero se revisa en qué quedó."}
         </p>
       )}
 
       {paid && (
         <>
-          <p className="text-text-secondary">{sale.paidNote ?? "El pedido ya figuraba cobrado."}</p>
+          <p className="text-text-secondary">
+            {sale.paidWithMethod
+              ? paymentNote(sale.method)
+              : "El pedido ya figuraba cobrado: el medio está en su historial."}
+          </p>
+          <p className="text-text-secondary">{ONLY_A_NOTE}</p>
           <p className="text-text-secondary">La entrega no se registra desde acá.</p>
-          {hasDecant && (
+          {items.some((item) => item.decant) && (
             <p>
               Falta fraccionar el decant.{" "}
               {permissions.includes("inventory.decant:plan") && (
@@ -747,17 +822,9 @@ function SaleProgress({
               )}
             </p>
           )}
-          {chargedHere && sale.method === "cash" && (
+          {sale.paidWithMethod && sale.method === "cash" && (
             <p>
-              Registrá la entrada del efectivo en{" "}
-              {permissions.includes("accounting.cashbox:read") ? (
-                <Link to="/caja" className="underline">
-                  Caja
-                </Link>
-              ) : (
-                "Caja (avisale al encargado)"
-              )}
-              .
+              Registrá la entrada del efectivo en <CashboxLink permissions={permissions} />.
             </p>
           )}
         </>
@@ -792,7 +859,7 @@ function SaleProgress({
             className={inputClass}
             value={sale.method}
             onChange={(event) =>
-              changeQuickSaleMethod(userKey, event.target.value as PaymentMethod)
+              void changeQuickSaleMethod(userKey, event.target.value as PaymentMethod)
             }
           >
             {PAYMENT_METHODS.map((option) => (

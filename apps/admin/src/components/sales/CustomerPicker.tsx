@@ -10,7 +10,7 @@ import { api } from "../../api";
 import { saleReadErrorMessage } from "./salesErrors";
 
 const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+  "min-h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
 
 /** Espera entre la última tecla y la búsqueda: no se consulta la API por cada letra. */
 const SEARCH_DELAY_MS = 250;
@@ -52,7 +52,7 @@ export function CustomerPicker({
     return (
       <div>
         <p className="mb-1 block font-semibold">Cliente</p>
-        <p id="sale-customer-selected" className="py-2">
+        <p id="sale-customer-selected" className="py-2 wrap-anywhere">
           {customerLabel(selected)}
         </p>
         <Button
@@ -86,6 +86,10 @@ export function CustomerPicker({
         value={text}
         aria-describedby="sale-customer-hint"
         onChange={(event) => setText(event.target.value)}
+        // Enter busca al cliente: no envía el formulario de la venta.
+        onKeyDown={(event) => {
+          if (event.key === "Enter") event.preventDefault();
+        }}
       />
       <p id="sale-customer-hint" className="mt-1 text-sm text-text-secondary">
         Por nombre o número de documento. Una venta de mostrador puede ir sin cliente; las señas lo
@@ -116,6 +120,7 @@ export function CustomerPicker({
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="h-auto max-w-full min-h-11 py-1 text-left wrap-anywhere whitespace-normal sm:min-h-7"
                     aria-label={`Elegir a ${customerLabel(customer)}`}
                     onClick={() => onSelect(customer)}
                   >

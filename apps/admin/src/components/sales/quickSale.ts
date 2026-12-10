@@ -16,9 +16,11 @@ import { isTotalMismatchError, saleErrorMessage } from "./salesErrors";
 // reservar (`awaiting_payment`) y confirmar el pago. No hay un procedimiento que haga los tres, así
 // que cada paso puede fallar solo. Las reglas para no duplicar nada:
 //
-//   - El intento se guarda ANTES de la primera llamada (en `sessionStorage`, por usuario): recargar
-//     o salir de la pantalla no lo pierde, y un segundo toque encuentra que ya hay uno.
-//   - Un intento corre una sola vez a la vez, aunque la pantalla se desmonte y vuelva (`inflight`).
+//   - El intento se guarda ANTES de la primera llamada (en `localStorage`, por usuario): recargar,
+//     cerrar la pestaña o abrir otra no lo pierde, y no se arma otra venta mientras exista. Solo se
+//     guardan identificadores, importes y banderas: ni nombres ni mensajes del servidor.
+//   - Un intento corre una sola vez a la vez, aunque la pantalla se desmonte y vuelva (`inflight`) y
+//     aunque haya otra pestaña (Web Locks, disponible en todo origen seguro como el del admin).
 //   - `sales.order.create` no acepta `Idempotency-Key`: el pedido lleva una referencia única en sus
 //     notas y, si no se sabe si llegó a crearse, se busca por ella antes de crear otro.
 //   - Reservar y confirmar se deciden por el estado que el servidor dice que tiene el pedido.
@@ -60,14 +62,23 @@ export interface QuickSaleState {
   readonly phase: "running" | "failed" | "paid";
   readonly step: QuickSaleStep;
   readonly failure: {
-    readonly message: string;
     /** No se sabe si el paso llegó a hacerse. */
     readonly uncertain: boolean;
     readonly priceChanged: boolean;
   } | null;
-  /** La nota con la que el servidor dejó el pedido cobrado. */
-  readonly paidNote: string | null;
+  /** Al cobrar: la nota que dejó el servidor es la del medio elegido acá. */
+  readonly paidWithMethod: boolean;
 }
+
+/** Resultado de pedir una operación sobre el intento. */
+export type QuickSaleOutcome =
+  | "ran"
+  /** Ya hay una venta guardada: no se empieza otra. */
+  | "exists"
+  /** Esta pestaña ya está operando el intento (un segundo toque). */
+  | "busy-here"
+  /** Otra pestaña lo está operando. */
+  | "busy-elsewhere";
 
 const STORAGE_PREFIX = "joda.admin.venta-rapida:";
 const LOOKUP_MARGIN_MS = 24 * 60 * 60 * 1000;
@@ -81,12 +92,21 @@ const CHARGED = new Set<SaleOrderDto["status"]>([
 
 const listeners = new Set<() => void>();
 const memory = new Map<string, string>();
-const inflight = new Map<string, Promise<void>>();
+/** Claves cuyo último guardado falló: valen solo en esta pestaña, y la pantalla lo avisa. */
+const unsaved = new Set<string>();
+const inflight = new Map<string, "work" | "edit">();
 const parsedCache = new Map<string, { raw: string; state: QuickSaleState | null }>();
+/** El mensaje del último fallo. En memoria a propósito: puede traer texto del servidor. */
+const messages = new Map<string, string>();
+
+function notify(): void {
+  listeners.forEach((listener) => listener());
+}
 
 function readRaw(key: string): string | null {
+  if (unsaved.has(key)) return memory.get(key) ?? null;
   try {
-    return window.sessionStorage.getItem(STORAGE_PREFIX + key);
+    return window.localStorage.getItem(STORAGE_PREFIX + key);
   } catch {
     return memory.get(key) ?? null;
   }
@@ -94,15 +114,19 @@ function readRaw(key: string): string | null {
 
 function writeQuickSale(key: string, state: QuickSaleState | null): void {
   const raw = state === null ? null : JSON.stringify(state);
-  if (raw === null) memory.delete(key);
-  else memory.set(key, raw);
+  if (raw === null) {
+    memory.delete(key);
+    messages.delete(key);
+  } else memory.set(key, raw);
   try {
-    if (raw === null) window.sessionStorage.removeItem(STORAGE_PREFIX + key);
-    else window.sessionStorage.setItem(STORAGE_PREFIX + key, raw);
+    if (raw === null) window.localStorage.removeItem(STORAGE_PREFIX + key);
+    else window.localStorage.setItem(STORAGE_PREFIX + key, raw);
+    unsaved.delete(key);
   } catch {
-    // Sin almacenamiento el intento vive lo que viva la pestaña.
+    // El navegador no dejó guardar (cuota o almacenamiento bloqueado).
+    unsaved.add(key);
   }
-  listeners.forEach((listener) => listener());
+  notify();
 }
 
 function parse(raw: string): QuickSaleState | null {
@@ -126,9 +150,18 @@ export function readQuickSale(key: string): QuickSaleState | null {
   return state;
 }
 
+export function quickSaleMessage(key: string): string | null {
+  return messages.get(key) ?? null;
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  // Lo que escribe OTRA pestaña llega por este evento.
+  window.addEventListener("storage", listener);
+  return () => {
+    listeners.delete(listener);
+    window.removeEventListener("storage", listener);
+  };
 }
 
 export function useQuickSale(key: string): QuickSaleState | null {
@@ -136,50 +169,88 @@ export function useQuickSale(key: string): QuickSaleState | null {
 }
 
 /**
- * ¿Hay una llamada en curso en esta pestaña? Un intento guardado en «running» sin ella quedó cortado
- * por una recarga.
+ * ¿Hay una llamada en curso en ESTA pestaña? Un intento guardado en «running» sin ella se cortó (se
+ * cerró o recargó) o lo está corriendo otra pestaña.
  */
 export function useQuickSaleRunning(key: string): boolean {
-  return useSyncExternalStore(subscribe, () => inflight.has(key));
+  return useSyncExternalStore(subscribe, () => inflight.get(key) === "work");
 }
 
-export function clearQuickSale(key: string): void {
-  if (!inflight.has(key)) writeQuickSale(key, null);
+export function useQuickSaleUnsaved(key: string): boolean {
+  return useSyncExternalStore(subscribe, () => unsaved.has(key));
+}
+
+/** Corre `work` solo si ni esta pestaña ni otra están operando el intento de `key`. */
+function locked(
+  key: string,
+  kind: "work" | "edit",
+  work: () => Promise<QuickSaleOutcome | void>,
+): Promise<QuickSaleOutcome> {
+  if (inflight.has(key)) return Promise.resolve("busy-here");
+  inflight.set(key, kind);
+  const run = async (): Promise<QuickSaleOutcome> => (await work()) ?? "ran";
+  // El trabajo arranca en la siguiente microtarea: `inflight` ya está puesto cuando avisa.
+  return Promise.resolve()
+    .then(() => {
+      const locks = navigator.locks as LockManager | undefined;
+      if (!locks) return run();
+      let outcome: QuickSaleOutcome = "busy-elsewhere";
+      return locks
+        .request(STORAGE_PREFIX + key, { ifAvailable: true }, async (lock) => {
+          if (lock) outcome = await run();
+        })
+        .then(() => outcome);
+    })
+    .finally(() => {
+      inflight.delete(key);
+      notify();
+    });
+}
+
+export function clearQuickSale(key: string): Promise<QuickSaleOutcome> {
+  return locked(key, "edit", async () => writeQuickSale(key, null));
 }
 
 /**
- * Empieza un intento. Devuelve `false` si ya hay uno guardado: es lo que hace que dos toques no
- * sean dos ventas. `reference` identifica el pedido en sus notas.
+ * Empieza una venta y la corre. Con una ya guardada no hace nada (`exists`): es lo que hace que dos
+ * toques, o dos pestañas, no sean dos ventas.
  */
-export function beginQuickSale(
+export function startQuickSale(
   key: string,
   order: Omit<CreateSaleOrderInput, "notes">,
   method: PaymentMethod,
   now: Date = new Date(),
-): boolean {
-  if (readQuickSale(key) !== null) return false;
-  const reference = newIdempotencyKey().replaceAll("-", "").slice(0, 12);
-  writeQuickSale(key, {
-    input: createSaleOrderInput.parse({ ...order, notes: `Venta rápida · ref ${reference}` }),
-    method,
-    confirmKey: newIdempotencyKey(),
-    startedAt: now.toISOString(),
-    orderId: null,
-    orderCode: null,
-    createSent: false,
-    phase: "running",
-    step: "create",
-    failure: null,
-    paidNote: null,
+): Promise<QuickSaleOutcome> {
+  return locked(key, "work", async () => {
+    if (readQuickSale(key) !== null) return "exists";
+    const reference = newIdempotencyKey().replaceAll("-", "").slice(0, 12);
+    writeQuickSale(key, {
+      input: createSaleOrderInput.parse({ ...order, notes: `Venta rápida · ref ${reference}` }),
+      method,
+      confirmKey: newIdempotencyKey(),
+      startedAt: now.toISOString(),
+      orderId: null,
+      orderCode: null,
+      createSent: false,
+      phase: "running",
+      step: "create",
+      failure: null,
+      paidWithMethod: false,
+    });
+    await execute(key);
   });
-  return true;
 }
 
 /** Cambiar el medio cambia el cuerpo de la confirmación: lleva una clave nueva. */
-export function changeQuickSaleMethod(key: string, method: PaymentMethod): void {
-  const state = readQuickSale(key);
-  if (!state || inflight.has(key) || state.method === method || state.failure?.uncertain) return;
-  writeQuickSale(key, { ...state, method, confirmKey: newIdempotencyKey() });
+export function changeQuickSaleMethod(
+  key: string,
+  method: PaymentMethod,
+): Promise<QuickSaleOutcome> {
+  return locked(key, "edit", async () => {
+    const state = readQuickSale(key);
+    if (!state || state.method === method || state.failure?.uncertain) return;
+    writeQuickSale(key, { ...state, method, confirmKey: newIdempotencyKey() });
+  });
 }
 
 /** El pedido de este intento, buscado por la referencia de sus notas (los más nuevos primero). */
@@ -203,6 +274,8 @@ async function findByReference(state: QuickSaleState): Promise<SaleOrderDto | nu
 /** Un rechazo que asegura que la operación NO se hizo. */
 function notApplied(cause: unknown): boolean {
   const code = appCodeOf(cause);
+  // La clave ya se usó con otro cuerpo: hubo un cobro enviado con ella. No es un rechazo claro.
+  if (code === "CONFLICT_IDEMPOTENCY_KEY_REUSE") return false;
   if (code?.startsWith("FORBIDDEN") || code?.startsWith("UNAUTHENTICATED")) return true;
   return !isUncertainOutcome(cause);
 }
@@ -214,6 +287,23 @@ const STEP_FALLBACK: Readonly<Record<QuickSaleStep, string>> = {
 };
 
 class OrderChanged extends Error {}
+
+function paidByThisMethod(order: SaleOrderDto, method: PaymentMethod): boolean {
+  const charge = order.transitions.filter((item) => item.toStatus === "paid").at(-1);
+  return charge?.reason === paymentNote(method);
+}
+
+function failureMessage(cause: unknown, step: QuickSaleStep): string {
+  if (cause instanceof OrderChanged) return cause.message;
+  if (appCodeOf(cause) === "CONFLICT_IDEMPOTENCY_KEY_REUSE") {
+    return "Este cobro ya se había enviado con otros datos. Reintentá: primero se revisa en qué quedó.";
+  }
+  // Crear no tiene `Idempotency-Key`: no se promete que repetir sea inocuo.
+  if (step === "create" && !notApplied(cause)) {
+    return `${STEP_FALLBACK.create} No sabemos si llegó: al reintentar se busca antes de crear otro, pero si dudás revisá Ventas.`;
+  }
+  return saleErrorMessage(cause, STEP_FALLBACK[step], true);
+}
 
 async function execute(key: string): Promise<void> {
   let state = readQuickSale(key);
@@ -262,16 +352,12 @@ async function execute(key: string): Promise<void> {
         state.confirmKey,
       );
     }
-    const charge = order.transitions.filter((item) => item.toStatus === "paid").at(-1);
-    save({ phase: "paid", paidNote: charge?.reason ?? null });
+    save({ phase: "paid", paidWithMethod: paidByThisMethod(order, state.method) });
   } catch (cause) {
+    messages.set(key, failureMessage(cause, state.step));
     save({
       phase: "failed",
       failure: {
-        message:
-          cause instanceof OrderChanged
-            ? cause.message
-            : saleErrorMessage(cause, STEP_FALLBACK[state.step], true),
         uncertain: !(cause instanceof OrderChanged) && !notApplied(cause),
         priceChanged: isTotalMismatchError(cause),
       },
@@ -279,31 +365,17 @@ async function execute(key: string): Promise<void> {
   }
 }
 
-function exclusive(key: string, work: () => Promise<void>): Promise<void> {
-  const running = inflight.get(key);
-  if (running) return running;
-  // El trabajo arranca en la siguiente microtarea: `inflight` ya lo tiene cuando avisa a la pantalla.
-  const promise = Promise.resolve()
-    .then(work)
-    .finally(() => {
-      inflight.delete(key);
-      listeners.forEach((listener) => listener());
-    });
-  inflight.set(key, promise);
-  return promise;
-}
-
-/** Corre, o retoma desde donde quedó, el intento guardado. */
-export function runQuickSale(key: string): Promise<void> {
-  return exclusive(key, () => execute(key));
+/** Retoma desde donde quedó el intento guardado. */
+export function runQuickSale(key: string): Promise<QuickSaleOutcome> {
+  return locked(key, "work", () => execute(key));
 }
 
 /**
  * Descarta el intento: si el pedido existe y no se cobró, lo cancela (suelta sus reservas). Si ya
  * está cobrado no se cancela nada y la pantalla lo muestra como venta hecha. Lanza si no pudo.
  */
-export function abandonQuickSale(key: string): Promise<void> {
-  return exclusive(key, async () => {
+export function abandonQuickSale(key: string): Promise<QuickSaleOutcome> {
+  return locked(key, "work", async () => {
     const state = readQuickSale(key);
     if (!state) return;
     const order = state.orderId
@@ -318,8 +390,7 @@ export function abandonQuickSale(key: string): Promise<void> {
         orderCode: order.code,
         phase: "paid",
         failure: null,
-        paidNote:
-          order.transitions.filter((item) => item.toStatus === "paid").at(-1)?.reason ?? null,
+        paidWithMethod: paidByThisMethod(order, state.method),
       });
       return;
     }

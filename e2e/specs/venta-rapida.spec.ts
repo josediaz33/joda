@@ -57,7 +57,11 @@ test.describe("el vendedor vende en el mostrador desde una sola pantalla (RF-VTA
     await page.getByLabel("Buscar producto").fill("aventus");
     await page.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100$/ }).click();
     await page.getByLabel("Buscar cliente (opcional)").fill(SAMPLE_CUSTOMER.docNumber);
-    await page.getByRole("button", { name: `Elegir a ${CUSTOMER_LABEL}` }).click();
+    const option = page.getByRole("button", { name: `Elegir a ${CUSTOMER_LABEL}` });
+    await expect(option).toBeVisible();
+    // Antes de elegirlo: el buscador y sus resultados desaparecen al elegir.
+    await expectResponsive(page);
+    await option.click();
     await page.getByRole("radio", { name: "Tarjeta" }).check();
     await expectResponsive(page);
 
@@ -98,6 +102,37 @@ test.describe("el vendedor vende en el mostrador desde una sola pantalla (RF-VTA
 
     await page.getByRole("button", { name: "Nueva venta" }).click();
     await expect(page.getByText("Todavía no agregaste productos.")).toBeVisible();
+  });
+
+  test("un cliente de nombre larguísimo no ensancha la página", async ({ page }) => {
+    await loginAs(page, "vendedor");
+    // La muestra no tiene uno así y no hay alta de clientes por la API: se responde la búsqueda.
+    const customer = {
+      id: "55555555-5555-4555-a555-555555555555",
+      fullName: "Maximiliano".repeat(8),
+      docType: "CI",
+      docNumber: "1234567",
+    };
+    await page.route("**/trpc/sales.customer.search**", (route) =>
+      route.fulfill({ json: [{ result: { data: { items: [customer] } } }] }),
+    );
+    await page.goto("/ventas/rapida");
+    await page.getByLabel("Buscar producto").fill("aventus");
+    await page.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100$/ }).click();
+
+    await page.getByLabel("Buscar cliente (opcional)").fill("max");
+    const option = page.getByRole("button", { name: /^Elegir a Maximiliano/ });
+    await expect(option).toBeVisible();
+    await expectResponsive(page);
+    await option.click();
+    await expectResponsive(page);
+    await page.getByRole("radio", { name: "Otro" }).check();
+    await page.getByRole("button", { name: /^Cobrar Gs\./ }).click();
+    const dialog = page.getByRole("dialog", { name: "Confirmar la venta" });
+    expect(
+      await dialog.evaluate((element) => element.scrollWidth - element.clientWidth),
+    ).toBeLessThanOrEqual(0);
+    await dialog.getByRole("button", { name: "Volver" }).click();
   });
 
   test("quien no puede vender no ve la entrada ni entra por la dirección", async ({ page }) => {
