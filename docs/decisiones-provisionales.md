@@ -46,3 +46,4 @@ Este archivo es el **índice**: dice qué WP tiene decisiones abiertas y en qué
 | M18  | [decisiones/WP-M18.md](decisiones/WP-M18.md)   | 14    |
 | M24  | [decisiones/WP-M24.md](decisiones/WP-M24.md)   | 4     |
 | M28  | [decisiones/WP-M28.md](decisiones/WP-M28.md)   | 3     |
+| T01  | [decisiones/WP-T01.md](decisiones/WP-T01.md)   | 12    |

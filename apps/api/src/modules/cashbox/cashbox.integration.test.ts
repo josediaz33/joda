@@ -382,7 +382,7 @@ describe(
         expect(again).toEqual(first);
         expect(again).toMatchObject({ expectedPyg: "140000" });
         const rows = await q<{ n: number }>(
-          "SELECT count(*)::int AS n FROM app.cash_movements WHERE session_id = $1",
+          "SELECT count(*)::int AS n FROM app.account_movements WHERE session_id = $1 AND kind = 'regular'",
           [session.id],
         );
         expect(rows.rows[0]).toEqual({ n: 1 });
@@ -684,7 +684,7 @@ describe(
           expect([first.statusCode, again.statusCode]).toEqual([200, 200]);
           expect(again.json()).toEqual(first.json());
           const rows = await q<{ n: number }>(
-            "SELECT count(*)::int AS n FROM app.cash_movements WHERE session_id = $1",
+            "SELECT count(*)::int AS n FROM app.account_movements WHERE session_id = $1 AND kind = 'regular'",
             [session.id],
           );
           expect(rows.rows[0]).toEqual({ n: 1 });

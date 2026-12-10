@@ -30,3 +30,5 @@ Registrar la plata que sale (y los ingresos que no vienen de una venta).
 - ¿Anticipos parciales y varios pagos por orden? (el v2 paga el total de una vez)
 - ¿Un pago a proveedor sin orden de compra es un gasto de categoría reposición?
 - Un egreso en efectivo con la caja cerrada: ¿se rechaza, como el cobro?
+
+**Nota de WP-T01 (`0057`):** Un egreso fuera de la caja es `kind = 'regular'` sin sesión: hoy ninguna política lo admite; hay que agregarla (y ajustar `guard_account_movement`) con el permiso que se decida para el encargado, que no tiene `accounting.account:write`.

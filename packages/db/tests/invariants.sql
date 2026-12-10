@@ -7858,6 +7858,7 @@ WITH f AS (
     ('app.find_staff_login_by_email(p_email text) → TABLE(id uuid, tenant_id uuid, auth_subject text, is_active boolean, mfa_enrolled boolean)'),
     ('app.find_staff_refresh_token(p_token_hash text) → TABLE(token_id uuid, tenant_id uuid, session_id uuid, consumed_at timestamp with time zone, staff_user_id uuid, session_revoked_at timestamp with time zone, session_expires_at timestamp with time zone, session_mfa_verified_at timestamp with time zone, mfa_enrolled boolean)'),
     ('app.has_permission(p_code text) → boolean'),
+    ('app.list_collection_accounts() → TABLE(account_id uuid, name text, account_type text, currency app.currency_code, is_cashbox boolean)'),
     ('app.list_decant_plan_lots(p_variant_id uuid) → TABLE(lot_id uuid, available app.qty, opened_at timestamp with time zone)'),
     ('app.list_sale_allocation_lots(p_variant_ids uuid[]) → TABLE(lot_id uuid, variant_id uuid, received_at timestamp with time zone, expiry_at date, on_hand app.qty, unit_landed_cost_pyg app.pyg)'),
     ('app.receivable_order_lines(p_order_code text) → TABLE(order_id uuid, order_code text, order_status app.po_status, line_id uuid, variant_id uuid, uom app.uom, qty_ordered app.qty, qty_received app.qty, line_position integer)'),
@@ -7923,7 +7924,7 @@ CREATE OR REPLACE FUNCTION pg_temp.c22_movement(
   p_session uuid, p_direction text, p_currency text, p_amount bigint
 ) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
-  INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+  INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                   fx_rate_to_pyg, amount_pyg, concept, created_by)
   VALUES ('11111111-1111-1111-1111-111111111111', p_session, p_direction, p_currency, p_amount,
           CASE p_currency WHEN 'PYG' THEN 1 ELSE 7300 END,
@@ -7982,17 +7983,17 @@ SELECT pg_temp.expect_fail_like(280, 'Movimiento en dólares con un snapshot en 
     DECLARE
       v_session uuid := pg_temp.c22_session(0, 0);
     BEGIN
-      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+      INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                       fx_rate_to_pyg, amount_pyg, concept, created_by)
       VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'USD', 19000, 7300,
               1387000, 'Control positivo', '22222222-2222-2222-2222-222222222222');
-      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+      INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                       fx_rate_to_pyg, amount_pyg, concept, created_by)
       VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'USD', 19000, 7300,
               1387001, 'Snapshot falso', '22222222-2222-2222-2222-222222222222');
     END $x$
   $$,
-  '%cash_movement_pyg_snapshot%');
+  '%account_movement_pyg_snapshot%');
 
 -- 281 ─ Un movimiento en guaraníes no lleva tipo de cambio: fx = 1 y `amount_pyg = amount_minor`.
 SELECT pg_temp.expect_fail_like(281, 'Movimiento en guaraníes con tipo de cambio distinto de 1',
@@ -8000,13 +8001,13 @@ SELECT pg_temp.expect_fail_like(281, 'Movimiento en guaraníes con tipo de cambi
     DECLARE
       v_session uuid := pg_temp.c22_session(0, 0);
     BEGIN
-      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+      INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                       fx_rate_to_pyg, amount_pyg, concept, created_by)
       VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 10000, 2,
               20000, 'Guaraníes con cambio', '22222222-2222-2222-2222-222222222222');
     END $x$
   $$,
-  '%cash_movement_pyg_snapshot%');
+  '%account_movement_pyg_snapshot%');
 
 -- 282 ─ Una sola caja por tenant: dos sesiones abiertas a la vez se rechazan. Control positivo: con
 -- la primera cerrada, la segunda abre.
@@ -8085,13 +8086,13 @@ SELECT pg_temp.expect_fail_like(286, 'Arqueo con diferencia y sin nota',
 
 -- 287 y 288 ─ Los movimientos solo se agregan y las sesiones no se borran, tampoco para el dueño de
 -- la tabla (`guard_append_only`).
-SELECT pg_temp.expect_fail_like(287, 'UPDATE sobre cash_movements (dueño de la tabla)',
+SELECT pg_temp.expect_fail_like(287, 'UPDATE sobre account_movements (dueño de la tabla)',
   $$DO $x$
     DECLARE
       v_session uuid := pg_temp.c22_session(0, 0);
     BEGIN
       PERFORM pg_temp.c22_movement(v_session, 'in', 'PYG', 5000);
-      UPDATE app.cash_movements SET amount_minor = 1, amount_pyg = 1 WHERE session_id = v_session;
+      UPDATE app.account_movements SET amount_minor = 1, amount_pyg = 1 WHERE session_id = v_session;
     END $x$
   $$,
   '%append-only%');
@@ -8125,20 +8126,20 @@ SELECT pg_temp.expect_fail_like(289, 'Caja: el vendedor y el depósito no la lee
       RETURNING id INTO v_session;
       RESET ROLE;
       PERFORM pg_temp.b11g_ctx(28902);
-      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+      INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                       fx_rate_to_pyg, amount_pyg, concept)
       VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 5000, 1, 5000,
               'Encargado');
       RESET ROLE;
       FOREACH v_actor IN ARRAY ARRAY[28901, 28902] LOOP
         IF pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_sessions', v_actor) <> 1
-           OR pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_movements', v_actor) <> 1 THEN
+           OR pg_temp.b11g_scalar('SELECT count(*) FROM app.account_movements WHERE kind = ''regular''', v_actor) <> 1 THEN
           RAISE EXCEPTION 'FALLO el actor % no lee la caja', v_actor;
         END IF;
       END LOOP;
       FOREACH v_actor IN ARRAY ARRAY[28903, 28904] LOOP
         IF pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_sessions', v_actor) <> 0
-           OR pg_temp.b11g_scalar('SELECT count(*) FROM app.cash_movements', v_actor) <> 0 THEN
+           OR pg_temp.b11g_scalar('SELECT count(*) FROM app.account_movements', v_actor) <> 0 THEN
           RAISE EXCEPTION 'FALLO el actor % lee la caja', v_actor;
         END IF;
         -- Una salida MAYOR que el efectivo: el guarda (SECURITY DEFINER) corre antes que el WITH
@@ -8146,7 +8147,7 @@ SELECT pg_temp.expect_fail_like(289, 'Caja: el vendedor y el depósito no la lee
         -- si no, el mensaje «deja negativo… (hay N)» le revelaba la cifra a quien no la lee.
         BEGIN
           PERFORM pg_temp.b11g_ctx(v_actor);
-          INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+          INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                           fx_rate_to_pyg, amount_pyg, concept)
           VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'out', 'PYG', 99999999, 1, 99999999, 'Ajeno');
           RAISE EXCEPTION 'FALLO el actor % registró un movimiento', v_actor;
@@ -8176,19 +8177,19 @@ SELECT pg_temp.expect_fail_like(290, 'Movimiento de caja a nombre de otro usuari
       INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor)
       VALUES ('11111111-1111-1111-1111-111111111111', 0, 0)
       RETURNING id INTO v_session;
-      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+      INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                       fx_rate_to_pyg, amount_pyg, concept)
       VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 1, 1, 1, 'Propio');
-      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+      INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                       fx_rate_to_pyg, amount_pyg, concept, created_by)
       VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 1, 1, 1, 'Ajeno',
               '22222222-2222-2222-2222-222222222222');
     END $x$
   $$,
-  'new row violates row-level security policy for table "cash_movements"');
+  'new row violates row-level security policy for table "account_movements"');
 
 -- 291 ─ La forma de la caja: ninguna política permisiva FOR ALL ni de lectura con `true` en
--- `cash_sessions` ni `cash_movements`; `joda_api` sin DELETE en las dos ni UPDATE en los
+-- `cash_sessions` ni `account_movements`; `joda_api` sin DELETE en las dos ni UPDATE en los
 -- movimientos; y en los roles sembrados, quien escribe la caja también la lee (la trampa de la
 -- lectura, invariante 94). El nombre lista las culpables.
 WITH abiertas AS (
@@ -8196,14 +8197,14 @@ WITH abiertas AS (
     FROM pg_policy p
     JOIN pg_class c ON c.oid = p.polrelid
    WHERE c.relnamespace = 'app'::regnamespace
-     AND c.relname IN ('cash_sessions', 'cash_movements')
+     AND c.relname IN ('cash_sessions', 'account_movements')
      AND p.polpermissive
      AND (p.polcmd = '*'
           OR (p.polcmd = 'r' AND COALESCE(pg_get_expr(p.polqual, p.polrelid), 'true') = 'true'))
 ), privilegios AS (
   SELECT t.tabla || ':' || t.priv AS descripcion
-    FROM (VALUES ('cash_sessions', 'DELETE'), ('cash_movements', 'DELETE'),
-                 ('cash_movements', 'UPDATE')) AS t(tabla, priv)
+    FROM (VALUES ('cash_sessions', 'DELETE'), ('account_movements', 'DELETE'),
+                 ('account_movements', 'UPDATE')) AS t(tabla, priv)
    WHERE has_table_privilege('joda_api', 'app.' || t.tabla, t.priv)
 ), escribe_sin_leer AS (
   SELECT r.code || ' (' || left(r.tenant_id::text, 8) || ')' AS descripcion
@@ -8222,7 +8223,7 @@ SELECT pg_temp.expect_true(291,
   AND NOT EXISTS (SELECT 1 FROM escribe_sin_leer)
   AND (SELECT count(*) FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
         WHERE c.relnamespace = 'app'::regnamespace
-          AND c.relname IN ('cash_sessions', 'cash_movements')) = 7);
+          AND c.relname IN ('cash_sessions', 'account_movements')) = 8);
 
 -- 292 ─ La apertura (fondo en las dos monedas, fecha y quién abrió) no cambia al cerrar: el
 -- UPDATE que cierra y a la vez reescribe cualquiera de las cuatro se rechaza. Control positivo: el
@@ -8498,6 +8499,580 @@ SELECT pg_temp.expect_true(302, 'Triggers del último dueño (AFTER) y de la ses
             AND f.proname = 'guard_session_active_user'
             AND (t.tgtype & 2) = 2          -- BEFORE
             AND (t.tgtype & 4) = 4))));     -- INSERT
+
+-- ─────────────────────────────────────────────────────────────────────
+-- 303 a 322 ─ Las cuentas de dinero y su ledger (WP-T01, `0057_financial_accounts.sql`,
+-- RN-TES-01…07). Cada bloque termina en una excepción y no deja datos.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- Una cuenta como dueño de la tabla, con la cuenta contable de su tipo.
+CREATE OR REPLACE FUNCTION pg_temp.t01_account(p_type text, p_currency text, p_name text)
+RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  INSERT INTO app.financial_accounts (tenant_id, name, account_type, currency, chart_account_id)
+  SELECT c.tenant_id, p_name, p_type, p_currency::app.currency_code, c.id
+    FROM app.chart_of_accounts c
+   WHERE c.tenant_id = '11111111-1111-1111-1111-111111111111'
+     AND c.code = CASE p_type WHEN 'credit_card' THEN '2.1.04.001' WHEN 'debt' THEN '2.1.05.001'
+                              WHEN 'bank' THEN '1.1.01.010' WHEN 'wallet' THEN '1.1.01.030'
+                              ELSE '1.1.01.040' END
+  RETURNING id INTO STRICT v_id;
+  RETURN v_id;
+END $$;
+
+-- Un movimiento como dueño de la tabla, en la moneda de la cuenta (USD a 7.300).
+CREATE OR REPLACE FUNCTION pg_temp.t01_movement(
+  p_account uuid, p_kind text, p_direction text, p_amount bigint,
+  p_reverses uuid DEFAULT NULL, p_session uuid DEFAULT NULL
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  INSERT INTO app.account_movements
+    (tenant_id, account_id, session_id, kind, direction, currency, amount_minor, fx_rate_to_pyg,
+     amount_pyg, concept, reverses_movement_id, created_by)
+  SELECT a.tenant_id, a.id, p_session, p_kind, p_direction, a.currency, p_amount,
+         CASE a.currency WHEN 'PYG' THEN 1 ELSE 7300 END,
+         CASE a.currency WHEN 'PYG' THEN p_amount
+              ELSE app.round_pyg(p_amount::numeric * 7300 / 100) END,
+         'Invariante T01', p_reverses, '22222222-2222-2222-2222-222222222222'
+    FROM app.financial_accounts a WHERE a.id = p_account
+  RETURNING id INTO STRICT v_id;
+  RETURN v_id;
+END $$;
+
+CREATE OR REPLACE FUNCTION pg_temp.t01_balance(p_account uuid) RETURNS bigint
+LANGUAGE sql AS $$ SELECT balance_minor FROM app.account_balances WHERE account_id = p_account $$;
+
+CREATE OR REPLACE FUNCTION pg_temp.t01_cashbox(p_currency text) RETURNS uuid
+LANGUAGE sql AS $$
+  SELECT id FROM app.financial_accounts
+   WHERE tenant_id = '11111111-1111-1111-1111-111111111111' AND is_cashbox
+     AND currency = p_currency
+$$;
+
+-- Ejecuta algo que TIENE que fallar con ese mensaje; deshace el intento.
+CREATE OR REPLACE FUNCTION pg_temp.t01_rejects(p_sql text, p_pattern text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_accepted boolean := false;
+  v_message text;
+BEGIN
+  BEGIN
+    EXECUTE p_sql;
+    v_accepted := true;
+    RAISE EXCEPTION 'deshacer';
+  EXCEPTION WHEN others THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+  END;
+  IF v_accepted THEN
+    RAISE EXCEPTION 'FALLO se aceptó: %', p_sql;
+  END IF;
+  IF v_message NOT LIKE p_pattern THEN
+    RAISE EXCEPTION 'FALLO rechazado por otro motivo: %', v_message;
+  END IF;
+END $$;
+
+-- 303 ─ RN-TES-02: el saldo es Σ movimientos. Con saldo inicial, ajuste y su inverso la vista de
+-- deriva está vacía; un saldo tocado a mano aparece en ella.
+SELECT pg_temp.expect_fail_like(303, 'Saldo = Σ movimientos, y la deriva se ve',
+  $$DO $x$
+    DECLARE
+      v_account uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 303');
+      v_out uuid;
+    BEGIN
+      PERFORM pg_temp.t01_movement(v_account, 'opening_balance', 'in', 100000);
+      v_out := pg_temp.t01_movement(v_account, 'adjustment', 'out', 30000);
+      PERFORM pg_temp.t01_movement(v_account, 'reversal', 'in', 30000, v_out);
+      IF pg_temp.t01_balance(v_account) <> 100000
+         OR EXISTS (SELECT 1 FROM app.v_account_balance_drift) THEN
+        RAISE EXCEPTION 'FALLO el saldo es % o hay deriva', pg_temp.t01_balance(v_account);
+      END IF;
+      UPDATE app.account_balances SET balance_minor = 1 WHERE account_id = v_account;
+      IF (SELECT count(*) FROM app.v_account_balance_drift WHERE account_id = v_account) <> 1 THEN
+        RAISE EXCEPTION 'FALLO la vista no ve la deriva';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 304 ─ RN-TES-03: la convención de signo, entera. En tarjeta y deuda el saldo es lo que se debe.
+SELECT pg_temp.expect_true(304, 'Signo del saldo por tipo de cuenta y sentido (tarjeta y deuda al revés)',
+  (SELECT bool_and(app.account_balance_delta(t.tipo, t.sentido, 7) = t.delta)
+     FROM (VALUES ('cash', 'in', 7), ('cash', 'out', -7), ('bank', 'in', 7), ('bank', 'out', -7),
+                  ('wallet', 'in', 7), ('wallet', 'out', -7), ('other', 'in', 7), ('other', 'out', -7),
+                  ('credit_card', 'in', -7), ('credit_card', 'out', 7),
+                  ('debt', 'in', -7), ('debt', 'out', 7)) AS t(tipo, sentido, delta)));
+
+-- 305 ─ En una deuda, el saldo inicial es una salida, pagar (entrada) lo baja y no se paga de más.
+SELECT pg_temp.expect_fail_like(305, 'Deuda: saldo = lo que se debe y no se paga de más',
+  $$DO $x$
+    DECLARE
+      v_debt uuid := pg_temp.t01_account('debt', 'PYG', 'Préstamo 305');
+    BEGIN
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''opening_balance'', ''in'', 500000)', v_debt),
+        '%El saldo inicial de la cuenta%no puede restar%');
+      PERFORM pg_temp.t01_movement(v_debt, 'opening_balance', 'out', 500000);
+      PERFORM pg_temp.t01_movement(v_debt, 'adjustment', 'in', 200000);
+      IF pg_temp.t01_balance(v_debt) <> 300000 THEN
+        RAISE EXCEPTION 'FALLO se debe %', pg_temp.t01_balance(v_debt);
+      END IF;
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''adjustment'', ''in'', 300001)', v_debt),
+        '%deja negativo el saldo de la cuenta%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 306 ─ RN-TES-04: ningún saldo queda negativo, tampoco con dos filas en una sola sentencia que
+-- por separado alcanzaban.
+SELECT pg_temp.expect_fail_like(306, 'Dos salidas en una sentencia no dejan negativo el saldo',
+  $$DO $x$
+    DECLARE
+      v_account uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 306');
+    BEGIN
+      PERFORM pg_temp.t01_movement(v_account, 'opening_balance', 'in', 100);
+      INSERT INTO app.account_movements
+        (tenant_id, account_id, kind, direction, currency, amount_minor, fx_rate_to_pyg,
+         amount_pyg, concept, created_by)
+      SELECT '11111111-1111-1111-1111-111111111111', v_account, 'adjustment', 'out', 'PYG', 60, 1,
+             60, 'Dos a la vez', '22222222-2222-2222-2222-222222222222'
+        FROM generate_series(1, 2);
+    END $x$
+  $$,
+  '%deja negativo el saldo de la cuenta%');
+
+-- 307 ─ El ledger de dinero solo se agrega y las cuentas no se borran, tampoco para el dueño.
+SELECT pg_temp.expect_fail_like(307, 'Sin UPDATE ni DELETE de movimientos ni DELETE de cuentas',
+  $$DO $x$
+    DECLARE
+      v_account uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 307');
+      v_movement uuid;
+    BEGIN
+      v_movement := pg_temp.t01_movement(v_account, 'opening_balance', 'in', 100);
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.account_movements SET concept = ''x'' WHERE id = %L', v_movement),
+        '%append-only%');
+      PERFORM pg_temp.t01_rejects(
+        format('DELETE FROM app.account_movements WHERE id = %L', v_movement), '%append-only%');
+      PERFORM pg_temp.t01_rejects(
+        format('DELETE FROM app.financial_accounts WHERE id = %L', v_account), '%append-only%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 308 ─ Un movimiento se anula una sola vez.
+SELECT pg_temp.expect_fail_like(308, 'Anular dos veces el mismo movimiento',
+  $$DO $x$
+    DECLARE
+      v_account uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 308');
+      v_first uuid;
+    BEGIN
+      v_first := pg_temp.t01_movement(v_account, 'opening_balance', 'in', 100);
+      PERFORM pg_temp.t01_movement(v_account, 'adjustment', 'in', 500);
+      PERFORM pg_temp.t01_movement(v_account, 'reversal', 'out', 100, v_first);
+      PERFORM pg_temp.t01_movement(v_account, 'reversal', 'out', 100, v_first);
+    END $x$
+  $$,
+  '%account_movements_reversed_once%');
+
+-- 309 ─ El inverso espeja al original: mismo importe, sentido contrario, misma cuenta; y un inverso
+-- no se anula.
+SELECT pg_temp.expect_fail_like(309, 'El movimiento inverso espeja al original y no se encadena',
+  $$DO $x$
+    DECLARE
+      v_account uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 309');
+      v_other uuid := pg_temp.t01_account('wallet', 'PYG', 'Billetera 309');
+      v_first uuid;
+      v_reversal uuid;
+    BEGIN
+      v_first := pg_temp.t01_movement(v_account, 'opening_balance', 'in', 100);
+      PERFORM pg_temp.t01_movement(v_account, 'adjustment', 'in', 1000);
+      PERFORM pg_temp.t01_movement(v_other, 'opening_balance', 'in', 1000);
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''reversal'', ''out'', 99, %L)', v_account, v_first),
+        '%tiene que espejar al original%');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''reversal'', ''in'', 100, %L)', v_account, v_first),
+        '%tiene que espejar al original%');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''reversal'', ''out'', 100, %L)', v_other, v_first),
+        '%no es de la cuenta%');
+      v_reversal := pg_temp.t01_movement(v_account, 'reversal', 'out', 100, v_first);
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''reversal'', ''in'', 100, %L)', v_account, v_reversal),
+        '%de tipo reversal no se anula%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 310 ─ Un movimiento de caja se anula solo dentro de su sesión abierta: cerrada, el arqueo ya
+-- absorbió el error. Control positivo: antes de cerrar, se anula.
+SELECT pg_temp.expect_fail_like(310, 'Anular un movimiento de caja después del arqueo',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(100000, 0);
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_ok uuid;
+      v_late uuid;
+      v_next uuid;
+    BEGIN
+      v_ok := pg_temp.t01_movement(v_cash, 'regular', 'in', 5000, NULL, v_session);
+      PERFORM pg_temp.t01_movement(v_cash, 'reversal', 'out', 5000, v_ok, v_session);
+      v_late := pg_temp.t01_movement(v_cash, 'regular', 'in', 7000, NULL, v_session);
+      PERFORM pg_temp.c22_close(v_session, 107000, 0, 107000, 0);
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''reversal'', ''out'', 7000, %L, %L)',
+               v_cash, v_late, v_session),
+        '%está cerrada: no admite movimientos%');
+      v_next := pg_temp.c22_session(107000, 0);
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''reversal'', ''out'', 7000, %L, %L)',
+               v_cash, v_late, v_next),
+        '%solo dentro de su sesión abierta%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 311 ─ RN-TES-05: el saldo de las cuentas de caja es el fondo al abrir, el esperado mientras está
+-- abierta y lo contado al cerrar. Las diferencias son filas `cash_opening` y `cash_count`, que no
+-- entran en el esperado; en dólares no llevan tipo de cambio.
+SELECT pg_temp.expect_fail_like(311, 'La caja y sus cuentas no divergen: apertura, arqueo y reapertura',
+  $$DO $x$
+    DECLARE
+      v_pyg uuid := pg_temp.t01_cashbox('PYG');
+      v_usd uuid := pg_temp.t01_cashbox('USD');
+      v_session uuid;
+    BEGIN
+      v_session := pg_temp.c22_session(100000, 5000);
+      IF pg_temp.t01_balance(v_pyg) <> 100000 OR pg_temp.t01_balance(v_usd) <> 5000 THEN
+        RAISE EXCEPTION 'FALLO al abrir el saldo no es el fondo';
+      END IF;
+      PERFORM pg_temp.c22_movement(v_session, 'out', 'PYG', 30000);
+      IF pg_temp.t01_balance(v_pyg) <> 70000 THEN
+        RAISE EXCEPTION 'FALLO con la caja abierta el saldo no es el esperado';
+      END IF;
+      PERFORM pg_temp.c22_close(v_session, 70000, 5000, 65000, 5100, 'Diferencias');
+      IF pg_temp.t01_balance(v_pyg) <> 65000 OR pg_temp.t01_balance(v_usd) <> 5100 THEN
+        RAISE EXCEPTION 'FALLO al cerrar el saldo no es lo contado';
+      END IF;
+      v_session := pg_temp.c22_session(50000, 5100);
+      IF pg_temp.t01_balance(v_pyg) <> 50000 THEN
+        RAISE EXCEPTION 'FALLO al reabrir el saldo no es el fondo';
+      END IF;
+      IF (SELECT string_agg(kind || ':' || direction || ':' || currency || ':' || amount_minor
+                            || ':' || COALESCE(amount_pyg::text, '-'), ' '
+                            ORDER BY kind, currency, direction, amount_minor)
+            FROM app.account_movements WHERE kind IN ('cash_opening', 'cash_count'))
+         <> 'cash_count:out:PYG:5000:5000 cash_count:in:USD:100:- cash_opening:in:PYG:100000:100000'
+            || ' cash_opening:out:PYG:15000:15000 cash_opening:in:USD:5000:-' THEN
+        RAISE EXCEPTION 'FALLO las filas de diferencia son %',
+          (SELECT string_agg(kind || ':' || direction || ':' || currency || ':' || amount_minor, ' ')
+             FROM app.account_movements WHERE kind IN ('cash_opening', 'cash_count'));
+      END IF;
+      PERFORM pg_temp.c22_close(v_session, 50000, 5100, 50000, 5100);
+      IF EXISTS (SELECT 1 FROM app.v_account_balance_drift) THEN
+        RAISE EXCEPTION 'FALLO hay deriva';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 312 ─ Las filas de diferencia solo las escribe la sesión de caja: ni el dueño de la tabla.
+SELECT pg_temp.expect_fail_like(312, 'Insertar a mano un ajuste de arqueo',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(0, 0);
+    BEGIN
+      PERFORM pg_temp.t01_movement(pg_temp.t01_cashbox('PYG'), 'cash_opening', 'in', 1, NULL,
+                                   v_session);
+    END $x$
+  $$,
+  '%solo los genera la sesión de caja%');
+
+-- 313 ─ Una cuenta de caja solo se mueve con sesión; las demás no la llevan.
+SELECT pg_temp.expect_fail_like(313, 'La sesión de caja es de las cuentas de caja y de ninguna otra',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(1000, 0);
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 313');
+    BEGIN
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''adjustment'', ''in'', 1)',
+               pg_temp.t01_cashbox('PYG')),
+        '%solo se mueve con una sesión de caja abierta%');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''regular'', ''in'', 1, NULL, %L)', v_bank, v_session),
+        '%no es de la caja%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 314 ─ RN-TES-07: se archiva con saldo cero y una cuenta archivada no admite movimientos.
+SELECT pg_temp.expect_fail_like(314, 'Archivar exige saldo cero y congela la cuenta',
+  $$DO $x$
+    DECLARE
+      v_account uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 314');
+      v_archive text;
+    BEGIN
+      v_archive := format('UPDATE app.financial_accounts SET archived_at = now(),
+                             archived_by = ''22222222-2222-2222-2222-222222222222''
+                           WHERE id = %L', v_account);
+      PERFORM pg_temp.t01_movement(v_account, 'opening_balance', 'in', 100);
+      PERFORM pg_temp.t01_rejects(v_archive, '%tiene saldo: no se archiva%');
+      PERFORM pg_temp.t01_movement(v_account, 'adjustment', 'out', 100);
+      EXECUTE v_archive;
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''adjustment'', ''in'', 1)', v_account),
+        '%está archivada%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 315 ─ Naturaleza y moneda no cambian (cambiarían el sentido de todo el historial) y la caja no se
+--       archiva. El tipo dentro de la misma naturaleza sí se corrige.
+SELECT pg_temp.expect_fail_like(315, 'Naturaleza y moneda fijas; la cuenta de caja no se archiva',
+  $$DO $x$
+    DECLARE
+      v_account uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 315');
+    BEGIN
+      UPDATE app.financial_accounts SET account_type = 'wallet' WHERE id = v_account;
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.financial_accounts SET account_type = ''debt'' WHERE id = %L', v_account),
+        '%no cambian%');
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.financial_accounts SET currency = ''USD'' WHERE id = %L', v_account),
+        '%no cambian%');
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.financial_accounts SET archived_at = now(),
+                  archived_by = ''22222222-2222-2222-2222-222222222222'' WHERE id = %L',
+               pg_temp.t01_cashbox('PYG')),
+        '%financial_account_cashbox_not_archived%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 316 ─ La cuenta contable corresponde: pasivo para tarjeta y deuda, activo para las demás.
+SELECT pg_temp.expect_fail_like(316, 'Cuenta contable de la naturaleza equivocada',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 316');
+      v_debt uuid := pg_temp.t01_account('debt', 'PYG', 'Deuda 316');
+      v_asset uuid;
+      v_liability uuid;
+    BEGIN
+      SELECT chart_account_id INTO v_asset FROM app.financial_accounts WHERE id = v_bank;
+      SELECT chart_account_id INTO v_liability FROM app.financial_accounts WHERE id = v_debt;
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.financial_accounts SET chart_account_id = %L WHERE id = %L',
+               v_liability, v_bank),
+        '%no corresponde a una cuenta de tipo bank%');
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.financial_accounts SET chart_account_id = %L WHERE id = %L',
+               v_asset, v_debt),
+        '%no corresponde a una cuenta de tipo debt%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 317 ─ El movimiento va en la moneda de la cuenta y, en dólares, con sus cuatro campos.
+SELECT pg_temp.expect_fail_like(317, 'Moneda de la cuenta y snapshot en guaraníes obligatorio',
+  $$DO $x$
+    DECLARE
+      v_usd uuid := pg_temp.t01_account('bank', 'USD', 'Banco 317');
+      v_sql text := 'INSERT INTO app.account_movements
+        (tenant_id, account_id, kind, direction, currency, amount_minor, fx_rate_to_pyg, amount_pyg,
+         concept, created_by)
+        VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''adjustment'', ''in'', %L, 100, %s, %s,
+                ''x'', ''22222222-2222-2222-2222-222222222222'')';
+    BEGIN
+      PERFORM pg_temp.t01_rejects(format(v_sql, v_usd, 'PYG', '1', '100'), '%en otra moneda%');
+      PERFORM pg_temp.t01_rejects(format(v_sql, v_usd, 'USD', 'NULL', 'NULL'),
+                                  '%account_movement_pyg_snapshot%');
+      PERFORM pg_temp.t01_rejects(format(v_sql, v_usd, 'USD', '7300', 'NULL'),
+                                  '%account_movement_pyg_snapshot%');
+      EXECUTE format(v_sql, v_usd, 'USD', '7300', '7300');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 318 ─ RN-TES-06: cuentas, saldos y extractos son del dueño y el encargado, garantizado por la
+-- base. El vendedor y el depósito no leen ninguna fila ni escriben; el encargado lee y no
+-- administra.
+SELECT pg_temp.expect_fail_like(318, 'Saldos y extractos: dueño y encargado leen; solo el dueño administra',
+  $$DO $x$
+    DECLARE
+      v_account uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 318');
+      v_chart uuid;
+      v_actor int;
+      v_table text;
+      v_count bigint;
+      v_message text;
+    BEGIN
+      PERFORM pg_temp.t01_movement(v_account, 'opening_balance', 'in', 100000);
+      SELECT chart_account_id INTO v_chart FROM app.financial_accounts WHERE id = v_account;
+      PERFORM pg_temp.b18_actor('owner', 31801);
+      PERFORM pg_temp.b18_actor('manager', 31802);
+      PERFORM pg_temp.b18_actor('vendedor', 31803);
+      PERFORM pg_temp.b18_actor('deposito', 31804);
+      FOREACH v_table IN ARRAY ARRAY['financial_accounts', 'account_balances', 'account_movements']
+      LOOP
+        FOREACH v_actor IN ARRAY ARRAY[31801, 31802, 31803, 31804] LOOP
+          v_count := pg_temp.b11g_scalar('SELECT count(*) FROM app.' || v_table, v_actor);
+          IF (v_actor <= 31802) <> (v_count > 0) THEN
+            RAISE EXCEPTION 'FALLO el actor % ve % filas de %', v_actor, v_count, v_table;
+          END IF;
+        END LOOP;
+      END LOOP;
+      -- Escribir: una cuenta y un movimiento, sin RETURNING (la forma que no lee).
+      FOREACH v_actor IN ARRAY ARRAY[31802, 31803, 31804] LOOP
+        FOREACH v_table IN ARRAY ARRAY[
+          format('INSERT INTO app.financial_accounts (tenant_id, name, account_type, currency, chart_account_id)
+                  VALUES (''11111111-1111-1111-1111-111111111111'', ''Ajena'', ''bank'', ''PYG'', %L)', v_chart),
+          format('INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                    amount_minor, fx_rate_to_pyg, amount_pyg, concept)
+                  VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''adjustment'', ''out'', ''PYG'',
+                          99999999, 1, 99999999, ''Ajeno'')', v_account)
+        ] LOOP
+          BEGIN
+            PERFORM pg_temp.b11g_ctx(v_actor);
+            EXECUTE v_table;
+            RAISE EXCEPTION 'FALLO el actor % escribió', v_actor;
+          EXCEPTION WHEN insufficient_privilege THEN
+            GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+            IF v_message LIKE '%negativo%' THEN
+              RAISE EXCEPTION 'FALLO el actor % se enteró del saldo: %', v_actor, v_message;
+            END IF;
+          END;
+          RESET ROLE;
+        END LOOP;
+      END LOOP;
+      -- Control positivo: el dueño sí.
+      PERFORM pg_temp.b11g_ctx(31801);
+      INSERT INTO app.financial_accounts (tenant_id, name, account_type, currency, chart_account_id)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'Del dueño', 'bank', 'PYG', v_chart);
+      INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+        amount_minor, fx_rate_to_pyg, amount_pyg, concept)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_account, 'adjustment', 'out', 'PYG',
+              1000, 1, 1000, 'Del dueño');
+      RESET ROLE;
+      IF pg_temp.t01_balance(v_account) <> 99000 THEN
+        RAISE EXCEPTION 'FALLO el ajuste del dueño no movió el saldo';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 319 ─ La forma: sin políticas FOR ALL ni de lectura abiertas en las tres tablas, sin privilegios
+-- de más para `joda_api` y, en los roles sembrados, `accounting.account:read` solo en dueño y
+-- encargado y `:write` solo en el dueño. El nombre lista las culpables.
+WITH abiertas AS (
+  SELECT c.relname || '.' || p.polname AS descripcion
+    FROM pg_policy p
+    JOIN pg_class c ON c.oid = p.polrelid
+   WHERE c.relnamespace = 'app'::regnamespace
+     AND c.relname IN ('financial_accounts', 'account_balances', 'account_movements')
+     AND p.polpermissive
+     AND (p.polcmd = '*'
+          OR (p.polcmd = 'r' AND COALESCE(pg_get_expr(p.polqual, p.polrelid), 'true') = 'true'))
+), privilegios AS (
+  SELECT t.tabla || ':' || t.priv AS descripcion
+    FROM (VALUES ('account_balances', 'INSERT'), ('account_balances', 'UPDATE'),
+                 ('account_balances', 'DELETE'), ('financial_accounts', 'DELETE'),
+                 ('account_movements', 'UPDATE'), ('account_movements', 'DELETE'),
+                 ('cash_movements', 'INSERT')) AS t(tabla, priv)
+   WHERE has_table_privilege('joda_api', 'app.' || t.tabla, t.priv)
+), permisos AS (
+  SELECT r.code || ' (' || left(r.tenant_id::text, 8) || ') ' || x.permiso AS descripcion
+    FROM app.roles r
+   CROSS JOIN (VALUES ('accounting.account:read', ARRAY['owner', 'manager']),
+                      ('accounting.account:write', ARRAY['owner'])) AS x(permiso, roles)
+   WHERE r.is_system
+     AND (r.code = ANY (x.roles))
+         <> EXISTS (SELECT 1 FROM app.role_permissions rp
+                     WHERE rp.role_id = r.id AND rp.permission_code = x.permiso)
+)
+SELECT pg_temp.expect_true(319,
+  'Cuentas: sin políticas abiertas ni privilegios de más, y los permisos en los roles que toca'
+    || COALESCE(' — abiertas: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM abiertas), '')
+    || COALESCE(' — privilegios: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM privilegios), '')
+    || COALESCE(' — roles: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM permisos), ''),
+  NOT EXISTS (SELECT 1 FROM abiertas) AND NOT EXISTS (SELECT 1 FROM privilegios)
+  AND NOT EXISTS (SELECT 1 FROM permisos)
+  AND EXISTS (SELECT 1 FROM app.roles WHERE is_system AND code = 'owner'));
+
+-- 320 ─ La lista para cobrar (WP-T04): el vendedor ve las cuentas donde se puede cobrar, sin
+-- tarjeta, deuda ni archivadas, y el depósito ninguna. Sus columnas las fija el invariante 277.
+SELECT pg_temp.expect_fail_like(320, 'Lista de cuentas para cobrar, sin saldos',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 320');
+      v_old uuid := pg_temp.t01_account('wallet', 'PYG', 'Vieja 320');
+      v_names text;
+      v_count bigint;
+    BEGIN
+      PERFORM pg_temp.t01_account('credit_card', 'PYG', 'Tarjeta 320');
+      PERFORM pg_temp.t01_account('debt', 'PYG', 'Deuda 320');
+      UPDATE app.financial_accounts
+         SET archived_at = now(), archived_by = '22222222-2222-2222-2222-222222222222'
+       WHERE id = v_old;
+      PERFORM pg_temp.b18_actor('vendedor', 32001);
+      PERFORM pg_temp.b18_actor('deposito', 32002);
+      PERFORM pg_temp.b11g_ctx(32001);
+      SELECT string_agg(name, ', ' ORDER BY name) INTO v_names FROM app.list_collection_accounts();
+      RESET ROLE;
+      IF v_names IS DISTINCT FROM 'Banco 320, Caja (dólares), Caja (guaraníes)' THEN
+        RAISE EXCEPTION 'FALLO el vendedor ve %', v_names;
+      END IF;
+      PERFORM pg_temp.b11g_ctx(32002);
+      SELECT count(*) INTO v_count FROM app.list_collection_accounts();
+      RESET ROLE;
+      IF v_count <> 0 THEN
+        RAISE EXCEPTION 'FALLO el depósito ve % cuentas', v_count;
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 321 ─ `cash_movements` quedó congelada: ni el dueño de la tabla le agrega filas, así que no hay
+-- un segundo libro que llenar.
+SELECT pg_temp.expect_fail_like(321, 'INSERT en la tabla retirada cash_movements',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(0, 0);
+    BEGIN
+      INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+                                      fx_rate_to_pyg, amount_pyg, concept, created_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', v_session, 'in', 'PYG', 1, 1, 1, 'Vieja',
+              '22222222-2222-2222-2222-222222222222');
+    END $x$
+  $$,
+  '%cash_movements está retirada%');
+
+-- 322 ─ Cada tenant con plan de cuentas tiene sus dos cuentas de caja, una por moneda, de efectivo
+-- y ligadas a «Caja en guaraníes» y «Caja en dólares».
+SELECT pg_temp.expect_true(322, 'La caja es dos cuentas de efectivo ligadas a su cuenta contable',
+  (SELECT count(*) FROM app.financial_accounts a
+     JOIN app.chart_of_accounts c ON c.id = a.chart_account_id
+    WHERE a.tenant_id = '11111111-1111-1111-1111-111111111111' AND a.is_cashbox
+      AND a.account_type = 'cash'
+      AND (a.currency, c.code) IN (('PYG', '1.1.01.001'), ('USD', '1.1.01.002'))) = 2);
 
 \echo ''
 \echo '=============================================================='

@@ -31,6 +31,11 @@ const FIXTURE = join(dirname(fileURLToPath(import.meta.url)), "../fixtures/every
 // compara contra pg_constraint y falla si aparece una FK nueva.
 const CROSS_TENANT_FKS = [
   "accessory_details.product_id",
+  "account_balances.account_id",
+  "account_movements.account_id",
+  "account_movements.created_by",
+  "account_movements.reverses_movement_id",
+  "account_movements.session_id",
   "accounting_periods.closed_by",
   "bom_components.component_variant_id",
   "bom_components.parent_variant_id",
@@ -57,6 +62,9 @@ const CROSS_TENANT_FKS = [
   "decant_work_orders.sale_order_line_id",
   "decant_work_orders.source_lot_id",
   "decant_work_orders.target_variant_id",
+  "financial_accounts.archived_by",
+  "financial_accounts.chart_account_id",
+  "financial_accounts.created_by",
   "fiscal_document_lines.fiscal_document_id",
   "fiscal_document_lines.sale_order_line_id",
   "fiscal_documents.references_id",
@@ -147,6 +155,8 @@ const CROSS_TENANT_FKS = [
 // trigger append-only lo rechaza antes: el intento es un INSERT que copia
 // una fila real del tenant y cambia solo la columna de la FK.
 const INSERT_ONLY_TABLES = new Set([
+  // WP-T01 (0057): un movimiento de dinero no se edita (sin UPDATE para joda_api).
+  "account_movements",
   "audit_log",
   // WP-C22 (0054): un movimiento de caja no se edita (sin UPDATE para joda_api).
   "cash_movements",
@@ -164,15 +174,50 @@ const INSERT_ONLY_TABLES = new Set([
 // FKs cuyo cruce rechaza OTRA barrera antes que la FK compuesta. Siguen
 // rechazadas, que es lo que importa; cada una dice cuál la frena y por qué.
 const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; why: string }> = {
-  "cash_movements.created_by": {
-    code: "42501",
-    message: /^new row violates row-level security policy for table "cash_movements"$/,
-    why: "WP-C22 (0054): la política de INSERT exige created_by = el usuario de la sesión, y RLS se evalúa antes que la FK",
+  "financial_accounts.chart_account_id": {
+    code: "23514",
+    message: /^La cuenta contable .* no corresponde/,
+    why: "trg_financial_account_guard (BEFORE, 0057) busca la cuenta contable en el tenant de la cuenta",
   },
-  "cash_movements.session_id": {
+  "financial_accounts.created_by": {
+    code: "23514",
+    message: /^La naturaleza, la moneda y el origen de la cuenta .* no cambian/,
+    why: "trg_financial_account_guard (BEFORE, 0057): quién creó la cuenta no cambia",
+  },
+  "account_balances.account_id": {
+    code: "42501",
+    message: /^permission denied for table account_balances$/,
+    why: "WP-T01 (0057): joda_api no escribe el saldo proyectado",
+  },
+  "account_movements.account_id": {
+    code: "23514",
+    message: /^La cuenta .* no existe en el tenant del movimiento/,
+    why: "trg_account_movement_guard (BEFORE, 0057) busca la cuenta en el tenant del movimiento",
+  },
+  "account_movements.created_by": {
+    code: "42501",
+    message: /^new row violates row-level security policy for table "account_movements"$/,
+    why: "WP-T01 (0057): las políticas de INSERT exigen created_by = el usuario de la sesión, y RLS se evalúa antes que la FK",
+  },
+  "account_movements.reverses_movement_id": {
+    code: "23514",
+    message: /^El movimiento que se anula no es de la cuenta/,
+    why: "trg_account_movement_guard (BEFORE, 0057) busca el original en el tenant del movimiento",
+  },
+  "account_movements.session_id": {
     code: "23514",
     message: /^La sesión de caja .* no existe en el tenant del movimiento/,
-    why: "trg_cash_movement_guard (BEFORE, 0054) busca la sesión en el tenant del movimiento",
+    why: "trg_account_movement_guard (BEFORE, 0057) busca la sesión en el tenant del movimiento",
+  },
+  "cash_movements.created_by": {
+    code: "42501",
+    message: /^permission denied for table cash_movements$/,
+    why: "WP-T01 (0057): la tabla está congelada y joda_api no le agrega filas",
+  },
+  "cash_movements.session_id": {
+    code: "42501",
+    message: /^permission denied for table cash_movements$/,
+    why: "WP-T01 (0057): la tabla está congelada y joda_api no le agrega filas",
   },
   "cash_sessions.closed_by": {
     code: "23514",
@@ -291,6 +336,10 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
 // desde la API (WP-B11c, 0033): se usa la fila de un rol personalizado,
 // sembrada en beforeAll, para que lo único que pueda rechazar sea la FK.
 const ROW_FILTER: Record<string, string> = {
+  // Un inverso, para que `reverses_movement_id` no choque antes con su CHECK.
+  account_movements: "kind = 'reversal'",
+  // Una cuenta archivada: en una activa, escribir `archived_by` lo frena el CHECK antes que la FK.
+  financial_accounts: "archived_at IS NOT NULL",
   inventory_lots:
     "NOT EXISTS (SELECT 1 FROM app.inventory_movements m WHERE m.lot_id = inventory_lots.id)",
   inventory_movements: "lot_id IN (SELECT id FROM app.inventory_lots WHERE status = 'available')",

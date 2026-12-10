@@ -43,7 +43,7 @@ const ROLES = {
 const INSERT_SESSION = `INSERT INTO app.cash_sessions (tenant_id, opening_pyg, opening_usd_minor)
   VALUES ('${TENANT_ID}', 100000, 0)`;
 const INSERT_MOVEMENT = (sessionId: string, direction: "in" | "out", amount: number) =>
-  `INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+  `INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                    fx_rate_to_pyg, amount_pyg, concept)
    VALUES ('${TENANT_ID}', '${sessionId}', '${direction}', 'PYG', ${amount}, 1, ${amount},
            'Prueba de permisos')`;
@@ -227,7 +227,7 @@ describe("la caja: quién lee, quién escribe y a nombre de quién (WP-C22, RN-C
 
   describe("sin contexto de tenant, los guardas fallan cerrado (joda_api sin set_config)", () => {
     const peerMovement = (sessionId: string) =>
-      `INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+      `INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                        fx_rate_to_pyg, amount_pyg, concept, created_by)
        VALUES ('${PEER_TENANT_ID}', '${sessionId}', 'out', 'PYG', 999999999, 1, 999999999,
                'Sin contexto', '${PEER_USER_ID}')`;
@@ -308,7 +308,7 @@ describe("la caja: quién lee, quién escribe y a nombre de quién (WP-C22, RN-C
 
       const error = await rejection(
         api.query(
-          `INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+          `INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                            fx_rate_to_pyg, amount_pyg, concept, created_by)
            VALUES ('${TENANT_ID}', '${sessionId}', 'in', 'PYG', 1, 1, 1, 'Ajeno',
                    '${actors.otherWriter.userId}')`,
@@ -321,14 +321,14 @@ describe("la caja: quién lee, quién escribe y a nombre de quién (WP-C22, RN-C
   });
 });
 
-describe("dos salidas simultáneas se serializan por la sesión (WP-C22, RN-CAJ-03, trg_cash_movement_guard)", () => {
+describe("dos salidas simultáneas se serializan por la sesión (WP-C22, RN-CAJ-03, trg_account_movement_guard)", () => {
   let db: TestDb;
   let a: Client;
   let b: Client;
   let pidB = 0;
 
   const outMovement = (sessionId: string, amount: number) =>
-    `INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
+    `INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
                                      fx_rate_to_pyg, amount_pyg, concept, created_by)
      VALUES ('${TENANT_ID}', '${sessionId}', 'out', 'PYG', ${amount}, 1, ${amount},
              'Salida simultánea', '${OWNER_ID}')`;
@@ -400,7 +400,7 @@ describe("dos salidas simultáneas se serializan por la sesión (WP-C22, RN-CAJ-
     await b.query("ROLLBACK");
     const { rows } = await db.client.query(
       `SELECT count(*)::int AS n, COALESCE(sum(amount_minor), 0)::bigint AS total
-         FROM app.cash_movements WHERE session_id = $1`,
+         FROM app.account_movements WHERE session_id = $1 AND kind = 'regular'`,
       [sessionId],
     );
     expect(rows[0]).toEqual({ n: 1, total: "100000" });

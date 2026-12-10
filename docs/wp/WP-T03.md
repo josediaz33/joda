@@ -27,3 +27,5 @@ Mover plata de una cuenta propia a otra.
 - ¿Se puede transferir más que el saldo del origen cuando no es efectivo (sobregiro)?
 - ¿Una transferencia desde o hacia la cuenta de la caja exige caja abierta? (para cobros en efectivo, José ya decidió rechazar con la caja cerrada)
 - ¿La comisión bancaria de una transferencia se carga aparte como egreso?
+
+**Nota de WP-T01 (`0057`):** Sumar `kind = 'transfer'` y `transfer_id` a `account_movements` (CHECK `account_movement_kind`, `guard_account_movement` y una política de INSERT: hoy la base solo deja escribir saldo inicial, ajuste, inverso y movimientos de caja). Insertar las patas en orden ascendente de `account_id`; con la caja, antes la sesión. El inverso de una sola pata hay que prohibirlo.

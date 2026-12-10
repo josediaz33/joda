@@ -69,6 +69,19 @@ export const PERMISSION_READ_PAIRS: readonly PermissionReadPair[] = [
     read: "accounting.cashbox:read",
     table: "cash_sessions",
   },
+  // Las cuentas de dinero (WP-T01, `0057_financial_accounts.sql`): cuentas, saldos y extractos se
+  // leen con `accounting.account:read`; administrar y corregir exige además poder leer.
+  {
+    write: "accounting.account:write",
+    read: "accounting.account:read",
+    table: "financial_accounts",
+  },
+  // La API valida la cuenta contable elegida leyéndola bajo RLS antes de ligarla.
+  {
+    write: "accounting.account:write",
+    read: "accounting.journal:read",
+    table: "chart_of_accounts",
+  },
   // `roles`, `role_permissions` y `staff_user_roles` se leen por tenant (la API resuelve permisos
   // con ellas), pero quien administra usuarios tiene que ver la pantalla que los lista.
   { write: "settings.user:write", read: "settings.user:read", table: "roles" },

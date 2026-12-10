@@ -1002,7 +1002,7 @@ La caja es una sola por tenant y tiene **a lo sumo una sesión abierta** (índic
 
 ### RN-CAJ-02 · El efectivo esperado se deriva
 
-El esperado de cada moneda es **fondo inicial + entradas − salidas** de los movimientos de la sesión (`cash_movements`, append-only: ni UPDATE ni DELETE). No existe un saldo editable. El fondo inicial se cuenta al abrir y **no se arrastra** del arqueo anterior (provisional). Al cerrar, la base vuelve a sumar los movimientos y rechaza un esperado que no coincida.
+El esperado de cada moneda es **fondo inicial + entradas − salidas** de los movimientos de la sesión (`account_movements` con su `session_id`, append-only: ni UPDATE ni DELETE; ver RN-TES-05). No existe un saldo editable. El fondo inicial se cuenta al abrir y **no se arrastra** del arqueo anterior (provisional). Al cerrar, la base vuelve a sumar los movimientos y rechaza un esperado que no coincida.
 
 ### RN-CAJ-03 · Monedas y tipo de cambio
 
@@ -1010,11 +1010,45 @@ Solo guaraníes y dólares (provisional). Un movimiento en guaraníes lleva `fx_
 
 ### RN-CAJ-04 · El arqueo
 
-Cerrar es contar el efectivo de cada moneda. La diferencia es **contado − esperado** (negativa = faltante, positiva = sobrante), columna generada. Si alguna moneda no cuadra, la **nota es obligatoria** (400 `VALIDATION_CASH_CLOSING_NOTE_REQUIRED`, y la base lo exige). Una sesión cerrada es inmutable y no admite movimientos (409 `CONFLICT_CASH_SESSION_CLOSED`). **Provisional:** la diferencia solo queda registrada; no genera ajuste ni asiento (el asiento de diferencias de arqueo contra `5.3.02.001` es de WP-H01).
+Cerrar es contar el efectivo de cada moneda. La diferencia es **contado − esperado** (negativa = faltante, positiva = sobrante), columna generada. Si alguna moneda no cuadra, la **nota es obligatoria** (400 `VALIDATION_CASH_CLOSING_NOTE_REQUIRED`, y la base lo exige). Una sesión cerrada es inmutable y no admite movimientos (409 `CONFLICT_CASH_SESSION_CLOSED`). **Provisional:** la diferencia queda registrada en la sesión y entra al saldo de la cuenta de la caja como movimiento `cash_count` (RN-TES-05), que no cuenta para el esperado; no genera asiento (el de diferencias de arqueo contra `5.3.02.001` es de WP-H01).
 
 ### RN-CAJ-05 · Qué entra a la caja
 
 Solo lo que se registra en ella. **Provisional:** los cobros en efectivo de una venta y las señas en efectivo todavía no entran solos; se cargan como entrada manual hasta WP-C22b. La caja no genera asientos: RN-CTB-01 se cumple cuando WP-H01 derive el asiento de cada movimiento.
+
+---
+
+## RN-TES — Tesorería: cuentas financieras
+
+Implementado por WP-T01 (`0057_financial_accounts.sql`, `packages/domain/src/accounting/accounts.ts`, `apps/api/src/modules/accounts/`). Lo que José no decidió está marcado en `docs/decisiones/WP-T01.md`.
+
+### RN-TES-01 · La cuenta
+
+Una cuenta financiera es dónde está la plata o qué se debe: efectivo, banco, billetera, tarjeta de crédito, deuda u otra; en guaraníes o dólares, **una sola moneda**. Su nombre es único por tenant y se liga a una cuenta imputable y activa del plan contable: de pasivo para tarjetas y deudas, de activo para las demás. El saldo inicial, si lo hay, es su primer movimiento (`opening_balance`), a lo sumo uno.
+
+### RN-TES-02 · Un solo ledger
+
+Todo el dinero se mueve en `account_movements`, **append-only**. El saldo (`account_balances`) lo proyecta la base y la API no lo escribe: **saldo = Σ movimientos** (`v_account_balance_drift` vacía). Un error se corrige con el movimiento inverso (mismo importe, mismo cambio, sentido contrario, una sola vez, nombrando al original) o con un ajuste con motivo. No se anula un inverso ni una diferencia de caja; un movimiento de caja se anula solo con su sesión abierta (cerrada, el arqueo ya absorbió el error). En moneda extranjera cada movimiento lleva `amount_minor`, `currency`, `fx_rate_to_pyg` y `amount_pyg`.
+
+### RN-TES-03 · El signo
+
+En efectivo, banco, billetera y otra, una entrada sube el saldo. En **tarjeta y deuda el saldo es lo que se debe**: una salida (gastar, endeudarse) lo sube y una entrada (pagar) lo baja. La convención vive en un solo lugar de cada capa: `balanceDelta` (dominio) y `app.account_balance_delta` (base), con prueba de paridad.
+
+### RN-TES-04 · Sin saldos negativos
+
+Ningún saldo queda negativo: no se saca más de lo que hay ni se paga más de lo que se debe (provisional). Una cuenta archivada no admite movimientos. Las escrituras sobre una cuenta se serializan; el orden de bloqueo es sesión de caja, cuenta y saldo, y varias cuentas en una transacción van en orden ascendente de `account_id`.
+
+### RN-TES-05 · La caja son dos cuentas
+
+La caja de RN-CAJ son dos cuentas de efectivo del sistema (guaraníes y dólares) y no hay un segundo ledger. Solo se mueven con una sesión abierta; no se ajustan, archivan ni cambian de tipo a mano. Al abrir, la base registra la diferencia entre el saldo y el fondo contado (`cash_opening`); al cerrar, entre el esperado y lo contado (`cash_count`). Así el saldo es siempre el fondo más los movimientos de la sesión abierta y, cerrada, lo contado. Esas diferencias no cuentan para el esperado y en dólares no llevan tipo de cambio (provisional: no se inventa uno; la valúa WP-H01).
+
+### RN-TES-06 · Quién ve la plata
+
+Cuentas, saldos y extractos: dueño y encargado (`accounting.account:read`). Crear, editar, archivar, ajustar y anular: solo el dueño (`accounting.account:write`; provisional). El vendedor no los lee: tiene la lista de cuentas para cobrar, **sin saldos** (`app.list_collection_accounts()`: activas y sin tarjetas ni deudas). Lo garantiza RLS, no solo la API.
+
+### RN-TES-07 · Editar y archivar
+
+Se edita el nombre, la cuenta contable y el tipo, este último solo sin cambiar de naturaleza (de activo a deuda invertiría el sentido del historial). La moneda no cambia. Una cuenta no se borra: se archiva con saldo cero (provisional) y se puede reactivar.
 
 ---
 

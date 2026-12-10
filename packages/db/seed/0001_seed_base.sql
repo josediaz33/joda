@@ -18,6 +18,8 @@ INSERT INTO permissions (code, description) VALUES
   ('sales.order:write',             'Crear y confirmar pedidos'),
   ('sales.order:refund',            'Anular y reembolsar'),
   ('sales.cogs:read',               'Ver el costo de lo vendido'),
+  ('accounting.account:read',       'Ver cuentas, saldos y extractos'),
+  ('accounting.account:write',      'Administrar cuentas y corregir sus movimientos'),
   ('accounting.cashbox:read',       'Ver caja y arqueos'),
   ('accounting.cashbox:write',      'Registrar movimientos de caja'),
   ('accounting.deposit:read',       'Ver señas de clientes'),
@@ -62,6 +64,9 @@ BEGIN
       ('1.1.01.002',  'Caja en dólares',                 'asset',     true),
       ('1.1.01.010',  'Banco cuenta corriente',          'asset',     true),
       ('1.1.01.020',  'Pasarela de pagos por acreditar', 'asset',     true),
+      -- WP-T01: la cuenta contable por defecto de cada tipo de cuenta financiera.
+      ('1.1.01.030',  'Billeteras electrónicas',         'asset',     true),
+      ('1.1.01.040',  'Otras cuentas de dinero',         'asset',     true),
       ('1.1.02',      'Créditos',                        'asset',     false),
       ('1.1.02.001',  'Cuentas por cobrar clientes',     'asset',     true),
       ('1.1.03',      'Inventarios',                     'asset',     false),
@@ -79,6 +84,8 @@ BEGIN
       ('2.1.02.001',  'Señas de clientes',               'liability', true),
       ('2.1.03.001',  'IVA débito fiscal 10%',           'liability', true),
       ('2.1.03.002',  'IVA débito fiscal 5%',            'liability', true),
+      ('2.1.04.001',  'Tarjetas de crédito a pagar',     'liability', true),
+      ('2.1.05.001',  'Préstamos y deudas a pagar',      'liability', true),
       ('3',           'PATRIMONIO',                      'equity',    false),
       ('3.1.01.001',  'Capital',                         'equity',    true),
       ('3.2.01.001',  'Resultados acumulados',           'equity',    true),
@@ -111,6 +118,9 @@ BEGIN
     VALUES (p_tenant, r.code, r.name, r.atype::account_type, r.postable, v_parent)
     ON CONFLICT (tenant_id, code) DO NOTHING;
   END LOOP;
+
+  -- WP-T01: las dos cuentas de la caja (guaraníes y dólares), ligadas a 1.1.01.001 y 002.
+  PERFORM app.ensure_cashbox_accounts(p_tenant, NULL);
 END $$;
 
 -- ---------------------------------------------------------------------
@@ -137,12 +147,14 @@ BEGIN
   INSERT INTO role_permissions (tenant_id, role_id, permission_code)
   SELECT p_tenant, v_owner, code FROM permissions ON CONFLICT DO NOTHING;
 
-  -- Encargado: todo salvo gestión de usuarios y la bitácora de auditoría
-  -- (`settings.audit:read`, WP-B11g: decisión provisional, solo el dueño la lee).
+  -- Encargado: todo salvo gestión de usuarios, la bitácora de auditoría
+  -- (`settings.audit:read`, WP-B11g: decisión provisional, solo el dueño la lee) y
+  -- administrar cuentas de dinero (`accounting.account:write`, WP-T01: lee saldos,
+  -- pero crear, ajustar y anular es del dueño).
   -- Sí lee el costo de lo vendido (`sales.cogs:read`, decisión de José, 2026-12-02).
   INSERT INTO role_permissions (tenant_id, role_id, permission_code)
   SELECT p_tenant, v_manager, code FROM permissions
-   WHERE code NOT IN ('settings.user:write', 'settings.audit:read')
+   WHERE code NOT IN ('settings.user:write', 'settings.audit:read', 'accounting.account:write')
   ON CONFLICT DO NOTHING;
 
   -- Vendedor: vende y consulta stock. SIN contabilidad ni sourcing:
