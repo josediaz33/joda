@@ -20,6 +20,6 @@ Anular una venta deja el reloj en `returned` (caso borde 14); `inventory.serial.
 - **Base:** `trg_serial_unit_status_transition` (`returned` se entra desde `sold` y se sale a los cuatro destinos) y `trg_movement_reversal_lot_returnable` (una devolución que revierte una salida no entra a un lote en `quarantine`, `damaged` o `depleted`; la API da el mismo 409 `CONFLICT_REFUND_LOT_NOT_RETURNABLE`).
 - **Sin ledger:** cambia el estado de la unidad, no se escribe movimiento ni capa de costo. Dar de baja la dañada: WP-C21f.
 - **Pruebas:** integración de la inspección como `joda_api` (cada destino, 409, carrera, orden de bloqueo variante-lote-unidad con sondas `NOWAIT`, 403/404, otro tenant, idempotencia), de la anulación y la venta (incluida la reventa de punta a punta y la inspección concurrente con otra anulación), dominio, contrato y 5 invariantes (243 a 247).
-- **Decisiones provisionales:** siete filas de C21d. **Fuera de alcance:** C21f (baja de la dañada), C21g (salida de los destinos), C21h (política por comando de `serialized_units`), C21i (disponible sin lotes que no se venden), E08b (pantalla).
+- **Decisiones provisionales:** siete filas de C21d en `docs/decisiones/WP-C21d.md`. Qué estados descuentan del disponible lo confirmó José el 2026-12-08 (RN-SER-05, #148), salvo la exclusión de `reserved`, pendiente de que la valide. **Fuera de alcance:** C21f (baja de la dañada), C21g (salida de los destinos), C21h (política por comando de `serialized_units`), C21i (disponible sin lotes que no se venden), E08b (pantalla).
 
 **PRs:** #138

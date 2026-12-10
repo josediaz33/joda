@@ -22,7 +22,7 @@ Antes de trabajar en un área, leé lo que corresponde. **No inventes decisiones
 | Documento                                         | Cuándo leerlo                                                         |
 | ------------------------------------------------- | --------------------------------------------------------------------- |
 | `docs/architecture/JODA_Arquitectura_v5_Final.md` | Referencia maestra. Ante cualquier duda estructural.                  |
-| `docs/adr/*.md`                                   | 23 decisiones cerradas, con su fundamento. **No las reabras.**        |
+| `docs/adr/*.md`                                   | 26 decisiones cerradas, con su fundamento. **No las reabras.**        |
 | `GLOSARIO.md`                                     | Siempre. Define el lenguaje ubicuo del dominio.                       |
 | `docs/domain-rules.md`                            | Antes de tocar costeo, decants, merma, IVA o contabilidad.            |
 | `docs/data-model.md`                              | Antes de tocar el esquema.                                            |
