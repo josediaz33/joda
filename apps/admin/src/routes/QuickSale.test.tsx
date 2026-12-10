@@ -6,7 +6,7 @@ import { MemoryRouter } from "react-router-dom";
 import type { AdminProduct, SaleOrderDto } from "@joda/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api } from "../api";
-import { beginQuickSale, runQuickSale } from "../components/sales/quickSale";
+import { startQuickSale } from "../components/sales/quickSale";
 import QuickSale from "./QuickSale";
 
 vi.mock("../api", () => ({
@@ -187,6 +187,9 @@ beforeEach(() => {
   );
   vi.mocked(api.saleOrderById).mockResolvedValue(order("awaiting_payment"));
   vi.mocked(api.listSaleOrders).mockResolvedValue({ items: [], nextCursor: null });
+  vi.mocked(api.searchSaleCustomers).mockResolvedValue({
+    items: [{ id: CUSTOMER, fullName: "Ana Benítez", docType: "CI", docNumber: "4567890" }],
+  });
   vi.mocked(api.listAvailableSerialUnits).mockResolvedValue({
     items: [
       { id: UNIT_A, serialNumber: "F91W-0001", warrantyUntil: null },
@@ -196,10 +199,70 @@ beforeEach(() => {
   });
 });
 
+const CUSTOMER = "55555555-5555-4555-a555-555555555555";
+const storageKey = (user = `user-${userId}`) => `joda.admin.venta-rapida:${user}`;
+
+/** Una venta guardada, como la deja otra pestaña o una sesión anterior. */
+function saved(patch: Record<string, unknown> = {}) {
+  return JSON.stringify({
+    input: {
+      channelId: CHANNEL,
+      customerId: CUSTOMER,
+      totalPyg: "100000",
+      notes: "Venta rápida · ref abcabcabcabc",
+      lines: [{ variantId: VARIANT, qty: "1" }],
+    },
+    method: "cash",
+    confirmKey: "clave-guardada",
+    startedAt: new Date().toISOString(),
+    orderId: ORDER_ID,
+    orderCode: "VTA-2026-0007",
+    createSent: true,
+    phase: "running",
+    step: "confirm",
+    failure: null,
+    paidWithMethod: false,
+    ...patch,
+  });
+}
+
+/** Web Locks de mentira: lo que esté en `held` lo tiene «otra pestaña». */
+function fakeLocks() {
+  const held = new Set<string>();
+  Object.defineProperty(navigator, "locks", {
+    configurable: true,
+    value: {
+      request: async (name: string, _options: unknown, work: (lock: unknown) => unknown) => {
+        if (held.has(name)) return work(null);
+        held.add(name);
+        try {
+          return await work({ name });
+        } finally {
+          held.delete(name);
+        }
+      },
+    },
+  });
+  return held;
+}
+
+async function chooseCustomer(user: UserEvent) {
+  await user.type(screen.getByLabelText("Buscar cliente (opcional)"), "ana");
+  await user.click(await screen.findByRole("button", { name: /^Elegir a Ana/ }));
+}
+
+function closingAsksFirst(): boolean {
+  const event = new Event("beforeunload", { cancelable: true });
+  window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 afterEach(() => {
   cleanup();
-  window.sessionStorage.clear();
+  window.localStorage.clear();
+  vi.restoreAllMocks();
   vi.resetAllMocks();
+  Reflect.deleteProperty(navigator, "locks");
 });
 
 describe("RN-VTA-01 · RN-VTA-02 — una sola pantalla: crear, reservar y confirmar (WP-E16)", () => {
@@ -287,17 +350,20 @@ describe("docs/api-conventions.md §5 · RN-VTA-07 — nunca dos ventas ni dos c
     expect(confirmCalls()).toHaveLength(1);
   });
 
-  it("un segundo intento no reemplaza al primero, y dos corridas a la vez comparten una", async () => {
+  it("un segundo intento no reemplaza al primero, ni mientras corre ni después", async () => {
     const sale = {
       channelId: CHANNEL,
       totalPyg: "100000",
       lines: [{ variantId: VARIANT, qty: "1" }],
     };
 
-    expect(beginQuickSale("caja", sale, "cash")).toBe(true);
-    expect(beginQuickSale("caja", sale, "card")).toBe(false);
-    await Promise.all([runQuickSale("caja"), runQuickSale("caja")]);
+    const both = await Promise.all([
+      startQuickSale("caja", sale, "cash"),
+      startQuickSale("caja", sale, "card"),
+    ]);
 
+    expect(both).toEqual(["ran", "busy-here"]);
+    await expect(startQuickSale("caja", sale, "card")).resolves.toBe("exists");
     expect(createCalls()).toHaveLength(1);
     expect(confirmCalls()).toHaveLength(1);
     expect(confirmCalls()[0]![0].reason).toContain("Efectivo");
@@ -392,7 +458,7 @@ describe("docs/api-conventions.md §5 · RN-VTA-07 — nunca dos ventas ni dos c
   });
 
   it("tras recargar a mitad de la venta, reintentar retoma desde el estado del pedido", async () => {
-    window.sessionStorage.setItem(
+    window.localStorage.setItem(
       `joda.admin.venta-rapida:user-${userId}`,
       JSON.stringify({
         input: {
@@ -410,7 +476,7 @@ describe("docs/api-conventions.md §5 · RN-VTA-07 — nunca dos ventas ni dos c
         phase: "running",
         step: "confirm",
         failure: null,
-        paidNote: null,
+        paidWithMethod: false,
       }),
     );
     const user = userEvent.setup();
@@ -552,4 +618,243 @@ describe("docs/security-spec.md §2.1 — la pantalla respeta los permisos (WP-E
     expect(screen.getByText(/avisale al encargado/)).toBeTruthy();
     expect(screen.queryByRole("link", { name: "Caja" })).toBeNull();
   });
+});
+
+describe("RN-VTA-07 · la venta sin terminar sobrevive a la pestaña y se ve en las demás (WP-E16)", () => {
+  it("queda guardada para el usuario con identificadores, sin nombres ni mensajes del servidor", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.confirmSaleOrder).mockRejectedValue(
+      apiError("CONFLICT_INSUFFICIENT_STOCK", "No hay stock para Ana Benítez."),
+    );
+    renderScreen();
+
+    await addProduct(user, "avent", "AVENTUS-100");
+    await chooseCustomer(user);
+    const dialog = await openConfirmation(user);
+    await user.click(within(dialog).getByRole("button", { name: "Confirmar el cobro" }));
+    await heading("La venta quedó sin terminar");
+
+    const raw = window.localStorage.getItem(storageKey())!;
+    expect(raw).toContain(CUSTOMER);
+    expect(raw).not.toMatch(/Ana|Benítez|4567890|No hay stock/);
+    expect(window.sessionStorage.length).toBe(0);
+    expect(createCalls()[0]![0].customerId).toBe(CUSTOMER);
+    expect(closingAsksFirst()).toBe(true);
+  });
+
+  it("al reanudar muestra productos, cliente y hora; y al cobrarse deja de pedir confirmación al cerrar", async () => {
+    window.localStorage.setItem(storageKey(), saved({ phase: "failed" }));
+    vi.mocked(api.saleOrderById).mockResolvedValue(
+      order("awaiting_payment", { customerName: "Ana Benítez" }),
+    );
+    const user = userEvent.setup();
+    renderScreen();
+
+    await heading("La venta quedó sin terminar");
+    expect(
+      (await screen.findByRole("list", { name: "Productos de la venta" })).textContent,
+    ).toContain("1 × Aventus — Creed");
+    expect(await screen.findByText(/^Ana Benítez · empezada el /)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    await heading("Venta cobrada");
+    expect(closingAsksFirst()).toBe(false);
+  });
+
+  it("lo que empieza otra pestaña aparece en esta", async () => {
+    renderScreen();
+    await screen.findByLabelText("Buscar producto");
+
+    act(() => {
+      window.localStorage.setItem(storageKey(), saved());
+      window.dispatchEvent(new StorageEvent("storage", { key: storageKey() }));
+    });
+
+    await heading("La venta quedó sin terminar");
+    expect(screen.queryByRole("button", { name: /^Cobrar/ })).toBeNull();
+  });
+
+  it("mientras otra pestaña la opera, ni reintentar ni cancelar llaman a la API", async () => {
+    const held = fakeLocks();
+    held.add(storageKey());
+    window.localStorage.setItem(storageKey(), saved());
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: "Reintentar" }));
+    expect(await screen.findByText(/Hay una venta en curso en otra pestaña/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Cancelar el pedido y empezar de nuevo" }));
+
+    expect(api.transitionSaleOrder).not.toHaveBeenCalled();
+    expect(api.confirmSaleOrder).not.toHaveBeenCalled();
+    expect(window.localStorage.getItem(storageKey())).not.toBeNull();
+  });
+
+  it("con el candado en otra pestaña no se empieza una venta", async () => {
+    fakeLocks().add("joda.admin.venta-rapida:caja-2");
+
+    await expect(
+      startQuickSale(
+        "caja-2",
+        { channelId: CHANNEL, totalPyg: "100000", lines: [{ variantId: VARIANT, qty: "1" }] },
+        "cash",
+      ),
+    ).resolves.toBe("busy-elsewhere");
+    expect(createCalls()).toHaveLength(0);
+  });
+
+  it("una clave ya usada con otro medio no es un rechazo claro: no deja cambiarlo y revisa el pedido", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.confirmSaleOrder).mockRejectedValueOnce(
+      apiError("CONFLICT_IDEMPOTENCY_KEY_REUSE", "Ya se usó esta clave."),
+    );
+    vi.mocked(api.saleOrderById).mockResolvedValue(order("paid"));
+    renderScreen();
+
+    await sell(user);
+    await heading("La venta quedó sin terminar");
+    expect(screen.queryByLabelText("Medio de pago")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Reintentar" }));
+
+    await heading("Venta cobrada");
+    expect(screen.getByText(/ya figuraba cobrado/)).toBeTruthy();
+    expect(confirmCalls()).toHaveLength(1);
+  });
+
+  it("si el navegador no deja guardar, avisa y la venta se termina igual, una sola vez", async () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new DOMException("lleno", "QuotaExceededError");
+    });
+    const user = userEvent.setup();
+    renderScreen();
+
+    await sell(user);
+
+    await heading("Venta cobrada");
+    expect(screen.getByText(/no dejó guardar la venta en curso/)).toBeTruthy();
+    expect(createCalls()).toHaveLength(1);
+  });
+});
+
+describe("docs/api-conventions.md §5 · los bordes de una venta a medias (WP-E16)", () => {
+  it("al fallar la creación sin respuesta no promete que repetir no duplica", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createSaleOrder).mockRejectedValue(networkError());
+    renderScreen();
+
+    await sell(user);
+
+    const alert = (await screen.findByRole("alert")).textContent;
+    expect(alert).toContain("revisá Ventas");
+    expect(alert).not.toContain("no se duplica");
+    expect(screen.getByRole("link", { name: "Revisar en Ventas" })).toBeTruthy();
+  });
+
+  it("un rechazo al crear devuelve a la venta con lo cargado y sin nada guardado", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createSaleOrder).mockRejectedValue(
+      apiError("VALIDATION_VARIANT_UNAVAILABLE", "Una variante no está disponible."),
+    );
+    renderScreen();
+
+    await sell(user);
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Una variante no está disponible. No se creó ningún pedido.",
+    );
+    expect(screen.getByRole("button", { name: "Cobrar Gs. 100.000" })).toBeTruthy();
+    await waitFor(() => expect(window.localStorage.getItem(storageKey())).toBeNull());
+  });
+
+  it("si al volver no se había creado nada, «Volver a la venta» repone los productos", async () => {
+    window.localStorage.setItem(
+      storageKey(),
+      saved({
+        orderId: null,
+        orderCode: null,
+        createSent: false,
+        phase: "failed",
+        step: "create",
+        failure: { uncertain: false, priceChanged: false },
+      }),
+    );
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: "Volver a la venta" }));
+
+    expect(await screen.findByRole("button", { name: "Cobrar Gs. 100.000" })).toBeTruthy();
+    expect(screen.getByRole("alert").textContent).toContain("Volvé a elegir el cliente");
+  });
+
+  it("busca el pedido en las páginas siguientes antes de crear otro", async () => {
+    window.localStorage.setItem(
+      storageKey(),
+      saved({ orderId: null, orderCode: null, phase: "failed", step: "create" }),
+    );
+    vi.mocked(api.listSaleOrders)
+      .mockResolvedValueOnce({ items: [order("draft", { notes: "otra" })], nextCursor: "c1" })
+      .mockResolvedValueOnce({
+        items: [order("draft", { notes: "Venta rápida · ref abcabcabcabc" })],
+        nextCursor: null,
+      });
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: "Reintentar" }));
+
+    await heading("Venta cobrada");
+    expect(api.listSaleOrders).toHaveBeenLastCalledWith({
+      limit: 100,
+      customerId: CUSTOMER,
+      cursor: "c1",
+    });
+    expect(createCalls()).toHaveLength(0);
+  });
+
+  it("si cancelar falla, deja el pedido a la vista y permite salir a propósito", async () => {
+    window.localStorage.setItem(storageKey(), saved({ phase: "failed" }));
+    vi.mocked(api.transitionSaleOrder).mockRejectedValue(
+      apiError("CONFLICT_ORDER_HAS_DEPOSIT_APPLICATIONS", "Tiene señas aplicadas."),
+    );
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(
+      await screen.findByRole("button", { name: "Cancelar el pedido y empezar de nuevo" }),
+    );
+    expect(await screen.findByText("Tiene señas aplicadas.")).toBeTruthy();
+    await user.click(
+      screen.getByRole("button", { name: "Dejarlo pendiente y empezar otra venta" }),
+    );
+
+    expect(await screen.findByText("Todavía no agregaste productos.")).toBeTruthy();
+  });
+
+  it("Enter en el buscador de cliente no abre el cobro", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await addProduct(user, "avent", "AVENTUS-100");
+    await user.click(screen.getByRole("radio", { name: "Efectivo" }));
+    await user.type(screen.getByLabelText("Buscar cliente (opcional)"), "ana{Enter}");
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("RN-VTA-14 · el medio de pago es solo una nota, con cualquier medio (WP-E16)", () => {
+  it.each(["Efectivo", "Tarjeta", "Transferencia", "Billetera", "Otro"])(
+    "%s: lo dice en la pantalla y en la confirmación",
+    async (method) => {
+      const user = userEvent.setup();
+      renderScreen();
+
+      await addProduct(user, "avent", "AVENTUS-100");
+      const dialog = await openConfirmation(user, method);
+
+      expect(dialog.textContent).toContain("no registra dinero en caja ni en cuentas");
+      expect(screen.getAllByText(/no registra dinero en caja ni en cuentas/)).toHaveLength(2);
+    },
+  );
 });

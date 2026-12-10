@@ -44,7 +44,7 @@ Este archivo es el **índice**: dice qué WP tiene decisiones abiertas y en qué
 | E08c | [decisiones/WP-E08c.md](decisiones/WP-E08c.md) | 4     |
 | E09  | [decisiones/WP-E09.md](decisiones/WP-E09.md)   | 3     |
 | E15  | [decisiones/WP-E15.md](decisiones/WP-E15.md)   | 5     |
-| E16  | [decisiones/WP-E16.md](decisiones/WP-E16.md)   | 5     |
+| E16  | [decisiones/WP-E16.md](decisiones/WP-E16.md)   | 6     |
 | M18  | [decisiones/WP-M18.md](decisiones/WP-M18.md)   | 14    |
 | M24  | [decisiones/WP-M24.md](decisiones/WP-M24.md)   | 4     |
 | M28  | [decisiones/WP-M28.md](decisiones/WP-M28.md)   | 3     |
