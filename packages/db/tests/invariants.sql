@@ -8506,7 +8506,7 @@ SELECT pg_temp.expect_true(302, 'Triggers del último dueño (AFTER) y de la ses
             AND (t.tgtype & 4) = 4))));     -- INSERT
 
 -- ─────────────────────────────────────────────────────────────────────
--- 303 a 322 ─ Las cuentas de dinero y su ledger (WP-T01, `0057_financial_accounts.sql`,
+-- 303 a 327 ─ Las cuentas de dinero y su ledger (WP-T01, `0057_financial_accounts.sql`,
 -- RN-TES-01…07). Cada bloque termina en una excepción y no deja datos.
 -- ─────────────────────────────────────────────────────────────────────
 

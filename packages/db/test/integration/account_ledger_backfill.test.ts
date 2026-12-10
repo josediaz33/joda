@@ -22,11 +22,17 @@ const open = (n: number, pyg: number, usd: number, day: number) =>
   `INSERT INTO app.cash_sessions (id, tenant_id, opening_pyg, opening_usd_minor, opened_by, opened_at)
    VALUES ('${session(n)}', '${TENANT}', ${pyg}, ${usd}, '${USER}', '2026-11-0${day} 08:00Z')`;
 
-const move = (n: number, direction: "in" | "out", currency: "PYG" | "USD", amount: number) =>
+const move = (
+  n: number,
+  direction: "in" | "out",
+  currency: "PYG" | "USD",
+  amount: number,
+  usdRate = 7300,
+) =>
   `INSERT INTO app.cash_movements (tenant_id, session_id, direction, currency, amount_minor,
                                    fx_rate_to_pyg, amount_pyg, concept, created_by)
    VALUES ('${TENANT}', '${session(n)}', '${direction}', '${currency}', ${amount},
-           ${currency === "PYG" ? 1 : 7300}, ${currency === "PYG" ? amount : amount * 73},
+           ${currency === "PYG" ? 1 : usdRate}, ${currency === "PYG" ? amount : (amount * usdRate) / 100},
            'Antes de 0057', '${USER}')`;
 
 const close = (n: number, expected: [number, number], counted: [number, number], day: number) =>
@@ -42,6 +48,7 @@ describe("0057 sobre una caja en uso (RN-TES-02, RN-TES-05, WP-T01)", () => {
   let client: Client;
   let before: string[];
   let withoutRate: string;
+  let thousandsSeparator: string;
 
   const rows = async (sql: string) => (await client.query(sql)).rows;
 
@@ -98,14 +105,20 @@ describe("0057 sobre una caja en uso (RN-TES-02, RN-TES-05, WP-T01)", () => {
     // Tercera, todavía abierta al migrar.
     await client.query(open(3, 210000, 100, 3));
     await client.query(move(3, "out", "PYG", 10000));
+    // El último cambio del tenant ya no es el de la primera sesión.
+    await client.query(move(3, "in", "USD", 200, 7500));
 
     before = (await rows("SELECT id FROM app.cash_movements ORDER BY id")).map((r) => r.id);
 
     const rest = files.filter((f) => basename(f) >= "0057");
-    withoutRate = await client.query(readSqlFile(rest[0]!)).then(
-      () => "ACEPTADO",
-      (error: Error) => error.message,
-    );
+    const attempt = () =>
+      client.query(readSqlFile(rest[0]!)).then(
+        () => "ACEPTADO",
+        (error: Error) => error.message,
+      );
+    withoutRate = await attempt();
+    await client.query("SET app.backfill_usd_fx_rate = '7.300'");
+    thousandsSeparator = await attempt();
     await client.query("SET app.backfill_usd_fx_rate = '7000'");
     for (const file of rest) {
       await client.query(readSqlFile(file));
@@ -123,8 +136,8 @@ describe("0057 sobre una caja en uso (RN-TES-02, RN-TES-05, WP-T01)", () => {
     );
 
     expect(copied.map((r) => r.id)).toEqual(before);
-    expect(before).toHaveLength(5);
-    expect(await rows("SELECT count(*)::int AS n FROM app.cash_movements")).toEqual([{ n: 5 }]);
+    expect(before).toHaveLength(6);
+    expect(await rows("SELECT count(*)::int AS n FROM app.cash_movements")).toEqual([{ n: 6 }]);
   });
 
   it("reconstruye las diferencias de apertura y de arqueo de cada sesión", async () => {
@@ -145,7 +158,7 @@ describe("0057 sobre una caja en uso (RN-TES-02, RN-TES-05, WP-T01)", () => {
     ]);
   });
 
-  it("las diferencias en dólares guardan el cambio que ya se había declarado y su equivalente", async () => {
+  it("las diferencias en dólares usan el cambio de su sesión y, si no tuvo, el último del tenant", async () => {
     const differences = await rows(
       `SELECT trim_scale(fx_rate_to_pyg::numeric)::text AS rate, amount_pyg::text AS pyg
          FROM app.account_movements
@@ -156,8 +169,8 @@ describe("0057 sobre una caja en uso (RN-TES-02, RN-TES-05, WP-T01)", () => {
     expect(differences.map((d) => Object.values(d).join(" "))).toEqual([
       "7300 365000",
       "7300 7300",
-      "7300 430700",
-      "7300 7300",
+      "7500 442500",
+      "7500 7500",
     ]);
   });
 
@@ -171,6 +184,10 @@ describe("0057 sobre una caja en uso (RN-TES-02, RN-TES-05, WP-T01)", () => {
     ).toEqual([{ rate: "7000", pyg: "35000" }]);
   });
 
+  it("rechaza un cambio escrito con separador de miles", () => {
+    expect(thousandsSeparator).toMatch(/sin separador de miles/);
+  });
+
   it("el saldo de las cuentas de caja es el efectivo esperado de la sesión abierta, sin deriva", async () => {
     const balances = await rows(
       `SELECT a.currency, b.balance_minor::text AS balance
@@ -180,7 +197,7 @@ describe("0057 sobre una caja en uso (RN-TES-02, RN-TES-05, WP-T01)", () => {
 
     expect(balances).toEqual([
       { currency: "PYG", balance: "200000" },
-      { currency: "USD", balance: "100" },
+      { currency: "USD", balance: "300" },
     ]);
     expect(await rows("SELECT * FROM app.v_account_balance_drift")).toEqual([]);
   });
@@ -196,7 +213,7 @@ describe("0057 sobre una caja en uso (RN-TES-02, RN-TES-05, WP-T01)", () => {
   });
 
   it("la sesión que quedó abierta se cierra con el esperado que sale del ledger", async () => {
-    await client.query(close(3, [200000, 100], [199000, 100], 3));
+    await client.query(close(3, [200000, 300], [199000, 300], 3));
 
     const balance = await rows(
       `SELECT b.balance_minor::text AS balance

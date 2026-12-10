@@ -283,6 +283,16 @@ SELECT m.id, m.tenant_id, a.id, m.session_id, 'regular', m.direction, m.currency
   JOIN app.financial_accounts a
     ON a.tenant_id = m.tenant_id AND a.is_cashbox AND a.currency = m.currency;
 
+-- Un cambio escrito con separador de miles («7.300») se leería como 7,3: se rechaza.
+DO $$
+DECLARE
+  v_rate numeric := NULLIF(current_setting('app.backfill_usd_fx_rate', true), '')::numeric;
+BEGIN
+  IF v_rate < 1000 OR v_rate >= 1000000 THEN
+    RAISE EXCEPTION '0057: app.backfill_usd_fx_rate = % no es un cambio verosímil: guaraníes por dólar, sin separador de miles', v_rate;
+  END IF;
+END $$;
+
 -- Las diferencias de las sesiones que ya existen: al abrir, fondo − contado del arqueo anterior
 -- (0 en la primera); al cerrar, contado − esperado. La abierta, si hay, es la última.
 CREATE TEMPORARY TABLE t01_differences ON COMMIT DROP AS

@@ -194,6 +194,22 @@ describe("RN-CAJ-03 · la sesión que devuelve la API", () => {
   });
 });
 
+describe("RN-CAJ-03 · fondo y contado en dólares: contrato de entrada", () => {
+  it("acepta 14 cifras y rechaza 15: valuar la diferencia no desborda la base", () => {
+    const accepted = (usd: string) => [
+      openCashSessionInput.safeParse({ openingPyg: "0", openingUsdMinor: usd }).success,
+      closeCashSessionInput.safeParse({
+        sessionId: SESSION,
+        countedPyg: "0",
+        countedUsdMinor: usd,
+      }).success,
+    ];
+
+    expect(accepted("99999999999999")).toEqual([true, true]);
+    expect(accepted("100000000000000")).toEqual([false, false]);
+  });
+});
+
 describe("RN-CAJ-01, RN-CAJ-04 · nota y tipo de cambio de una diferencia: contrato de entrada", () => {
   const open = { openingPyg: "0", openingUsdMinor: "100" };
   const close = { sessionId: SESSION, countedPyg: "0", countedUsdMinor: "100" };

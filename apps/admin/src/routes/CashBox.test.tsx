@@ -164,6 +164,24 @@ describe("RN-CAJ-01 · abrir la caja", () => {
     );
   });
 
+  it("no anuncia faltante ni pide nota o cambio hasta que se escriben los dos importes", async () => {
+    const user = userEvent.setup();
+    renderScreen(WRITE, null, { pyg: "100000", usdMinor: "1000" });
+
+    const form = await screen.findByRole("form", { name: "Abrir la caja" });
+    const usd = within(form).getByLabelText<HTMLInputElement>("Fondo inicial en dólares");
+    expect(usd.value).toBe("");
+    await user.type(within(form).getByLabelText("Fondo inicial en guaraníes"), "90.000");
+    expect(form.textContent).not.toContain("Diferencia:");
+    expect(within(form).queryByLabelText(/Nota de apertura/)).toBeNull();
+    expect(within(form).queryByLabelText(/Tipo de cambio/)).toBeNull();
+
+    await user.type(usd, "5");
+    expect(form.textContent).toContain("de faltante");
+    expect(within(form).queryByLabelText(/Nota de apertura/)).not.toBeNull();
+    expect(within(form).queryByLabelText(/Tipo de cambio/)).not.toBeNull();
+  });
+
   it("un fondo que no es un importe no se manda", async () => {
     const user = userEvent.setup();
     renderScreen(WRITE, null);

@@ -34,6 +34,9 @@ const nonNegativeMinorInput = z.string().regex(/^(0|[1-9]\d{0,14})$/);
  */
 const positiveMinorInput = z.string().regex(/^[1-9]\d{0,13}$/);
 
+/** Fondo o contado en dólares: puede valuarse su diferencia, así que la misma cota de 14 dígitos. */
+const nonNegativeUsdMinorInput = z.string().regex(/^(0|[1-9]\d{0,13})$/);
+
 /**
  * Tipo de cambio a guaraníes: decimal positivo de hasta 6 enteros (menos de Gs. 1.000.000 por dólar)
  * y 8 decimales (`fx_rate` de la base). La cota es de validación, no de negocio: un cambio de más
@@ -126,7 +129,7 @@ const countNote = z.string().trim().min(1).max(MAX_CASH_CLOSING_NOTE_LENGTH).nul
 export const openCashSessionInput = z
   .object({
     openingPyg: nonNegativeMinorInput,
-    openingUsdMinor: nonNegativeMinorInput,
+    openingUsdMinor: nonNegativeUsdMinorInput,
     note: countNote,
     fxRateToPyg: fxRateInputSchema.nullable().optional(),
   })
@@ -155,7 +158,7 @@ export const closeCashSessionInput = z
   .object({
     sessionId: uuid,
     countedPyg: nonNegativeMinorInput,
-    countedUsdMinor: nonNegativeMinorInput,
+    countedUsdMinor: nonNegativeUsdMinorInput,
     note: countNote,
     /** Obligatorio si el arqueo en dólares no cuadra; si cuadra, no se manda. */
     fxRateToPyg: fxRateInputSchema.nullable().optional(),

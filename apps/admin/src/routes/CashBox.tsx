@@ -122,6 +122,7 @@ function AmountInput({
 
 const FX_MISSING = "Escribí el tipo de cambio del día (por ejemplo, 7.300).";
 const FX_TOO_BIG = "El tipo de cambio tiene que ser menor que Gs. 1.000.000 por dólar.";
+const AMOUNT_TOO_BIG = "El importe es demasiado grande: revisá las cifras.";
 
 interface CountErrors {
   pyg?: string;
@@ -189,7 +190,8 @@ function OpenForm({
   onStale: () => void;
 }) {
   const [pyg, setPyg] = useState("");
-  const [usd, setUsd] = useState("0");
+  // El «0» ya escrito solo si la caja no tiene dólares: si tiene, hay que contarlos.
+  const [usd, setUsd] = useState(bookCash.usdMinor === "0" ? "0" : "");
   const [note, setNote] = useState("");
   const [fx, setFx] = useState("");
   const [errors, setErrors] = useState<CountErrors>({});
@@ -198,8 +200,13 @@ function OpenForm({
   const openingUsd = parseCashAmount(usd, "USD");
   const diffPyg = previewDifference(openingPyg, bookCash.pyg);
   const diffUsd = previewDifference(openingUsd, bookCash.usdMinor);
-  const usdDiffers = diffUsd !== null && diffUsd !== "0";
-  const differs = usdDiffers || (diffPyg !== null && diffPyg !== "0");
+  // Sin los dos importes no hay diferencia que anunciar ni que explicar.
+  const difference =
+    diffPyg !== null && diffUsd !== null && (diffPyg !== "0" || diffUsd !== "0")
+      ? { pyg: diffPyg, usd: diffUsd }
+      : null;
+  const differs = difference !== null;
+  const usdDiffers = difference !== null && difference.usd !== "0";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -215,7 +222,8 @@ function OpenForm({
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === "openingPyg") found.pyg = "Escribí el fondo en guaraníes (0 o más).";
         if (issue.path[0] === "openingUsdMinor")
-          found.usd = "Escribí el fondo en dólares (0 o más).";
+          found.usd =
+            openingUsd === null ? "Escribí el fondo en dólares (0 o más)." : AMOUNT_TOO_BIG;
         if (issue.path[0] === "note") found.note = "La nota no puede pasar de 500 caracteres.";
         if (issue.path[0] === "fxRateToPyg") found.fx = FX_TOO_BIG;
       }
@@ -249,8 +257,8 @@ function OpenForm({
       </Field>
       <p aria-live="polite" className="text-sm sm:col-span-2">
         La caja debería tener {money(bookCash.pyg, "PYG")} y {money(bookCash.usdMinor, "USD")}.
-        {differs &&
-          ` Diferencia: ${differenceText(diffPyg ?? "0", "PYG")} en guaraníes; ${differenceText(diffUsd ?? "0", "USD")} en dólares.`}
+        {difference &&
+          ` Diferencia: ${differenceText(difference.pyg, "PYG")} en guaraníes; ${differenceText(difference.usd, "USD")} en dólares.`}
       </p>
       {differs && (
         <DifferenceFields
@@ -317,7 +325,7 @@ function MovementForm({
         if (issue.path[0] === "amountMinor") {
           found.amount =
             amountMinor !== null && BigInt(amountMinor) > 0n
-              ? "El importe es demasiado grande: revisá las cifras."
+              ? AMOUNT_TOO_BIG
               : "Escribí un importe mayor a cero.";
         }
         if (issue.path[0] === "fxRateToPyg") {
@@ -474,7 +482,8 @@ function CloseForm({
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
         if (issue.path[0] === "countedPyg") found.pyg = "Escribí lo contado en guaraníes.";
-        if (issue.path[0] === "countedUsdMinor") found.usd = "Escribí lo contado en dólares.";
+        if (issue.path[0] === "countedUsdMinor")
+          found.usd = countedUsd === null ? "Escribí lo contado en dólares." : AMOUNT_TOO_BIG;
         if (issue.path[0] === "note") found.note = "La nota no puede pasar de 500 caracteres.";
         if (issue.path[0] === "fxRateToPyg") found.fx = FX_TOO_BIG;
       }
