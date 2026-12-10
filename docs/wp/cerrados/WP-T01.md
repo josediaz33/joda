@@ -32,10 +32,10 @@ Categorías (T02), transferencias (T03), cobros (T04), egresos (T05), pantallas 
 
 ## Resolución (resumen)
 
-**Resolución (T01, 2026-12-10, `0057_financial_accounts.sql`; invariantes 303 a 322, `db:test` en 322/322).** Reglas RN-TES-01 a 07 en `docs/domain-rules.md`.
+**Resolución (T01, 2026-12-10, `0057_financial_accounts.sql`; invariantes 303 a 327, `db:test` en 327/327).** Reglas RN-TES-01 a 07 en `docs/domain-rules.md`.
 
-- **Base:** `financial_accounts`, `account_movements` (append-only, único ledger del dinero) y `account_balances` (proyección); RLS por comando; sin saldos negativos; inverso único.
-- **Caja:** dos cuentas de efectivo (PYG y USD); `cash_movements` copiada y congelada; las diferencias de apertura y arqueo entran al ledger.
+- **Base:** `financial_accounts`, `account_movements` (append-only, único ledger del dinero) y `account_balances` (proyección); RLS por comando; solo la caja no queda negativa; inverso único.
+- **Caja:** dos cuentas de efectivo (PYG y USD); `cash_movements` copiada y congelada; las diferencias de apertura y arqueo entran al ledger, con nota y, en dólares, tipo de cambio.
 - **Dominio y API:** `accounting/accounts.ts` y `accounting.accounts.{list,byId,movements,options,create,update,archive,restore,adjust,reverseMovement}`.
 - **Permisos:** `accounting.account:read` (dueño y encargado) y `:write` (dueño); el vendedor solo `app.list_collection_accounts()`, sin saldos.
 - **Preguntas abiertas:** resueltas como decisiones provisionales en `docs/decisiones/WP-T01.md`.

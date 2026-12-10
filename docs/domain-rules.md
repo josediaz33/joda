@@ -1002,7 +1002,7 @@ La caja es una sola por tenant y tiene **a lo sumo una sesión abierta** (índic
 
 ### RN-CAJ-02 · El efectivo esperado se deriva
 
-El esperado de cada moneda es **fondo inicial + entradas − salidas** de los movimientos de la sesión (`account_movements` con su `session_id`, append-only: ni UPDATE ni DELETE; ver RN-TES-05). No existe un saldo editable. El fondo inicial se cuenta al abrir y **no se arrastra** del arqueo anterior (provisional). Al cerrar, la base vuelve a sumar los movimientos y rechaza un esperado que no coincida.
+El esperado de cada moneda es **fondo inicial + entradas − salidas** de los movimientos de la sesión (`account_movements` con su `session_id`, append-only: ni UPDATE ni DELETE; ver RN-TES-05). No existe un saldo editable. El fondo inicial se cuenta al abrir y **no se arrastra** del arqueo anterior (provisional). Si difiere de lo que dice la cuenta de la caja, la **nota de apertura es obligatoria** (400 `VALIDATION_CASH_OPENING_NOTE_REQUIRED`) y, si la diferencia es en dólares, también el tipo de cambio (400 `VALIDATION_FX_RATE_REQUIRED`); la base exige ambos (provisional, RN-TES-05). Al cerrar, la base vuelve a sumar los movimientos y rechaza un esperado que no coincida.
 
 ### RN-CAJ-03 · Monedas y tipo de cambio
 
@@ -1010,7 +1010,7 @@ Solo guaraníes y dólares (provisional). Un movimiento en guaraníes lleva `fx_
 
 ### RN-CAJ-04 · El arqueo
 
-Cerrar es contar el efectivo de cada moneda. La diferencia es **contado − esperado** (negativa = faltante, positiva = sobrante), columna generada. Si alguna moneda no cuadra, la **nota es obligatoria** (400 `VALIDATION_CASH_CLOSING_NOTE_REQUIRED`, y la base lo exige). Una sesión cerrada es inmutable y no admite movimientos (409 `CONFLICT_CASH_SESSION_CLOSED`). **Provisional:** la diferencia queda registrada en la sesión y entra al saldo de la cuenta de la caja como movimiento `cash_count` (RN-TES-05), que no cuenta para el esperado; no genera asiento (el de diferencias de arqueo contra `5.3.02.001` es de WP-H01).
+Cerrar es contar el efectivo de cada moneda. La diferencia es **contado − esperado** (negativa = faltante, positiva = sobrante), columna generada. Si alguna moneda no cuadra, la **nota es obligatoria** (400 `VALIDATION_CASH_CLOSING_NOTE_REQUIRED`, y la base lo exige). Si la que no cuadra son los dólares, el cierre lleva además el tipo de cambio (400 `VALIDATION_FX_RATE_REQUIRED`). Una sesión cerrada es inmutable y no admite movimientos (409 `CONFLICT_CASH_SESSION_CLOSED`). **Provisional:** la diferencia queda registrada en la sesión y entra al saldo de la cuenta de la caja como movimiento `cash_count` (RN-TES-05), que no cuenta para el esperado; no genera asiento (el de diferencias de arqueo contra `5.3.02.001` es de WP-H01).
 
 ### RN-CAJ-05 · Qué entra a la caja
 
@@ -1024,7 +1024,7 @@ Implementado por WP-T01 (`0057_financial_accounts.sql`, `packages/domain/src/acc
 
 ### RN-TES-01 · La cuenta
 
-Una cuenta financiera es dónde está la plata o qué se debe: efectivo, banco, billetera, tarjeta de crédito, deuda u otra; en guaraníes o dólares, **una sola moneda**. Su nombre es único por tenant y se liga a una cuenta imputable y activa del plan contable: de pasivo para tarjetas y deudas, de activo para las demás. El saldo inicial, si lo hay, es su primer movimiento (`opening_balance`), a lo sumo uno.
+Una cuenta financiera es dónde está la plata o qué se debe: efectivo, banco, billetera, tarjeta de crédito, deuda u otra; en guaraníes o dólares, **una sola moneda**. Su nombre es único por tenant y se liga a una cuenta imputable y activa del plan contable: de pasivo para tarjetas y deudas, de activo para las demás. El saldo inicial, si lo hay, es su primer movimiento (`opening_balance`), a lo sumo uno; fuera de la caja puede ser negativo (RN-TES-04).
 
 ### RN-TES-02 · Un solo ledger
 
@@ -1034,13 +1034,13 @@ Todo el dinero se mueve en `account_movements`, **append-only**. El saldo (`acco
 
 En efectivo, banco, billetera y otra, una entrada sube el saldo. En **tarjeta y deuda el saldo es lo que se debe**: una salida (gastar, endeudarse) lo sube y una entrada (pagar) lo baja. La convención vive en un solo lugar de cada capa: `balanceDelta` (dominio) y `app.account_balance_delta` (base), con prueba de paridad.
 
-### RN-TES-04 · Sin saldos negativos
+### RN-TES-04 · Saldos negativos y bloqueo
 
-Ningún saldo queda negativo: no se saca más de lo que hay ni se paga más de lo que se debe (provisional). Una cuenta archivada no admite movimientos. Las escrituras sobre una cuenta se serializan; el orden de bloqueo es sesión de caja, cuenta y saldo, y varias cuentas en una transacción van en orden ascendente de `account_id`.
+**La caja no queda negativa** (RN-CAJ-03). Las demás cuentas sí pueden: sobregiro en un banco, saldo a favor en una tarjeta o deuda, o un saldo de corte negativo (provisional). Una cuenta archivada no admite movimientos. Las escrituras sobre una cuenta se serializan; el orden de bloqueo es sesión de caja, cuenta y saldo, y varias cuentas en una transacción van en orden ascendente de `account_id`.
 
 ### RN-TES-05 · La caja son dos cuentas
 
-La caja de RN-CAJ son dos cuentas de efectivo del sistema (guaraníes y dólares) y no hay un segundo ledger. Solo se mueven con una sesión abierta; no se ajustan, archivan ni cambian de tipo a mano. Al abrir, la base registra la diferencia entre el saldo y el fondo contado (`cash_opening`); al cerrar, entre el esperado y lo contado (`cash_count`). Así el saldo es siempre el fondo más los movimientos de la sesión abierta y, cerrada, lo contado. Esas diferencias no cuentan para el esperado y en dólares no llevan tipo de cambio (provisional: no se inventa uno; la valúa WP-H01).
+La caja de RN-CAJ son dos cuentas de efectivo del sistema (guaraníes y dólares) y no hay un segundo ledger. Solo se mueven con una sesión abierta; no se ajustan, archivan ni cambian de tipo a mano. Al abrir, la base registra la diferencia entre el saldo y el fondo contado (`cash_opening`); al cerrar, entre el esperado y lo contado (`cash_count`). Así el saldo es siempre el fondo más los movimientos de la sesión abierta y, cerrada, lo contado. Esas diferencias no cuentan para el esperado. Una diferencia en dólares lleva el tipo de cambio que declara quien abre o cierra: sin él, la operación se rechaza (nunca se inventa uno). Anular un movimiento de caja pide además `accounting.cashbox:write`.
 
 ### RN-TES-06 · Quién ve la plata
 
