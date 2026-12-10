@@ -48,6 +48,7 @@ export const INVENTORY_FIXTURE_SEALED_LOT_CODE = "DEV-AVENTUS-01";
  *   family: string; top: string[]; heart: string[]; base: string[];
  *   sku: string; sealedPricePyg: string; decants: DecantSize[]; publish: boolean;
  *   stock: { qty: number; unitCostUsdMinor: number; unitLandedCostPyg: number };
+ *   minSealed?: number;
  * }} PerfumeSpec
  */
 
@@ -104,6 +105,8 @@ const PERFUMES = [
     decants: [{ ml: 10, pricePyg: "290000" }],
     publish: false,
     stock: { qty: 3, unitCostUsdMinor: 19000, unitLandedCostPyg: 1_450_000 },
+    // Por debajo de su mínimo desde el arranque: es la alerta de stock bajo del inicio (WP-E15).
+    minSealed: 4,
   },
 ];
 
@@ -223,6 +226,7 @@ export async function seedSampleData({ apiUrl, databaseUrl }) {
         uom: "unit",
         sizeMl: perfume.nominalVolumeMl,
         pricePyg: perfume.sealedPricePyg,
+        ...(perfume.minSealed ? { minStockAlert: perfume.minSealed } : {}),
       },
       {
         sku: `${perfume.sku}-GRANEL`,

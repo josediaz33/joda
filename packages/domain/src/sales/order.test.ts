@@ -2,10 +2,22 @@ import { describe, expect, it } from "vitest";
 import { Money } from "../shared/money.js";
 import {
   canTransitionSaleOrder,
+  COLLECTED_SALE_STATUSES,
   computeSaleOrderTotals,
+  SALE_ORDER_TRANSITIONS,
   transitionSaleOrder,
   type SaleOrderStatus,
 } from "./order.js";
+
+describe("RN-VTA-03 · las ventas que suman en un reporte son las cobradas y no anuladas", () => {
+  it("son exactamente los estados desde los que todavía se puede anular", () => {
+    const refundable = Object.entries(SALE_ORDER_TRANSITIONS)
+      .filter(([, next]) => next.includes("refunded"))
+      .map(([status]) => status);
+
+    expect([...COLLECTED_SALE_STATUSES]).toEqual(refundable);
+  });
+});
 
 // Matriz completa: los 9 estados de sale_order_status (packages/db/
 // migrations/0001_foundation.sql) contra sí mismos, 9×9 = 81 pares. Cada

@@ -5,8 +5,8 @@
 // que la generación (pnpm db:pull) siga teniendo un solo dueño.
 import { PrismaClient } from "@prisma/client";
 
-export { PrismaClient } from "@prisma/client";
-export type { Prisma } from "@prisma/client";
+// `Prisma` como valor para componer SQL con `Prisma.sql` y `Prisma.join` (AGENTS.md § Código).
+export { Prisma, PrismaClient } from "@prisma/client";
 
 /**
  * Crea el PrismaClient de runtime. `databaseUrl` es la única fuente de la

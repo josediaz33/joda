@@ -50,6 +50,18 @@ export type SaleOrderStatus =
   | "cancelled"
   | "refunded";
 
+/**
+ * Una venta cobrada y no anulada (RN-VTA-02, RN-VTA-03, RN-EST-02): de `paid` en adelante, salvo
+ * `refunded`. Son las que suman en un reporte de ventas (WP-E15).
+ */
+export const COLLECTED_SALE_STATUSES = [
+  "paid",
+  "preparing",
+  "ready",
+  "shipped",
+  "delivered",
+] as const satisfies readonly SaleOrderStatus[];
+
 export const SALE_ORDER_TRANSITIONS: Readonly<Record<SaleOrderStatus, readonly SaleOrderStatus[]>> =
   {
     draft: ["awaiting_payment", "cancelled"],

@@ -81,6 +81,9 @@ import {
   currentCashSessionOutput,
   cashSessionSchema,
   listCashSessionsOutput,
+  dashboardSalesSchema,
+  dashboardMarginSchema,
+  dashboardInventorySchema,
   type CloseCashSessionInput,
   type OpenCashSessionInput,
   type RecordCashMovementInput,
@@ -115,13 +118,25 @@ const trpc = createTRPCUntypedClient({
         fetch: withCredentials,
         headers: ({ op }) => ({ "Idempotency-Key": String(op.context.idempotencyKey) }),
       }),
-      false: httpBatchLink({ url: "/trpc", fetch: withCredentials }),
+      // El inicio (WP-E15) pide varios bloques a la vez y cada uno va en su petición: se cargan y
+      // fallan por separado, y el lote no pasa los 100 caracteres de ruta que la API rechaza (WP-E15c).
+      false: splitLink({
+        condition: (op) => op.path.startsWith("dashboard."),
+        true: httpLink({ url: "/trpc", fetch: withCredentials }),
+        false: httpBatchLink({ url: "/trpc", fetch: withCredentials }),
+      }),
     }),
   ],
 });
 
 export const api = {
   current: async () => staffSessionCurrentOutput.parse(await trpc.query("auth.session.current")),
+  // WP-E15. El inicio: un procedimiento por permiso. Ventas e inventario no traen costos.
+  dashboardSales: async () => dashboardSalesSchema.parse(await trpc.query("dashboard.sales", {})),
+  dashboardMargin: async () =>
+    dashboardMarginSchema.parse(await trpc.query("dashboard.margin", {})),
+  dashboardInventory: async () =>
+    dashboardInventorySchema.parse(await trpc.query("dashboard.inventory", {})),
   // WP-C22/E10. Caja y arqueo (`accounting.cashbox:*`). Abrir, registrar y cerrar mueven plata: llevan
   // `Idempotency-Key` y reintentar con la MISMA clave no repite el efecto.
   currentCashSession: async () =>
