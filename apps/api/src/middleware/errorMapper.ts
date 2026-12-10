@@ -12,6 +12,9 @@ export interface PgError {
 }
 
 const SQLSTATE_PATTERN = /^[0-9A-Z]{5}$/;
+// Los errores de sistema de Node (EPERM, EBUSY, EPIPE, ECONNRESET…) también son cinco letras
+// mayúsculas, pero ninguna clase de SQLSTATE de PostgreSQL empieza con «E»: no son de la base.
+const NODE_SYSTEM_ERROR_PATTERN = /^E[A-Z]{4}$/;
 
 interface PrismaKnownError {
   readonly name: "PrismaClientKnownRequestError";
@@ -37,7 +40,9 @@ export function isPgError(error: unknown): error is PgError {
   if (isPrismaKnownError(error)) return false;
   if (typeof error !== "object" || error === null) return false;
   const code = (error as { code?: unknown }).code;
-  return typeof code === "string" && SQLSTATE_PATTERN.test(code);
+  return (
+    typeof code === "string" && SQLSTATE_PATTERN.test(code) && !NODE_SYSTEM_ERROR_PATTERN.test(code)
+  );
 }
 
 export interface ApiError {

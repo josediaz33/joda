@@ -17,7 +17,7 @@ import { withIdempotentTx } from "../db/withIdempotentTx.js";
 import { appError, toTRPCError } from "../middleware/errorMapper.js";
 import { buildIdempotencyRequest } from "../middleware/idempotency.js";
 import type { RequestContext } from "./context.js";
-import { router, staffProcedure } from "./trpc.js";
+import { NOT_FOUND_ERROR, router, staffProcedure } from "./trpc.js";
 
 export const pingItemSchema = z
   .object({
@@ -38,6 +38,11 @@ const PING_ITEM = {
  * levanta `buildServer()` sin Postgres — mismo criterio que `requireDeps` de
  * modules/auth/router.ts.
  */
+/** Las dos rutas de falla de WP-C25 existen solo para las pruebas: en cualquier otro entorno son un 404. */
+function throwOnlyUnderTest(): void {
+  if (process.env.NODE_ENV !== "test") throw toTRPCError(NOT_FOUND_ERROR);
+}
+
 function requireDb(db: PrismaClient | null): PrismaClient {
   if (db === null) {
     throw toTRPCError(
@@ -106,6 +111,32 @@ export function createExampleRouter(db: PrismaClient | null) {
         throw Object.assign(new Error('new row for relation "x" violates check constraint'), {
           code: "23514",
         });
+      }),
+
+      // Solo para observability.test.ts y observability.integration.test.ts (WP-C25): un error
+      // de `pg` con la forma real (`name: "error"`, SQLSTATE sin mapeo, `detail` con el valor de
+      // la fila) que `catchDatabaseErrors` traduce a un 500 y de cuyo original se acuerda
+      // (`rememberOriginalError`). Fuera de las pruebas (NODE_ENV distinto de «test») responde
+      // 404: genera un error 5xx a pedido y no tiene que ser un ruido del router de producción.
+      failWithUnmappedDbError: staffProcedure.meta({ permissionExempt: true }).mutation(() => {
+        throwOnlyUnderTest();
+        throw Object.assign(new Error('duplicate key value "Benítez 4567890"'), {
+          name: "error",
+          code: "XX001",
+          constraint: "customers_document_key",
+          table: "customers",
+          detail: "Key (document)=(4567890) already exists.",
+        });
+      }),
+
+      // Lo mismo con la forma de un error de Prisma sin mapeo (P9999): la rama Prisma de
+      // `catchDatabaseErrors`. Su mensaje real lleva los argumentos de la consulta.
+      failWithUnmappedPrismaError: staffProcedure.meta({ permissionExempt: true }).mutation(() => {
+        throwOnlyUnderTest();
+        throw Object.assign(
+          new Error("Invalid `prisma.customer.create()` invocation: { data: { name: 'Benítez' } }"),
+          { name: "PrismaClientKnownRequestError", code: "P9999" },
+        );
       }),
 
       // Solo para el test de integración del mapeador de errores

@@ -192,7 +192,11 @@
 | ☐      | [WP-C22c](wp/WP-C22c.md)          | Administrar el plan de cuentas                           | C22                      |
 | ☐      | [WP-C23](wp/WP-C23.md)            | Módulo fiscal: documentos, adaptador manual, puerto      | C17                      |
 | ☐      | [WP-C24](wp/WP-C24.md)            | Módulo seguridad: administración de usuarios y roles     | C05, B11c, B20           |
-| ☐      | [WP-C25](wp/WP-C25.md)            | Observabilidad: bitácoras estructuradas, identificador…  | C01                      |
+| ☑      | [WP-C25](wp/cerrados/WP-C25.md)   | Observabilidad: bitácoras estructuradas, identificador…  | C01                      |
+| ☐      | [WP-C25b](wp/WP-C25b.md)          | Alertas de negocio (las seis de RNF-OBS-03)              | C25                      |
+| ☐      | [WP-C25c](wp/WP-C25c.md)          | Reporte de errores a un sistema de seguimiento externo   | C25                      |
+| ☐      | [WP-C25d](wp/WP-C25d.md)          | Admin: mostrar el id de la petición en los errores       | C25                      |
+| ☐      | [WP-C25e](wp/WP-C25e.md)          | Índice en audit_log.request_id (migración)               | C25                      |
 | ☑      | [WP-C26](wp/cerrados/WP-C26.md)   | CSRF de doble envío en mutaciones del admin              | C03, C04                 |
 | ☐      | [WP-C26b](wp/WP-C26b.md)          | POST multipart a /trpc responde 500, no 415              | C01                      |
 | ☐      | [WP-C27](wp/WP-C27.md)            | inventory.lot.list: lotes de una variante, con estado y… | C10                      |
