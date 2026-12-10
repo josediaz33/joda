@@ -14,3 +14,5 @@ Cobrar en efectivo con la caja abierta registra la entrada en su moneda; sin caj
 
 - **El vendedor no tiene `accounting.cashbox:write` ni `:read`** (dueño y encargado, security-spec §2.1). Si el cobro en efectivo lo registra un vendedor, el servicio de cobros escribe el movimiento de caja en nombre de otro permiso: hay que decidir cómo (la política de INSERT de `cash_movements` exige `cashbox:write` y `created_by` = el usuario de la sesión, y el guarda lo comprueba antes de leer), sin debilitar RLS. A decidir con José.
 - **`accounting.cashbox.current` y `byId` no paginan:** devuelven la sesión con TODOS sus movimientos. Con cobros y señas entrando solos, una caja puede juntar cientos de filas por día: paginar los movimientos o resumirlos antes de enganchar los cobros.
+
+**Absorbido por [WP-T04](WP-T04.md) (Bloque T, 2026-12-10):** no se toma por separado y se cierra junto con T04. Decisión de José para el punto abierto: sin caja abierta, **el cobro en efectivo se rechaza**. Las notas de arriba valen para T04.

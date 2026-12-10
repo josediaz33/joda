@@ -1,0 +1,29 @@
+# WP-T03 — Transferencias entre cuentas
+
+**Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T01 · **Nivel:** CRÍTICO · [Índice](../backlog.md)
+
+## Paquete
+
+Mover plata de una cuenta propia a otra.
+
+## Criterio de aceptación
+
+- Una transferencia son **dos movimientos en una sola transacción** (salida del origen, entrada al destino), ligados entre sí. No puede quedar una pata sola: lo garantiza la base.
+- Si las monedas difieren, lleva tipo de cambio y los cuatro campos de moneda extranjera; el redondeo sale de `money.ts` / `app.round_pyg()`.
+- **Pagar una deuda o una tarjeta de crédito es una transferencia hacia esa cuenta** (baja lo que se debe).
+- Origen distinto de destino; importe mayor que cero; cuentas activas.
+- Se corrige con la transferencia inversa (las dos patas juntas), una sola vez.
+- Las cuentas se bloquean en orden ascendente de id, para que dos transferencias cruzadas no se interbloqueen. Prueba de concurrencia.
+- `Idempotency-Key`, auditoría en la misma transacción y permisos de `owner`/`manager` verificados en la base. El `vendedor` no transfiere.
+
+## Piso funcional del v2
+
+`handleTransfer` de `src/pages/Cuentas.tsx`: origen, destino, monto, fecha (puede ser anterior a hoy) y descripción opcional. En el historial se ve en las dos cuentas. El v2 deja editar la fecha y la descripción de una transferencia.
+
+## Preguntas abiertas
+
+- ¿Se admite fecha anterior (o futura)? ¿Hasta cuánto atrás?
+- Fecha y descripción: ¿se corrigen anulando y volviendo a cargar, o se permite editarlas con auditoría?
+- ¿Se puede transferir más que el saldo del origen cuando no es efectivo (sobregiro)?
+- ¿Una transferencia desde o hacia la cuenta de la caja exige caja abierta? (para cobros en efectivo, José ya decidió rechazar con la caja cerrada)
+- ¿La comisión bancaria de una transferencia se carga aparte como egreso?

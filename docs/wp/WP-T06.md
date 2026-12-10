@@ -1,0 +1,29 @@
+# WP-T06 — Tesorería en el admin
+
+**Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T01 a T05 · **Nivel:** NORMAL · [Índice](../backlog.md)
+
+## Paquete
+
+Las pantallas de tesorería.
+
+## Criterio de aceptación
+
+- **Cuentas con su saldo**; alta (con saldo inicial), edición y archivo.
+- **Extracto** de una cuenta filtrable por fechas y categoría.
+- **Transferir**, **registrar gasto o retiro** (y devolución u otro ingreso) y **ajustar** (solo el dueño, con motivo).
+- Responsivo: celular y escritorio, sin scroll horizontal de página.
+- Las pantallas se suman a la configuración de navegación del Bloque UX (WP-E14); no se rediseña el layout ni el menú.
+- Ocultas para quien no tiene permiso; el `vendedor` no ve saldos ni extractos.
+- Montos y fechas desde `packages/ui/format`; formularios con los esquemas de `packages/contracts`; humo de Playwright.
+
+Si al tomarlo falta en la base o en la API un procedimiento o un permiso (por ejemplo el ajuste solo para `owner`), el WP deja de ser NORMAL y pasa a CRÍTICO.
+
+## Piso funcional del v2
+
+- `Cuentas.tsx`: capital total, tarjetas por cuenta, historial por mes con ingresos, egresos y saldo.
+- `Contabilidad.tsx` (en el v2 es el diario de movimientos, no contabilidad): todos los movimientos filtrados por mes, tipo (ingreso o egreso) y cuenta, con totales y balance neto.
+
+## Preguntas abiertas
+
+- ¿El «capital total» resta las deudas y tarjetas? ¿Cómo suma las cuentas en dólares (con qué cotización)?
+- ¿El diario de todas las cuentas es una pantalla aparte o el extracto con «todas las cuentas»?

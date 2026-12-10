@@ -1,0 +1,41 @@
+# WP-T04 — Cobros y señas a una cuenta
+
+**Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T01, T02, C19, C20 · **Nivel:** CRÍTICO · [Índice](../backlog.md)
+
+## Paquete
+
+Que todo cobro y toda seña dejen la plata en una cuenta. **Absorbe [WP-C22b](WP-C22b.md)** (al cerrar este WP, se cierran los dos).
+
+## Criterio de aceptación
+
+- Al cobrar y al recibir una seña se elige la **cuenta destino**, y el movimiento nace **en la misma transacción** que el cobro, con referencia a su origen.
+- La **comisión del medio de pago** (tarjeta, QR) se registra como egreso de categoría comisiones: la cuenta queda con el neto.
+- **Caja cerrada: el cobro en efectivo se rechaza** (decisión de José). Cobrar en efectivo con la caja abierta entra en el arqueo de la sesión, en su moneda, sin doble conteo con la entrada manual.
+- Una devolución de dinero (seña devuelta, venta anulada) es un **egreso**; en efectivo, sale de la caja abierta.
+- Idempotente (un reintento no duplica el movimiento) y con pruebas de concurrencia contra el cierre de la caja.
+- **Permisos:** el `vendedor` elige la cuenta al cobrar, pero **no lee saldos ni extractos**, y su único camino de escritura es el movimiento que nace de su cobro, verificado en la base (RLS), no solo en la API. Hoy no tiene `accounting.cashbox:read` ni `:write`.
+
+## Lo que hay hoy (verificado en `main`, 2026-12-10)
+
+- `sales.order.confirm` no recibe monto ni medio de pago, y **nada de la API escribe `app.payments`**. `sales.deposit.create` tampoco registra un cobro.
+- El enum `payment_method` no tiene QR: `card`, `transfer_sipap`, `cash`, `wallet`, `deposit_applied`, `other`.
+- **`sales.order.refund` responde 409 `CONFLICT_REFUND_HAS_ACCOUNTING_EFFECTS` si el pedido tiene un cobro no fallido** (`modules/sales/repository.ts`). Al empezar a escribir cobros, anular dejaría de funcionar: este WP registra la devolución en la anulación. Asientos, señas aplicadas y documento fiscal siguen siendo de WP-C21c.
+- `accounting.cashbox.current` y `byId` devuelven todos los movimientos de la sesión sin paginar: con cobros entrando solos, paginar o resumir.
+
+## Piso funcional del v2
+
+`src/pages/Logistica.tsx` (`handleAddSeña`, `handleDeliveryPayment`):
+
+- Seña con monto, medio, cuenta, fecha y notas; cobro del saldo al entregar (puede ser cero si las señas cubren todo).
+- Comisión de **3,3 %** (3 % + IVA) para tarjeta y QR, mostrando el neto que acredita la cuenta.
+- **Vuelto desde otra cuenta:** el cliente entrega efectivo de más y el vuelto se transfiere (entrada por lo recibido y egreso del vuelto).
+- Desde el pedido se llega al movimiento de la seña.
+
+## Preguntas abiertas
+
+- ¿La tasa de comisión es configurable por medio y por cuenta, y quién la cambia? ¿Se redondea sobre cada cobro?
+- ¿QR es un medio nuevo en `payment_method` o un `provider` de otro medio?
+- ¿Se admite un cobro repartido en varios medios o cuentas? ¿Y en dólares?
+- ¿El vuelto desde otra cuenta lo puede registrar el `vendedor`?
+- ¿Qué cuentas ve el `vendedor` en el selector (todas las activas, o una lista permitida por medio)?
+- ¿La fecha de un cobro puede ser anterior a hoy? (el v2 lo permite)

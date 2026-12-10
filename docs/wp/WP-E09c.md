@@ -9,3 +9,5 @@ En `apps/admin/src/routes/Sourcing.tsx` la variante de cada línea se escribe co
 ## Criterio de aceptación
 
 Ningún campo pide un id a mano; la unidad (`unit`/`ml`) sale de la variante en vez de elegirse; borrar pide confirmación, se oculta sin `market.sourcing:write` y para un escenario convertido; humo e2e de sourcing sin leer ids de la API para llenar el formulario.
+
+**Paridad con el v2 ([matriz](../paridad-v2.md), compuerta de WP-F02):** el v2 compara en una misma solicitud las cotizaciones de varios proveedores (precio por línea, flete y cotización de cada uno, costo puesto y margen), admite líneas de texto libre y marca el destino (stock o un cliente). Hoy hay un escenario por proveedor y sus líneas exigen una variante.

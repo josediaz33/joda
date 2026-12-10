@@ -1,6 +1,6 @@
 # WP-F02 — Guion de corte con orden, verificaciones y plan de…
 
-**Estado:** ☐ pendiente · **Bloque:** F · **Depende de:** D08, E09, B11g · [Índice](../backlog.md)
+**Estado:** ☐ pendiente · **Bloque:** F · **Depende de:** D08, E09, B11g y la paridad con el v2 (abajo) · [Índice](../backlog.md)
 
 ## Paquete
 
@@ -17,3 +17,17 @@ Ensayado en staging con datos reales anonimizados; configurar y comprobar el ree
 **Nota de WP-B19 (`0051`):** una carga con `session_replication_role = replica` esquiva los triggers de `categories` (ciclo y `path`). Antes del corte, y otra vez después de cargar, correr sobre los datos reales la consulta del invariante 259 de `packages/db/tests/invariants.sql` (ningún `path` distinto del del padre más el slug, ningún padre de otro tenant, ningún ciclo), con la conexión del dueño del esquema; el chequeo ejecutable (un script como `db:check:serials`, que corra esa consulta con la conexión del dueño) lo escribe este WP.
 
 **Nota de WP-B11g (2026-12-02; implementado en `0053`, 2026-12-08):** el guion verifica, después de `pnpm db:seed` y `seed_roles` en cada tenant, que `sales.cogs:read` exista y lo tengan solo `owner` y `manager`, y que `settings.audit:read` lo tenga solo `owner` (invariante 266). Y que `sale_orders.cogs_pyg` y `sale_order_lines.cogs_pyg` estén en cero: el COGS migrado vive en `sale_cogs_entries` (filas `backfill`).
+
+## Paridad con el ERP v2 (Bloque T, 2026-12-10)
+
+**El corte no pierde ninguna función del v2.** Todo lo que la [matriz de paridad](../paridad-v2.md) marca «parcial» o «falta» es compuerta de este WP:
+
+- Tesorería: T01 a T06 (T07 no está en el v2: no es compuerta).
+- Ventas y clientes: C30, C31, C33, E08e, E19, C21b, C20c.
+- Fiscal y reportes: C23, E20, E11, E21, WP-E15 (Dashboard por rol, Bloque UX).
+- Catálogo, inventario, compras y fraccionamiento: C32, E22, E24, E06b, E09b, E09c, C13b, E07b, E23.
+- Configuración y datos: E25, D09.
+
+El guion verifica además, por cada tenant, los permisos que agregue el Bloque T (como los de `seed_roles` de arriba).
+
+**Preguntas abiertas:** el v2 permite corregir los precios de un pedido ya recibido y borrarlo; aquí una recepción contabilizada es inmutable (C15d solo corrige borradores): ¿se acepta la diferencia? `SupplierPrice` no tiene pantalla en el v2: ¿tiene datos que conservar?
