@@ -14,6 +14,15 @@ import {
   missingRefundPermissions,
   pygOrDash,
 } from "../components/sales/salesView";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_LINK } from "../components/layout/touch";
 import { useSession } from "../session";
 
 function qtyText(line: AdminUndeliveredDecantSale): string {
@@ -63,11 +72,11 @@ export default function SalesUndelivered() {
     <main className="mx-auto max-w-6xl px-6 py-10">
       <p className="text-sm">
         {canReadOrders ? (
-          <Link to="/ventas" className="underline">
+          <Link to="/ventas" className={TOUCH_LINK}>
             Ventas
           </Link>
         ) : (
-          <Link to="/" className="underline">
+          <Link to="/" className={TOUCH_LINK}>
             Inicio
           </Link>
         )}
@@ -111,74 +120,62 @@ export default function SalesUndelivered() {
           </p>
         )}
         {lines.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
+          <div className="md:overflow-x-auto">
+            <CardTable>
               <caption className="sr-only">Ventas cobradas sin entrega</caption>
-              <thead>
-                <tr className="border-b border-border-strong">
-                  <th scope="col" className="py-2 pr-4">
-                    Venta
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Decant
-                  </th>
-                  <th scope="col" className="py-2 pr-4 text-right">
-                    Cantidad
-                  </th>
-                  <th scope="col" className="py-2 pr-4 text-right">
-                    Órdenes canceladas
-                  </th>
-                  {canReadOrders && (
-                    <>
-                      <th scope="col" className="py-2 pr-4">
-                        Cliente
-                      </th>
-                      <th scope="col" className="py-2 pr-4">
-                        Cobrada el
-                      </th>
-                      <th scope="col" className="py-2 pr-4 text-right">
-                        Total
-                      </th>
-                    </>
-                  )}
-                  <th scope="col" className="py-2">
-                    Acciones
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+              <CardTableHead>
+                <CardTableColumn>Venta</CardTableColumn>
+                <CardTableColumn>Decant</CardTableColumn>
+                <CardTableColumn className="text-right">Cantidad</CardTableColumn>
+                <CardTableColumn className="text-right">Órdenes canceladas</CardTableColumn>
+                {canReadOrders && (
+                  <>
+                    <CardTableColumn>Cliente</CardTableColumn>
+                    <CardTableColumn>Cobrada el</CardTableColumn>
+                    <CardTableColumn className="text-right">Total</CardTableColumn>
+                  </>
+                )}
+                <CardTableColumn>Acciones</CardTableColumn>
+              </CardTableHead>
+              <CardTableBody>
                 {lines.map((line) => {
                   const order = orderById.get(line.saleOrderId);
                   return (
-                    <tr key={line.saleOrderLineId} className="border-b border-border-subtle">
-                      <th scope="row" className="py-2 pr-4 font-semibold">
+                    <CardTableRow key={line.saleOrderLineId}>
+                      <CardTableCell rowHeader>
                         {canReadOrders ? (
-                          <Link to={`/ventas/${line.saleOrderId}`} className="underline">
+                          <Link to={`/ventas/${line.saleOrderId}`} className={TOUCH_LINK}>
                             {line.saleCode}
                           </Link>
                         ) : (
                           line.saleCode
                         )}
-                      </th>
-                      <td className="py-2 pr-4">
+                      </CardTableCell>
+                      <CardTableCell label="Decant">
                         {line.productName ? `${line.productName} · ` : ""}
                         {line.sku}
-                      </td>
-                      <td className="py-2 pr-4 text-right tabular-nums">{qtyText(line)}</td>
-                      <td className="py-2 pr-4 text-right tabular-nums">{line.cancelledOrders}</td>
+                      </CardTableCell>
+                      <CardTableCell label="Cantidad" className="text-right tabular-nums">
+                        {qtyText(line)}
+                      </CardTableCell>
+                      <CardTableCell label="Órdenes canceladas" className="text-right tabular-nums">
+                        {line.cancelledOrders}
+                      </CardTableCell>
                       {canReadOrders && (
                         <>
-                          <td className="py-2 pr-4">{order ? customerText(order) : "—"}</td>
-                          <td className="py-2 pr-4">
+                          <CardTableCell label="Cliente">
+                            {order ? customerText(order) : "—"}
+                          </CardTableCell>
+                          <CardTableCell label="Cobrada el">
                             {order ? dateOrDash(order.confirmedAt) : "—"}
-                          </td>
-                          <td className="py-2 pr-4 text-right tabular-nums">
+                          </CardTableCell>
+                          <CardTableCell label="Total" className="text-right tabular-nums">
                             {order ? pygOrDash(order.totalPyg) : "—"}
-                          </td>
+                          </CardTableCell>
                         </>
                       )}
-                      <td className="py-2">
-                        <div className="flex flex-wrap gap-2">
+                      <CardTableCell>
+                        <div className="flex flex-wrap gap-2 max-md:flex-col">
                           <Button
                             type="button"
                             size="sm"
@@ -209,12 +206,12 @@ export default function SalesUndelivered() {
                             </Button>
                           )}
                         </div>
-                      </td>
-                    </tr>
+                      </CardTableCell>
+                    </CardTableRow>
                   );
                 })}
-              </tbody>
-            </table>
+              </CardTableBody>
+            </CardTable>
           </div>
         )}
       </section>

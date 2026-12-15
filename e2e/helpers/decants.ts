@@ -227,3 +227,47 @@ export async function restoreSmokeBulk(): Promise<number> {
   bulkBefore.clear();
   return restored;
 }
+
+/**
+ * Deja una venta COBRADA sin entrega (WP-E17b): la del pedido que arma `planSmokeDecantOrder` con
+ * su orden de fraccionamiento cancelada. Es lo que lista «Cobradas sin entrega». Devuelve el código
+ * de la venta. Se cierra con `refundSmokeUndeliveredSales`.
+ */
+export async function cancelSmokeDecantSale(orderId: string): Promise<string> {
+  const owner = await apiAs("owner");
+  await owner.mutation("inventory.decant.cancel", {
+    workOrderId: orderId,
+    reason: "Humo e2e: orden cancelada para ver la venta sin entrega",
+  });
+  const undelivered: { lines: Array<{ saleOrderId: string; saleCode: string }> } =
+    await owner.query("inventory.decant.undeliveredSales", {});
+  const paid = new Set(
+    (await listSales(owner, "paid"))
+      .filter((sale) => sale.notes === SMOKE_SALE_NOTE)
+      .map((sale) => sale.id),
+  );
+  const line = undelivered.lines.find((item) => paid.has(item.saleOrderId));
+  if (!line) throw new Error("La venta con su orden cancelada no aparece como sin entrega.");
+  return line.saleCode;
+}
+
+/** Anula (reembolsa) las ventas sin entrega que armó el humo, como lo haría el dueño desde el pedido. */
+export async function refundSmokeUndeliveredSales(): Promise<number> {
+  const owner = await apiAs("owner");
+  const undelivered: { lines: Array<{ saleOrderId: string }> } = await owner.query(
+    "inventory.decant.undeliveredSales",
+    {},
+  );
+  const stuck = new Set(undelivered.lines.map((line) => line.saleOrderId));
+  let refunded = 0;
+  for (const sale of (await listSales(owner, "paid")).filter(
+    (item) => item.notes === SMOKE_SALE_NOTE && stuck.has(item.id),
+  )) {
+    await owner.mutation("sales.order.refund", {
+      id: sale.id,
+      reason: "Humo e2e: limpieza de una venta sin entrega",
+    });
+    refunded++;
+  }
+  return refunded;
+}

@@ -7,10 +7,10 @@ import {
 } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../../api";
+import { TOUCH_FIELD } from "../layout/touch";
 import { saleReadErrorMessage } from "./salesErrors";
 
-const inputClass =
-  "min-h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `min-h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 /** Espera entre la última tecla y la búsqueda: no se consulta la API por cada letra. */
 const SEARCH_DELAY_MS = 250;

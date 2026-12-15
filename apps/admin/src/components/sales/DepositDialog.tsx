@@ -16,6 +16,7 @@ import {
 } from "@joda/ui/primitives/dialog";
 import { api } from "../../api";
 import { newIdempotencyKey } from "../inventory/idempotency";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { isStaleSaleError, saleErrorMessage } from "./salesErrors";
 import { parsePygText, pygOrDash } from "./salesView";
 
@@ -30,8 +31,7 @@ export type DepositDialogMode =
   | { kind: "apply"; order: SaleOrderDto; deposit: CustomerDepositDto }
   | { kind: "refund"; deposit: CustomerDepositDto };
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 const AMOUNT_ERROR = "Escribí un importe en guaraníes: solo dígitos y mayor a cero.";
 
@@ -197,7 +197,7 @@ export function DepositDialog({
           onCloseFocus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>{titleOf(mode)}</DialogTitle>
           <DialogDescription>
             {mode.kind === "create" &&
@@ -312,7 +312,7 @@ export function DepositDialog({
                 )}
               </div>
               {mode.canLink && (
-                <label className="flex items-center gap-2">
+                <label className="flex items-center gap-2 max-sm:min-h-11">
                   <input
                     type="checkbox"
                     checked={link}
@@ -328,7 +328,7 @@ export function DepositDialog({
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
             <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               Volver
             </Button>
