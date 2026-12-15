@@ -5,6 +5,9 @@ import "./cardTable.css";
 // Uso: CardTable > CardTableHead (CardTableColumn) + CardTableBody > CardTableRow > CardTableCell
 // con `label` (el nombre de la columna en la tarjeta; sin él la celda ocupa todo el ancho).
 // Los `role` explícitos conservan la semántica de tabla cuando el CSS cambia el `display`.
+// OJO: el `label` de cada celda REPITE el texto de su encabezado de columna (el JSX no tiene una lista
+// única de columnas, porque una columna puede depender de un permiso). `expectResponsive`
+// (e2e/helpers/responsive.ts) falla si un `data-label` no coincide con su encabezado.
 
 export function CardTable({ className = "", ...props }: ComponentProps<"table">) {
   return (
