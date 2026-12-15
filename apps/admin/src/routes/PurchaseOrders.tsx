@@ -8,9 +8,17 @@ import { useSession } from "../session";
 import { purchasingReadErrorMessage } from "../components/purchasing/purchasingErrors";
 import { PO_STATUS_LABEL } from "../components/purchasing/purchasingView";
 import { dateOrDash } from "../components/sales/salesView";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
 
-const selectClass =
-  "rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus";
+const selectClass = `rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus max-sm:w-full ${TOUCH_FIELD}`;
 
 type PoStatus = PurchaseOrderDto["status"];
 const STATUS_OPTIONS = Object.entries(PO_STATUS_LABEL) as Array<[PoStatus, string]>;
@@ -85,45 +93,33 @@ export default function PurchaseOrders() {
           <p className="text-text-secondary">No hay órdenes con este filtro.</p>
         )}
         {items.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <caption className="sr-only">Órdenes de compra</caption>
-              <thead>
-                <tr className="border-b border-border-strong">
-                  <th scope="col" className="py-2 pr-4">
-                    Orden
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Estado
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Proveedor
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Moneda
-                  </th>
-                  <th scope="col" className="py-2">
-                    Creada
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((order) => (
-                  <tr key={order.id} className="border-b border-border-subtle">
-                    <th scope="row" className="py-2 pr-4 font-semibold">
-                      <Link to={`/compras/${order.id}`} className="underline">
-                        {order.code}
-                      </Link>
-                    </th>
-                    <td className="py-2 pr-4">{PO_STATUS_LABEL[order.status]}</td>
-                    <td className="py-2 pr-4">{supplierName.get(order.supplierId) ?? "—"}</td>
-                    <td className="py-2 pr-4">{order.currency}</td>
-                    <td className="py-2">{dateOrDash(order.createdAt)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <CardTable>
+            <caption className="sr-only">Órdenes de compra</caption>
+            <CardTableHead>
+              <CardTableColumn>Orden</CardTableColumn>
+              <CardTableColumn>Estado</CardTableColumn>
+              <CardTableColumn>Proveedor</CardTableColumn>
+              <CardTableColumn>Moneda</CardTableColumn>
+              <CardTableColumn>Creada</CardTableColumn>
+            </CardTableHead>
+            <CardTableBody>
+              {items.map((order) => (
+                <CardTableRow key={order.id}>
+                  <CardTableCell rowHeader>
+                    <Link to={`/compras/${order.id}`} className={TOUCH_LINK}>
+                      {order.code}
+                    </Link>
+                  </CardTableCell>
+                  <CardTableCell label="Estado">{PO_STATUS_LABEL[order.status]}</CardTableCell>
+                  <CardTableCell label="Proveedor">
+                    {supplierName.get(order.supplierId) ?? "—"}
+                  </CardTableCell>
+                  <CardTableCell label="Moneda">{order.currency}</CardTableCell>
+                  <CardTableCell label="Creada">{dateOrDash(order.createdAt)}</CardTableCell>
+                </CardTableRow>
+              ))}
+            </CardTableBody>
+          </CardTable>
         )}
         {orders.hasNextPage && (
           <Button

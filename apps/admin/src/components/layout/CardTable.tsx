@@ -50,11 +50,14 @@ export function CardTableRow({ className = "", ...props }: ComponentProps<"tr">)
 
 export function CardTableCell({
   label,
+  stacked = false,
   rowHeader = false,
   className = "",
   children,
 }: {
   label?: string;
+  /** WP-E17c. En la tarjeta el rótulo va ARRIBA del contenido (no a su izquierda): para campos que se editan. */
+  stacked?: boolean;
   /** La celda que nombra la fila (`th scope="row"`): en la tarjeta es su título. */
   rowHeader?: boolean;
   className?: string;
@@ -66,6 +69,7 @@ export function CardTableCell({
       role={rowHeader ? "rowheader" : "cell"}
       scope={rowHeader ? "row" : undefined}
       data-label={label}
+      data-stacked={stacked && label !== undefined ? "" : undefined}
       className={`py-2 pr-4 last:pr-0 ${rowHeader ? "font-semibold" : ""} ${className}`}
     >
       <div className="min-w-0">{children}</div>

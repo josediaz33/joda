@@ -141,7 +141,7 @@ export default function Roles() {
                   ) : (
                     <>
                       <details className="mt-2">
-                        <summary className="cursor-pointer text-sm">
+                        <summary className="cursor-pointer text-sm max-sm:py-3">
                           {role.permissions.length} permiso(s)
                         </summary>
                         <ul className="mt-2 list-disc pl-5 text-sm">
@@ -151,7 +151,7 @@ export default function Roles() {
                         </ul>
                       </details>
                       {canWrite && !role.isSystem && (
-                        <div className="mt-3 flex gap-2">
+                        <div className="mt-3 flex gap-2 max-sm:flex-col">
                           <Button
                             type="button"
                             variant="outline"

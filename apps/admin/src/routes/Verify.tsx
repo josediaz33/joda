@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { mfaVerifyInput } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
+import { TOUCH_FIELD } from "../components/layout/touch";
 import { api } from "../api";
 import { useLogout, useRefreshSession } from "../session";
 
@@ -41,12 +42,12 @@ export default function Verify() {
           value={code}
           onChange={(event) => setCode(event.target.value)}
           aria-describedby="mfa-error"
-          className="block w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus"
+          className={`block w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus ${TOUCH_FIELD}`}
         />
         <p id="mfa-error" role="alert" className="mt-2 text-sm text-error">
           {validation || verification.error?.message}
         </p>
-        <Button className="mt-4" type="submit" disabled={verification.isPending}>
+        <Button className="mt-4 max-sm:w-full" type="submit" disabled={verification.isPending}>
           Verificar
         </Button>
       </form>
