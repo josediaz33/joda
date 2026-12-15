@@ -22,6 +22,7 @@ import {
 import { api } from "../api";
 import { Can } from "../Can";
 import { ImageUpload, ProductEditor, VariantEditor } from "../components/catalog/CatalogActions";
+import { DIALOG_HEADER } from "../components/layout/touch";
 
 const kinds: Record<ProductKind, string> = {
   perfume: "Perfume",
@@ -218,7 +219,7 @@ export default function CatalogPreview() {
             <p className="px-2 text-sm font-semibold">Mostrar productos</p>
             <button
               type="button"
-              className="w-full rounded-control px-2 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus"
+              className="w-full rounded-control px-2 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus max-sm:min-h-11"
               onClick={() => {
                 setStatus(undefined);
                 setPageCursors([]);
@@ -230,7 +231,7 @@ export default function CatalogPreview() {
               <button
                 key={value}
                 type="button"
-                className="w-full rounded-control px-2 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus"
+                className="w-full rounded-control px-2 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus max-sm:min-h-11"
                 onClick={() => {
                   setStatus(value);
                   setPageCursors([]);
@@ -303,7 +304,7 @@ export default function CatalogPreview() {
                       </Button>
                     </DialogTrigger>
                     <DialogContent className="max-h-[min(85vh,40rem)] overflow-y-auto">
-                      <DialogHeader>
+                      <DialogHeader className={DIALOG_HEADER}>
                         <DialogTitle>{product.name}</DialogTitle>
                         <DialogDescription>
                           {product.brandName ?? "Sin marca"} · {kinds[product.kind]}
@@ -390,10 +391,13 @@ export default function CatalogPreview() {
                 </p>
               )}
               {product.variants.length > 0 && (
-                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                <div className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm max-sm:mt-3 max-sm:flex-col">
                   {product.variants.map((variant) => (
-                    <div key={variant.id} className="flex items-center gap-2">
-                      <span>
+                    <div
+                      key={variant.id}
+                      className="flex flex-wrap items-center gap-x-2 max-sm:justify-between max-sm:border-t max-sm:border-border-subtle max-sm:pt-2"
+                    >
+                      <span className="break-words max-sm:basis-full">
                         {variant.sku} · {formatPyg(variant.pricePyg)} ·{" "}
                         <span className="text-text-secondary">
                           {variant.onlineVisible
@@ -405,6 +409,7 @@ export default function CatalogPreview() {
                         <Button
                           variant="link"
                           size="sm"
+                          className="max-sm:px-0"
                           aria-label={`${variant.onlineVisible ? "Ocultar de la tienda" : "Mostrar en la tienda"} ${variant.sku}`}
                           onClick={() =>
                             void runPublication(
@@ -430,6 +435,7 @@ export default function CatalogPreview() {
                         <Button
                           variant="link"
                           size="sm"
+                          className="max-sm:px-0"
                           onClick={() => setVariantEditor({ product, variant })}
                         >
                           Editar variante

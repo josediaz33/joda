@@ -10,6 +10,15 @@ import {
   safeQuantity,
   SERIAL_STATUS_LABEL,
 } from "../components/inventory/inventoryView";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
 
 const VARIANT_TYPE_LABEL: Readonly<Record<VariantType, string>> = {
   sealed: "Sellado",
@@ -20,8 +29,7 @@ const VARIANT_TYPE_LABEL: Readonly<Record<VariantType, string>> = {
   bulk: "Granel",
 };
 
-const selectClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus";
+const selectClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus ${TOUCH_FIELD}`;
 
 // RF-INV-03, RF-INV-10, WP-E06. El saldo de una variante (`inventory.stock.available`) y, si es
 // serializada, sus unidades. Ver todo esto exige inventory.stock:read (docs/security-spec.md §2.1).
@@ -205,49 +213,39 @@ function SerialUnits({ variant }: { variant: AdminVariant }) {
         <p className="mt-3 text-text-secondary">Esta variante no tiene unidades registradas.</p>
       )}
       {items.length > 0 && (
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[36rem] border-collapse text-left text-sm">
-            <thead>
-              <tr className="border-b border-border-strong">
-                <th scope="col" className="py-2 pr-4 font-semibold">
-                  Número de serie
-                </th>
-                <th scope="col" className="py-2 pr-4 font-semibold">
-                  Estado
-                </th>
-                <th scope="col" className="py-2 pr-4 font-semibold">
-                  Garantía hasta
-                </th>
-                <th scope="col" className="py-2 font-semibold">
-                  Lote
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+        <div className="mt-3 md:overflow-x-auto">
+          <CardTable className="text-sm md:min-w-[36rem]" aria-labelledby="inventory-serials-title">
+            <CardTableHead>
+              <CardTableColumn>Número de serie</CardTableColumn>
+              <CardTableColumn>Estado</CardTableColumn>
+              <CardTableColumn>Garantía hasta</CardTableColumn>
+              <CardTableColumn>Lote</CardTableColumn>
+            </CardTableHead>
+            <CardTableBody>
               {items.map((unit) => (
-                <tr key={unit.id} className="border-b border-border-subtle">
-                  <td className="py-2 pr-4">{unit.serialNumber}</td>
-                  <td className="py-2 pr-4">{SERIAL_STATUS_LABEL[unit.status]}</td>
-                  <td className="py-2 pr-4">
+                <CardTableRow key={unit.id}>
+                  <CardTableCell label="Número de serie">{unit.serialNumber}</CardTableCell>
+                  <CardTableCell label="Estado">{SERIAL_STATUS_LABEL[unit.status]}</CardTableCell>
+                  <CardTableCell label="Garantía hasta">
                     {unit.warrantyUntil === null ? "—" : dateOrDash(unit.warrantyUntil)}
-                  </td>
-                  <td className="py-2">
+                  </CardTableCell>
+                  <CardTableCell label="Lote">
                     {unit.lotId === null ? (
                       "—"
                     ) : (
                       <Link
-                        className="underline"
+                        className={TOUCH_LINK}
                         to={`/inventario/lotes/${unit.lotId}`}
                         aria-label={`Ver el lote de la unidad ${unit.serialNumber}`}
                       >
                         #{unit.lotId.slice(0, 8)}
                       </Link>
                     )}
-                  </td>
-                </tr>
+                  </CardTableCell>
+                </CardTableRow>
               ))}
-            </tbody>
-          </table>
+            </CardTableBody>
+          </CardTable>
         </div>
       )}
       {units.hasNextPage && (
@@ -321,7 +319,7 @@ function LotLookup() {
             </p>
           )}
         </div>
-        <Button type="submit" className="mt-7">
+        <Button type="submit" className="max-sm:w-full sm:mt-7">
           Ver lote
         </Button>
       </form>

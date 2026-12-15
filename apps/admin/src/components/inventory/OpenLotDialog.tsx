@@ -11,6 +11,7 @@ import {
 } from "@joda/ui/primitives/dialog";
 import { formatPyg } from "@joda/ui/format/money";
 import { api } from "../../api";
+import { DIALOG_HEADER } from "../layout/touch";
 import { Can } from "../../Can";
 import { newIdempotencyKey } from "./idempotency";
 import { inventoryErrorMessage, isStaleLotError, isUncertainOutcome } from "./inventoryErrors";
@@ -92,7 +93,7 @@ export function OpenLotDialog({
       >
         {result ? (
           <div ref={resultRef} tabIndex={-1} className="space-y-4 outline-none">
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Frasco abierto</DialogTitle>
               <DialogDescription>
                 Se abrió 1 unidad del lote {ref} y nació un lote de granel de{" "}
@@ -141,7 +142,7 @@ export function OpenLotDialog({
           </div>
         ) : (
           <>
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Abrir el frasco del lote {ref}</DialogTitle>
               <DialogDescription>
                 La apertura convierte un frasco sellado en granel para fraccionar. Revisá qué se
@@ -179,10 +180,10 @@ export function OpenLotDialog({
                 type="checkbox"
                 checked={understood}
                 disabled={submitting}
-                className="mt-1 size-4"
+                className="mt-1 size-4 max-sm:mt-3 max-sm:size-5"
                 onChange={(event) => setUnderstood(event.target.checked)}
               />
-              <label htmlFor="open-lot-understood">
+              <label htmlFor="open-lot-understood" className="flex-1 max-sm:py-2.5">
                 Entiendo que la apertura no se puede deshacer.
               </label>
             </div>
@@ -191,7 +192,7 @@ export function OpenLotDialog({
                 {error}
               </p>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
               <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
                 Cancelar
               </Button>

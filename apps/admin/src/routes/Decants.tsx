@@ -223,6 +223,7 @@ export default function Decants() {
                     <Button
                       type="button"
                       variant="outline"
+                      className="max-sm:w-full"
                       disabled={busy || pending.length === 0}
                       aria-label={`Iniciar todas las órdenes pendientes del frasco ${lot}`}
                       onClick={() => void startMany(group, pending)}
@@ -294,6 +295,7 @@ export default function Decants() {
                           type="button"
                           variant="outline"
                           size="sm"
+                          className="max-sm:w-full"
                           id={`decant-${order.id}-start`}
                           disabled={busy}
                           aria-label={`Iniciar orden ${orderRef(order)}`}
@@ -306,6 +308,7 @@ export default function Decants() {
                         <Button
                           type="button"
                           size="sm"
+                          className="max-sm:w-full"
                           id={`decant-${order.id}-execute`}
                           disabled={busy}
                           aria-label={`Ejecutar orden ${orderRef(order)}`}

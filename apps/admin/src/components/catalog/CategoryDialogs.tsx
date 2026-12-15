@@ -17,14 +17,14 @@ import {
   DialogTitle,
 } from "@joda/ui/primitives/dialog";
 import { api } from "../../api";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { moveTargets, nextPosition } from "./categoryTree";
 
 // Altas, renombrado y reubicación de categorías (WP-E05b, RF-CAT-03). Cada
 // diálogo valida con el esquema de `packages/contracts` y le deja a la API la
 // última palabra: un destino ajeno o un ciclo se rechazan allá, no acá.
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 function messageOf(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback;
@@ -49,7 +49,7 @@ function DialogFrame({
       }}
     >
       <DialogContent className="max-h-[min(88vh,40rem)] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
@@ -79,7 +79,7 @@ function FormActions({
           {error}
         </p>
       )}
-      <div className="flex justify-end gap-2">
+      <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
         <Button type="button" variant="outline" onClick={onClose}>
           Cancelar
         </Button>
