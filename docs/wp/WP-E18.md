@@ -21,3 +21,8 @@ De la revisión de WP-E14 (#161):
 - Las animaciones del `Sheet` y del `Dialog` (`packages/ui`) están muertas: usan las variantes `data-open`/`data-closed` y Radix emite `data-state`.
 - Con el menú contraído, quien navega con teclado no ve ninguna etiqueta (solo `title`, que aparece con el puntero).
 - A 1280×800 «Contabilidad» queda bajo el pliegue del menú sin indicio de que hay scroll.
+
+De la revisión de WP-E17 (#165):
+
+- Los pies de diálogo del celular usan `flex-col-reverse` (el botón principal arriba): el orden visual y el orden de Tab quedan invertidos. Revisarlo y decidir si el orden del DOM debe seguir al visual.
+- El botón «Cerrar» del `DialogContent` (`packages/ui`) es `absolute`: en un diálogo largo con scroll se va con el contenido y deja de verse. Dejarlo fijo (sticky) o repetir un cierre en el pie.

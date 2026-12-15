@@ -20,6 +20,7 @@ import {
 } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../../api";
+import { TOUCH_FIELD } from "../layout/touch";
 import { productSaveError, type ProductSaveError } from "./productSaveError";
 
 type Props = {
@@ -34,8 +35,7 @@ type PerfumeInput = Extract<CreateProductInput, { kind: "perfume" }>;
 type WatchInput = Extract<CreateProductInput, { kind: "watch" }>;
 type AccessoryInput = Extract<CreateProductInput, { kind: "accessory" }>;
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 function FieldError<T extends CreateProductInput>({ name }: { name: FieldPath<T> }) {
   const { getFieldState, formState } = useFormContext<T>();
@@ -452,7 +452,7 @@ function EditorShell({
             {error.hint && <p className="mt-1">{error.hint}</p>}
           </div>
         )}
-        <div className="sticky bottom-0 -mx-4 flex justify-end border-t border-border-subtle bg-surface px-4 py-3">
+        <div className="sticky -bottom-4 -mx-4 -mb-4 flex justify-end border-t border-border-subtle bg-surface px-4 py-3">
           <Button
             type="submit"
             disabled={saving || form.formState.isSubmitting || categories.length === 0}

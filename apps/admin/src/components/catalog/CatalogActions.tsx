@@ -19,6 +19,7 @@ import {
   DialogTitle,
 } from "@joda/ui/primitives/dialog";
 import { api } from "../../api";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { CATEGORIES_QUERY_KEY, loadCategories } from "./categoryData";
 import { AccessoryForm, PerfumeForm, WatchForm } from "./ProductForms";
 import { CreateVariantForm, EditVariantForm } from "./VariantForms";
@@ -61,7 +62,7 @@ function InitialCategoryForm() {
         </label>
         <input
           id="initial-category-name"
-          className="w-full rounded-control border border-border-strong bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus"
+          className={`w-full rounded-control border border-border-strong bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus ${TOUCH_FIELD}`}
           aria-invalid={!!form.formState.errors.name}
           aria-describedby={form.formState.errors.name ? "initial-category-name-error" : undefined}
           {...form.register("name")}
@@ -78,7 +79,7 @@ function InitialCategoryForm() {
         </label>
         <input
           id="initial-category-slug"
-          className="w-full rounded-control border border-border-strong bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus"
+          className={`w-full rounded-control border border-border-strong bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus ${TOUCH_FIELD}`}
           aria-invalid={!!form.formState.errors.slug}
           aria-describedby={form.formState.errors.slug ? "initial-category-slug-error" : undefined}
           {...form.register("slug")}
@@ -126,7 +127,7 @@ export function ProductEditor({
       }}
     >
       <DialogContent className="flex max-h-[min(88vh,48rem)] w-full flex-col overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>
             {product ? "Editar" : "Nuevo"} {kindNames[kind]}
           </DialogTitle>
@@ -177,7 +178,7 @@ export function VariantEditor({
       }}
     >
       <DialogContent className="max-h-[min(88vh,42rem)] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>{variant ? "Editar variante" : "Nueva variante"}</DialogTitle>
           <DialogDescription>{product.name}</DialogDescription>
         </DialogHeader>
@@ -224,7 +225,7 @@ export function ImageUpload({ product, onClose }: { product: AdminProduct; onClo
       }}
     >
       <DialogContent className="max-h-[min(88vh,40rem)] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>Imagen de {product.name}</DialogTitle>
           <DialogDescription>La imagen se sube al producto guardado.</DialogDescription>
         </DialogHeader>
@@ -238,7 +239,7 @@ export function ImageUpload({ product, onClose }: { product: AdminProduct; onClo
               type="file"
               accept="image/jpeg,image/png,image/webp"
               required
-              className="block w-full text-sm"
+              className="block w-full text-sm max-sm:min-h-11"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             />
           </div>
@@ -252,7 +253,7 @@ export function ImageUpload({ product, onClose }: { product: AdminProduct; onClo
               maxLength={500}
               value={altText}
               onChange={(event) => setAltText(event.target.value)}
-              className="w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus"
+              className={`w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus ${TOUCH_FIELD}`}
             />
           </div>
           {error && (
@@ -273,7 +274,7 @@ export function ImageUpload({ product, onClose }: { product: AdminProduct; onClo
                 alt={uploaded.altText ?? ""}
                 width={uploaded.width}
                 height={uploaded.height}
-                className="max-h-52 w-auto object-contain"
+                className="max-h-52 w-auto max-w-full object-contain"
               />
             )}
             {(uploaded.width === null || uploaded.height === null) && (

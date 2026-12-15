@@ -13,9 +13,9 @@ import {
 import { Button } from "@joda/ui/primitives/button";
 import { formatPyg } from "@joda/ui/format/money";
 import { api } from "../../api";
+import { TOUCH_FIELD } from "../layout/touch";
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 function MoneyInput({
   id,

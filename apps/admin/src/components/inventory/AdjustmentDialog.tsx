@@ -10,6 +10,7 @@ import {
 } from "@joda/ui/primitives/dialog";
 import { api } from "../../api";
 import { newIdempotencyKey } from "./idempotency";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { inventoryErrorMessage, isStaleLotError, isUncertainOutcome } from "./inventoryErrors";
 import {
   balanceAfter,
@@ -27,8 +28,7 @@ import {
 // envío falla sin saber si llegó (red, 500): reintentar no duplica el ajuste. Cambiar la cantidad o el
 // motivo (otro cuerpo) genera una clave nueva; volver y revisar lo mismo, no.
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 type Step = "form" | "review" | "done";
 
@@ -171,7 +171,7 @@ export function AdjustmentDialog({
       >
         {step === "done" && movement ? (
           <div ref={reviewRef} tabIndex={-1} className="space-y-4 outline-none">
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Ajuste registrado</DialogTitle>
               <DialogDescription>
                 Se agregó el movimiento {movement.id} al lote {ref}: {signedQuantity(qty, uom)}. El
@@ -191,7 +191,7 @@ export function AdjustmentDialog({
           </div>
         ) : step === "review" ? (
           <div ref={reviewRef} tabIndex={-1} className="space-y-4 outline-none">
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Confirmar ajuste</DialogTitle>
               <DialogDescription>
                 Revisá antes de registrar. El ajuste queda en el historial y no se puede editar ni
@@ -215,7 +215,7 @@ export function AdjustmentDialog({
                 {error}
               </p>
             )}
-            <div className="flex justify-end gap-2">
+            <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
               <Button
                 type="button"
                 variant="outline"
@@ -234,7 +234,7 @@ export function AdjustmentDialog({
           </div>
         ) : (
           <>
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Ajustar el lote {ref}</DialogTitle>
               <DialogDescription>
                 Saldo actual: {safeQuantity(lot.onHand, uom)}. Un ajuste suma o resta una cantidad
@@ -302,7 +302,7 @@ export function AdjustmentDialog({
                   </p>
                 )}
               </div>
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
                 <Button type="button" variant="outline" onClick={onClose}>
                   Cancelar
                 </Button>

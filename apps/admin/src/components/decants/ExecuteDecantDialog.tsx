@@ -16,6 +16,7 @@ import {
 import { formatPyg } from "@joda/ui/format/money";
 import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../../api";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { Can } from "../../Can";
 import { decantErrorMessage, isStaleQueueError } from "./decantErrors";
 import { lotLabel, orderRef } from "./decantQueue";
@@ -25,8 +26,7 @@ import { lotLabel, orderRef } from "./decantQueue";
 // por defecto (decisión de José, 2026-10-07; docs/frontend-spec.md §8.6). Con el campo
 // precargado, un Enter convertiría la expectativa en merma real y el COGS carga la real.
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 type WasteParse = { ok: true; value: number } | { ok: false; message: string };
 
@@ -129,7 +129,7 @@ export function ExecuteDecantDialog({
       >
         {result ? (
           <>
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Orden {ref} ejecutada</DialogTitle>
               <DialogDescription>
                 Se descontaron {ml(order.mlExpected)} de líquido y{" "}
@@ -169,7 +169,7 @@ export function ExecuteDecantDialog({
           </>
         ) : (
           <>
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Ejecutar orden {ref}</DialogTitle>
               <DialogDescription>
                 Descuenta {ml(order.mlExpected)} de líquido del frasco {lot} y la merma real que
@@ -216,7 +216,7 @@ export function ExecuteDecantDialog({
                   {error}
                 </p>
               )}
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
                 <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
                   Cancelar
                 </Button>

@@ -131,11 +131,12 @@ export default function Categories() {
           {rows.map(({ category, depth, siblings, index }) => (
             <li
               key={category.id}
-              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border-subtle py-3 last:border-0"
-              style={{ paddingLeft: `${depth * 1.75}rem` }}
+              className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-border-subtle py-3 [--indent:0.75rem] last:border-0 sm:[--indent:1.75rem]"
+              // En el celular la sangría es más corta: con el árbol hondo no queda ancho.
+              style={{ paddingLeft: `calc(var(--indent) * ${depth})` }}
             >
               <div className="min-w-0">
-                <p className="font-semibold">
+                <p className="break-words font-semibold">
                   <span className="sr-only">Nivel {depth + 1}. </span>
                   {category.name}
                   {!category.isVisible && (

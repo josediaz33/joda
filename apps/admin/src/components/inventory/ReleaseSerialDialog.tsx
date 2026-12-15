@@ -14,6 +14,7 @@ import {
   DialogTitle,
 } from "@joda/ui/primitives/dialog";
 import { api } from "../../api";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { newIdempotencyKey } from "./idempotency";
 import { isUncertainOutcome } from "./inventoryErrors";
 import { SERIAL_STATUS_LABEL } from "./inventoryView";
@@ -32,8 +33,7 @@ const DESTINATIONS: ReadonlyArray<{ value: SerialReleaseDestination; hint: strin
   { value: "refurbished", hint: "Se reacondicionó: sigue fuera de la venta hasta decidir." },
 ];
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 export function ReleaseSerialDialog({
   unit,
@@ -128,7 +128,7 @@ export function ReleaseSerialDialog({
       >
         {released ? (
           <div className="space-y-4">
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Inspección registrada</DialogTitle>
               <DialogDescription>
                 El reloj {unit.serialNumber} quedó «{SERIAL_STATUS_LABEL[released.status]}».
@@ -145,7 +145,7 @@ export function ReleaseSerialDialog({
           </div>
         ) : (
           <>
-            <DialogHeader>
+            <DialogHeader className={DIALOG_HEADER}>
               <DialogTitle>Inspeccionar {unit.serialNumber}</DialogTitle>
               <DialogDescription>
                 {`${unit.productName} · ${unit.sku}${
@@ -162,7 +162,7 @@ export function ReleaseSerialDialog({
                 <legend className="mb-1 font-semibold">Destino</legend>
                 <div className="space-y-2">
                   {DESTINATIONS.map((option, index) => (
-                    <label key={option.value} className="flex items-start gap-2">
+                    <label key={option.value} className="flex items-start gap-2 max-sm:min-h-11">
                       <input
                         ref={index === 0 ? firstOptionRef : undefined}
                         type="radio"
@@ -223,7 +223,7 @@ export function ReleaseSerialDialog({
                   {error}
                 </p>
               )}
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
                 <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
                   Cancelar
                 </Button>

@@ -7,6 +7,15 @@ import { api } from "../api";
 import { inventoryReadErrorMessage } from "../components/inventory/inventoryErrors";
 import { dateOrDash } from "../components/inventory/inventoryView";
 import { ReleaseSerialDialog } from "../components/inventory/ReleaseSerialDialog";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_LINK } from "../components/layout/touch";
 import { useSession } from "../session";
 
 const QUERY_KEY = ["returned-serials"] as const;
@@ -40,7 +49,7 @@ export default function ReturnedSerials() {
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
       <p className="text-sm">
-        <Link to="/inventario" className="underline">
+        <Link to="/inventario" className={TOUCH_LINK}>
           Inventario
         </Link>
       </p>
@@ -72,75 +81,60 @@ export default function ReturnedSerials() {
           <p className="text-text-secondary">No hay relojes devueltos pendientes de inspección.</p>
         )}
         {items.length > 0 && (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
+          <div className="md:overflow-x-auto">
+            <CardTable>
               <caption className="sr-only">Relojes pendientes de inspección</caption>
-              <thead>
-                <tr className="border-b border-border-strong">
-                  <th scope="col" className="py-2 pr-4">
-                    Serie
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Reloj
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Lote
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Pedido anulado
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Devuelto el
-                  </th>
-                  <th scope="col" className="py-2">
-                    Acciones
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+              <CardTableHead>
+                <CardTableColumn>Serie</CardTableColumn>
+                <CardTableColumn>Reloj</CardTableColumn>
+                <CardTableColumn>Lote</CardTableColumn>
+                <CardTableColumn>Pedido anulado</CardTableColumn>
+                <CardTableColumn>Devuelto el</CardTableColumn>
+                <CardTableColumn>Acciones</CardTableColumn>
+              </CardTableHead>
+              <CardTableBody>
                 {items.map((unit) => (
-                  <tr key={unit.id} className="border-b border-border-subtle">
-                    <th scope="row" className="py-2 pr-4 font-semibold">
-                      {unit.serialNumber}
-                    </th>
-                    <td className="py-2 pr-4">
+                  <CardTableRow key={unit.id}>
+                    <CardTableCell rowHeader>{unit.serialNumber}</CardTableCell>
+                    <CardTableCell label="Reloj">
                       {unit.productName} · {unit.sku}
-                    </td>
-                    <td className="py-2 pr-4">
+                    </CardTableCell>
+                    <CardTableCell label="Lote">
                       {unit.lotId ? (
-                        <Link to={`/inventario/lotes/${unit.lotId}`} className="underline">
+                        <Link to={`/inventario/lotes/${unit.lotId}`} className={TOUCH_LINK}>
                           {lotText(unit)}
                         </Link>
                       ) : (
                         lotText(unit)
                       )}
-                    </td>
-                    <td className="py-2 pr-4">
+                    </CardTableCell>
+                    <CardTableCell label="Pedido anulado">
                       {unit.returnedOrderCode === null ? (
                         "—"
                       ) : canReadOrders && unit.returnedOrderId ? (
-                        <Link to={`/ventas/${unit.returnedOrderId}`} className="underline">
+                        <Link to={`/ventas/${unit.returnedOrderId}`} className={TOUCH_LINK}>
                           {unit.returnedOrderCode}
                         </Link>
                       ) : (
                         unit.returnedOrderCode
                       )}
-                    </td>
-                    <td className="py-2 pr-4">{dateOrDash(unit.returnedAt)}</td>
-                    <td className="py-2">
+                    </CardTableCell>
+                    <CardTableCell label="Devuelto el">{dateOrDash(unit.returnedAt)}</CardTableCell>
+                    <CardTableCell>
                       <Button
                         type="button"
                         size="sm"
+                        className="max-md:w-full"
                         aria-label={`Inspeccionar ${unit.serialNumber}`}
                         onClick={() => setInspecting(unit)}
                       >
                         Inspeccionar
                       </Button>
-                    </td>
-                  </tr>
+                    </CardTableCell>
+                  </CardTableRow>
                 ))}
-              </tbody>
-            </table>
+              </CardTableBody>
+            </CardTable>
           </div>
         )}
         {units.hasNextPage && (

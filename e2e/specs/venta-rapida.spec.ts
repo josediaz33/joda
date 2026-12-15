@@ -3,6 +3,7 @@ import { SAMPLE_CUSTOMER } from "../../scripts/dev/lib/sampleData.mjs";
 import { apiAs } from "../helpers/api";
 import { loginAs } from "../helpers/login";
 import { goToSection, openMainNav } from "../helpers/navigation";
+import { expectResponsive } from "../helpers/responsive";
 import { drainSalesWithNotes } from "../helpers/sales";
 
 // Venta rápida de mostrador (WP-E16): una pantalla que crea el pedido, reserva y confirma el pago
@@ -28,18 +29,6 @@ async function loseResponseOnce(
     },
     { times: 1 },
   );
-}
-
-/** Sin scroll horizontal de página y, en el celular, botones de 44 px o más (docs/frontend-spec.md §7). */
-async function expectResponsive(page: Page) {
-  const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-  );
-  expect(overflow).toBeLessThanOrEqual(0);
-  if ((page.viewportSize()?.width ?? 1280) >= 640) return;
-  for (const control of await page.locator("main button:visible, main input[type=search]").all()) {
-    expect((await control.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
-  }
 }
 
 test.describe("el vendedor vende en el mostrador desde una sola pantalla (RF-VTA-01…06, RN-VTA-02, WP-E16)", () => {

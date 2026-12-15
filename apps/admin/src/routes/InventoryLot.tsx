@@ -20,6 +20,15 @@ import {
   signedQuantity,
 } from "../components/inventory/inventoryView";
 import { OpenLotDialog } from "../components/inventory/OpenLotDialog";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_LINK } from "../components/layout/touch";
 
 type Dialogs = "adjust" | "open" | null;
 
@@ -69,14 +78,14 @@ export default function InventoryLot() {
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
-      <Link to="/inventario" className="text-sm underline">
+      <Link to="/inventario" className={`text-sm ${TOUCH_LINK}`}>
         Volver a Inventario
       </Link>
       <h1
         id="inventory-lot-title"
         ref={headingRef}
         tabIndex={-1}
-        className="mt-2 font-display text-heading-lg"
+        className="mt-2 break-words font-display text-heading-lg"
       >
         {lot ? `Lote ${lotRef(lot)}` : "Lote"}
       </h1>
@@ -171,7 +180,7 @@ function LotSummary({ lot, sku }: { lot: AdminLot; sku: string | null }) {
       <h2 id="inventory-lot-summary" className="sr-only">
         Datos del lote
       </h2>
-      <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 break-words text-sm sm:gap-x-8 lg:grid-cols-4">
         <Fact label="Estado" value={LOT_STATUS_LABEL[lot.status]} />
         <Fact label="Medido en" value={lotKindLabel(lot.uom)} />
         <Fact label="Variante" value={sku ?? `#${lot.variantId.slice(0, 8)}`} />
@@ -186,7 +195,7 @@ function LotSummary({ lot, sku }: { lot: AdminLot; sku: string | null }) {
           <div>
             <dt className="text-text-secondary">Lote de origen</dt>
             <dd>
-              <Link className="underline" to={`/inventario/lotes/${lot.parentLotId}`}>
+              <Link className={TOUCH_LINK} to={`/inventario/lotes/${lot.parentLotId}`}>
                 #{lot.parentLotId.slice(0, 8)}
               </Link>
             </dd>
@@ -227,48 +236,40 @@ function MovementTable({ lot, movements }: { lot: AdminLot; movements: readonly 
     return <p className="mt-8 text-text-secondary">Este lote todavía no tiene movimientos.</p>;
   }
   return (
-    <div className="mt-8 overflow-x-auto">
-      <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
+    <div className="mt-8 md:overflow-x-auto">
+      <CardTable className="text-sm md:min-w-[40rem]">
         <caption className="mb-2 text-left font-display text-heading-sm">
           Historial de movimientos (el más reciente primero)
         </caption>
-        <thead>
-          <tr className="border-b border-border-strong">
-            <th scope="col" className="py-2 pr-4 font-semibold">
-              Fecha
-            </th>
-            <th scope="col" className="py-2 pr-4 font-semibold">
-              Movimiento
-            </th>
-            <th scope="col" className="py-2 pr-4 text-right font-semibold">
-              Cantidad
-            </th>
-            <Can perform="inventory.stock:read">
-              <th scope="col" className="py-2 pr-4 text-right font-semibold">
-                Costo
-              </th>
-            </Can>
-            <th scope="col" className="py-2 font-semibold">
-              Motivo o nota
-            </th>
-          </tr>
-        </thead>
-        <tbody>
+        <CardTableHead>
+          <CardTableColumn>Fecha</CardTableColumn>
+          <CardTableColumn>Movimiento</CardTableColumn>
+          <CardTableColumn className="text-right">Cantidad</CardTableColumn>
+          <Can perform="inventory.stock:read">
+            <CardTableColumn className="text-right">Costo</CardTableColumn>
+          </Can>
+          <CardTableColumn>Motivo o nota</CardTableColumn>
+        </CardTableHead>
+        <CardTableBody>
           {movements.map((movement) => (
-            <tr key={movement.id} className="border-b border-border-subtle align-top">
-              <td className="py-2 pr-4">{dateOrDash(movement.occurredAt)}</td>
-              <td className="py-2 pr-4">{MOVEMENT_LABEL[movement.movementType]}</td>
-              <td className="py-2 pr-4 text-right">{signedQuantity(movement.qty, lot.uom)}</td>
+            <CardTableRow key={movement.id} className="align-top">
+              <CardTableCell label="Fecha">{dateOrDash(movement.occurredAt)}</CardTableCell>
+              <CardTableCell label="Movimiento">
+                {MOVEMENT_LABEL[movement.movementType]}
+              </CardTableCell>
+              <CardTableCell label="Cantidad" className="text-right">
+                {signedQuantity(movement.qty, lot.uom)}
+              </CardTableCell>
               <Can perform="inventory.stock:read">
-                <td className="py-2 pr-4 text-right">
+                <CardTableCell label="Costo" className="text-right">
                   {movement.totalCostPyg === null ? "—" : formatPyg(movement.totalCostPyg)}
-                </td>
+                </CardTableCell>
               </Can>
-              <td className="py-2">{movement.note ?? "—"}</td>
-            </tr>
+              <CardTableCell label="Motivo o nota">{movement.note ?? "—"}</CardTableCell>
+            </CardTableRow>
           ))}
-        </tbody>
-      </table>
+        </CardTableBody>
+      </CardTable>
     </div>
   );
 }
