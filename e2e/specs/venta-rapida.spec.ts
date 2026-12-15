@@ -104,6 +104,51 @@ test.describe("el vendedor vende en el mostrador desde una sola pantalla (RF-VTA
     await expect(page.getByText("Todavía no agregaste productos.")).toBeVisible();
   });
 
+  test("con dos pestañas, lo cobrado en una no vuelve a quedar para cobrar en la otra", async ({
+    page,
+  }) => {
+    page.context().on("request", (sent) => {
+      if (!sent.url().includes("/trpc/sales.order.create")) return;
+      created.push(/Venta rápida · ref [0-9a-f]{12}/.exec(sent.postData() ?? "")?.[0] ?? "");
+    });
+    await loginAs(page, "vendedor");
+    await page.goto("/ventas/rapida");
+    const other = await page.context().newPage();
+    await other.goto("/ventas/rapida");
+
+    async function load(tab: Page) {
+      await tab.getByLabel("Buscar producto").fill("aventus");
+      await tab.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100$/ }).click();
+      await tab.getByRole("radio", { name: "Tarjeta" }).check();
+    }
+    async function charge(tab: Page) {
+      await tab.getByRole("button", { name: /^Cobrar Gs\./ }).click();
+      await tab.getByRole("button", { name: "Confirmar el cobro" }).click();
+      await expect(tab.getByRole("heading", { name: "Venta cobrada" })).toBeVisible();
+    }
+    async function expectNothingToCharge(tab: Page) {
+      await expect(tab.getByText("Todavía no agregaste productos.")).toBeVisible();
+      await expect(tab.getByRole("button", { name: "Cobrar", exact: true })).toBeVisible();
+      await expect(tab.getByRole("radio", { name: "Tarjeta" })).not.toBeChecked();
+    }
+
+    // Cobra esta pestaña y la otra pasa a una venta nueva.
+    await load(page);
+    await charge(page);
+    await other.getByRole("button", { name: "Nueva venta" }).click();
+    await expectNothingToCharge(page);
+
+    // Esta tiene un carrito sin confirmar mientras la otra cobra.
+    await load(page);
+    await load(other);
+    await charge(other);
+    await other.getByRole("button", { name: "Nueva venta" }).click();
+    await expectNothingToCharge(page);
+    await expect(page.getByRole("alert")).toContainText("Vaciamos lo que tenías armado");
+
+    expect(created).toHaveLength(2);
+  });
+
   test("un cliente de nombre larguísimo no ensancha la página", async ({ page }) => {
     await loginAs(page, "vendedor");
     // La muestra no tiene uno así y no hay alta de clientes por la API: se responde la búsqueda.

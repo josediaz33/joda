@@ -25,6 +25,8 @@ import { isTotalMismatchError, saleErrorMessage } from "./salesErrors";
 //     notas y, si no se sabe si llegó a crearse, se busca por ella antes de crear otro.
 //   - Reservar y confirmar se deciden por el estado que el servidor dice que tiene el pedido.
 //   - Confirmar reutiliza la MISMA `Idempotency-Key` en cada reintento (docs/api-conventions.md §5).
+//   - Guardar una venta nueva o quitar la que había cambia el «turno» del usuario. Un carrito armado
+//     antes de un cambio hecho por OTRA pestaña ya no vale: puede ser la venta que allá se cobró.
 
 export const PAYMENT_METHODS = [
   { code: "cash", label: "Efectivo" },
@@ -75,12 +77,15 @@ export type QuickSaleOutcome =
   | "ran"
   /** Ya hay una venta guardada: no se empieza otra. */
   | "exists"
+  /** Otra pestaña movió una venta después de armado el carrito: no se cobra. */
+  | "stale"
   /** Esta pestaña ya está operando el intento (un segundo toque). */
   | "busy-here"
   /** Otra pestaña lo está operando. */
   | "busy-elsewhere";
 
 const STORAGE_PREFIX = "joda.admin.venta-rapida:";
+const TURN_PREFIX = "joda.admin.venta-rapida.turno:";
 const LOOKUP_MARGIN_MS = 24 * 60 * 60 * 1000;
 const CHARGED = new Set<SaleOrderDto["status"]>([
   "paid",
@@ -96,8 +101,11 @@ const memory = new Map<string, string>();
 const unsaved = new Set<string>();
 const inflight = new Map<string, "work" | "edit">();
 const parsedCache = new Map<string, { raw: string; state: QuickSaleState | null }>();
-/** El mensaje del último fallo. En memoria a propósito: puede traer texto del servidor. */
+// Por venta (`confirmKey`) y solo en memoria: pueden traer datos personales o texto del servidor.
 const messages = new Map<string, string>();
+const customers = new Map<string, string>();
+/** Los turnos que escribió ESTA pestaña: sus propios cambios no le vacían el carrito. */
+const ownTurns = new Set<string>();
 
 function notify(): void {
   listeners.forEach((listener) => listener());
@@ -112,12 +120,35 @@ function readRaw(key: string): string | null {
   }
 }
 
+export function readTurn(key: string): string | null {
+  try {
+    return window.localStorage.getItem(TURN_PREFIX + key);
+  } catch {
+    return null;
+  }
+}
+
+function passTurn(key: string): void {
+  const turn = newIdempotencyKey();
+  ownTurns.add(turn);
+  try {
+    window.localStorage.setItem(TURN_PREFIX + key, turn);
+  } catch {
+    // Sin poder guardar tampoco hay otra pestaña que se entere (la pantalla ya lo avisa).
+  }
+}
+
+/** ¿Otra pestaña guardó o quitó una venta desde que había el turno `since`? */
+export function cartIsStale(key: string, since: string | null): boolean {
+  const turn = readTurn(key);
+  return turn !== since && (turn === null || !ownTurns.has(turn));
+}
+
 function writeQuickSale(key: string, state: QuickSaleState | null): void {
+  if ((state === null) !== (readRaw(key) === null)) passTurn(key);
   const raw = state === null ? null : JSON.stringify(state);
-  if (raw === null) {
-    memory.delete(key);
-    messages.delete(key);
-  } else memory.set(key, raw);
+  if (raw === null) memory.delete(key);
+  else memory.set(key, raw);
   try {
     if (raw === null) window.localStorage.removeItem(STORAGE_PREFIX + key);
     else window.localStorage.setItem(STORAGE_PREFIX + key, raw);
@@ -150,8 +181,12 @@ export function readQuickSale(key: string): QuickSaleState | null {
   return state;
 }
 
-export function quickSaleMessage(key: string): string | null {
-  return messages.get(key) ?? null;
+export function quickSaleMessage(confirmKey: string): string | null {
+  return messages.get(confirmKey) ?? null;
+}
+
+export function quickSaleCustomer(confirmKey: string): string {
+  return customers.get(confirmKey) ?? "";
 }
 
 function subscribe(listener: () => void): () => void {
@@ -166,6 +201,10 @@ function subscribe(listener: () => void): () => void {
 
 export function useQuickSale(key: string): QuickSaleState | null {
   return useSyncExternalStore(subscribe, () => readQuickSale(key));
+}
+
+export function useQuickSaleTurn(key: string): string | null {
+  return useSyncExternalStore(subscribe, () => readTurn(key));
 }
 
 /**
@@ -212,23 +251,26 @@ export function clearQuickSale(key: string): Promise<QuickSaleOutcome> {
 }
 
 /**
- * Empieza una venta y la corre. Con una ya guardada no hace nada (`exists`): es lo que hace que dos
- * toques, o dos pestañas, no sean dos ventas.
+ * Empieza una venta y la corre. Con una ya guardada (`exists`) o con un carrito que otra pestaña
+ * dejó viejo (`stale`) no hace nada: así dos toques, o dos pestañas, no son dos ventas.
  */
 export function startQuickSale(
   key: string,
   order: Omit<CreateSaleOrderInput, "notes">,
   method: PaymentMethod,
-  now: Date = new Date(),
+  cart?: { readonly turn: string | null; readonly customerName: string },
 ): Promise<QuickSaleOutcome> {
   return locked(key, "work", async () => {
     if (readQuickSale(key) !== null) return "exists";
+    if (cart && cartIsStale(key, cart.turn)) return "stale";
     const reference = newIdempotencyKey().replaceAll("-", "").slice(0, 12);
+    const confirmKey = newIdempotencyKey();
+    if (cart) customers.set(confirmKey, cart.customerName);
     writeQuickSale(key, {
       input: createSaleOrderInput.parse({ ...order, notes: `Venta rápida · ref ${reference}` }),
       method,
-      confirmKey: newIdempotencyKey(),
-      startedAt: now.toISOString(),
+      confirmKey,
+      startedAt: new Date().toISOString(),
       orderId: null,
       orderCode: null,
       createSent: false,
@@ -249,7 +291,13 @@ export function changeQuickSaleMethod(
   return locked(key, "edit", async () => {
     const state = readQuickSale(key);
     if (!state || state.method === method || state.failure?.uncertain) return;
-    writeQuickSale(key, { ...state, method, confirmKey: newIdempotencyKey() });
+    const confirmKey = newIdempotencyKey();
+    // La venta es la misma: su cliente y su último mensaje pasan a la clave nueva.
+    for (const kept of [customers, messages]) {
+      const value = kept.get(state.confirmKey);
+      if (value !== undefined) kept.set(confirmKey, value);
+    }
+    writeQuickSale(key, { ...state, method, confirmKey });
   });
 }
 
@@ -354,7 +402,7 @@ async function execute(key: string): Promise<void> {
     }
     save({ phase: "paid", paidWithMethod: paidByThisMethod(order, state.method) });
   } catch (cause) {
-    messages.set(key, failureMessage(cause, state.step));
+    messages.set(state.confirmKey, failureMessage(cause, state.step));
     save({
       phase: "failed",
       failure: {

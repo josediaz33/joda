@@ -19,16 +19,20 @@ import { CustomerPicker, customerLabel } from "../components/sales/CustomerPicke
 import {
   PAYMENT_METHODS,
   abandonQuickSale,
+  cartIsStale,
   changeQuickSaleMethod,
   clearQuickSale,
   paymentLabel,
   paymentNote,
+  quickSaleCustomer,
   quickSaleMessage,
   readQuickSale,
+  readTurn,
   runQuickSale,
   startQuickSale,
   useQuickSale,
   useQuickSaleRunning,
+  useQuickSaleTurn,
   useQuickSaleUnsaved,
   type PaymentMethod,
   type QuickSaleOutcome,
@@ -119,8 +123,11 @@ function Counter({
   const [formError, setFormError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState("");
-  // El nombre del cliente de la venta en curso: solo en memoria, no se guarda.
-  const [soldTo, setSoldTo] = useState("");
+  // Se vació lo armado acá por lo que hizo otra pestaña.
+  const [dropped, setDropped] = useState(false);
+  const turn = useQuickSaleTurn(userKey);
+  /** El turno que había cuando se empezó a armar el carrito. */
+  const cartTurn = useRef(turn);
 
   useEffect(() => {
     mounted.current = true;
@@ -167,6 +174,7 @@ function Counter({
   }
 
   function add({ variant }: Sellable) {
+    setDropped(false);
     setFormError("");
     setSearch("");
     setLines((previous) => {
@@ -216,7 +224,26 @@ function Counter({
     setLineErrors({});
     setMethodError("");
     setFormError("");
+    setConfirming(false);
+    setNotice("");
   }
+
+  /** Otra pestaña movió una venta: lo armado acá puede ser eso mismo, así que no queda para cobrar. */
+  function dropCart() {
+    cartTurn.current = readTurn(userKey);
+    if (lines.length > 0 || customer || method) setDropped(true);
+    resetCart();
+  }
+
+  useEffect(() => {
+    if (cartIsStale(userKey, cartTurn.current)) dropCart();
+  }, [turn]);
+
+  // Cobrada la venta (acá o en otra pestaña), su carrito no vuelve.
+  const paid = sale?.phase === "paid";
+  useEffect(() => {
+    if (paid) resetCart();
+  }, [paid]);
 
   /** No se creó nada en el servidor: se vuelve a la venta con lo cargado. */
   function backToCart(failed: QuickSaleState) {
@@ -231,11 +258,12 @@ function Counter({
       );
       setMethod(failed.method);
     }
+    setDropped(false);
     const lostCustomer = failed.input.customerId && !customer ? " Volvé a elegir el cliente." : "";
     setFormError(
       failed.failure?.priceChanged
         ? `Un precio cambió: actualizamos el catálogo. Revisá el total nuevo y volvé a cobrar. No se creó ningún pedido.${lostCustomer}`
-        : `${quickSaleMessage(userKey) ?? "No se pudo crear el pedido."} No se creó ningún pedido.${lostCustomer}`,
+        : `${quickSaleMessage(failed.confirmKey) ?? "No se pudo crear el pedido."} No se creó ningún pedido.${lostCustomer}`,
     );
     if (failed.failure?.priceChanged) {
       void queryClient.invalidateQueries({ queryKey: SALE_CATALOG_KEY });
@@ -247,6 +275,10 @@ function Counter({
     setNotice("");
     const outcome = await operation;
     if (outcome === "busy-here") return;
+    if (outcome === "stale") {
+      if (mounted.current) dropCart();
+      return;
+    }
     if (outcome === "busy-elsewhere") {
       if (mounted.current) setNotice(BUSY_ELSEWHERE);
       return;
@@ -263,7 +295,6 @@ function Counter({
   function charge() {
     setConfirming(false);
     if (estimate.kind !== "ready" || !channel || !method) return;
-    setSoldTo(customer ? customerLabel(customer) : "");
     void run(
       startQuickSale(
         userKey,
@@ -278,6 +309,7 @@ function Counter({
           })),
         },
         method,
+        { turn: cartTurn.current, customerName: customer ? customerLabel(customer) : "" },
       ),
     );
   }
@@ -285,11 +317,13 @@ function Counter({
   if (sale) {
     return (
       <SaleProgress
+        // La referencia de las notas identifica la venta: otra venta no hereda estado de la anterior.
+        key={sale.input.notes}
         userKey={userKey}
         sale={sale}
         permissions={permissions}
         notice={notice}
-        soldTo={soldTo}
+        soldTo={quickSaleCustomer(sale.confirmKey)}
         items={sale.input.lines.map((line) => {
           const item = byVariant.get(line.variantId);
           return {
@@ -303,7 +337,6 @@ function Counter({
         onBackToCart={() => backToCart(sale)}
         onNewSale={() => {
           resetCart();
-          setNotice("");
           void clearQuickSale(userKey);
         }}
         onBusyElsewhere={() => setNotice(BUSY_ELSEWHERE)}
@@ -326,6 +359,16 @@ function Counter({
         </Link>
         .
       </p>
+      {dropped && (
+        <p role="alert" className="mt-4 text-error">
+          Vaciamos lo que tenías armado acá: en otra pestaña se registró o descartó una venta. Antes
+          de cargarlo de nuevo, mirá{" "}
+          <Link to="/ventas" className="underline">
+            Ventas
+          </Link>
+          .
+        </p>
+      )}
       {(channels.isError || products.isError) && (
         <p role="alert" className="mt-4 text-error">
           {channels.isError
@@ -798,7 +841,7 @@ function SaleProgress({
 
       {!running && !paid && (
         <p role="alert" className="text-error">
-          {quickSaleMessage(userKey) ??
+          {(sale.phase === "failed" ? quickSaleMessage(sale.confirmKey) : null) ??
             "La venta no terminó: se cerró o recargó la pantalla, o sigue en otra pestaña. Reintentá: primero se revisa en qué quedó."}
         </p>
       )}

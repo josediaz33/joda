@@ -226,6 +226,28 @@ function saved(patch: Record<string, unknown> = {}) {
   });
 }
 
+const turnKey = () => `joda.admin.venta-rapida.turno:user-${userId}`;
+
+/** Lo que deja otra pestaña al guardar (`raw`) o quitar (`null`) una venta. */
+function otherTab(raw: string | null) {
+  act(() => {
+    if (raw === null) window.localStorage.removeItem(storageKey());
+    else window.localStorage.setItem(storageKey(), raw);
+    window.localStorage.setItem(turnKey(), crypto.randomUUID());
+    window.dispatchEvent(new StorageEvent("storage"));
+  });
+}
+
+async function expectEmptyCart() {
+  expect(await screen.findByText("Todavía no agregaste productos.")).toBeTruthy();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(screen.getByRole("button", { name: "Cobrar" })).toBeTruthy();
+  for (const radio of screen.getAllByRole("radio")) {
+    expect(radio).toHaveProperty("checked", false);
+  }
+  expect(screen.queryByRole("button", { name: "Cambiar el cliente" })).toBeNull();
+}
+
 /** Web Locks de mentira: lo que esté en `held` lo tiene «otra pestaña». */
 function fakeLocks() {
   const held = new Set<string>();
@@ -517,6 +539,146 @@ describe("docs/api-conventions.md §5 · RN-VTA-07 — nunca dos ventas ni dos c
 
     expect((await screen.findByRole("alert")).textContent).toContain("no es el que confirmaste");
     expect(api.confirmSaleOrder).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Medio de pago")).toBeTruthy();
+  });
+
+  it("no cobra un pedido que se canceló desde otra pantalla", async () => {
+    window.localStorage.setItem(storageKey(), saved());
+    vi.mocked(api.saleOrderById).mockResolvedValue(order("cancelled"));
+    const user = userEvent.setup();
+    renderScreen();
+
+    await user.click(await screen.findByRole("button", { name: "Reintentar" }));
+
+    expect(await screen.findByText(/cancelado o anulado desde otra pantalla/)).toBeTruthy();
+    expect(api.confirmSaleOrder).not.toHaveBeenCalled();
+    expect(api.transitionSaleOrder).not.toHaveBeenCalled();
+    // Se sabe que no se cobró: es un rechazo claro.
+    expect(screen.getByLabelText("Medio de pago")).toBeTruthy();
+  });
+
+  it("sin permiso para cobrar es un rechazo claro: el cobro no se hizo", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.confirmSaleOrder).mockRejectedValueOnce(
+      apiError("FORBIDDEN_INSUFFICIENT_PERMISSION", "Sin permiso."),
+    );
+    renderScreen();
+
+    await sell(user);
+
+    await heading("La venta quedó sin terminar");
+    expect(await screen.findByLabelText("Medio de pago")).toBeTruthy();
+  });
+
+  it("con la sesión vencida al crear no queda nada pendiente: vuelve a la venta", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createSaleOrder).mockRejectedValueOnce(
+      apiError("UNAUTHENTICATED_SESSION_EXPIRED", "Necesitás una sesión de personal."),
+    );
+    renderScreen();
+
+    await sell(user);
+
+    expect((await screen.findByRole("alert")).textContent).toContain("No se creó ningún pedido.");
+    expect(screen.getByRole("button", { name: "Cobrar Gs. 100.000" })).toBeTruthy();
+    await waitFor(() => expect(window.localStorage.getItem(storageKey())).toBeNull());
+  });
+});
+
+describe("RN-VTA-07 · el carrito no vuelve después de lo que hace otra pestaña (WP-E16)", () => {
+  it("cobrada la venta, quitarla desde otra pestaña deja la pantalla vacía", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await screen.findByLabelText("Buscar producto");
+    await chooseCustomer(user);
+    await sell(user);
+    await heading("Venta cobrada");
+
+    act(() => {
+      window.localStorage.removeItem(storageKey());
+      window.dispatchEvent(new StorageEvent("storage", { key: storageKey() }));
+    });
+
+    await expectEmptyCart();
+    expect(createCalls()).toHaveLength(1);
+    expect(confirmCalls()).toHaveLength(1);
+  });
+
+  it("si otra pestaña cobra mientras acá hay un carrito sin confirmar, se vacía y lo dice", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await addProduct(user, "avent", "AVENTUS-100");
+    await chooseCustomer(user);
+    await openConfirmation(user);
+
+    otherTab(saved());
+    await heading("La venta quedó sin terminar");
+    otherTab(saved({ phase: "paid" }));
+    await heading("Venta cobrada");
+    otherTab(null);
+
+    await expectEmptyCart();
+    expect(screen.getByRole("alert").textContent).toContain("Vaciamos lo que tenías armado");
+    expect(createCalls()).toHaveLength(0);
+  });
+
+  it("también si esta pestaña no llegó a ver la venta de la otra (dormida)", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+    await addProduct(user, "avent", "AVENTUS-100");
+
+    otherTab(null);
+
+    await expectEmptyCart();
+  });
+
+  it("con un carrito anterior a la venta de otra pestaña no se empieza a cobrar", async () => {
+    window.localStorage.setItem(turnKey(), "turno-de-otra-pestaña");
+
+    await expect(
+      startQuickSale(
+        `user-${userId}`,
+        { channelId: CHANNEL, totalPyg: "100000", lines: [{ variantId: VARIANT, qty: "1" }] },
+        "cash",
+        { turn: null, customerName: "" },
+      ),
+    ).resolves.toBe("stale");
+    expect(createCalls()).toHaveLength(0);
+    expect(window.localStorage.getItem(storageKey())).toBeNull();
+  });
+
+  it("si otra pestaña descarta la venta a medias de esta, el carrito tampoco vuelve", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.confirmSaleOrder).mockRejectedValueOnce(networkError());
+    renderScreen();
+    await sell(user);
+    await heading("La venta quedó sin terminar");
+
+    otherTab(null);
+
+    await expectEmptyCart();
+  });
+
+  it("otra venta no hereda el cliente ni el error de la anterior", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.confirmSaleOrder).mockRejectedValueOnce(
+      apiError("CONFLICT_INSUFFICIENT_STOCK", "No hay stock suficiente."),
+    );
+    vi.mocked(api.saleOrderById).mockResolvedValue(
+      order("awaiting_payment", { customerName: "Bruno Ríos" }),
+    );
+    renderScreen();
+    await screen.findByLabelText("Buscar producto");
+    await chooseCustomer(user);
+    await sell(user);
+    expect(await screen.findByText(/^Ana Benítez .* empezada el /)).toBeTruthy();
+    expect(await screen.findByText("No hay stock suficiente.")).toBeTruthy();
+
+    otherTab(saved({ phase: "failed", failure: { uncertain: true, priceChanged: false } }));
+
+    expect(await screen.findByText(/^Bruno Ríos · empezada el /)).toBeTruthy();
+    expect(screen.queryByText("No hay stock suficiente.")).toBeNull();
+    expect(screen.queryByText(/Ana Benítez/)).toBeNull();
   });
 });
 
