@@ -44,6 +44,13 @@
     align-items: center;
   }
 
+  /* WP-E17c: celdas con un campo para editar: el rótulo arriba y el campo a todo el ancho. */
+  .card-table > tbody > tr > [data-label][data-stacked] {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 0.25rem;
+    align-items: start;
+  }
+
   /* El texto alternativo vacío evita que el rótulo se lea dos veces (ya está el encabezado). */
   .card-table > tbody > tr > [data-label]::before {
     content: attr(data-label);

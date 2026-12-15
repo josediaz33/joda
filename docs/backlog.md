@@ -338,7 +338,7 @@
 | ☐      | [WP-E16b](wp/WP-E16b.md)          | Idempotency-Key al crear el pedido            | E16           |
 | ☑      | [WP-E17](wp/cerrados/WP-E17.md)   | Responsivo: catálogo e inventario             | E14           |
 | ☐      | [WP-E17b](wp/WP-E17b.md)          | Responsivo: ventas y caja                     | E16           |
-| ☐      | [WP-E17c](wp/WP-E17c.md)          | Responsivo: compras, admin e ingreso          | E14           |
+| ☑      | [WP-E17c](wp/cerrados/WP-E17c.md) | Responsivo: compras, admin e ingreso          | E14           |
 | ☐      | [WP-E18](wp/WP-E18.md)            | Pulido: estados, formatos, foco               | E15–E17c      |
 
 ## Bloque F — Corte

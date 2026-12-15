@@ -11,10 +11,10 @@ import {
 } from "@joda/ui/primitives/dialog";
 import { api } from "../../api";
 import { newIdempotencyKey } from "../inventory/idempotency";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { isStalePurchasingError, purchasingErrorMessage } from "./purchasingErrors";
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 /** Las alternativas (A, B…) que compara un escenario: con más de una, hay que elegir cuál convertir. */
 export function scenarioLabels(scenario: SourcingScenarioDto): string[] {
@@ -105,7 +105,7 @@ export function ConvertScenarioDialog({
       }}
     >
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>Convertir «{scenario.name}» en orden de compra</DialogTitle>
           <DialogDescription>
             Se crea una orden en borrador con las líneas de la alternativa elegida, a sus precios y
@@ -201,7 +201,7 @@ export function ConvertScenarioDialog({
               ))}
             </ul>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
             <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               Volver
             </Button>

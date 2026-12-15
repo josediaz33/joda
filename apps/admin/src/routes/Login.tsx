@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { staffLoginInput } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
+import { TOUCH_FIELD } from "../components/layout/touch";
 import { api } from "../api";
 import { useRefreshSession } from "../session";
 
@@ -27,7 +28,7 @@ export default function Login() {
     <main className="flex min-h-screen items-center justify-center bg-surface-elevated px-4">
       <form
         onSubmit={submit}
-        className="w-full max-w-sm border border-border-subtle bg-surface p-8"
+        className="w-full max-w-sm border border-border-subtle bg-surface p-8 max-sm:p-6"
       >
         <p className="font-display text-heading-sm uppercase">JODA / Admin</p>
         <h1 className="mt-8 font-display text-heading-md">Ingresar</h1>
@@ -41,7 +42,7 @@ export default function Login() {
           autoComplete="username"
           value={email}
           onChange={(event) => setEmail(event.target.value)}
-          className="mb-4 w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus"
+          className={`mb-4 w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus ${TOUCH_FIELD}`}
         />
         <label htmlFor="password" className="mb-1 block text-sm font-semibold">
           Contraseña
@@ -52,7 +53,7 @@ export default function Login() {
           autoComplete="current-password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
-          className="mb-5 w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus"
+          className={`mb-5 w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus ${TOUCH_FIELD}`}
         />
         {(validation || login.isError) && (
           <p role="alert" className="mb-4 text-sm text-error">

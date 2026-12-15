@@ -13,14 +13,21 @@ import { dateOrDash } from "../components/sales/salesView";
 import { api } from "../api";
 import { useSession } from "../session";
 import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_FIELD } from "../components/layout/touch";
+import {
   settingsErrorMessage,
   settingsReadErrorMessage,
 } from "../components/settings/settingsErrors";
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
-const selectClass =
-  "rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
+const selectClass = `rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus max-sm:w-full ${TOUCH_FIELD}`;
 
 const USERS_KEY = ["staff-users"] as const;
 const ROLES_KEY = ["roles"] as const;
@@ -109,28 +116,16 @@ export default function Users() {
           </p>
         )}
         {items.length > 0 && (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full border-collapse text-left">
+          <div className="mt-4">
+            <CardTable>
               <caption className="sr-only">Usuarios del personal</caption>
-              <thead>
-                <tr className="border-b border-border-strong">
-                  <th scope="col" className="py-2 pr-4">
-                    Persona
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Estado
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Roles
-                  </th>
-                  {canWrite && (
-                    <th scope="col" className="py-2">
-                      Acciones
-                    </th>
-                  )}
-                </tr>
-              </thead>
-              <tbody>
+              <CardTableHead>
+                <CardTableColumn>Persona</CardTableColumn>
+                <CardTableColumn>Estado</CardTableColumn>
+                <CardTableColumn>Roles</CardTableColumn>
+                {canWrite && <CardTableColumn>Acciones</CardTableColumn>}
+              </CardTableHead>
+              <CardTableBody>
                 {items.map((user) => (
                   <UserRow
                     key={user.id}
@@ -142,8 +137,8 @@ export default function Users() {
                     onAction={(run) => action.mutate(run)}
                   />
                 ))}
-              </tbody>
-            </table>
+              </CardTableBody>
+            </CardTable>
           </div>
         )}
       </section>
@@ -173,21 +168,23 @@ function UserRow({
   const selectId = `assign-${user.id}`;
 
   return (
-    <tr className="border-b border-border-subtle align-top">
-      <th scope="row" className="py-3 pr-4 font-normal">
+    <CardTableRow className="align-top">
+      <CardTableCell rowHeader className="py-3">
         <span className="block font-semibold">{user.fullName}</span>
-        <span className="block text-sm text-text-secondary">{user.email}</span>
-        <span className="block text-sm text-text-secondary">
+        <span className="block text-sm font-normal text-text-secondary">{user.email}</span>
+        <span className="block text-sm font-normal text-text-secondary">
           {user.mfaEnrolled ? "Segundo factor inscripto" : "Segundo factor pendiente"} · alta{" "}
           {dateOrDash(user.createdAt)}
         </span>
-      </th>
-      <td className="py-3 pr-4">{user.isActive ? "Activo" : "Desactivado"}</td>
-      <td className="py-3 pr-4">
+      </CardTableCell>
+      <CardTableCell label="Estado" className="py-3">
+        {user.isActive ? "Activo" : "Desactivado"}
+      </CardTableCell>
+      <CardTableCell label="Roles" className="py-3">
         {user.roles.length === 0 && <span className="text-text-secondary">Sin roles</span>}
         <ul className="space-y-1">
           {user.roles.map((role) => (
-            <li key={role.id} className="flex items-center gap-2">
+            <li key={role.id} className="flex flex-wrap items-center gap-2">
               <span>{role.name}</span>
               {canWrite && (
                 <Button
@@ -210,10 +207,10 @@ function UserRow({
             </li>
           ))}
         </ul>
-      </td>
+      </CardTableCell>
       {canWrite && (
-        <td className="py-3">
-          <div className="flex flex-wrap items-end gap-2">
+        <CardTableCell className="py-3">
+          <div className="flex flex-wrap items-end gap-2 max-sm:flex-col max-sm:items-stretch">
             <div>
               <label htmlFor={selectId} className="mb-1 block text-sm font-semibold">
                 Asignar rol
@@ -270,9 +267,9 @@ function UserRow({
               </Button>
             )}
           </div>
-        </td>
+        </CardTableCell>
       )}
-    </tr>
+    </CardTableRow>
   );
 }
 
@@ -380,7 +377,7 @@ function CreateUserForm({ onCreated }: { onCreated: () => Promise<void> }) {
             {created}
           </p>
         )}
-        <Button type="submit" disabled={isSubmitting}>
+        <Button type="submit" className="max-sm:w-full" disabled={isSubmitting}>
           {isSubmitting ? "Dando de alta…" : "Dar de alta"}
         </Button>
       </form>
