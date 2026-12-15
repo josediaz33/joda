@@ -63,6 +63,26 @@ export async function drainSmokeSales(): Promise<number> {
   return touched;
 }
 
+/**
+ * Cancela o anula las ventas que llevan exactamente estas notas: las de la venta rápida son únicas
+ * por corrida (WP-E16) y el spec las junta mientras las crea.
+ */
+export async function drainSalesWithNotes(notes: readonly string[]): Promise<void> {
+  if (notes.length === 0) return;
+  const owner = await apiAs("owner");
+  for (const status of ["draft", "awaiting_payment"] as const) {
+    for (const order of await listByStatus(owner, status, notes)) {
+      await owner.mutation("sales.order.transition", { id: order.id, toStatus: "cancelled" });
+    }
+  }
+  for (const order of await listByStatus(owner, "paid", notes)) {
+    await owner.mutation("sales.order.refund", {
+      id: order.id,
+      reason: "Humo e2e: limpieza de una venta rápida de prueba",
+    });
+  }
+}
+
 /** El frasco de la muestra que lleva el pedido de las señas: ningún otro humo lo usa. */
 const DEPOSIT_PRODUCT_NAME = "Baccarat Rouge 540 — Maison Francis Kurkdjian";
 const DEPOSIT_VARIANT_SKU = "BR540-70";

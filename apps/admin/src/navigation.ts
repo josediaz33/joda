@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   ShoppingBag,
   ShoppingCart,
+  Store,
   Truck,
   Users,
   Wallet,
@@ -32,6 +33,8 @@ export interface NavEntry {
   readonly icon: LucideIcon;
   /** Permiso que la muestra. Sin permiso la ve cualquier sesión completa (solo «Inicio»). */
   readonly permission?: PermissionCode;
+  /** Otros permisos que la pantalla también necesita: sin alguno, la entrada no se muestra. */
+  readonly also?: readonly PermissionCode[];
 }
 
 export interface NavGroup {
@@ -47,6 +50,13 @@ export const NAVIGATION: readonly NavGroup[] = [
     id: "ventas",
     label: "Ventas",
     entries: [
+      {
+        to: "/ventas/rapida",
+        label: "Venta rápida",
+        icon: Store,
+        permission: "sales.order:write",
+        also: ["sales.order:read", "catalog.product:read"],
+      },
       { to: "/ventas", label: "Ventas", icon: ShoppingCart, permission: "sales.order:read" },
       // El depósito no ve pedidos: llega a las cobradas sin entrega desde acá.
       {
@@ -138,8 +148,10 @@ export const NAVIGATION: readonly NavGroup[] = [
 export function visibleNavigation(permissions: readonly PermissionCode[]): NavGroup[] {
   return NAVIGATION.map((group) => ({
     ...group,
-    entries: group.entries.filter(
-      (entry) => !entry.permission || permissions.includes(entry.permission),
+    entries: group.entries.filter((entry) =>
+      [entry.permission, ...(entry.also ?? [])].every(
+        (code) => !code || permissions.includes(code),
+      ),
     ),
   })).filter((group) => group.entries.length > 0);
 }
