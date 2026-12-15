@@ -23,4 +23,4 @@ Pasada responsiva (3 de 3) sobre las pantallas de compras, administración e ing
 - Spec nuevo `e2e/specs/responsivo-compras.spec.ts` (`expectResponsive`, escritorio y celular): ingreso, verificación e inscripción (simulada), compras, orden y su diálogo, recepción en borrador y su confirmación, recepción cerrada (borrador cancelado: misma tabla que la contabilizada, que el humo no ejecuta), depósito, sourcing y conversión, usuarios, roles (alta y edición) y contabilidad. Ningún spec excluido del proyecto móvil.
 - Medido con capturas a 360 px y 1280 px (antes y después): sin scroll horizontal de página y sin objetivos de menos de 44 px.
 - Fuera de alcance (E18): orden de Tab invertido en los pies de diálogo del celular (`flex-col-reverse`), y botón «Cerrar» no fijo en diálogos largos.
-- PR: PENDIENTE.
+- PR: [#168](https://github.com/josediaz33/joda/pull/168).
