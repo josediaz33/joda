@@ -9,6 +9,7 @@ import {
 } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
+import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
 import { CustomerPicker } from "../components/sales/CustomerPicker";
 import { SaleEstimateSummary } from "../components/sales/SaleEstimateSummary";
 import { WHOLE_QTY, estimateSaleOrder } from "../components/sales/saleEstimate";
@@ -20,7 +21,6 @@ import {
 } from "../components/sales/salesErrors";
 import { parsePygText, pygOrDash } from "../components/sales/salesView";
 import { SALE_CATALOG_KEY, useSaleCatalog } from "../components/sales/useSaleCatalog";
-import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
 
 const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 

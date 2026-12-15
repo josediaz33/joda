@@ -12,6 +12,15 @@ import { Button } from "@joda/ui/primitives/button";
 import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../api";
 import { Can } from "../Can";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_LINK } from "../components/layout/touch";
 import { ConfirmDialog } from "../components/sales/ConfirmDialog";
 import { DepositDialog, type DepositDialogMode } from "../components/sales/DepositDialog";
 import { ReasonDialog } from "../components/sales/ReasonDialog";
@@ -32,15 +41,6 @@ import {
   shortId,
   STATUS_LABEL,
 } from "../components/sales/salesView";
-import {
-  CardTable,
-  CardTableBody,
-  CardTableCell,
-  CardTableColumn,
-  CardTableHead,
-  CardTableRow,
-} from "../components/layout/CardTable";
-import { TOUCH_LINK } from "../components/layout/touch";
 import { useSession } from "../session";
 
 type OpenDialog =

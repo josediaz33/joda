@@ -29,9 +29,10 @@ import {
 
 test.describe("ventas, sin entrega y caja se usan de 360 px a escritorio (WP-E17b)", () => {
   let depositId = "";
+  let depositCustomerId = "";
 
   test.afterEach(async () => {
-    if (depositId) await refundResponsiveDeposit(depositId);
+    if (depositId) await refundResponsiveDeposit(depositCustomerId, depositId);
     depositId = "";
     await drainSmokeSales();
     await refundSmokeUndeliveredSales();
@@ -61,6 +62,7 @@ test.describe("ventas, sin entrega y caja se usan de 360 px a escritorio (WP-E17
 
   test("detalle de un pedido con seña, con sus diálogos", async ({ page }) => {
     const { orderId, customerId } = await ensureDepositSmokeOrder();
+    depositCustomerId = customerId;
     depositId = await createResponsiveDeposit(customerId);
     await loginAs(page, "owner");
 

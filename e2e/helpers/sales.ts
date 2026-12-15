@@ -187,16 +187,25 @@ export async function createResponsiveDeposit(customerId: string): Promise<strin
   return depositIdByNotes(customerId, notes);
 }
 
-/** Devuelve entera la seña de `createResponsiveDeposit` (si ya está en cero no hace nada). */
-export async function refundResponsiveDeposit(depositId: string): Promise<void> {
+/**
+ * Devuelve entera la seña de `createResponsiveDeposit`. Si ya no tiene saldo (una limpieza repetida)
+ * no hace nada; cualquier otro error de la devolución se propaga, no se esconde.
+ */
+export async function refundResponsiveDeposit(
+  customerId: string,
+  depositId: string,
+): Promise<void> {
   const owner = await apiAs("owner");
-  try {
-    await owner.mutation("sales.deposit.refund", {
-      depositId,
-      amountPyg: RESPONSIVE_DEPOSIT_PYG,
-      reason: "Humo e2e: devolución de la seña responsiva",
-    });
-  } catch {
-    // Ya devuelta (una corrida cortada y repetida): nada que hacer.
-  }
+  const page: { items: Array<{ id: string; availablePyg: string }> } = await owner.query(
+    "sales.deposit.list",
+    { customerId, limit: 100 },
+  );
+  const deposit = page.items.find((item) => item.id === depositId);
+  if (!deposit) throw new Error(`No aparece la seña ${depositId} para devolverla.`);
+  if (deposit.availablePyg === "0") return;
+  await owner.mutation("sales.deposit.refund", {
+    depositId,
+    amountPyg: deposit.availablePyg,
+    reason: "Humo e2e: devolución de la seña responsiva",
+  });
 }

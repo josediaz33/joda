@@ -26,3 +26,7 @@ De la revisión de WP-E17 (#165):
 
 - Los pies de diálogo del celular usan `flex-col-reverse` (el botón principal arriba): el orden visual y el orden de Tab quedan invertidos. Revisarlo y decidir si el orden del DOM debe seguir al visual.
 - El botón «Cerrar» del `DialogContent` (`packages/ui`) es `absolute`: en un diálogo largo con scroll se va con el contenido y deja de verse. Dejarlo fijo (sticky) o repetir un cierre en el pie.
+
+De la revisión de WP-E17b (#167):
+
+- Entre 640 y 767 px las pantallas ya son tarjetas pero los botones `sm` (y los de `xs`) miden 28 px: el mínimo de 44 px del `Button` (`packages/ui`) corta en `max-sm` (640 px). Alinear el corte táctil con el de las tarjetas (768 px) o subir el alto del botón `sm` en esa franja.

@@ -3,8 +3,6 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
 import { Can } from "../Can";
-import { saleReadErrorMessage } from "../components/sales/salesErrors";
-import { customerText, dateOrDash, pygOrDash, STATUS_LABEL } from "../components/sales/salesView";
 import {
   CardTable,
   CardTableBody,
@@ -14,6 +12,8 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
+import { saleReadErrorMessage } from "../components/sales/salesErrors";
+import { customerText, dateOrDash, pygOrDash, STATUS_LABEL } from "../components/sales/salesView";
 
 const selectClass = `rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus max-sm:w-full ${TOUCH_FIELD}`;
 

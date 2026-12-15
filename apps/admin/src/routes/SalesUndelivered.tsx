@@ -6,14 +6,6 @@ import type { AdminUndeliveredDecantSale } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
 import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../api";
-import { ReplanDialog } from "../components/sales/ReplanDialog";
-import { saleReadErrorMessage } from "../components/sales/salesErrors";
-import {
-  customerText,
-  dateOrDash,
-  missingRefundPermissions,
-  pygOrDash,
-} from "../components/sales/salesView";
 import {
   CardTable,
   CardTableBody,
@@ -23,6 +15,14 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_LINK } from "../components/layout/touch";
+import { ReplanDialog } from "../components/sales/ReplanDialog";
+import { saleReadErrorMessage } from "../components/sales/salesErrors";
+import {
+  customerText,
+  dateOrDash,
+  missingRefundPermissions,
+  pygOrDash,
+} from "../components/sales/salesView";
 import { useSession } from "../session";
 
 function qtyText(line: AdminUndeliveredDecantSale): string {
