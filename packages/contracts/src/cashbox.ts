@@ -8,6 +8,7 @@
 // §3): guaraníes enteros en los campos `…Pyg` y centavos de dólar en los `…UsdMinor`. El tipo de
 // cambio, como el decimal de la base (`fx_rate`, hasta 8 decimales).
 import { z } from "zod";
+import { movementCategoryRefSchema } from "./movementCategoryRef.js";
 import { paginatedOutputSchema, paginationInputSchema, pygAmountSchema } from "./shared/index.js";
 
 const uuid = z.uuid();
@@ -61,6 +62,7 @@ export const cashMovementSchema = z
     /** Snapshot en guaraníes, calculado una vez al registrar (RN-DIN-04). */
     amountPyg: pygAmountSchema,
     concept: z.string(),
+    category: movementCategoryRefSchema.nullable(),
     createdAt: z.iso.datetime(),
     createdBy: uuid,
   })
@@ -149,6 +151,8 @@ export const recordCashMovementInput = z
     amountMinor: positiveMinorInput,
     fxRateToPyg: fxRateInputSchema.nullable().optional(),
     concept: z.string().trim().min(1).max(MAX_CASH_CONCEPT_LENGTH),
+    /** WP-T02: sin categoría, «Otro ingreso» u «Otro egreso» según el sentido (RN-TES-08). */
+    categoryId: uuid.optional(),
   })
   .strict();
 export type RecordCashMovementInput = z.infer<typeof recordCashMovementInput>;

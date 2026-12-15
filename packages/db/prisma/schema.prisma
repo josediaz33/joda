@@ -1220,41 +1220,43 @@ model staff_user_roles {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model staff_users {
-  id                                                                       String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenant_id                                                                String                          @db.Uuid
-  auth_subject                                                             String                          @unique
-  email                                                                    String                          @db.Citext
-  full_name                                                                String
-  is_active                                                                Boolean                         @default(true)
-  mfa_enrolled                                                             Boolean                         @default(false)
-  last_login_at                                                            DateTime?                       @db.Timestamptz(6)
-  created_at                                                               DateTime                        @default(now()) @db.Timestamptz(6)
-  updated_at                                                               DateTime                        @default(now()) @db.Timestamptz(6)
-  mfa_secret_encrypted                                                     String?
-  account_movements                                                        account_movements[]
-  accounting_periods                                                       accounting_periods[]
-  cash_movements                                                           cash_movements[]
-  cash_sessions_cash_sessions_closed_by_tenant_idTostaff_users             cash_sessions[]                 @relation("cash_sessions_closed_by_tenant_idTostaff_users")
-  cash_sessions_cash_sessions_opened_by_tenant_idTostaff_users             cash_sessions[]                 @relation("cash_sessions_opened_by_tenant_idTostaff_users")
-  customer_deposit_applications                                            customer_deposit_applications[]
-  customer_deposits                                                        customer_deposits[]
-  decant_work_orders_decant_work_orders_created_by_tenant_idTostaff_users  decant_work_orders[]            @relation("decant_work_orders_created_by_tenant_idTostaff_users")
-  decant_work_orders_decant_work_orders_executed_by_tenant_idTostaff_users decant_work_orders[]            @relation("decant_work_orders_executed_by_tenant_idTostaff_users")
-  financial_accounts_financial_accounts_archived_by_tenant_idTostaff_users financial_accounts[]            @relation("financial_accounts_archived_by_tenant_idTostaff_users")
-  financial_accounts_financial_accounts_created_by_tenant_idTostaff_users  financial_accounts[]            @relation("financial_accounts_created_by_tenant_idTostaff_users")
-  goods_receipts                                                           goods_receipts[]
-  inventory_movements                                                      inventory_movements[]
-  journal_entries                                                          journal_entries[]
-  purchase_order_transitions                                               purchase_order_transitions[]
-  purchase_orders_purchase_orders_approved_by_tenant_idTostaff_users       purchase_orders[]               @relation("purchase_orders_approved_by_tenant_idTostaff_users")
-  purchase_orders_purchase_orders_created_by_tenant_idTostaff_users        purchase_orders[]               @relation("purchase_orders_created_by_tenant_idTostaff_users")
-  sale_orders                                                              sale_orders[]
-  sourcing_scenarios                                                       sourcing_scenarios[]
-  staff_sessions                                                           staff_sessions[]
-  staff_user_roles_staff_user_roles_granted_by_tenant_idTostaff_users      staff_user_roles[]              @relation("staff_user_roles_granted_by_tenant_idTostaff_users")
-  staff_user_roles_staff_user_roles_staff_user_id_tenant_idTostaff_users   staff_user_roles[]              @relation("staff_user_roles_staff_user_id_tenant_idTostaff_users")
-  tenants                                                                  tenants                         @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
-  stock_reservations                                                       stock_reservations[]
+  id                                                                            String                          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                                     String                          @db.Uuid
+  auth_subject                                                                  String                          @unique
+  email                                                                         String                          @db.Citext
+  full_name                                                                     String
+  is_active                                                                     Boolean                         @default(true)
+  mfa_enrolled                                                                  Boolean                         @default(false)
+  last_login_at                                                                 DateTime?                       @db.Timestamptz(6)
+  created_at                                                                    DateTime                        @default(now()) @db.Timestamptz(6)
+  updated_at                                                                    DateTime                        @default(now()) @db.Timestamptz(6)
+  mfa_secret_encrypted                                                          String?
+  account_movements                                                             account_movements[]
+  accounting_periods                                                            accounting_periods[]
+  cash_movements                                                                cash_movements[]
+  cash_sessions_cash_sessions_closed_by_tenant_idTostaff_users                  cash_sessions[]                 @relation("cash_sessions_closed_by_tenant_idTostaff_users")
+  cash_sessions_cash_sessions_opened_by_tenant_idTostaff_users                  cash_sessions[]                 @relation("cash_sessions_opened_by_tenant_idTostaff_users")
+  customer_deposit_applications                                                 customer_deposit_applications[]
+  customer_deposits                                                             customer_deposits[]
+  decant_work_orders_decant_work_orders_created_by_tenant_idTostaff_users       decant_work_orders[]            @relation("decant_work_orders_created_by_tenant_idTostaff_users")
+  decant_work_orders_decant_work_orders_executed_by_tenant_idTostaff_users      decant_work_orders[]            @relation("decant_work_orders_executed_by_tenant_idTostaff_users")
+  financial_accounts_financial_accounts_archived_by_tenant_idTostaff_users      financial_accounts[]            @relation("financial_accounts_archived_by_tenant_idTostaff_users")
+  financial_accounts_financial_accounts_created_by_tenant_idTostaff_users       financial_accounts[]            @relation("financial_accounts_created_by_tenant_idTostaff_users")
+  goods_receipts                                                                goods_receipts[]
+  inventory_movements                                                           inventory_movements[]
+  journal_entries                                                               journal_entries[]
+  movement_categories_movement_categories_created_by_tenant_idTostaff_users     movement_categories[]           @relation("movement_categories_created_by_tenant_idTostaff_users")
+  movement_categories_movement_categories_deactivated_by_tenant_idTostaff_users movement_categories[]           @relation("movement_categories_deactivated_by_tenant_idTostaff_users")
+  purchase_order_transitions                                                    purchase_order_transitions[]
+  purchase_orders_purchase_orders_approved_by_tenant_idTostaff_users            purchase_orders[]               @relation("purchase_orders_approved_by_tenant_idTostaff_users")
+  purchase_orders_purchase_orders_created_by_tenant_idTostaff_users             purchase_orders[]               @relation("purchase_orders_created_by_tenant_idTostaff_users")
+  sale_orders                                                                   sale_orders[]
+  sourcing_scenarios                                                            sourcing_scenarios[]
+  staff_sessions                                                                staff_sessions[]
+  staff_user_roles_staff_user_roles_granted_by_tenant_idTostaff_users           staff_user_roles[]              @relation("staff_user_roles_granted_by_tenant_idTostaff_users")
+  staff_user_roles_staff_user_roles_staff_user_id_tenant_idTostaff_users        staff_user_roles[]              @relation("staff_user_roles_staff_user_id_tenant_idTostaff_users")
+  tenants                                                                       tenants                         @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  stock_reservations                                                            stock_reservations[]
 
   @@unique([tenant_id, email])
   @@unique([id, tenant_id], map: "staff_users_id_tenant_key")
@@ -1381,6 +1383,7 @@ model tenants {
   journal_entries               journal_entries[]
   journal_lines                 journal_lines[]
   media                         media[]
+  movement_categories           movement_categories[]
   movement_cost_allocations     movement_cost_allocations[]
   payment_events                payment_events[]
   payments                      payments[]
@@ -1595,30 +1598,33 @@ model account_balances {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model account_movements {
-  id                      String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenant_id               String              @db.Uuid
-  account_id              String              @db.Uuid
-  session_id              String?             @db.Uuid
-  kind                    String              @default("regular")
+  id                      String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id               String               @db.Uuid
+  account_id              String               @db.Uuid
+  session_id              String?              @db.Uuid
+  kind                    String               @default("regular")
   direction               String
-  currency                String              @db.Char(3)
+  currency                String               @db.Char(3)
   amount_minor            BigInt
-  fx_rate_to_pyg          Decimal             @db.Decimal(18, 8)
+  fx_rate_to_pyg          Decimal              @db.Decimal(18, 8)
   amount_pyg              BigInt
   concept                 String
-  reverses_movement_id    String?             @db.Uuid
-  occurred_at             DateTime            @default(now()) @db.Timestamptz(6)
-  created_at              DateTime            @default(now()) @db.Timestamptz(6)
-  created_by              String              @default(dbgenerated("current_user_id()")) @db.Uuid
-  financial_accounts      financial_accounts  @relation(fields: [account_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_account_id_fkey")
-  staff_users             staff_users         @relation(fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_created_by_fkey")
-  account_movements       account_movements?  @relation("account_movementsToaccount_movements", fields: [reverses_movement_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_reverses_movement_id_fkey")
-  other_account_movements account_movements[] @relation("account_movementsToaccount_movements")
-  cash_sessions           cash_sessions?      @relation(fields: [session_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_session_id_fkey")
-  tenants                 tenants             @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  reverses_movement_id    String?              @db.Uuid
+  occurred_at             DateTime             @default(now()) @db.Timestamptz(6)
+  created_at              DateTime             @default(now()) @db.Timestamptz(6)
+  created_by              String               @default(dbgenerated("current_user_id()")) @db.Uuid
+  category_id             String?              @db.Uuid
+  financial_accounts      financial_accounts   @relation(fields: [account_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_account_id_fkey")
+  movement_categories     movement_categories? @relation(fields: [category_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_category_id_fkey")
+  staff_users             staff_users          @relation(fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_created_by_fkey")
+  account_movements       account_movements?   @relation("account_movementsToaccount_movements", fields: [reverses_movement_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_reverses_movement_id_fkey")
+  other_account_movements account_movements[]  @relation("account_movementsToaccount_movements")
+  cash_sessions           cash_sessions?       @relation(fields: [session_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_session_id_fkey")
+  tenants                 tenants              @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
 
   @@unique([id, tenant_id], map: "account_movements_id_tenant_key")
   @@index([account_id, occurred_at(sort: Desc), id(sort: Desc)], map: "account_movements_statement")
+  @@index([category_id, occurred_at(sort: Desc)], map: "account_movements_category")
   @@schema("app")
 }
 
@@ -1646,6 +1652,29 @@ model financial_accounts {
   tenants                                                           tenants             @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
 
   @@unique([id, tenant_id], map: "financial_accounts_id_tenant_key")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model movement_categories {
+  id                                                                    String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id                                                             String              @db.Uuid
+  name                                                                  String
+  direction                                                             String?
+  system_code                                                           String?
+  deactivated_at                                                        DateTime?           @db.Timestamptz(6)
+  deactivated_by                                                        String?             @db.Uuid
+  created_at                                                            DateTime            @default(now()) @db.Timestamptz(6)
+  created_by                                                            String?             @default(dbgenerated("current_user_id()")) @db.Uuid
+  account_movements                                                     account_movements[]
+  staff_users_movement_categories_created_by_tenant_idTostaff_users     staff_users?        @relation("movement_categories_created_by_tenant_idTostaff_users", fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "movement_categories_created_by_fkey")
+  staff_users_movement_categories_deactivated_by_tenant_idTostaff_users staff_users?        @relation("movement_categories_deactivated_by_tenant_idTostaff_users", fields: [deactivated_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "movement_categories_deactivated_by_fkey")
+  tenants                                                               tenants             @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@unique([id, tenant_id], map: "movement_categories_id_tenant_key")
   @@schema("app")
 }
 

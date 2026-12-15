@@ -237,6 +237,10 @@ El período entre la apertura de la caja (con su fondo inicial contado) y su cie
 
 Dónde está la plata o qué se debe: efectivo, banco, billetera, tarjeta de crédito, deuda u otra, en una sola moneda. No es la cuenta del plan contable: se liga a una. La caja son dos cuentas de efectivo (guaraníes y dólares) (RN-TES-01, RN-TES-05).
 
+### Categoría de movimiento (`movement_categories`)
+
+Para qué fue un movimiento de dinero (venta, reposición, insumos, envíos, comisiones, retiro personal…). Tiene un sentido, ingreso o egreso, y un código estable para las que el sistema conoce: los reportes buscan «retiro personal» por el código, no por el nombre. Se renombra y se desactiva, no se borra (RN-TES-08).
+
 ### Movimiento de cuenta (`account_movements`) · Saldo (`account_balances`)
 
 La entrada o salida de dinero de una cuenta financiera: append-only y único registro del dinero. El saldo es su suma proyectada; en tarjeta y deuda es lo que se debe. Un error se corrige con el movimiento inverso (RN-TES-02, RN-TES-03).

@@ -280,6 +280,7 @@ export async function listAccountMovements(
       limit,
       ...(input.from !== undefined && { from: new Date(input.from) }),
       ...(input.to !== undefined && { to: new Date(input.to) }),
+      ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
       ...(cursor !== undefined && { cursor }),
     });
     const selected = rows.slice(0, limit);

@@ -3,7 +3,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import { startTestDb, type TestDb } from "../setup/db.js";
 import { runSmokeBusinessFlow } from "../../scripts/lib/smoke.mjs";
 
-// WP-T01 (0057_financial_accounts.sql). Reglas que verifica: RN-TES-04 y RN-TES-07 con dos
+// WP-T01 (0057_financial_accounts.sql) y WP-T02 (0058_movement_categories.sql). Reglas que verifica:
+// RN-TES-04, RN-TES-07 y RN-TES-08 con dos
 // transacciones a la vez y SIN el bloqueo previo del servicio: lo que protege a quien inserte
 // directo (los cobros de WP-T04) son los guardas de la base.
 const TENANT_ID = "11111111-1111-1111-1111-111111111111";
@@ -168,5 +169,65 @@ describe("dos transacciones sobre la misma cuenta (RN-TES-04, RN-TES-07, WP-T01)
     expect(result.message).toMatch(/tiene saldo/);
     await second.query("ROLLBACK");
     expect(await state(id)).toEqual({ balance: "5", archived: false });
+  });
+
+  async function category(name: string): Promise<string> {
+    const { rows } = await db.client.query(
+      `INSERT INTO app.movement_categories (tenant_id, name, direction)
+       VALUES ('${TENANT_ID}', $1, 'out') RETURNING id`,
+      [name],
+    );
+    return rows[0].id as string;
+  }
+
+  const CATEGORIZED = (accountId: string, categoryId: string) =>
+    `INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                                        amount_minor, fx_rate_to_pyg, amount_pyg, concept,
+                                        category_id, created_by)
+     VALUES ('${TENANT_ID}', '${accountId}', 'regular', 'out', 'PYG', 5, 1, 5,
+             'Concurrencia T02', '${categoryId}', '${OWNER_ID}')`;
+
+  const DEACTIVATE = (categoryId: string) =>
+    `UPDATE app.movement_categories SET deactivated_at = now(), deactivated_by = '${OWNER_ID}'
+      WHERE id = '${categoryId}'`;
+
+  it("un movimiento que llega mientras se desactiva su categoría espera y se rechaza (RN-TES-08)", async () => {
+    const id = await account("Concurrencia categoría", 100);
+    const categoryId = await category("Concurrencia desactivada");
+    await first.query("BEGIN");
+    await first.query(DEACTIVATE(categoryId));
+    await second.query("BEGIN");
+    const pending = outcome(second.query(CATEGORIZED(id, categoryId)));
+    await waitUntilBlocked(second);
+    await first.query("COMMIT");
+
+    const result = await pending;
+    expect(result.code).toBe("23514");
+    expect(result.message).toMatch(/está desactivada/);
+    await second.query("ROLLBACK");
+    expect(await state(id)).toEqual({ balance: "100", archived: false });
+  });
+
+  it("desactivar mientras entra un movimiento con esa categoría espera: el movimiento queda y la categoría se desactiva (RN-TES-08)", async () => {
+    const id = await account("Concurrencia categoría tardía", 100);
+    const categoryId = await category("Concurrencia en uso");
+    await first.query("BEGIN");
+    await first.query(CATEGORIZED(id, categoryId));
+    await second.query("BEGIN");
+    const pending = outcome(second.query(DEACTIVATE(categoryId)));
+    await waitUntilBlocked(second);
+    await first.query("COMMIT");
+
+    expect((await pending).code).toBe("ACEPTADO");
+    await second.query("COMMIT");
+    expect(await state(id)).toEqual({ balance: "95", archived: false });
+    expect(
+      (
+        await db.client.query(
+          "SELECT deactivated_at IS NOT NULL AS off FROM app.movement_categories WHERE id = $1",
+          [categoryId],
+        )
+      ).rows,
+    ).toEqual([{ off: true }]);
   });
 });

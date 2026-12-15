@@ -7,6 +7,7 @@ import {
 } from "@joda/contracts";
 import {
   checkCashMovement,
+  checkChosenCategory,
   closeCashSession,
   expectedCash,
   Money,
@@ -24,6 +25,8 @@ import { decodeCursor, encodeCursor } from "../../db/cursor.js";
 import { withIdempotentTx, type IdempotencyRequest } from "../../db/withIdempotentTx.js";
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
 import { appError, toTRPCError } from "../../middleware/errorMapper.js";
+import { findCategory } from "../categories/repository.js";
+import { rejectCategory, stateOf as categoryState } from "../categories/service.js";
 import { toCashSession, toCashSessionSummary } from "./mappers.js";
 import * as repo from "./repository.js";
 
@@ -323,6 +326,18 @@ export async function recordMovement(
     const allowed = checkCashMovement(session.status, session.expected, prepared.value);
     if (!allowed.ok) rejectWith(allowed.error);
 
+    // El id llega del cliente: se lee bajo RLS antes de usarlo (api.md, «Verificación de pertenencia»).
+    // Sin categoría, la base pone «Otro ingreso» u «Otro egreso» (RN-TES-08).
+    const categoryId = input.categoryId ?? null;
+    if (categoryId !== null) {
+      const category = await findCategory(tx, ctx.tenantId, categoryId);
+      if (!category) {
+        fail("VALIDATION_CATEGORY_NOT_FOUND", 400, "La categoría elegida no existe.");
+      }
+      const chosen = checkChosenCategory(categoryState(category), input.direction);
+      if (!chosen.ok) rejectCategory(chosen.error);
+    }
+
     await repo.insertMovement(tx, {
       tenantId: ctx.tenantId,
       userId: ctx.userId,
@@ -333,6 +348,7 @@ export async function recordMovement(
       fxRateToPyg: prepared.value.fxRateToPyg,
       amountPyg: prepared.value.amountPyg.minor,
       concept: input.concept,
+      categoryId,
       createdAt: deps.clock.now(),
     });
     await audit(tx, ctx, "accounting.cashbox.movement", input.sessionId, {
@@ -342,6 +358,7 @@ export async function recordMovement(
       fxRateToPyg: prepared.value.fxRateToPyg,
       amountPyg: prepared.value.amountPyg.minor.toString(),
       concept: input.concept,
+      categoryId,
     });
     return { result: await loadSession(tx, ctx.tenantId, session.row), statusCode: 200 };
   });

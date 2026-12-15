@@ -23,6 +23,8 @@ Si al tomarlo falta en la base o en la API un procedimiento o un permiso (por ej
 - `Cuentas.tsx`: capital total, tarjetas por cuenta, historial por mes con ingresos, egresos y saldo.
 - `Contabilidad.tsx` (en el v2 es el diario de movimientos, no contabilidad): todos los movimientos filtrados por mes, tipo (ingreso o egreso) y cuenta, con totales y balance neto.
 
+**Nota de WP-T02 (`0058`):** el extracto ya se filtra por `categoryId` y cada movimiento trae `category` (id, nombre y código). La pantalla Caja sigue registrando sin categoría (la base pone «Otro ingreso» u «Otro egreso»): agregarle el selector de categoría (`accounting.categories.list`, solo las activas del mismo sentido, sin «Saldos y ajustes») y mostrarla en la tabla. La administración de categorías (alta, renombre, desactivar) es del dueño.
+
 ## Preguntas abiertas
 
 - ¿El «capital total» resta las deudas y tarjetas? ¿Cómo suma las cuentas en dólares (con qué cotización)?

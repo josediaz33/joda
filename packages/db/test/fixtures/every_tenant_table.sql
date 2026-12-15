@@ -193,3 +193,11 @@ INSERT INTO account_movements (tenant_id, account_id, kind, direction, currency,
 VALUES ('11111111-1111-1111-1111-111111111111', 'b08b0000-0000-0000-0000-000000000701',
         'reversal', 'in', 'PYG', 100, 1, 100, 'Fixture T01',
         'b08b0000-0000-0000-0000-000000000712', '22222222-2222-2222-2222-222222222222');
+
+-- WP-T02 (0058): una categoría del negocio, desactivada (las del sistema no se desactivan), para
+-- que las pruebas de FK sobre `movement_categories` tengan una fila que la guarda deje tocar.
+INSERT INTO movement_categories (id, tenant_id, name, direction, deactivated_at, deactivated_by,
+                                 created_by)
+VALUES ('b08b0000-0000-0000-0000-000000000801', '11111111-1111-1111-1111-111111111111',
+        'Categoría B08b', 'out', now(), '22222222-2222-2222-2222-222222222222',
+        '22222222-2222-2222-2222-222222222222');

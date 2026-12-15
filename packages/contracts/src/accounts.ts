@@ -10,6 +10,7 @@
 // El dinero viaja como string de enteros en la unidad menor de su moneda (api-conventions §3).
 import { z } from "zod";
 import { cashCurrencySchema, cashDirectionSchema, fxRateInputSchema } from "./cashbox.js";
+import { movementCategoryRefSchema } from "./movementCategoryRef.js";
 import { paginatedOutputSchema, paginationInputSchema } from "./shared/index.js";
 
 const uuid = z.uuid();
@@ -85,6 +86,8 @@ export const accountMovementSchema = z
     fxRateToPyg: z.string(),
     amountPyg: minorAmountSchema,
     concept: z.string(),
+    /** Siempre la lleva, salvo las transferencias entre cuentas (WP-T03). */
+    category: movementCategoryRefSchema.nullable(),
     cashSessionId: uuid.nullable(),
     reversesMovementId: uuid.nullable(),
     reversedByMovementId: uuid.nullable(),
@@ -106,6 +109,7 @@ export const listAccountMovementsInput = paginationInputSchema
     accountId: uuid,
     from: z.iso.datetime().optional(),
     to: z.iso.datetime().optional(),
+    categoryId: uuid.optional(),
   })
   .strict();
 export type ListAccountMovementsInput = z.infer<typeof listAccountMovementsInput>;

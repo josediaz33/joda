@@ -94,7 +94,7 @@ igual en Windows sin cliente de Postgres y en CI (`.github/workflows/ci.yml`,
 job `db`, con un servicio `postgres:16`). `db:test` no se conforma con que no
 haya un error de SQL: `invariants.sql` atrapa sus propias excepciones y las
 registra en una tabla en vez de relanzarlas, así que el runner falla si el
-conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 327), y en
+conteo de invariantes en verde no es exactamente `EXPECTED_INVARIANT_COUNT` (hoy 336), y en
 `smoke_business_flow.sql` verifica en código que `v_balance_drift` da cero
 filas y que el asiento de la venta cuadra.
 
@@ -301,6 +301,8 @@ PGOPTIONS="-c app.backfill_usd_fx_rate=7300" psql "$URL" -v ON_ERROR_STOP=1 --si
 ```
 
 Sin diferencias viejas en dólares, el mismo comando sin `PGOPTIONS`. Después, `app.v_account_balance_drift` tiene que dar cero filas.
+
+**Despliegue de `0058` (WP-T02): migrar primero, sin ventana.** La migración agrega `account_movements.category_id`, completa las filas existentes y deja a la base poner la categoría de lo que nadie elige (saldo inicial, ajustes, diferencias de caja, movimientos de caja y sus inversos), así que la API anterior sigue registrando; la API nueva necesita la columna, por eso se migra antes. Como `0057`, escribe sobre tablas con RLS forzada: necesita un rol no sujeto a RLS (falla cerrado si no) y se aplica **sola, en una transacción**: `psql "$URL" -v ON_ERROR_STOP=1 --single-transaction -f packages/db/migrations/0058_movement_categories.sql`. Apaga `trg_account_movements_immutable` unos instantes para completar la columna y lo vuelve a encender en la misma transacción; después, `select tgenabled from pg_trigger where tgname = 'trg_account_movements_immutable'` tiene que dar `O`. No hace falta volver a sembrar: crea las categorías de todos los tenants existentes.
 
 **El ledger es inmutable, y ni la API puede tocarlo.** `REVOKE UPDATE, DELETE ... FROM joda_api`, más triggers que rechazan la operación. La corrección de un error es un movimiento de ajuste, no una edición.
 

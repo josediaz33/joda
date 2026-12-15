@@ -1,5 +1,6 @@
 import type { AccountDto, AccountMovementDto, AccountOptionDto } from "@joda/contracts";
 import { balanceDelta, Money, type AccountType } from "@joda/domain";
+import { toCategoryRef } from "../cashbox/mappers.js";
 import type { AccountMovementRow, AccountRow } from "./repository.js";
 
 export interface ChartAccountLabel {
@@ -62,6 +63,7 @@ export function toAccountMovement(
     fxRateToPyg: row.fx_rate_to_pyg.toString(),
     amountPyg: row.amount_pyg.toString(),
     concept: row.concept,
+    category: toCategoryRef(row.movement_categories),
     cashSessionId: row.session_id,
     reversesMovementId: row.reverses_movement_id,
     reversedByMovementId: reversedBy ?? null,
