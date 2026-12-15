@@ -334,7 +334,8 @@
 | ☐      | [WP-E15b](wp/WP-E15b.md)          | Inicio: saldos, movimientos, entregas         | T06, C31      |
 | ☐      | [WP-E15c](wp/WP-E15c.md)          | La API rechaza lotes tRPC largos (414)        | —             |
 | ☐      | [WP-E15d](wp/WP-E15d.md)          | Lint: prohibir `$queryRawUnsafe`              | —             |
-| ☐      | [WP-E16](wp/WP-E16.md)            | Venta rápida de mostrador                     | E14, E08      |
+| ☑      | [WP-E16](wp/cerrados/WP-E16.md)   | Venta rápida de mostrador                     | E14, E08      |
+| ☐      | [WP-E16b](wp/WP-E16b.md)          | Idempotency-Key al crear el pedido            | E16           |
 | ☐      | [WP-E17](wp/WP-E17.md)            | Responsivo: catálogo e inventario             | E14           |
 | ☐      | [WP-E17b](wp/WP-E17b.md)          | Responsivo: ventas y caja                     | E16           |
 | ☐      | [WP-E17c](wp/WP-E17c.md)          | Responsivo: compras, admin e ingreso          | E14           |
