@@ -1951,7 +1951,8 @@ SELECT pg_temp.expect_true(93,
 -- resolver los permisos de cada sesión. El par existe porque quien administra
 -- usuarios y roles tiene que ver la pantalla que los lista. Las de
 -- `purchase_order_lines` (WP-B11d) sí: su lectura exige
--- `market.purchase_order:read`, con la misma excepción del depósito.
+-- `market.purchase_order:read`, con la misma excepción del depósito. Las cuentas financieras (T01) y
+-- las categorías de movimiento (T02) entran: su política de escritura exige también la lectura.
 WITH par(tabla, escribe, lee) AS (
   VALUES
     ('suppliers',         'market.supplier:write',         'market.supplier:read'),
@@ -1971,7 +1972,9 @@ WITH par(tabla, escribe, lee) AS (
     ('staff_user_roles',   'settings.user:write',           'settings.user:read'),
     ('purchase_order_lines', 'market.purchase_order:write',   'market.purchase_order:read'),
     ('purchase_order_lines', 'market.purchase_order:approve', 'market.purchase_order:read'),
-    ('purchase_order_lines', 'market.purchase_order:receive', 'market.purchase_order:read')
+    ('purchase_order_lines', 'market.purchase_order:receive', 'market.purchase_order:read'),
+    ('financial_accounts', 'accounting.account:write', 'accounting.account:read'),
+    ('movement_categories', 'accounting.account:write', 'accounting.account:read')
 ), roles_sembrados AS (
   SELECT id, code, tenant_id FROM app.roles WHERE is_system
 ), escribe_sin_leer AS (
@@ -9265,6 +9268,398 @@ SELECT pg_temp.expect_fail_like(327, 'Cerrar sin las dos cuentas de caja falla c
     END $x$
   $$,
   '%no tiene las dos cuentas de la caja%');
+
+-- ─────────────────────────────────────────────────────────────────────
+-- 328 a 336 ─ Las categorías de los movimientos (WP-T02, `0058_movement_categories.sql`,
+-- RN-TES-08). Cada bloque termina en una excepción y no deja datos.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- La categoría del sistema de un tenant (por defecto, el del smoke) por su código.
+CREATE OR REPLACE FUNCTION pg_temp.t02_cat(
+  p_code text, p_tenant uuid DEFAULT '11111111-1111-1111-1111-111111111111'
+) RETURNS uuid LANGUAGE sql AS $$
+  SELECT id FROM app.movement_categories WHERE tenant_id = p_tenant AND system_code = p_code
+$$;
+
+-- El código de la categoría de un movimiento.
+CREATE OR REPLACE FUNCTION pg_temp.t02_code(p_movement uuid) RETURNS text LANGUAGE sql AS $$
+  SELECT c.system_code FROM app.account_movements m
+    JOIN app.movement_categories c ON c.id = m.category_id WHERE m.id = p_movement
+$$;
+
+-- Un movimiento como dueño de la tabla, con la categoría del sistema que se le indique.
+CREATE OR REPLACE FUNCTION pg_temp.t02_movement(
+  p_account uuid, p_kind text, p_direction text, p_amount bigint, p_code text,
+  p_reverses uuid DEFAULT NULL, p_session uuid DEFAULT NULL
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  INSERT INTO app.account_movements
+    (tenant_id, account_id, session_id, kind, direction, currency, amount_minor, fx_rate_to_pyg,
+     amount_pyg, concept, reverses_movement_id, category_id, created_by)
+  SELECT a.tenant_id, a.id, p_session, p_kind, p_direction, a.currency, p_amount, 1, p_amount,
+         'Invariante T02', p_reverses, pg_temp.t02_cat(p_code),
+         '22222222-2222-2222-2222-222222222222'
+    FROM app.financial_accounts a WHERE a.id = p_account
+  RETURNING id INTO STRICT v_id;
+  RETURN v_id;
+END $$;
+
+-- Corre `p_sql` como `joda_api` con el contexto del actor `p_actor` y dice cómo terminó:
+-- «ok <filas>» o «error <SQLSTATE>». Deja el rol como estaba.
+CREATE OR REPLACE FUNCTION pg_temp.t02_as(p_actor int, p_sql text) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_rows bigint;
+  v_result text;
+BEGIN
+  BEGIN
+    PERFORM pg_temp.b11g_ctx(p_actor);
+    EXECUTE p_sql;
+    GET DIAGNOSTICS v_rows = ROW_COUNT;
+    v_result := 'ok ' || v_rows;
+  EXCEPTION WHEN others THEN
+    v_result := 'error ' || SQLSTATE;
+  END;
+  RESET ROLE;
+  RETURN v_result;
+END $$;
+
+-- 328 ─ RN-TES-08: cada tenant tiene las doce categorías del sistema con su sentido; sembrar de
+-- nuevo no duplica; y si el negocio ya usó un nombre, el sistema conserva su categoría con otro.
+SELECT pg_temp.expect_fail_like(328, 'Las categorías del sistema, idempotentes y sin quedarse sin una',
+  $$DO $x$
+    DECLARE
+      v_other uuid := pg_temp.c24_tenant(328);
+      v_names text;
+    BEGIN
+      IF (SELECT string_agg(system_code || ':' || COALESCE(direction, '-'), ' ' ORDER BY system_code)
+            FROM app.movement_categories
+           WHERE tenant_id = '11111111-1111-1111-1111-111111111111' AND system_code IS NOT NULL)
+         <> 'balance:- fees:out other_expense:out other_income:in packaging:out personal_return:in '
+            || 'personal_withdrawal:out restock:out sale:in services:out shipping:out supplies:out' THEN
+        RAISE EXCEPTION 'FALLO las categorías del sistema son otras';
+      END IF;
+      INSERT INTO app.movement_categories (tenant_id, name, direction)
+      VALUES (v_other, 'venta', 'out');
+      PERFORM app.ensure_movement_categories(v_other);
+      PERFORM app.ensure_movement_categories(v_other);
+      IF (SELECT count(*) FROM app.movement_categories
+           WHERE tenant_id = v_other AND system_code IS NOT NULL) <> 12
+         OR (SELECT count(*) FROM app.movement_categories WHERE tenant_id = v_other) <> 13
+         OR pg_temp.t02_cat('sale', v_other) IS NULL THEN
+        RAISE EXCEPTION 'FALLO sembrar dos veces duplicó o dejó al sistema sin Venta';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 329 ─ RN-TES-08: lo que nadie elige va solo a su categoría: el saldo inicial, los ajustes y las
+-- diferencias de apertura y de arqueo, a «Saldos y ajustes»; una entrada o salida de caja sin
+-- categoría, a «Otro ingreso» u «Otro egreso».
+SELECT pg_temp.expect_fail_like(329, 'Categoría por defecto de los movimientos del sistema',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 329');
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_session uuid;
+    BEGIN
+      IF pg_temp.t02_code(pg_temp.t01_movement(v_bank, 'opening_balance', 'in', 100)) <> 'balance'
+         OR pg_temp.t02_code(pg_temp.t01_movement(v_bank, 'adjustment', 'out', 10)) <> 'balance' THEN
+        RAISE EXCEPTION 'FALLO el saldo inicial o el ajuste no van a Saldos y ajustes';
+      END IF;
+      v_session := pg_temp.c22_session(1000, 0);
+      IF pg_temp.t02_code(pg_temp.t01_movement(v_cash, 'regular', 'in', 50, NULL, v_session))
+           <> 'other_income'
+         OR pg_temp.t02_code(pg_temp.t01_movement(v_cash, 'regular', 'out', 20, NULL, v_session))
+           <> 'other_expense' THEN
+        RAISE EXCEPTION 'FALLO la caja sin categoría no va a Otro ingreso u Otro egreso';
+      END IF;
+      PERFORM pg_temp.c22_close(v_session, 1030, 0, 1000, 0, 'Faltan 30');
+      IF (SELECT string_agg(m.kind || ':' || c.system_code, ' ' ORDER BY m.kind)
+            FROM app.account_movements m JOIN app.movement_categories c ON c.id = m.category_id
+           WHERE m.session_id = v_session AND m.kind IN ('cash_opening', 'cash_count'))
+         <> 'cash_count:balance cash_opening:balance' THEN
+        RAISE EXCEPTION 'FALLO las diferencias de caja no van a Saldos y ajustes';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 330 ─ RN-TES-08: el inverso lleva SIEMPRE la categoría del original (un reporte por categoría
+-- netea) y no se puede elegir otra; todo movimiento que nadie categoriza solo la tiene que traer.
+SELECT pg_temp.expect_fail_like(330, 'El inverso copia la categoría y todo movimiento lleva una',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 330');
+      v_first uuid;
+      v_reversal uuid;
+    BEGIN
+      PERFORM pg_temp.t02_movement(v_bank, 'adjustment', 'in', 1000, 'balance');
+      v_first := pg_temp.t02_movement(v_bank, 'regular', 'out', 100, 'personal_withdrawal');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t02_movement(%L, ''reversal'', ''in'', 100, ''sale'', %L)',
+               v_bank, v_first),
+        '%lleva la categoría del original%');
+      v_reversal := pg_temp.t01_movement(v_bank, 'reversal', 'in', 100, v_first);
+      IF pg_temp.t02_code(v_reversal) <> 'personal_withdrawal' THEN
+        RAISE EXCEPTION 'FALLO el inverso quedó en %', pg_temp.t02_code(v_reversal);
+      END IF;
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''regular'', ''out'', 5)', v_bank),
+        '%account_movement_has_category%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 331 ─ RN-TES-08: la categoría de un movimiento es del tenant, del sentido del movimiento y
+-- está activa; «Saldos y ajustes» es solo de los movimientos del sistema, y a ellos nadie les
+-- pone otra. Anular un movimiento de una categoría desactivada sí se puede.
+SELECT pg_temp.expect_fail_like(331, 'Elegir la categoría de un movimiento',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 331');
+      v_other uuid := pg_temp.c24_tenant(331);
+      v_original uuid;
+    BEGIN
+      PERFORM pg_temp.t02_movement(v_bank, 'adjustment', 'in', 1000, 'balance');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t02_movement(%L, ''regular'', ''in'', 1, ''personal_withdrawal'')', v_bank),
+        '%es del sentido contrario%');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t02_movement(%L, ''regular'', ''in'', 1, ''balance'')', v_bank),
+        '%no corresponde a un movimiento de tipo regular%');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t02_movement(%L, ''adjustment'', ''in'', 1, ''other_income'')', v_bank),
+        '%no corresponde a un movimiento de tipo adjustment%');
+      PERFORM app.ensure_movement_categories(v_other);
+      PERFORM pg_temp.t01_rejects(
+        format('INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                  amount_minor, fx_rate_to_pyg, amount_pyg, concept, category_id, created_by)
+                SELECT tenant_id, id, ''regular'', ''out'', ''PYG'', 1, 1, 1, ''Ajena'', %L,
+                       ''22222222-2222-2222-2222-222222222222''
+                  FROM app.financial_accounts WHERE id = %L',
+               pg_temp.t02_cat('other_expense', v_other), v_bank),
+        '%no existe en el tenant del movimiento%');
+      v_original := pg_temp.t02_movement(v_bank, 'regular', 'out', 100, 'services');
+      UPDATE app.movement_categories SET deactivated_at = now(),
+             deactivated_by = '22222222-2222-2222-2222-222222222222'
+       WHERE id = pg_temp.t02_cat('services');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t02_movement(%L, ''regular'', ''out'', 1, ''services'')', v_bank),
+        '%está desactivada%');
+      IF pg_temp.t02_code(pg_temp.t01_movement(v_bank, 'reversal', 'in', 100, v_original))
+         <> 'services' THEN
+        RAISE EXCEPTION 'FALLO no se pudo anular un movimiento de una categoría desactivada';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 332 ─ RN-TES-08: las categorías. Las que escribe el sistema no se desactivan; el sentido, el
+-- código y el origen no cambian; el nombre es único sin importar mayúsculas; no se borran; se
+-- renombran; y desactivar se firma con el usuario de la sesión.
+SELECT pg_temp.expect_fail_like(332, 'Reglas de la fila de una categoría',
+  $$DO $x$
+    DECLARE
+      v_custom uuid;
+      v_stamp text := ' SET deactivated_at = now(),
+                          deactivated_by = ''22222222-2222-2222-2222-222222222222'' ';
+    BEGIN
+      INSERT INTO app.movement_categories (tenant_id, name, direction)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'Alquiler 332', 'out')
+      RETURNING id INTO v_custom;
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.movement_categories %s WHERE id = %L', v_stamp, pg_temp.t02_cat('sale')),
+        '%movement_category_protected_stays_active%');
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.movement_categories SET direction = ''in'' WHERE id = %L', v_custom),
+        '%no cambian%');
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.movement_categories SET system_code = ''sale'' WHERE id = %L', v_custom),
+        '%no cambian%');
+      PERFORM pg_temp.t01_rejects(
+        'INSERT INTO app.movement_categories (tenant_id, name, direction)
+         VALUES (''11111111-1111-1111-1111-111111111111'', ''  ALQUILER 332 '', ''out'')',
+        '%movement_categories_name%');
+      PERFORM pg_temp.t01_rejects(
+        'INSERT INTO app.movement_categories (tenant_id, name, direction, system_code)
+         VALUES (''11111111-1111-1111-1111-111111111111'', ''Otra venta'', ''in'', ''sale'')',
+        '%movement_categories_system_code%');
+      PERFORM pg_temp.t01_rejects(
+        'INSERT INTO app.movement_categories (tenant_id, name, direction, system_code)
+         VALUES (''11111111-1111-1111-1111-111111111111'', ''Saldos 2'', ''in'', ''balance'')',
+        '%movement_category_both_ways_is_balance%');
+      PERFORM pg_temp.t01_rejects(
+        format('DELETE FROM app.movement_categories WHERE id = %L', v_custom), '%append-only%');
+      UPDATE app.movement_categories SET name = 'Retiro de socios'
+       WHERE id = pg_temp.t02_cat('personal_withdrawal');
+      EXECUTE format('UPDATE app.movement_categories %s WHERE id = %L', v_stamp, v_custom);
+      PERFORM pg_temp.b18_actor('owner', 33201);
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.movement_categories SET deactivated_by = %L WHERE id = %L',
+               'b1800000-0000-0000-0000-000000033201', v_custom),
+        '%no se reescribe%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 333 ─ RN-TES-08, quién ve y quién administra, como `joda_api`: el dueño lee y escribe; el
+-- encargado lee y no escribe (el UPDATE no toca ninguna fila); quien solo maneja la caja lee; el vendedor no lee ni escribe (el
+-- UPDATE no toca ninguna fila); y un rol que escribe sin leer, tampoco escribe.
+SELECT pg_temp.expect_fail_like(333, 'Categorías: quién las ve y quién las administra',
+  $$DO $x$
+    DECLARE
+      v_insert text := 'INSERT INTO app.movement_categories (tenant_id, name, direction)
+        VALUES (''11111111-1111-1111-1111-111111111111'', ''Nueva 333'', ''out'')';
+      v_rename text := 'UPDATE app.movement_categories SET name = name || ''.'' WHERE system_code = ''fees''';
+      v_insert_system text := 'INSERT INTO app.movement_categories (tenant_id, name, direction, system_code)
+        VALUES (''11111111-1111-1111-1111-111111111111'', ''Nueva 333'', ''out'', ''supplies'')';
+      -- Sin WHERE y sin leer columnas, el UPDATE no consulta la política de lectura, solo la de escritura.
+      v_rename_all text := 'UPDATE app.movement_categories SET name = gen_random_uuid()::text';
+      v_stamp text := 'UPDATE app.movement_categories SET deactivated_at = now(), deactivated_by = %L
+        WHERE name = ''Nueva 333''';
+    BEGIN
+      PERFORM pg_temp.b18_actor('owner', 33301);
+      PERFORM pg_temp.b18_actor('manager', 33302);
+      PERFORM pg_temp.b18_actor('vendedor', 33303);
+      PERFORM pg_temp.t01_role(33304, 't02-solo-caja', ARRAY['accounting.cashbox:read']);
+      PERFORM pg_temp.t01_role(33305, 't02-escribe-sin-leer', ARRAY['accounting.account:write']);
+      IF pg_temp.t02_as(33301, v_insert) <> 'ok 1' OR pg_temp.t02_as(33301, v_rename) <> 'ok 1' THEN
+        RAISE EXCEPTION 'FALLO el dueño no administra las categorías';
+      END IF;
+      -- Desactivar se firma con el usuario de la sesión: a nombre de otro, no.
+      IF pg_temp.t02_as(33301, format(v_stamp, 'b1800000-0000-0000-0000-000000033302')) <> 'error 23514'
+         OR pg_temp.t02_as(33301, format(v_stamp, 'b1800000-0000-0000-0000-000000033301')) <> 'ok 1' THEN
+        RAISE EXCEPTION 'FALLO la desactivación a nombre de otro: % %',
+          pg_temp.t02_as(33301, format(v_stamp, 'b1800000-0000-0000-0000-000000033302')),
+          pg_temp.t02_as(33301, format(v_stamp, 'b1800000-0000-0000-0000-000000033301'));
+      END IF;
+      IF pg_temp.t02_as(33302, v_insert) <> 'error 42501'
+         OR pg_temp.t02_as(33302, v_rename) <> 'ok 0'
+         OR pg_temp.t02_as(33303, v_insert) <> 'error 42501'
+         OR pg_temp.t02_as(33303, v_rename) <> 'ok 0'
+         OR pg_temp.t02_as(33305, v_insert) <> 'error 42501'
+         OR pg_temp.t02_as(33305, v_rename) <> 'ok 0'
+         OR pg_temp.t02_as(33305, v_rename_all) <> 'ok 0'
+         OR pg_temp.t02_as(33302, v_rename_all) <> 'ok 0' THEN
+        RAISE EXCEPTION 'FALLO escribe quien no debe: % % % % % %',
+          pg_temp.t02_as(33302, v_insert), pg_temp.t02_as(33302, v_rename),
+          pg_temp.t02_as(33303, v_insert), pg_temp.t02_as(33303, v_rename),
+          pg_temp.t02_as(33305, v_insert), pg_temp.t02_as(33305, v_rename);
+      END IF;
+      IF pg_temp.b11g_scalar('SELECT count(*) FROM app.movement_categories', 33301) < 13
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.movement_categories', 33302) < 13
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.movement_categories', 33304) < 13
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.movement_categories', 33303) <> 0
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.movement_categories', 33305) <> 0 THEN
+        RAISE EXCEPTION 'FALLO quién lee las categorías';
+      END IF;
+      -- Las del sistema no las crea nadie desde la API, aunque la política lo dejara pasar: lo frena
+      -- el guarda (se reemplaza la política de INSERT para probarlo solo).
+      DROP POLICY movement_categories_insert ON app.movement_categories;
+      CREATE POLICY movement_categories_insert ON app.movement_categories
+        FOR INSERT WITH CHECK (true);
+      IF pg_temp.t02_as(33301, v_insert_system) <> 'error 42501' THEN
+        RAISE EXCEPTION 'FALLO el guarda deja crear una categoría del sistema: %',
+          pg_temp.t02_as(33301, v_insert_system);
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 334 ─ Las POLÍTICAS solas, con el guarda apagado: el vendedor y el encargado no escriben, un
+-- rol que escribe sin leer tampoco (ni con un UPDATE sin WHERE), ni el dueño una categoría del
+-- sistema, a nombre de otro o de otro tenant, y la
+-- política restrictiva aísla por tenant.
+SELECT pg_temp.expect_fail_like(334, 'Políticas de las categorías, sin el guarda',
+  $$DO $x$
+    DECLARE
+      v_other uuid := pg_temp.c24_tenant(334);
+      v_insert text := 'INSERT INTO app.movement_categories (tenant_id, name, direction%s)
+        VALUES (%L, ''Nueva 334'', ''out''%s)';
+      v_mine uuid := '11111111-1111-1111-1111-111111111111';
+      v_rename text := 'UPDATE app.movement_categories SET name = name || ''.'' WHERE tenant_id = %L';
+    BEGIN
+      PERFORM app.ensure_movement_categories(v_other);
+      PERFORM pg_temp.b18_actor('owner', 33401);
+      PERFORM pg_temp.b18_actor('manager', 33402);
+      PERFORM pg_temp.b18_actor('vendedor', 33403);
+      PERFORM pg_temp.t01_role(33404, 't02-escribe-sin-leer', ARRAY['accounting.account:write']);
+      ALTER TABLE app.movement_categories DISABLE TRIGGER trg_movement_category_guard;
+      IF pg_temp.t02_as(33401, format(v_insert, '', v_mine, '')) <> 'ok 1'
+         OR pg_temp.t02_as(33402, format(v_insert, '', v_mine, '')) <> 'error 42501'
+         OR pg_temp.t02_as(33403, format(v_insert, '', v_mine, '')) <> 'error 42501'
+         OR pg_temp.t02_as(33404, format(v_insert, '', v_mine, '')) <> 'error 42501'
+         OR pg_temp.t02_as(33401, format(v_insert, ', system_code', v_mine, ', ''supplies''')) <> 'error 42501'
+         OR pg_temp.t02_as(33401, format(v_insert, ', created_by', v_mine,
+              ', ''b1800000-0000-0000-0000-000000033402''')) <> 'error 42501'
+         OR pg_temp.t02_as(33401, format(v_insert, '', v_other, '')) <> 'error 42501' THEN
+        RAISE EXCEPTION 'FALLO una política de INSERT deja pasar a quien no debe';
+      END IF;
+      IF pg_temp.t02_as(33401, format(v_rename, v_mine)) <> 'ok 13'
+         OR pg_temp.t02_as(33401, format(v_rename, v_other)) <> 'ok 0'
+         OR pg_temp.t02_as(33402, format(v_rename, v_mine)) <> 'ok 0'
+         OR pg_temp.t02_as(33403, format(v_rename, v_mine)) <> 'ok 0'
+         OR pg_temp.t02_as(33404, format(v_rename, v_mine)) <> 'ok 0'
+         -- Sin WHERE el UPDATE no pasa por la política de lectura: la de escritura lo cubre sola.
+         OR pg_temp.t02_as(33404, 'UPDATE app.movement_categories SET name = gen_random_uuid()::text') <> 'ok 0'
+         OR pg_temp.t02_as(33402, 'UPDATE app.movement_categories SET name = gen_random_uuid()::text') <> 'ok 0' THEN
+        RAISE EXCEPTION 'FALLO una política de UPDATE deja pasar a quien no debe: % % % % %',
+          pg_temp.t02_as(33401, format(v_rename, v_mine)), pg_temp.t02_as(33401, format(v_rename, v_other)),
+          pg_temp.t02_as(33402, format(v_rename, v_mine)), pg_temp.t02_as(33403, format(v_rename, v_mine)),
+          pg_temp.t02_as(33404, format(v_rename, v_mine));
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 335 ─ El ledger sigue sin UPDATE después de 0058 (la migración apagó el guarda solo para
+-- completar la columna): el guarda está encendido y la categoría de un movimiento no se reescribe.
+SELECT pg_temp.expect_fail_like(335, 'La categoría de un movimiento no se reescribe',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 335');
+      v_movement uuid := pg_temp.t01_movement(v_bank, 'opening_balance', 'in', 100);
+    BEGIN
+      IF (SELECT tgenabled FROM pg_trigger
+           WHERE tgname = 'trg_account_movements_immutable'
+             AND tgrelid = 'app.account_movements'::regclass) <> 'O' THEN
+        RAISE EXCEPTION 'FALLO el guarda de solo agregar está apagado';
+      END IF;
+      PERFORM pg_temp.t01_rejects(
+        format('UPDATE app.account_movements SET category_id = %L WHERE id = %L',
+               pg_temp.t02_cat('other_income'), v_movement),
+        '%append-only%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 336 ─ La forma: la tabla tiene RLS forzada, sin políticas FOR ALL ni de lectura abiertas, y
+-- `joda_api` no borra categorías.
+WITH abiertas AS (
+  SELECT p.polname AS descripcion
+    FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
+   WHERE c.oid = 'app.movement_categories'::regclass AND p.polpermissive
+     AND (p.polcmd = '*'
+          OR (p.polcmd = 'r' AND COALESCE(pg_get_expr(p.polqual, p.polrelid), 'true') = 'true'))
+)
+SELECT pg_temp.expect_true(336, 'Categorías: RLS forzada, sin políticas abiertas y sin DELETE',
+  (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class
+    WHERE oid = 'app.movement_categories'::regclass)
+  AND NOT EXISTS (SELECT 1 FROM abiertas)
+  AND NOT has_table_privilege('joda_api', 'app.movement_categories', 'DELETE')
+  AND (SELECT count(*) FROM pg_policy
+        WHERE polrelid = 'app.movement_categories'::regclass AND polpermissive) = 3);
 
 \echo ''
 \echo '=============================================================='

@@ -20,6 +20,8 @@ Mover plata de una cuenta propia a otra.
 
 `handleTransfer` de `src/pages/Cuentas.tsx`: origen, destino, monto, fecha (puede ser anterior a hoy) y descripción opcional. En el historial se ve en las dos cuentas. El v2 deja editar la fecha y la descripción de una transferencia.
 
+**Nota de WP-T02 (`0058`):** una transferencia no lleva categoría. `account_movement_has_category` (`category_id IS NOT NULL`) hay que relajarla para ese tipo, y `set_account_movement_category` devolver sin asignar. Ojo con el inverso de una pata: copia la categoría del original, es decir ninguna, y hoy la restricción lo rechazaría.
+
 ## Preguntas abiertas
 
 - ¿Se admite fecha anterior (o futura)? ¿Hasta cuánto atrás?

@@ -164,6 +164,7 @@ describe("RN-CAJ-03 · la sesión que devuelve la API", () => {
     fxRateToPyg: "1",
     amountPyg: "150000",
     concept: "Venta de mostrador",
+    category: { id: MOVEMENT, name: "Otro ingreso", code: "other_income" },
     createdAt: "2026-12-08T13:00:00.000Z",
     createdBy: USER,
   };

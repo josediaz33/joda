@@ -62,6 +62,7 @@ const TENANT_TABLES = [
   "journal_entries",
   "journal_lines",
   "media",
+  "movement_categories",
   "movement_cost_allocations",
   "payment_events",
   "payments",
@@ -105,6 +106,8 @@ const TENANT_TABLES = [
 const TRIGGER_COVERAGE: Record<string, string> = {
   "account_movements.trg_account_movement_apply":
     "invariantes 303 a 311 (WP-T01), account_ledger_concurrency.test.ts y apps/api accounts.integration.test.ts",
+  "account_movements.trg_account_movement_set_category":
+    "invariantes 328 a 331 (WP-T02) y apps/api cashbox y accounts.integration.test.ts (como joda_api)",
   "account_movements.trg_account_movement_guard":
     "invariantes 278 a 280 y 309 a 317, y apps/api accounts y cashbox.integration.test.ts (como joda_api)",
   "account_movements.trg_account_movements_immutable":
@@ -164,6 +167,10 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "journal_entries.trg_journal_entry_guard": "rls_isolation.test.ts (WP-B14)",
   "journal_lines.trg_journal_balanced": "rls_isolation.test.ts (WP-B09)",
   "journal_lines.trg_journal_lines_posted_guard": "rls_isolation.test.ts (WP-B10, WP-B14)",
+  "movement_categories.trg_movement_category_guard":
+    "invariantes 332 a 334 (WP-T02) y apps/api categories.integration.test.ts (como joda_api)",
+  "movement_categories.trg_movement_category_no_delete":
+    "invariante 332; a joda_api lo frena antes el REVOKE de 0058",
   "movement_cost_allocations.trg_cost_alloc_immutable":
     "este archivo: REVOKE de 0010 frena antes (42501)",
   "movement_cost_allocations.trg_cost_allocation_matches": "rls_isolation.test.ts (WP-B09)",

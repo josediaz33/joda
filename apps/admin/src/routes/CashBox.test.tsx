@@ -56,6 +56,11 @@ const OPEN: CashSessionDto = {
       fxRateToPyg: "7300",
       amountPyg: "1387000",
       concept: "Venta en dólares",
+      category: {
+        id: "55555555-5555-4555-a555-555555555555",
+        name: "Otro ingreso",
+        code: "other_income",
+      },
       createdAt: "2026-12-08T13:00:00.000Z",
       createdBy: USER,
     },

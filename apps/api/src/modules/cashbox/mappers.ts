@@ -2,6 +2,19 @@ import type { CashMovementDto, CashSessionDto, CashSessionSummaryDto } from "@jo
 import type { CashTotals } from "@joda/domain";
 import type { CashMovementRow, CashSessionRow, CashSessionSummaryRow } from "./repository.js";
 
+/** La categoría de un movimiento; `null` si no la lleva (transferencias) o no se ve. */
+export function toCategoryRef(
+  category: { id: string; name: string; system_code: string | null } | null,
+): CashMovementDto["category"] {
+  return category === null
+    ? null
+    : {
+        id: category.id,
+        name: category.name,
+        code: category.system_code as NonNullable<CashMovementDto["category"]>["code"],
+      };
+}
+
 const text = (value: bigint | null): string | null => (value === null ? null : value.toString());
 
 export function toCashMovement(row: CashMovementRow): CashMovementDto {
@@ -13,6 +26,7 @@ export function toCashMovement(row: CashMovementRow): CashMovementDto {
     fxRateToPyg: row.fx_rate_to_pyg.toString(),
     amountPyg: row.amount_pyg.toString(),
     concept: row.concept,
+    category: toCategoryRef(row.movement_categories),
     createdAt: row.created_at.toISOString(),
     createdBy: row.created_by,
   };

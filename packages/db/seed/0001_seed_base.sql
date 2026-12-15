@@ -121,6 +121,8 @@ BEGIN
 
   -- WP-T01: las dos cuentas de la caja (guaraníes y dólares), ligadas a 1.1.01.001 y 002.
   PERFORM app.ensure_cashbox_accounts(p_tenant, NULL);
+  -- WP-T02: las categorías de movimiento del sistema (0058).
+  PERFORM app.ensure_movement_categories(p_tenant);
 END $$;
 
 -- ---------------------------------------------------------------------

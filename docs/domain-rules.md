@@ -1050,6 +1050,14 @@ Cuentas, saldos y extractos: dueño y encargado (`accounting.account:read`). Cre
 
 Se edita el nombre, la cuenta contable y el tipo, este último solo sin cambiar de naturaleza (de activo a deuda invertiría el sentido del historial). La moneda no cambia. Una cuenta no se borra: se archiva con saldo cero (provisional) y se puede reactivar.
 
+### RN-TES-08 · Categorías de movimiento
+
+Implementado por WP-T02 (`0058_movement_categories.sql`, `packages/domain/src/accounting/categories.ts`, `apps/api/src/modules/categories/`). Lo que José no decidió está en `docs/decisiones/WP-T02.md`.
+
+Todo movimiento de dinero lleva una **categoría**, salvo los de una transferencia (WP-T03). Cada una tiene un **sentido** fijo, ingreso (`in`) o egreso (`out`), y las que el sistema conoce, un **código** estable que no cambia aunque se renombre: `sale`, `restock`, `supplies`, `packaging`, `shipping`, `services`, `fees` (comisiones), `personal_withdrawal` (retiro personal), `personal_return` (devolución personal), `other_income`, `other_expense` y `balance` («Saldos y ajustes»). Utilidades y los reportes identifican retiro y devolución por el código, no por el nombre. Se crean, renombran y desactivan (solo el dueño, `accounting.account:write`; provisional); nunca se borran ni cambian de sentido, y las que escribe el sistema (venta, reposición, envíos, comisiones, retiro, devolución, los dos «otro» y «Saldos y ajustes») no se desactivan. El nombre es único por tenant. Una categoría desactivada no se elige para un movimiento nuevo.
+
+Elegir una categoría para un movimiento exige que sea del tenant, del **mismo sentido** que el movimiento y activa; «Saldos y ajustes» no se elige. Si no se elige (provisional): el saldo inicial, el ajuste y las diferencias de apertura y arqueo van a «Saldos y ajustes»; un movimiento de caja, a «Otro ingreso» u «Otro egreso» según su sentido; el **inverso lleva siempre la categoría de su original**, para que un reporte por categoría netee. Cualquier otro movimiento tiene que traerla. Lo repite la base (disparador `trg_account_movement_set_category`, `FOR SHARE` sobre la categoría para no cruzarse con una desactivación). El extracto se filtra por categoría.
+
 ---
 
 ## RN-FIS — Documentos fiscales

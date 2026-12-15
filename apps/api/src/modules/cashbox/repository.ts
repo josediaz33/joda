@@ -10,7 +10,9 @@ import type { TenantTx } from "../../db/withTenantTx.js";
 // la apertura puede usar `ON CONFLICT` contra el índice único parcial de la sesión abierta.
 
 export type CashSessionRow = Prisma.cash_sessionsGetPayload<object>;
-export type CashMovementRow = Prisma.account_movementsGetPayload<object>;
+export type CashMovementRow = Prisma.account_movementsGetPayload<{
+  include: { movement_categories: { select: { id: true; name: true; system_code: true } } };
+}>;
 export type CashSessionSummaryRow = Prisma.cash_sessionsGetPayload<{
   include: { _count: { select: { account_movements: true } } };
 }>;
@@ -40,6 +42,7 @@ export const listMovements = (tx: TenantTx, tenantId: string, sessionId: string)
   tx.account_movements.findMany({
     where: { tenant_id: tenantId, session_id: sessionId, ...SESSION_MOVEMENTS },
     orderBy: [{ created_at: "asc" }, { id: "asc" }],
+    include: { movement_categories: { select: { id: true, name: true, system_code: true } } },
   });
 
 /**
@@ -116,18 +119,20 @@ export async function insertMovement(
     fxRateToPyg: string;
     amountPyg: bigint;
     concept: string;
+    /** `null`: la base pone «Otro ingreso» u «Otro egreso» (RN-TES-08). */
+    categoryId: string | null;
     createdAt: Date;
   },
 ): Promise<void> {
   // Sin `account_id`: la base pone la cuenta de caja de la moneda del movimiento.
   await tx.$executeRaw`
     INSERT INTO app.account_movements (tenant_id, session_id, direction, currency, amount_minor,
-                                       fx_rate_to_pyg, amount_pyg, concept, occurred_at,
-                                       created_at, created_by)
+                                       fx_rate_to_pyg, amount_pyg, concept, category_id,
+                                       occurred_at, created_at, created_by)
     VALUES (${input.tenantId}::uuid, ${input.sessionId}::uuid, ${input.direction},
             ${input.currency}, ${input.amountMinor}, ${input.fxRateToPyg}::numeric,
-            ${input.amountPyg}, ${input.concept}, ${input.createdAt}, ${input.createdAt},
-            ${input.userId}::uuid)`;
+            ${input.amountPyg}, ${input.concept}, ${input.categoryId}::uuid, ${input.createdAt},
+            ${input.createdAt}, ${input.userId}::uuid)`;
 }
 
 /**
