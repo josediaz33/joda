@@ -1951,7 +1951,8 @@ SELECT pg_temp.expect_true(93,
 -- resolver los permisos de cada sesión. El par existe porque quien administra
 -- usuarios y roles tiene que ver la pantalla que los lista. Las de
 -- `purchase_order_lines` (WP-B11d) sí: su lectura exige
--- `market.purchase_order:read`, con la misma excepción del depósito.
+-- `market.purchase_order:read`, con la misma excepción del depósito. Las cuentas financieras (T01) y
+-- las categorías de movimiento (T02) entran: su política de escritura exige también la lectura.
 WITH par(tabla, escribe, lee) AS (
   VALUES
     ('suppliers',         'market.supplier:write',         'market.supplier:read'),
@@ -1971,7 +1972,9 @@ WITH par(tabla, escribe, lee) AS (
     ('staff_user_roles',   'settings.user:write',           'settings.user:read'),
     ('purchase_order_lines', 'market.purchase_order:write',   'market.purchase_order:read'),
     ('purchase_order_lines', 'market.purchase_order:approve', 'market.purchase_order:read'),
-    ('purchase_order_lines', 'market.purchase_order:receive', 'market.purchase_order:read')
+    ('purchase_order_lines', 'market.purchase_order:receive', 'market.purchase_order:read'),
+    ('financial_accounts', 'accounting.account:write', 'accounting.account:read'),
+    ('movement_categories', 'accounting.account:write', 'accounting.account:read')
 ), roles_sembrados AS (
   SELECT id, code, tenant_id FROM app.roles WHERE is_system
 ), escribe_sin_leer AS (
@@ -9516,6 +9519,12 @@ SELECT pg_temp.expect_fail_like(333, 'Categorías: quién las ve y quién las ad
       v_insert text := 'INSERT INTO app.movement_categories (tenant_id, name, direction)
         VALUES (''11111111-1111-1111-1111-111111111111'', ''Nueva 333'', ''out'')';
       v_rename text := 'UPDATE app.movement_categories SET name = name || ''.'' WHERE system_code = ''fees''';
+      v_insert_system text := 'INSERT INTO app.movement_categories (tenant_id, name, direction, system_code)
+        VALUES (''11111111-1111-1111-1111-111111111111'', ''Nueva 333'', ''out'', ''supplies'')';
+      -- Sin WHERE y sin leer columnas, el UPDATE no consulta la política de lectura, solo la de escritura.
+      v_rename_all text := 'UPDATE app.movement_categories SET name = gen_random_uuid()::text';
+      v_stamp text := 'UPDATE app.movement_categories SET deactivated_at = now(), deactivated_by = %L
+        WHERE name = ''Nueva 333''';
     BEGIN
       PERFORM pg_temp.b18_actor('owner', 33301);
       PERFORM pg_temp.b18_actor('manager', 33302);
@@ -9525,12 +9534,21 @@ SELECT pg_temp.expect_fail_like(333, 'Categorías: quién las ve y quién las ad
       IF pg_temp.t02_as(33301, v_insert) <> 'ok 1' OR pg_temp.t02_as(33301, v_rename) <> 'ok 1' THEN
         RAISE EXCEPTION 'FALLO el dueño no administra las categorías';
       END IF;
+      -- Desactivar se firma con el usuario de la sesión: a nombre de otro, no.
+      IF pg_temp.t02_as(33301, format(v_stamp, 'b1800000-0000-0000-0000-000000033302')) <> 'error 23514'
+         OR pg_temp.t02_as(33301, format(v_stamp, 'b1800000-0000-0000-0000-000000033301')) <> 'ok 1' THEN
+        RAISE EXCEPTION 'FALLO la desactivación a nombre de otro: % %',
+          pg_temp.t02_as(33301, format(v_stamp, 'b1800000-0000-0000-0000-000000033302')),
+          pg_temp.t02_as(33301, format(v_stamp, 'b1800000-0000-0000-0000-000000033301'));
+      END IF;
       IF pg_temp.t02_as(33302, v_insert) <> 'error 42501'
          OR pg_temp.t02_as(33302, v_rename) <> 'ok 0'
          OR pg_temp.t02_as(33303, v_insert) <> 'error 42501'
          OR pg_temp.t02_as(33303, v_rename) <> 'ok 0'
          OR pg_temp.t02_as(33305, v_insert) <> 'error 42501'
-         OR pg_temp.t02_as(33305, v_rename) <> 'ok 0' THEN
+         OR pg_temp.t02_as(33305, v_rename) <> 'ok 0'
+         OR pg_temp.t02_as(33305, v_rename_all) <> 'ok 0'
+         OR pg_temp.t02_as(33302, v_rename_all) <> 'ok 0' THEN
         RAISE EXCEPTION 'FALLO escribe quien no debe: % % % % % %',
           pg_temp.t02_as(33302, v_insert), pg_temp.t02_as(33302, v_rename),
           pg_temp.t02_as(33303, v_insert), pg_temp.t02_as(33303, v_rename),
@@ -9543,13 +9561,23 @@ SELECT pg_temp.expect_fail_like(333, 'Categorías: quién las ve y quién las ad
          OR pg_temp.b11g_scalar('SELECT count(*) FROM app.movement_categories', 33305) <> 0 THEN
         RAISE EXCEPTION 'FALLO quién lee las categorías';
       END IF;
+      -- Las del sistema no las crea nadie desde la API, aunque la política lo dejara pasar: lo frena
+      -- el guarda (se reemplaza la política de INSERT para probarlo solo).
+      DROP POLICY movement_categories_insert ON app.movement_categories;
+      CREATE POLICY movement_categories_insert ON app.movement_categories
+        FOR INSERT WITH CHECK (true);
+      IF pg_temp.t02_as(33301, v_insert_system) <> 'error 42501' THEN
+        RAISE EXCEPTION 'FALLO el guarda deja crear una categoría del sistema: %',
+          pg_temp.t02_as(33301, v_insert_system);
+      END IF;
       RAISE EXCEPTION 'aceptado';
     END $x$
   $$,
   'aceptado');
 
 -- 334 ─ Las POLÍTICAS solas, con el guarda apagado: el vendedor y el encargado no escriben, un
--- rol que escribe sin leer tampoco, ni el dueño una categoría del sistema o de otro tenant, y la
+-- rol que escribe sin leer tampoco (ni con un UPDATE sin WHERE), ni el dueño una categoría del
+-- sistema, a nombre de otro o de otro tenant, y la
 -- política restrictiva aísla por tenant.
 SELECT pg_temp.expect_fail_like(334, 'Políticas de las categorías, sin el guarda',
   $$DO $x$
@@ -9571,6 +9599,8 @@ SELECT pg_temp.expect_fail_like(334, 'Políticas de las categorías, sin el guar
          OR pg_temp.t02_as(33403, format(v_insert, '', v_mine, '')) <> 'error 42501'
          OR pg_temp.t02_as(33404, format(v_insert, '', v_mine, '')) <> 'error 42501'
          OR pg_temp.t02_as(33401, format(v_insert, ', system_code', v_mine, ', ''supplies''')) <> 'error 42501'
+         OR pg_temp.t02_as(33401, format(v_insert, ', created_by', v_mine,
+              ', ''b1800000-0000-0000-0000-000000033402''')) <> 'error 42501'
          OR pg_temp.t02_as(33401, format(v_insert, '', v_other, '')) <> 'error 42501' THEN
         RAISE EXCEPTION 'FALLO una política de INSERT deja pasar a quien no debe';
       END IF;
@@ -9578,7 +9608,10 @@ SELECT pg_temp.expect_fail_like(334, 'Políticas de las categorías, sin el guar
          OR pg_temp.t02_as(33401, format(v_rename, v_other)) <> 'ok 0'
          OR pg_temp.t02_as(33402, format(v_rename, v_mine)) <> 'ok 0'
          OR pg_temp.t02_as(33403, format(v_rename, v_mine)) <> 'ok 0'
-         OR pg_temp.t02_as(33404, format(v_rename, v_mine)) <> 'ok 0' THEN
+         OR pg_temp.t02_as(33404, format(v_rename, v_mine)) <> 'ok 0'
+         -- Sin WHERE el UPDATE no pasa por la política de lectura: la de escritura lo cubre sola.
+         OR pg_temp.t02_as(33404, 'UPDATE app.movement_categories SET name = gen_random_uuid()::text') <> 'ok 0'
+         OR pg_temp.t02_as(33402, 'UPDATE app.movement_categories SET name = gen_random_uuid()::text') <> 'ok 0' THEN
         RAISE EXCEPTION 'FALLO una política de UPDATE deja pasar a quien no debe: % % % % %',
           pg_temp.t02_as(33401, format(v_rename, v_mine)), pg_temp.t02_as(33401, format(v_rename, v_other)),
           pg_temp.t02_as(33402, format(v_rename, v_mine)), pg_temp.t02_as(33403, format(v_rename, v_mine)),

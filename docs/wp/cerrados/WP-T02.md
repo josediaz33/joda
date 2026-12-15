@@ -31,4 +31,4 @@ Clasificar cada movimiento de una cuenta, con categorías administrables.
 - **Preguntas abiertas:** resueltas como decisiones provisionales en `docs/decisiones/WP-T02.md`.
 - **Fuera de alcance:** pantallas (T06), transferencias (T03), cobros y comisiones (T04), egresos (T05), mapeo del ETL (D07).
 
-**PRs:** pendiente de número
+**PRs:** #166

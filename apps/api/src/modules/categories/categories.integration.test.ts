@@ -1,3 +1,4 @@
+import { SYSTEM_CATEGORY_CODES as CONTRACT_CODES } from "@joda/contracts";
 import { PrismaClient } from "@joda/db";
 import { isProtectedCategory, SYSTEM_CATEGORY_CODES } from "@joda/domain";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -173,6 +174,26 @@ describe("WP-T02 · categorías de movimiento (RN-TES-08)", { timeout: 180_000 }
         );
         expect(rows[0]!.protected, systemCode).toBe(isProtectedCategory(systemCode));
       }
+    });
+
+    it("la lista de códigos es la misma en el dominio, los contratos, el CHECK y ensure_movement_categories", async () => {
+      const expected = [...SYSTEM_CATEGORY_CODES].sort();
+      const { rows: check } = await q<{ def: string }>(
+        `SELECT pg_get_constraintdef(oid) AS def FROM pg_constraint
+          WHERE conname = 'movement_category_system_code'
+            AND conrelid = 'app.movement_categories'::regclass`,
+      );
+      const inCheck = [...check[0]!.def.matchAll(/'([a-z_]+)'::text/g)].map((m) => m[1]!).sort();
+      const { rows: ensured } = await q<{ system_code: string }>(
+        `SELECT system_code FROM app.movement_categories
+          WHERE tenant_id = $1 AND system_code IS NOT NULL ORDER BY system_code`,
+        [TENANT],
+      );
+
+      expect(expected).toHaveLength(12);
+      expect([...CONTRACT_CODES].sort()).toEqual(expected);
+      expect(inCheck).toEqual(expected);
+      expect(ensured.map((row) => row.system_code)).toEqual(expected);
     });
   });
 

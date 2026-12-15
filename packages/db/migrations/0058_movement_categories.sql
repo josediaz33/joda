@@ -326,6 +326,11 @@ CREATE POLICY movement_categories_insert ON app.movement_categories
     AND created_by = app.current_user_id()
     AND system_code IS NULL);
 CREATE POLICY movement_categories_update ON app.movement_categories
-  -- Sin leer no hay filas que actualizar: la política de lectura ya lo exige.
-  FOR UPDATE USING ((SELECT app.has_permission('accounting.account:write')))
-  WITH CHECK ((SELECT app.has_permission('accounting.account:write')));
+  -- Un UPDATE sin WHERE ni RETURNING no consulta la política de lectura: sin esta condición, un rol
+  -- que escribe sin leer renombraría todas las filas. Por eso la lectura se pide acá también.
+  FOR UPDATE USING (
+    (SELECT app.has_permission('accounting.account:write'))
+    AND (SELECT app.has_permission('accounting.account:read')))
+  WITH CHECK (
+    (SELECT app.has_permission('accounting.account:write'))
+    AND (SELECT app.has_permission('accounting.account:read')));

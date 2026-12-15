@@ -10,6 +10,8 @@ Las pantallas de tesorería.
 
 - **Cuentas con su saldo**; alta (con saldo inicial), edición y archivo.
 - **Extracto** de una cuenta filtrable por fechas y categoría.
+- **Categorías** (WP-T02): alta (con su sentido), renombre y desactivación, solo para el dueño (`accounting.categories.*`); las del sistema se ven pero no se desactivan.
+- **Selector de categoría en Caja** y en los formularios de gasto, retiro e ingreso: solo las activas del mismo sentido del movimiento, sin «Saldos y ajustes»; la tabla de Caja y el extracto muestran la categoría de cada movimiento.
 - **Transferir**, **registrar gasto o retiro** (y devolución u otro ingreso) y **ajustar** (solo el dueño, con motivo).
 - Responsivo: celular y escritorio, sin scroll horizontal de página.
 - Las pantallas se suman a la configuración de navegación del Bloque UX (WP-E14); no se rediseña el layout ni el menú.
