@@ -22,4 +22,4 @@ Pasada responsiva (2 de 3) sobre las pantallas de ventas y caja.
 - Humo nuevo `e2e/specs/responsivo-ventas.spec.ts` con `expectResponsive` (5 pruebas: dueño, detalle con seña y sus 5 diálogos, sin entrega y replanificar, caja cerrada y abierta, vendedor). Sobre `origin/main` falla en celular (enlaces de 42×69 px, campos de 42 px, sin tarjetas); con el cambio pasa en los dos tamaños. Ningún spec excluido del proyecto móvil.
 - Humo de `ventas`, `caja`, `venta-rapida`, `responsivo-ventas` y `responsivo-inventario`: 20 de 20 en escritorio y 20 de 20 en celular.
 - Los helpers nuevos dejan todo como estaba (seña devuelta entera, ventas sin entrega anuladas, caja cerrada); cada corrida suma al historial una seña en cero.
-- PR: ver el índice (rama `feat/e17b-responsivo-ventas`).
+- PR: [#167](https://github.com/josediaz33/joda/pull/167).
