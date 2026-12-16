@@ -23,6 +23,7 @@ import { api } from "../api";
 import { Can } from "../Can";
 import { ImageUpload, ProductEditor, VariantEditor } from "../components/catalog/CatalogActions";
 import { DIALOG_HEADER } from "../components/layout/touch";
+import { EmptyNotice, QueryStatus } from "../components/feedback/QueryStatus";
 
 const kinds: Record<ProductKind, string> = {
   perfume: "Perfume",
@@ -219,7 +220,7 @@ export default function CatalogPreview() {
             <p className="px-2 text-sm font-semibold">Mostrar productos</p>
             <button
               type="button"
-              className="w-full rounded-control px-2 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus max-sm:min-h-11"
+              className="w-full rounded-control px-2 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
               onClick={() => {
                 setStatus(undefined);
                 setPageCursors([]);
@@ -231,7 +232,7 @@ export default function CatalogPreview() {
               <button
                 key={value}
                 type="button"
-                className="w-full rounded-control px-2 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus max-sm:min-h-11"
+                className="w-full rounded-control px-2 py-2 text-left hover:bg-surface focus-visible:outline-2 focus-visible:outline-focus max-md:min-h-11"
                 onClick={() => {
                   setStatus(value);
                   setPageCursors([]);
@@ -247,16 +248,18 @@ export default function CatalogPreview() {
       <p role="status" className="sr-only">
         {notice}
       </p>
-      {products.isPending && <p className="mt-8 text-text-secondary">Cargando productos…</p>}
-      {products.isError && (
-        <p role="alert" className="mt-8 text-error">
-          No se pudo consultar el catálogo. {products.error.message}
-        </p>
-      )}
+      <QueryStatus
+        className="mt-8"
+        query={products}
+        loading="productos"
+        message={(error) =>
+          `No se pudo consultar el catálogo. ${error instanceof Error ? error.message : ""}`.trim()
+        }
+      />
       {products.data && (
         <div className="mt-6 border-y border-border-subtle">
           {products.data.items.length === 0 && (
-            <p className="py-8 text-text-secondary">No hay productos con estos filtros.</p>
+            <EmptyNotice className="py-8">No hay productos con estos filtros.</EmptyNotice>
           )}
           {products.data.items.map((product) => (
             <div

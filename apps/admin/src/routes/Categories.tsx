@@ -11,6 +11,7 @@ import {
   RenameCategoryDialog,
 } from "../components/catalog/CategoryDialogs";
 import { buildCategoryRows, reorderUpdates } from "../components/catalog/categoryTree";
+import { EmptyNotice, QueryStatus } from "../components/feedback/QueryStatus";
 
 type OpenDialog =
   | { kind: "create"; parent: AdminCategory | null }
@@ -105,12 +106,14 @@ export default function Categories() {
         </Can>
       </div>
 
-      {categories.isPending && <p className="mt-8 text-text-secondary">Cargando categorías…</p>}
-      {categories.isError && (
-        <p role="alert" className="mt-8 text-error">
-          No se pudieron consultar las categorías. {categories.error.message}
-        </p>
-      )}
+      <QueryStatus
+        className="mt-8"
+        query={categories}
+        loading="categorías"
+        message={(error) =>
+          `No se pudieron consultar las categorías. ${error instanceof Error ? error.message : ""}`.trim()
+        }
+      />
       <p role="status" className="sr-only">
         {status}
       </p>
@@ -120,7 +123,7 @@ export default function Categories() {
         </p>
       )}
       {categories.data && rows.length === 0 && (
-        <p className="mt-8 text-text-secondary">Todavía no hay categorías.</p>
+        <EmptyNotice className="mt-8">Todavía no hay categorías.</EmptyNotice>
       )}
       {rows.length > 0 && (
         <ul

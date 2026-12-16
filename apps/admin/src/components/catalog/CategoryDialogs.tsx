@@ -79,7 +79,7 @@ function FormActions({
           {error}
         </p>
       )}
-      <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
+      <div className="flex justify-end gap-2 max-sm:flex-col">
         <Button type="button" variant="outline" onClick={onClose}>
           Cancelar
         </Button>

@@ -24,6 +24,7 @@ import {
   pygOrDash,
 } from "../components/sales/salesView";
 import { useSession } from "../session";
+import { QueryStatus, EmptyNotice } from "../components/feedback/QueryStatus";
 
 function qtyText(line: AdminUndeliveredDecantSale): string {
   try {
@@ -99,19 +100,13 @@ export default function SalesUndelivered() {
         <h2 id="undelivered-title" className="sr-only">
           Ventas cobradas sin entrega
         </h2>
-        {undelivered.isPending && <p className="text-text-secondary">Cargando ventas…</p>}
-        {undelivered.isError && (
-          <div>
-            <p role="alert" className="text-error">
-              {saleReadErrorMessage(undelivered.error, "las ventas sin entrega")}
-            </p>
-            <Button className="mt-3" variant="outline" onClick={() => void undelivered.refetch()}>
-              Reintentar
-            </Button>
-          </div>
-        )}
+        <QueryStatus
+          query={undelivered}
+          loading="ventas"
+          message={(error) => saleReadErrorMessage(error, "las ventas sin entrega")}
+        />
         {undelivered.data && lines.length === 0 && (
-          <p className="text-text-secondary">No hay ventas cobradas sin entrega.</p>
+          <EmptyNotice>No hay ventas cobradas sin entrega.</EmptyNotice>
         )}
         {overCap && (
           <p className="mb-3 text-text-secondary">

@@ -44,7 +44,7 @@ test.describe("el vendedor vende en el mostrador desde una sola pantalla (RF-VTA
     await expect(page.getByRole("heading", { name: "Venta rápida", level: 1 })).toBeVisible();
 
     await page.getByLabel("Buscar producto").fill("aventus");
-    await page.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100$/ }).click();
+    await page.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100\b/ }).click();
     await page.getByLabel("Buscar cliente (opcional)").fill(SAMPLE_CUSTOMER.docNumber);
     const option = page.getByRole("button", { name: `Elegir a ${CUSTOMER_LABEL}` });
     await expect(option).toBeVisible();
@@ -107,7 +107,7 @@ test.describe("el vendedor vende en el mostrador desde una sola pantalla (RF-VTA
 
     async function load(tab: Page) {
       await tab.getByLabel("Buscar producto").fill("aventus");
-      await tab.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100$/ }).click();
+      await tab.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100\b/ }).click();
       await tab.getByRole("radio", { name: "Tarjeta" }).check();
     }
     async function charge(tab: Page) {
@@ -152,7 +152,7 @@ test.describe("el vendedor vende en el mostrador desde una sola pantalla (RF-VTA
     );
     await page.goto("/ventas/rapida");
     await page.getByLabel("Buscar producto").fill("aventus");
-    await page.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100$/ }).click();
+    await page.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100\b/ }).click();
 
     await page.getByLabel("Buscar cliente (opcional)").fill("max");
     const option = page.getByRole("button", { name: /^Elegir a Maximiliano/ });

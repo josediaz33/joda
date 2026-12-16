@@ -97,7 +97,7 @@ test.describe("el depósito carga una recepción sin ver precios (RF-MKT-04/05, 
     await page.getByRole("button", { name: "Buscar orden" }).click();
     const table = page.getByRole("table", { name: "Líneas a recibir" });
     await expect(table).toBeVisible();
-    const firstQty = table.getByLabel(/^Cantidad recibida de /).first();
+    const firstQty = table.getByLabel(/^Recibido ahora de /).first();
     await expect(firstQty).toBeVisible();
     // El depósito no ve ningún precio, gasto ni moneda (docs/security-spec.md §2.1).
     await expect(page.getByRole("main")).not.toContainText(/Gs\.|USD|precio/i);
@@ -165,8 +165,8 @@ test.describe("el dueño guarda un escenario de sourcing (RF-SRC-01/02, WP-C16d,
     await page.getByLabel("Nombre del escenario").fill(name);
     await page.getByLabel("Flete total").fill("2000");
     await page.getByLabel("Id de variante").fill(sample.lines[0]!.variantId);
-    await page.getByLabel("Precio del proveedor (centavos)").fill("30000");
-    await page.getByLabel("Precio de venta proyectado").fill("3500000");
+    await page.getByLabel("Precio proveedor (centavos)").fill("30000");
+    await page.getByLabel("Precio de venta (Gs.) proyectado").fill("3500000");
     await expect(page.getByRole("button", { name: "Guardar escenario" })).toBeEnabled();
 
     const saved = mutation(page, "market.sourcing.create");

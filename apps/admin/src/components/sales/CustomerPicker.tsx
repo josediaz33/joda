@@ -9,6 +9,7 @@ import { Button } from "@joda/ui/primitives/button";
 import { api } from "../../api";
 import { TOUCH_FIELD } from "../layout/touch";
 import { saleReadErrorMessage } from "./salesErrors";
+import { ErrorNotice } from "../feedback/QueryStatus";
 
 const inputClass = `min-h-11 w-full min-w-0 rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
@@ -104,9 +105,12 @@ export function CustomerPicker({
         <p className="mt-2 text-sm text-text-secondary">Buscando…</p>
       )}
       {results.isError && (
-        <p role="alert" className="mt-2 text-sm text-error">
-          {saleReadErrorMessage(results.error, "los clientes")}
-        </p>
+        <ErrorNotice
+          className="mt-2"
+          message={saleReadErrorMessage(results.error, "los clientes")}
+          error={results.error}
+          onRetry={() => void results.refetch()}
+        />
       )}
       {parsed.success && results.data && (
         <div aria-live="polite">

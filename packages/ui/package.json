@@ -12,7 +12,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --test src/styles/tokens.test.mjs && vitest run src/primitives/popover.test.tsx src/format",
+    "test": "node --test src/styles/tokens.test.mjs && vitest run src/primitives src/format",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint ."
   },

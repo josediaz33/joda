@@ -69,12 +69,12 @@ async function fillWorkedExample(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText("Flete total"), "2000");
   await user.clear(screen.getByLabelText("Arancel (%, ad valorem)"));
   await user.type(screen.getByLabelText("Arancel (%, ad valorem)"), "10");
-  await user.clear(screen.getByLabelText("Precio del proveedor (centavos)"));
-  await user.type(screen.getByLabelText("Precio del proveedor (centavos)"), "30000");
-  await user.clear(screen.getByLabelText("Tipo de cambio asumido"));
-  await user.type(screen.getByLabelText("Tipo de cambio asumido"), "7300");
-  await user.clear(screen.getByLabelText("Precio de venta proyectado"));
-  await user.type(screen.getByLabelText("Precio de venta proyectado"), "3500000");
+  await user.clear(screen.getByLabelText("Precio proveedor (centavos)"));
+  await user.type(screen.getByLabelText("Precio proveedor (centavos)"), "30000");
+  await user.clear(screen.getByLabelText("FX asumido (tipo de cambio)"));
+  await user.type(screen.getByLabelText("FX asumido (tipo de cambio)"), "7300");
+  await user.clear(screen.getByLabelText("Precio de venta (Gs.) proyectado"));
+  await user.type(screen.getByLabelText("Precio de venta (Gs.) proyectado"), "3500000");
 }
 
 describe("RN-SRC-01/02 · WP-C16, vista previa de sourcing calculada en el cliente", () => {
@@ -95,8 +95,8 @@ describe("RN-SRC-01/02 · WP-C16, vista previa de sourcing calculada en el clien
   // de un <input type="number"> un type="text" no sanitiza ceros a la
   // izquierda solo. Cada campo se probó revirtiendo su valor inicial a "0".
   it.each([
-    ["Precio del proveedor (centavos)", undefined],
-    ["Precio de venta proyectado", undefined],
+    ["Precio proveedor (centavos)", undefined],
+    ["Precio de venta (Gs.) proyectado", undefined],
     ["Flete total", undefined],
     ["Flete manual (centavos)", "manual"],
   ] as const)(
@@ -237,13 +237,13 @@ describe("RF-SRC-02 · comparación línea por línea de la misma variante", () 
     const variantIds = screen.getAllByLabelText("Id de variante");
     await user.click(variantIds[1]!);
     await user.paste(VARIANT_ID);
-    const providerPrices = screen.getAllByLabelText("Precio del proveedor (centavos)");
+    const providerPrices = screen.getAllByLabelText("Precio proveedor (centavos)");
     await user.clear(providerPrices[1]!);
     await user.type(providerPrices[1]!, "20000"); // proveedor más barato: USD 200
-    const salePrices = screen.getAllByLabelText("Precio de venta proyectado");
+    const salePrices = screen.getAllByLabelText("Precio de venta (Gs.) proyectado");
     await user.clear(salePrices[1]!);
     await user.type(salePrices[1]!, "3500000");
-    const fxInputs = screen.getAllByLabelText("Tipo de cambio asumido");
+    const fxInputs = screen.getAllByLabelText("FX asumido (tipo de cambio)");
     await user.clear(fxInputs[1]!);
     await user.type(fxInputs[1]!, "7300");
 
@@ -253,7 +253,7 @@ describe("RF-SRC-02 · comparación línea por línea de la misma variante", () 
     expect(badges).toHaveLength(1);
     const row = badges[0]!.closest("tr")!;
     expect(
-      (within(row).getByLabelText("Precio del proveedor (centavos)") as HTMLInputElement).value,
+      (within(row).getByLabelText("Precio proveedor (centavos)") as HTMLInputElement).value,
     ).toBe("20000");
   });
 });

@@ -21,10 +21,17 @@ fuerza `"use client"`. En el admin, libre.
 
 El presupuesto de JavaScript por ruta bloquea la fusión igual que un test.
 
+El corte táctil de `packages/ui` (44 px en `Button` y `Select`, `max-md`) es 768 px para ambas apps.
+
 ## Formateo y formularios
 
 Guaraníes, cantidades y fechas **solo** desde `packages/ui/format`. Ningún
-`toLocaleString` suelto.
+`toLocaleString` suelto (la regla de lint `no-restricted-syntax` de `apps/admin` y `apps/storefront` lo rechaza,
+WP-E18). Los «o guion» (`pygOrDash`, `dateOrDash`…) están en `packages/ui/format/orDash`.
+
+En el admin, cargando, vacío y error de una lectura usan `QueryStatus`, `LoadingNotice`,
+`EmptyNotice` y `ErrorNotice` (`apps/admin/src/components/feedback/QueryStatus.tsx`): error con
+«Reintentar» y el código de la petición; ninguna pantalla escribe su propio «Cargando…».
 
 Los formularios usan los esquemas Zod de `packages/contracts`, nunca una copia.
 

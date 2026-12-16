@@ -32,6 +32,12 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_FIELD } from "../components/layout/touch";
+import {
+  QueryStatus,
+  EmptyNotice,
+  ErrorNotice,
+  LoadingNotice,
+} from "../components/feedback/QueryStatus";
 
 const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
@@ -115,11 +121,14 @@ export default function Receiving() {
         )}
       </form>
 
-      {order.isFetching && <p className="mt-6 text-text-secondary">Buscando la orden…</p>}
+      {order.isFetching && <LoadingNotice className="mt-6" what="la orden" />}
       {order.isError && (
-        <p role="alert" className="mt-6 text-error">
-          {purchasingReadErrorMessage(order.error, `la orden ${orderCode ?? ""}`.trim())}
-        </p>
+        <ErrorNotice
+          className="mt-6"
+          message={purchasingReadErrorMessage(order.error, `la orden ${orderCode ?? ""}`.trim())}
+          error={order.error}
+          onRetry={() => void order.refetch()}
+        />
       )}
       {order.data && (
         <ReceiptForm
@@ -138,14 +147,14 @@ export default function Receiving() {
         <h2 id="drafts-title" className="font-display text-heading-sm">
           Borradores sin contabilizar
         </h2>
-        {drafts.isPending && <p className="mt-3 text-text-secondary">Cargando borradores…</p>}
-        {drafts.isError && (
-          <p role="alert" className="mt-3 text-error">
-            {purchasingReadErrorMessage(drafts.error, "los borradores")}
-          </p>
-        )}
+        <QueryStatus
+          className="mt-3"
+          query={drafts}
+          loading="borradores"
+          message={(error) => purchasingReadErrorMessage(error, "los borradores")}
+        />
         {drafts.data && drafts.data.items.length === 0 && (
-          <p className="mt-3 text-text-secondary">No hay borradores pendientes.</p>
+          <EmptyNotice className="mt-3">No hay borradores pendientes.</EmptyNotice>
         )}
         {drafts.data && drafts.data.items.length > 0 && (
           <ul className="mt-3 space-y-2">
@@ -328,7 +337,7 @@ function ReceiptForm({
                       <input
                         className={inputClass}
                         inputMode="decimal"
-                        aria-label={`Cantidad recibida de ${name} (${line.uom === "ml" ? "ml" : "unidades"})`}
+                        aria-label={`Recibido ahora de ${name} (${line.uom === "ml" ? "ml" : "unidades"})`}
                         value={draft.qty}
                         disabled={!receivable}
                         onChange={(event) => update(line.id, { qty: event.target.value })}
@@ -418,7 +427,7 @@ function ReceiptForm({
             Borrador {saved} guardado. Falta que administración lo contabilice.
           </p>
         )}
-        <Button type="submit" disabled={!receivable || submitting}>
+        <Button type="submit" className="max-sm:w-full" disabled={!receivable || submitting}>
           {submitting ? "Guardando…" : "Guardar borrador"}
         </Button>
       </form>

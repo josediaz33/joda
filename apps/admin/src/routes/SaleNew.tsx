@@ -21,6 +21,7 @@ import {
 } from "../components/sales/salesErrors";
 import { parsePygText, pygOrDash } from "../components/sales/salesView";
 import { SALE_CATALOG_KEY, useSaleCatalog } from "../components/sales/useSaleCatalog";
+import { ErrorNotice, LoadingNotice } from "../components/feedback/QueryStatus";
 
 const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
@@ -193,17 +194,23 @@ export default function SaleNew() {
       </p>
 
       {(channels.isPending || products.isPending) && (
-        <p className="mt-6 text-text-secondary">Cargando canales y catálogo…</p>
+        <LoadingNotice className="mt-6" what="canales y catálogo" />
       )}
       {channels.isError && (
-        <p role="alert" className="mt-6 text-error">
-          {saleReadErrorMessage(channels.error, "los canales de venta")}
-        </p>
+        <ErrorNotice
+          className="mt-6"
+          message={saleReadErrorMessage(channels.error, "los canales de venta")}
+          error={channels.error}
+          onRetry={() => void channels.refetch()}
+        />
       )}
       {products.isError && (
-        <p role="alert" className="mt-6 text-error">
-          {saleReadErrorMessage(products.error, "el catálogo")}
-        </p>
+        <ErrorNotice
+          className="mt-6"
+          message={saleReadErrorMessage(products.error, "el catálogo")}
+          error={products.error}
+          onRetry={() => void products.refetch()}
+        />
       )}
 
       {channels.data && products.data && (

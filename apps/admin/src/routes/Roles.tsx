@@ -9,6 +9,7 @@ import {
   settingsErrorMessage,
   settingsReadErrorMessage,
 } from "../components/settings/settingsErrors";
+import { ErrorNotice, LoadingNotice } from "../components/feedback/QueryStatus";
 
 const ROLES_KEY = ["roles"] as const;
 const CATALOG_KEY = ["permission-catalog"] as const;
@@ -90,25 +91,16 @@ export default function Roles() {
         )}
       </p>
 
-      {(roles.isPending || catalog.isPending) && (
-        <p className="text-text-secondary">Cargando roles…</p>
-      )}
+      {(roles.isPending || catalog.isPending) && <LoadingNotice what="roles" />}
       {(roles.isError || catalog.isError) && (
-        <div>
-          <p role="alert" className="text-error">
-            {settingsReadErrorMessage(roles.error ?? catalog.error, "los roles")}
-          </p>
-          <Button
-            className="mt-3"
-            variant="outline"
-            onClick={() => {
-              void roles.refetch();
-              void catalog.refetch();
-            }}
-          >
-            Reintentar
-          </Button>
-        </div>
+        <ErrorNotice
+          message={settingsReadErrorMessage(roles.error ?? catalog.error, "los roles")}
+          error={roles.error ?? catalog.error}
+          onRetry={() => {
+            void roles.refetch();
+            void catalog.refetch();
+          }}
+        />
       )}
 
       {roles.data && catalog.data && (

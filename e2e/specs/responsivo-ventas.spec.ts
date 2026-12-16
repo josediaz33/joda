@@ -68,7 +68,9 @@ test.describe("ventas, sin entrega y caja se usan de 360 px a escritorio (WP-E17
 
     await page.goto(`/ventas/${orderId}`);
     await expect(page.getByRole("heading", { name: "Señas del cliente" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /^Aplicar la seña/ }).first()).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: /^Aplicar al pedido la seña/ }).first(),
+    ).toBeVisible();
     await expect(page.getByRole("table", { name: "Líneas del pedido" })).toBeVisible();
     await expectResponsive(page, { cardTables: true });
 
@@ -76,7 +78,7 @@ test.describe("ventas, sin entrega y caja se usan de 360 px a escritorio (WP-E17
       ["Confirmar el pago", "Confirmar el pago"],
       ["Cancelar el pedido", "Cancelar el pedido"],
       ["Registrar seña", "Registrar una seña"],
-      [/^Aplicar la seña/, "Aplicar la seña al pedido"],
+      [/^Aplicar al pedido la seña/, "Aplicar la seña al pedido"],
       [/^Devolver parte de la seña/, "Devolver parte de la seña"],
     ];
     for (const [button, title] of dialogs) {
@@ -140,7 +142,7 @@ test.describe("ventas, sin entrega y caja se usan de 360 px a escritorio (WP-E17
 
     await page.goto("/ventas/rapida");
     await page.getByLabel("Buscar producto").fill("aventus");
-    await page.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100$/ }).click();
+    await page.getByRole("button", { name: /^Agregar Aventus.*AVENTUS-100\b/ }).click();
     await page.getByRole("radio", { name: "Tarjeta" }).check();
     await expectResponsive(page);
     await page.getByRole("button", { name: /^Cobrar Gs\./ }).click();

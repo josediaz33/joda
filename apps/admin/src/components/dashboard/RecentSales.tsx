@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { COUNTER_SALE_LABEL, dateTimeOrDash, pygOrDash } from "../sales/salesView";
 import { QueryNotice, Section } from "./Section";
 import type { Dashboard } from "./useDashboard";
+import { EmptyNotice } from "../feedback/QueryStatus";
 
 export function RecentSales({ dashboard }: { dashboard: Dashboard }) {
   const { sales } = dashboard;
@@ -11,7 +12,7 @@ export function RecentSales({ dashboard }: { dashboard: Dashboard }) {
     <Section title="Últimas ventas">
       <QueryNotice query={sales} what="las últimas ventas" />
       {sales.data && recent.length === 0 && (
-        <p className="py-3 text-text-secondary">Todavía no hay ventas cobradas.</p>
+        <EmptyNotice className="py-3">Todavía no hay ventas cobradas.</EmptyNotice>
       )}
       {recent.length > 0 && (
         <ul>

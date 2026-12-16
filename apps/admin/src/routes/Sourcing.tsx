@@ -566,7 +566,7 @@ export default function Sourcing() {
                             unitPriceMinor: event.target.value.replace(/\D/g, ""),
                           })
                         }
-                        aria-label="Precio del proveedor (centavos)"
+                        aria-label="Precio proveedor (centavos)"
                       />
                       <select
                         className={inputClass}
@@ -594,7 +594,7 @@ export default function Sourcing() {
                       className={inputClass}
                       value={line.fxAssumed}
                       onChange={(event) => updateLine(line.key, { fxAssumed: event.target.value })}
-                      aria-label="Tipo de cambio asumido"
+                      aria-label="FX asumido (tipo de cambio)"
                     />
                   </CardTableCell>
                   {assumptions.freightMethod === "manual" && (
@@ -653,7 +653,7 @@ export default function Sourcing() {
                           projectedPricePyg: event.target.value.replace(/\D/g, ""),
                         })
                       }
-                      aria-label="Precio de venta proyectado"
+                      aria-label="Precio de venta (Gs.) proyectado"
                     />
                   </CardTableCell>
                   <CardTableCell label="Costo puesto/u." className="font-medium">

@@ -14,6 +14,7 @@ import {
 import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
 import { saleReadErrorMessage } from "../components/sales/salesErrors";
 import { customerText, dateOrDash, pygOrDash, STATUS_LABEL } from "../components/sales/salesView";
+import { QueryStatus, EmptyNotice } from "../components/feedback/QueryStatus";
 
 const selectClass = `rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus max-sm:w-full ${TOUCH_FIELD}`;
 
@@ -85,19 +86,13 @@ export default function Sales() {
         <h2 id="sales-list-title" className="sr-only">
           Pedidos
         </h2>
-        {orders.isPending && <p className="text-text-secondary">Cargando pedidos…</p>}
-        {orders.isError && (
-          <div>
-            <p role="alert" className="text-error">
-              {saleReadErrorMessage(orders.error, "los pedidos")}
-            </p>
-            <Button className="mt-3" variant="outline" onClick={() => void orders.refetch()}>
-              Reintentar
-            </Button>
-          </div>
-        )}
+        <QueryStatus
+          query={orders}
+          loading="pedidos"
+          message={(error) => saleReadErrorMessage(error, "los pedidos")}
+        />
         {orders.data && items.length === 0 && (
-          <p className="text-text-secondary">No hay pedidos con este filtro.</p>
+          <EmptyNotice>No hay pedidos con este filtro.</EmptyNotice>
         )}
         {items.length > 0 && (
           <div className="md:overflow-x-auto">

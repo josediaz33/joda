@@ -339,7 +339,8 @@
 | ☑      | [WP-E17](wp/cerrados/WP-E17.md)   | Responsivo: catálogo e inventario             | E14           |
 | ☑      | [WP-E17b](wp/cerrados/WP-E17b.md) | Responsivo: ventas y caja                     | E16           |
 | ☑      | [WP-E17c](wp/cerrados/WP-E17c.md) | Responsivo: compras, admin e ingreso          | E14           |
-| ☐      | [WP-E18](wp/WP-E18.md)            | Pulido: estados, formatos, foco               | E15–E17c      |
+| ☑      | [WP-E18](wp/cerrados/WP-E18.md)   | Pulido: estados, formatos, foco               | E15–E17c      |
+| ☐      | [WP-E18b](wp/WP-E18b.md)          | Humo a 700 px; anuncio de «Cargando»          | E18           |
 
 ## Bloque F — Corte
 

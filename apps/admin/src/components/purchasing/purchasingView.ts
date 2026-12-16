@@ -8,8 +8,6 @@ import {
   type FreightError,
   type VatRate,
 } from "@joda/domain";
-import { formatDecimal, formatMoneyMinor } from "@joda/ui/format/money";
-import { formatQuantity } from "@joda/ui/format/quantity";
 
 // Lo que el admin sabe decir de una compra sin tocar la API (WP-E09): etiquetas, qué transiciones
 // ofrece cada estado según los permisos, y la vista previa del costo puesto de una recepción. La API
@@ -120,31 +118,7 @@ export function canPostReceipt(permissions: readonly string[]): boolean {
   );
 }
 
-export function quantityOrDash(value: string | number, uom: "unit" | "ml"): string {
-  try {
-    return formatQuantity(Number(value), uom);
-  } catch {
-    return "—";
-  }
-}
-
-export function moneyOrDash(minor: string, currency: PurchaseOrderDto["currency"]): string {
-  try {
-    return formatMoneyMinor(minor, currency);
-  } catch {
-    return "—";
-  }
-}
-
-/** Un tipo de cambio de la API («7300.25») como «7.300,25», o «—» si no hay o no es un decimal. */
-export function fxOrDash(value: string | null): string {
-  if (value === null) return "—";
-  try {
-    return formatDecimal(value);
-  } catch {
-    return "—";
-  }
-}
+export { fxOrDash, moneyOrDash, quantityOrDash } from "@joda/ui/format/orDash";
 
 // Números que escribe una persona, con UNA convención en todo el módulo, la misma con la que se
 // muestran (packages/ui/format, es-PY): coma decimal y punto SOLO como separador de grupos de tres

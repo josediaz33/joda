@@ -416,7 +416,7 @@ describe("RN-SEN-01, RN-SEN-03 · las señas del cliente del pedido (WP-E08)", (
     renderOrder(SELLER, order({ customerId: CUSTOMER, status: "awaiting_payment" }));
 
     await user.click(
-      await screen.findByRole("button", { name: "Aplicar la seña #66666666 al pedido" }),
+      await screen.findByRole("button", { name: "Aplicar al pedido la seña #66666666" }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Aplicar la seña al pedido" });
     await user.type(within(dialog).getByLabelText("Importe (Gs.)"), "300.000");
@@ -434,7 +434,7 @@ describe("RN-SEN-01, RN-SEN-03 · las señas del cliente del pedido (WP-E08)", (
     renderOrder(SELLER, order({ customerId: CUSTOMER, status: "awaiting_payment" }));
 
     await user.click(
-      await screen.findByRole("button", { name: "Aplicar la seña #66666666 al pedido" }),
+      await screen.findByRole("button", { name: "Aplicar al pedido la seña #66666666" }),
     );
     const dialog = await screen.findByRole("dialog", { name: "Aplicar la seña al pedido" });
     await user.type(within(dialog).getByLabelText("Importe (Gs.)"), "600000");

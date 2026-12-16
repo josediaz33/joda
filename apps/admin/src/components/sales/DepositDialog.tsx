@@ -312,7 +312,7 @@ export function DepositDialog({
                 )}
               </div>
               {mode.canLink && (
-                <label className="flex items-center gap-2 max-sm:min-h-11">
+                <label className="flex items-center gap-2 max-md:min-h-11">
                   <input
                     type="checkbox"
                     checked={link}
@@ -328,7 +328,7 @@ export function DepositDialog({
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
+          <div className="flex justify-end gap-2 max-sm:flex-col">
             <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               Volver
             </Button>

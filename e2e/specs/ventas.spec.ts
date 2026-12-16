@@ -232,7 +232,7 @@ test.describe("el dueño registra, aplica y devuelve una seña del cliente de mu
     const item = page.getByRole("listitem").filter({ hasText: `Seña ${ref}` });
     await expect(item).toContainText("disponible Gs. 5.000");
 
-    await page.getByRole("button", { name: `Aplicar la seña ${ref} al pedido` }).click();
+    await page.getByRole("button", { name: `Aplicar al pedido la seña ${ref}` }).click();
     const applyDialog = page.getByRole("dialog", { name: "Aplicar la seña al pedido" });
     await applyDialog.getByLabel("Importe (Gs.)").fill("1000");
     const applied = mutation(page, "sales.deposit.applyToOrder");

@@ -25,6 +25,7 @@ import {
   settingsErrorMessage,
   settingsReadErrorMessage,
 } from "../components/settings/settingsErrors";
+import { QueryStatus } from "../components/feedback/QueryStatus";
 
 const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 const selectClass = `rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus max-sm:w-full ${TOUCH_FIELD}`;
@@ -98,17 +99,11 @@ export default function Users() {
         <h2 id="users-title" className="font-display text-heading-sm">
           Personal
         </h2>
-        {users.isPending && <p className="text-text-secondary">Cargando usuarios…</p>}
-        {users.isError && (
-          <div>
-            <p role="alert" className="text-error">
-              {settingsReadErrorMessage(users.error, "la lista de usuarios")}
-            </p>
-            <Button className="mt-3" variant="outline" onClick={() => void users.refetch()}>
-              Reintentar
-            </Button>
-          </div>
-        )}
+        <QueryStatus
+          query={users}
+          loading="usuarios"
+          message={(error) => settingsReadErrorMessage(error, "la lista de usuarios")}
+        />
         {users.data?.nextCursor && (
           <p role="note" className="mt-2 text-sm text-text-secondary">
             Se muestran los primeros {items.length} usuarios; hay más que esta pantalla todavía no

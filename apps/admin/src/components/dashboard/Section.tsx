@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { Button } from "@joda/ui/primitives/button";
 import { saleReadErrorMessage } from "../sales/salesErrors";
+import { QueryStatus } from "../feedback/QueryStatus";
 
 /** Un bloque del inicio, con su título. */
 export function Section({
@@ -31,17 +31,12 @@ export function QueryNotice({
   query: { isPending: boolean; isError: boolean; error: unknown; refetch: () => unknown };
   what: string;
 }) {
-  if (query.isError) {
-    return (
-      <div className="py-3">
-        <p role="alert" className="text-error">
-          {saleReadErrorMessage(query.error, what)}
-        </p>
-        <Button className="mt-2 min-h-11" variant="outline" onClick={() => void query.refetch()}>
-          Reintentar
-        </Button>
-      </div>
-    );
-  }
-  return query.isPending ? <p className="py-3 text-text-secondary">Cargando {what}…</p> : null;
+  return (
+    <QueryStatus
+      className="py-3"
+      query={query}
+      loading={what}
+      message={(error) => saleReadErrorMessage(error, what)}
+    />
+  );
 }

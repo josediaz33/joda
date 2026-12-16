@@ -68,3 +68,32 @@ describe("WP-E02 · backlog · clases de color semántico", () => {
     expect(results[0]?.messages).toEqual([]);
   });
 });
+
+describe("WP-E18 · backlog · formateo solo desde packages/ui/format", () => {
+  const rules = (messages: Array<{ ruleId: string | null }> | undefined) =>
+    (messages ?? []).map(({ ruleId }) => ruleId);
+
+  it("rechaza toLocaleString en una pantalla del admin", async () => {
+    const results = await eslint.lintText("const text = (5000).toLocaleString('es-PY');", {
+      filePath,
+    });
+
+    expect(rules(results[0]?.messages)).toContain("no-restricted-syntax");
+  });
+
+  it("rechaza Intl.DateTimeFormat en una pantalla del admin", async () => {
+    const results = await eslint.lintText("const f = new Intl.DateTimeFormat('es-PY');", {
+      filePath,
+    });
+
+    expect(rules(results[0]?.messages)).toContain("no-restricted-syntax");
+  });
+
+  it("no toca packages/ui/format, que es donde sí se formatea", async () => {
+    const results = await eslint.lintText("const f = new Intl.NumberFormat('es-PY');", {
+      filePath: path.join(repoRoot, "packages/ui/src/format/money.ts"),
+    });
+
+    expect(rules(results[0]?.messages)).not.toContain("no-restricted-syntax");
+  });
+});

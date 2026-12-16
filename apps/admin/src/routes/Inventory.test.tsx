@@ -258,7 +258,9 @@ describe("RF-INV-10, RN-SER-02 · las unidades serializadas se ven por variante 
     renderScreen();
     await choose(user, "Casio F-91W", "CASIO-F91W · Unidad");
 
-    const link = await screen.findByRole("link", { name: "Ver el lote de la unidad F91W-0001" });
+    const link = await screen.findByRole("link", {
+      name: "Ver el lote #99999999 de la unidad F91W-0001",
+    });
     expect(link.getAttribute("href")).toBe(`/inventario/lotes/${LOT_ID}`);
   });
 

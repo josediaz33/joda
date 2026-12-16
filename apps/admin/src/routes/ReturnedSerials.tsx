@@ -17,6 +17,7 @@ import {
 } from "../components/layout/CardTable";
 import { TOUCH_LINK } from "../components/layout/touch";
 import { useSession } from "../session";
+import { QueryStatus, EmptyNotice } from "../components/feedback/QueryStatus";
 
 const QUERY_KEY = ["returned-serials"] as const;
 
@@ -66,19 +67,13 @@ export default function ReturnedSerials() {
         <h2 id="returned-title" className="sr-only">
           Relojes pendientes de inspección
         </h2>
-        {units.isPending && <p className="text-text-secondary">Cargando relojes…</p>}
-        {units.isError && (
-          <div>
-            <p role="alert" className="text-error">
-              {inventoryReadErrorMessage(units.error, "los relojes devueltos")}
-            </p>
-            <Button className="mt-3" variant="outline" onClick={() => void units.refetch()}>
-              Reintentar
-            </Button>
-          </div>
-        )}
+        <QueryStatus
+          query={units}
+          loading="relojes"
+          message={(error) => inventoryReadErrorMessage(error, "los relojes devueltos")}
+        />
         {units.data && items.length === 0 && (
-          <p className="text-text-secondary">No hay relojes devueltos pendientes de inspección.</p>
+          <EmptyNotice>No hay relojes devueltos pendientes de inspección.</EmptyNotice>
         )}
         {items.length > 0 && (
           <div className="md:overflow-x-auto">

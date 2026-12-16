@@ -228,8 +228,8 @@ describe("RN-REC-02 · frontend-spec.md §8.7: costo puesto y margen en vivo al 
     await user.type(await screen.findByLabelText(/Tipo de cambio real/), "7300");
     await user.type(screen.getByLabelText("Flete (USD)"), "10");
     await user.selectOptions(screen.getByLabelText("Prorrateo"), "manual");
-    await user.type(await screen.findByLabelText("Gastos de la línea LAYTON-125"), "4");
-    await user.type(screen.getByLabelText("Gastos de la línea AVENTUS-100"), "6");
+    await user.type(await screen.findByLabelText("Gastos de la línea (USD) LAYTON-125"), "4");
+    await user.type(screen.getByLabelText("Gastos de la línea (USD) AVENTUS-100"), "6");
     await user.click(screen.getByRole("button", { name: "Revisar y contabilizar" }));
     await user.click(
       within(await screen.findByRole("dialog")).getByRole("button", { name: "Contabilizar" }),
@@ -347,7 +347,7 @@ describe("RN-DIN-01 · lo interpretado también en los gastos manuales y nada qu
 
     await user.type(await screen.findByLabelText(/Tipo de cambio real/), "7300");
     await user.selectOptions(screen.getByLabelText("Prorrateo"), "manual");
-    const manual = await screen.findByLabelText("Gastos de la línea LAYTON-125");
+    const manual = await screen.findByLabelText("Gastos de la línea (USD) LAYTON-125");
     await user.type(manual, "4");
     expect(screen.getByText("= USD 4,00")).toBeTruthy();
     await user.clear(manual);

@@ -33,6 +33,7 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_LINK } from "../components/layout/touch";
+import { ErrorNotice, PageLoading, QueryStatus } from "../components/feedback/QueryStatus";
 
 const DESCRIPTIONS: Record<PoAction["to"], string> = {
   pending_approval: "La orden queda esperando que alguien con permiso de aprobación la revise.",
@@ -74,14 +75,16 @@ export default function PurchaseOrderDetail() {
   }
 
   if (order.isPending) {
-    return <main className="mx-auto max-w-6xl px-6 py-10 text-text-secondary">Cargando…</main>;
+    return <PageLoading what="la orden de compra" />;
   }
   if (order.isError || !data) {
     return (
       <main className="mx-auto max-w-6xl px-6 py-10">
-        <p role="alert" className="text-error">
-          {purchasingReadErrorMessage(order.error, "la orden de compra")}
-        </p>
+        <ErrorNotice
+          message={purchasingReadErrorMessage(order.error, "la orden de compra")}
+          error={order.error}
+          onRetry={() => void order.refetch()}
+        />
         <Link to="/compras" className={`mt-4 inline-block ${TOUCH_LINK}`}>
           Volver a compras
         </Link>
@@ -187,12 +190,12 @@ export default function PurchaseOrderDetail() {
         <h2 id="po-receipts-title" className="font-display text-heading-sm">
           Recepciones
         </h2>
-        {receipts.isPending && <p className="mt-3 text-text-secondary">Cargando recepciones…</p>}
-        {receipts.isError && (
-          <p role="alert" className="mt-3 text-error">
-            {purchasingReadErrorMessage(receipts.error, "las recepciones")}
-          </p>
-        )}
+        <QueryStatus
+          className="mt-3"
+          query={receipts}
+          loading="recepciones"
+          message={(error) => purchasingReadErrorMessage(error, "las recepciones")}
+        />
         {receipts.data && receipts.data.items.length === 0 && (
           <p className="mt-3 text-text-secondary">
             Todavía no hay recepciones. El depósito las carga desde «Recepción» con el código de la

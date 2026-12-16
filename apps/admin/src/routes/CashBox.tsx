@@ -32,6 +32,7 @@ import {
 } from "../components/layout/CardTable";
 import { TOUCH_FIELD } from "../components/layout/touch";
 import { useSession } from "../session";
+import { EmptyNotice, QueryStatus } from "../components/feedback/QueryStatus";
 
 const CURRENT_KEY = ["cashbox", "current"] as const;
 const HISTORY_KEY = ["cashbox", "history"] as const;
@@ -374,7 +375,7 @@ function MovementForm({
               ["out", "Salida"],
             ] as const
           ).map(([value, label]) => (
-            <label key={value} className="flex items-center gap-2 max-sm:min-h-11">
+            <label key={value} className="flex items-center gap-2 max-md:min-h-11">
               <input
                 type="radio"
                 name="cash-direction"
@@ -395,7 +396,7 @@ function MovementForm({
               ["USD", "Dólares"],
             ] as const
           ).map(([value, label]) => (
-            <label key={value} className="flex items-center gap-2 max-sm:min-h-11">
+            <label key={value} className="flex items-center gap-2 max-md:min-h-11">
               <input
                 type="radio"
                 name="cash-currency"
@@ -592,7 +593,7 @@ function OpenSession({
           Movimientos
         </h2>
         {session.movements.length === 0 ? (
-          <p className="mt-2 text-text-secondary">Todavía no hay movimientos en esta caja.</p>
+          <EmptyNotice className="mt-2">Todavía no hay movimientos en esta caja.</EmptyNotice>
         ) : (
           <div className="mt-2 md:overflow-x-auto">
             <CardTable>
@@ -679,14 +680,14 @@ function History() {
       <h2 id="history-title" className="font-display text-heading-md">
         Arqueos anteriores
       </h2>
-      {history.isPending && <p className="mt-2 text-text-secondary">Cargando arqueos…</p>}
-      {history.isError && (
-        <p role="alert" className="mt-2 text-error">
-          {cashReadErrorMessage(history.error)}
-        </p>
-      )}
+      <QueryStatus
+        className="mt-2"
+        query={history}
+        loading="arqueos"
+        message={(error) => cashReadErrorMessage(error)}
+      />
       {history.data && closed.length === 0 && (
-        <p className="mt-2 text-text-secondary">Todavía no se cerró ninguna caja.</p>
+        <EmptyNotice className="mt-2">Todavía no se cerró ninguna caja.</EmptyNotice>
       )}
       {closed.length > 0 && (
         <div className="mt-2 md:overflow-x-auto">
@@ -776,17 +777,12 @@ export default function CashBox() {
         <h2 id="current-title" className="font-display text-heading-md">
           {open ? "Caja abierta" : "Caja cerrada"}
         </h2>
-        {current.isPending && <p className="mt-2 text-text-secondary">Cargando la caja…</p>}
-        {current.isError && (
-          <div>
-            <p role="alert" className="mt-2 text-error">
-              {cashReadErrorMessage(current.error)}
-            </p>
-            <Button className="mt-3" variant="outline" onClick={() => void current.refetch()}>
-              Reintentar
-            </Button>
-          </div>
-        )}
+        <QueryStatus
+          className="mt-2"
+          query={current}
+          loading="la caja"
+          message={(error) => cashReadErrorMessage(error)}
+        />
         {current.data && open === null && (
           <>
             <p className="mt-2 text-text-secondary">

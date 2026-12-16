@@ -1,0 +1,12 @@
+/* WP-E18. Indicio de que hay más para scrollear: una sombra en el borde que tiene contenido oculto.
+   Las dos primeras capas (`local`) tapan la sombra cuando el scroll llegó a ese borde; las dos
+   últimas (`scroll`) son las sombras. Solo mira el fondo: no necesita JavaScript. */
+.scroll-shadow-y {
+  background:
+    linear-gradient(var(--color-surface) 30%, transparent) top / 100% 1.5rem no-repeat local,
+    linear-gradient(transparent, var(--color-surface) 70%) bottom / 100% 1.5rem no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgb(0 0 0 / 0.22), transparent) top / 100% 0.5rem
+      no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgb(0 0 0 / 0.22), transparent) bottom / 100% 0.5rem
+      no-repeat scroll;
+}
