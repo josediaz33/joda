@@ -19,6 +19,6 @@ Cobrar en efectivo con la caja abierta registra la entrada en su moneda; sin caj
 
 ## Resolución (resumen)
 
-Cerrado junto con [WP-T04](WP-T04.md), que lo absorbió: el cobro en efectivo y la seña en efectivo entran solos a la caja en la misma transacción, con la caja cerrada se rechazan (decisión de José), la devolución en efectivo es una salida de la caja abierta y hay pruebas de concurrencia contra el cierre. El vendedor lo hace sin leer la caja (política angosta verificada en la base). Pendiente que sigue abierto: paginar `accounting.cashbox.current` y `byId` ([WP-T04b](../WP-T04b.md)).
+Cerrado junto con [WP-T04](WP-T04.md), que lo absorbió: el cobro en efectivo y la seña en efectivo entran solos a la caja en la misma transacción, con la caja cerrada se rechazan (decisión de José), la devolución en efectivo es una salida de la caja abierta y hay pruebas de concurrencia contra el cierre. El vendedor lo hace sin leer la caja (política angosta verificada en la base). El movimiento nace solo cuando llega `payment`: sin él no se mueve dinero (WP-T04d lo vuelve obligatorio). Pendiente que sigue abierto: paginar `accounting.cashbox.current` y `byId` ([WP-T04b](../WP-T04b.md)).
 
 **PRs:** #171

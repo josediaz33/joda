@@ -71,20 +71,22 @@ LOCK TABLE app.payments IN ACCESS EXCLUSIVE MODE;
 LOCK TABLE app.account_movements IN ACCESS EXCLUSIVE MODE;
 
 -- ---------------------------------------------------------------------
--- 1. La categoría «Devolución de venta»
+-- 1. Las categorías «Devolución de venta», «Seña recibida» y «Devolución de seña»
+-- Una seña recibida NO es un ingreso de venta hasta aplicarse (ADR-013, RN-SEN-01): tiene su categoría.
 -- ---------------------------------------------------------------------
 ALTER TABLE app.movement_categories DROP CONSTRAINT movement_category_system_code;
 ALTER TABLE app.movement_categories ADD CONSTRAINT movement_category_system_code CHECK (
   system_code IN (
-    'sale', 'sale_refund', 'restock', 'supplies', 'packaging', 'shipping', 'services', 'fees',
-    'personal_withdrawal', 'personal_return', 'other_income', 'other_expense', 'balance'));
+    'sale', 'sale_refund', 'deposit', 'deposit_refund', 'restock', 'supplies', 'packaging', 'shipping',
+    'services', 'fees', 'personal_withdrawal', 'personal_return', 'other_income', 'other_expense',
+    'balance'));
 
 -- Espejo de `isProtectedCategory` en `packages/domain/src/accounting/categories.ts`.
 CREATE OR REPLACE FUNCTION app.movement_category_is_protected(p_system_code text) RETURNS boolean
 LANGUAGE sql IMMUTABLE AS $$
-  SELECT COALESCE(p_system_code IN ('sale', 'sale_refund', 'restock', 'shipping', 'fees',
-                                    'personal_withdrawal', 'personal_return', 'other_income',
-                                    'other_expense', 'balance'),
+  SELECT COALESCE(p_system_code IN ('sale', 'sale_refund', 'deposit', 'deposit_refund', 'restock',
+                                    'shipping', 'fees', 'personal_withdrawal', 'personal_return',
+                                    'other_income', 'other_expense', 'balance'),
                   false)
 $$;
 
@@ -98,6 +100,8 @@ BEGIN
     SELECT * FROM (VALUES
       ('sale',                'Venta',               'in'),
       ('sale_refund',         'Devolución de venta', 'out'),
+      ('deposit',             'Seña recibida',       'in'),
+      ('deposit_refund',      'Devolución de seña',  'out'),
       ('restock',             'Reposición de stock', 'out'),
       ('supplies',            'Insumos',             'out'),
       ('packaging',           'Packaging',           'out'),
@@ -262,6 +266,15 @@ BEGIN
       RAISE EXCEPTION 'La cuenta % no existe en el tenant del cobro', NEW.account_id
         USING ERRCODE = 'check_violation';
     END IF;
+    -- Un cobro nace cobrado y de ahora: ni devuelto de entrada, ni con la fecha de registro que quiera
+    -- quien cobra (la fecha del cobro mismo, `captured_at`, puede ser anterior; futura no, por el
+    -- CHECK contra `created_at`). Una holgura de 5 minutos cubre el desfase de reloj de la API.
+    IF NEW.status <> 'captured' THEN
+      RAISE EXCEPTION 'Un cobro a una cuenta nace cobrado' USING ERRCODE = 'check_violation';
+    END IF;
+    IF abs(extract(epoch FROM (NEW.created_at - clock_timestamp()))) > 300 THEN
+      RAISE EXCEPTION 'La fecha de registro del cobro no es la de ahora' USING ERRCODE = 'check_violation';
+    END IF;
     -- La comisión es la configurada: quien cobra no la elige.
     IF NEW.fee_rate_bp <> app.collection_fee_rate_for(NEW.tenant_id, NEW.method) THEN
       RAISE EXCEPTION 'La comisión del cobro no es la configurada para el medio'
@@ -360,6 +373,10 @@ BEGIN
     -- El movimiento de un cobro: cobrar (o devolver). No pide el permiso de la caja ni leer el ledger.
     IF NOT app.payment_writer_allowed(NEW.payment_component) THEN
       RAISE EXCEPTION 'Sin permiso para registrar cobros' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    IF abs(extract(epoch FROM (NEW.created_at - clock_timestamp()))) > 300 THEN
+      RAISE EXCEPTION 'La fecha de registro del movimiento no es la de ahora'
+        USING ERRCODE = 'check_violation';
     END IF;
   ELSIF NEW.transfer_id IS NOT NULL THEN
     -- Una pata de transferencia (o de su inverso): transferir, y además la caja si toca la caja.
@@ -509,12 +526,18 @@ BEGIN
 
   IF NEW.kind = 'reversal' THEN
     SELECT m.account_id, m.session_id, m.kind, m.direction, m.currency, m.amount_minor,
-           m.fx_rate_to_pyg, m.amount_pyg, m.transfer_id
+           m.fx_rate_to_pyg, m.amount_pyg, m.transfer_id, m.payment_id
       INTO v_original
       FROM app.account_movements m
      WHERE m.id = NEW.reverses_movement_id AND m.tenant_id = NEW.tenant_id;
     IF NOT FOUND OR v_original.account_id <> NEW.account_id THEN
       RAISE EXCEPTION 'El movimiento que se anula no es de la cuenta %', NEW.account_id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    -- El movimiento de un cobro no se anula a mano: lo cobrado se devuelve (un egreso) y el cobro
+    -- nunca queda sin su entrada. Lo más restrictivo; reversible en un WP que lo necesite.
+    IF v_original.payment_id IS NOT NULL THEN
+      RAISE EXCEPTION 'El movimiento de un cobro no se anula: se devuelve el cobro'
         USING ERRCODE = 'check_violation';
     END IF;
     IF v_original.kind IN ('reversal', 'cash_opening', 'cash_count') THEN
@@ -558,6 +581,7 @@ DECLARE
   v_category record;
   v_original uuid;
   v_code     text;
+  v_is_deposit boolean;
 BEGIN
   -- El movimiento de un cobro: la categoría es del componente y no la elige quien cobra (el vendedor
   -- ni siquiera lee las categorías).
@@ -565,10 +589,14 @@ BEGIN
     IF NEW.category_id IS NOT NULL THEN
       RAISE EXCEPTION 'La categoría de un cobro la pone el sistema' USING ERRCODE = 'check_violation';
     END IF;
+    -- Una seña (cobro sin pedido) tiene sus categorías: no es ingreso de venta hasta aplicarse.
+    SELECT (p.sale_order_id IS NULL) INTO v_is_deposit
+      FROM app.payments p
+     WHERE p.id = NEW.payment_id AND p.tenant_id = NEW.tenant_id;
     v_code := CASE NEW.payment_component
-                WHEN 'collection' THEN 'sale'
+                WHEN 'collection' THEN CASE WHEN v_is_deposit THEN 'deposit' ELSE 'sale' END
                 WHEN 'fee' THEN 'fees'
-                ELSE 'sale_refund' END;
+                ELSE CASE WHEN v_is_deposit THEN 'deposit_refund' ELSE 'sale_refund' END END;
     SELECT c.id INTO NEW.category_id
       FROM app.movement_categories c
      WHERE c.tenant_id = NEW.tenant_id AND c.system_code = v_code;
@@ -662,7 +690,38 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
 DECLARE
   v_collection record;
   v_fee        record;
+  v_order      record;
+  v_applied    bigint;
 BEGIN
+  -- El cobro es de UN pedido o de UNA seña, y el dinero que reconoce es el que corresponde: un cobro
+  -- suelto, o de un pedido en borrador o por otro monto, no se acuña. (Se juzga al COMMIT: el pedido
+  -- ya cambió de estado y la seña ya existe.)
+  IF NEW.sale_order_id IS NOT NULL THEN
+    SELECT o.status::text AS status, o.total_pyg::bigint AS total_pyg INTO v_order
+      FROM app.sale_orders o
+     WHERE o.id = NEW.sale_order_id AND o.tenant_id = NEW.tenant_id;
+    IF NOT FOUND OR v_order.status IN ('draft', 'cancelled', 'refunded') THEN
+      RAISE EXCEPTION 'El cobro % es de un pedido que no se cobra', NEW.id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    SELECT COALESCE(sum(a.amount_pyg), 0)::bigint INTO v_applied
+      FROM app.customer_deposit_applications a
+     WHERE a.sale_order_id = NEW.sale_order_id AND a.tenant_id = NEW.tenant_id;
+    IF NEW.amount_pyg <> v_order.total_pyg - v_applied THEN
+      RAISE EXCEPTION 'El cobro % no es lo que falta cobrar del pedido', NEW.id
+        USING ERRCODE = 'check_violation';
+    END IF;
+    IF EXISTS (SELECT 1 FROM app.customer_deposits d
+                WHERE d.payment_id = NEW.id AND d.tenant_id = NEW.tenant_id) THEN
+      RAISE EXCEPTION 'El cobro % es de un pedido y de una seña a la vez', NEW.id
+        USING ERRCODE = 'check_violation';
+    END IF;
+  ELSIF NOT EXISTS (SELECT 1 FROM app.customer_deposits d
+                     WHERE d.payment_id = NEW.id AND d.tenant_id = NEW.tenant_id) THEN
+    RAISE EXCEPTION 'El cobro % no es de un pedido ni de una seña', NEW.id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
   SELECT m.account_id, m.amount_minor INTO v_collection
     FROM app.account_movements m
    WHERE m.payment_id = NEW.id AND m.tenant_id = NEW.tenant_id AND m.payment_component = 'collection';
@@ -747,6 +806,112 @@ CREATE CONSTRAINT TRIGGER trg_refund_matches_deposit
   DEFERRABLE INITIALLY DEFERRED
   FOR EACH ROW WHEN (NEW.payment_component = 'refund')
   EXECUTE FUNCTION app.check_deposit_payment();
+
+-- La seña y su cobro, para siempre (M3). Sin esto, `UPDATE ... SET payment_id = NULL` dejaría devolver
+-- la seña sin egreso (el control diferido no juzga una seña sin cobro), y un cobro serviría a dos señas.
+CREATE FUNCTION app.guard_deposit_payment_immutable() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+BEGIN
+  IF NEW.payment_id IS DISTINCT FROM OLD.payment_id THEN
+    RAISE EXCEPTION 'El cobro de la seña % no cambia', OLD.id USING ERRCODE = 'check_violation';
+  END IF;
+  RETURN NEW;
+END $$;
+REVOKE ALL ON FUNCTION app.guard_deposit_payment_immutable() FROM PUBLIC;
+
+CREATE TRIGGER trg_deposit_payment_immutable
+  BEFORE UPDATE OF payment_id ON app.customer_deposits
+  FOR EACH ROW EXECUTE FUNCTION app.guard_deposit_payment_immutable();
+
+CREATE UNIQUE INDEX customer_deposits_one_per_payment
+  ON app.customer_deposits (payment_id) WHERE payment_id IS NOT NULL;
+
+-- ---------------------------------------------------------------------
+-- 8b. Quién lee y quién devuelve en `payments` (M2)
+-- ---------------------------------------------------------------------
+-- Hasta acá `payments` tenía una política `tenant_access` abierta: CUALQUIER rol del tenant leía y
+-- escribía cobros. Con la cuenta y la comisión adentro eso es un extracto sin permiso
+-- (`SELECT account_id, sum(amount_pyg - fee_pyg) GROUP BY 1`) y plata que se acuña. Ahora: se lee
+-- con `accounting.account:read`; se inserta (sin `RETURNING`) quien cobra, y solo un cobro a una
+-- cuenta; `joda_api` no actualiza ni borra (el paso a devuelto es una función). Quien devuelve
+-- no necesita leer cuentas: lee el cobro de ESE pedido o seña con `app.payment_for_refund()`.
+DROP POLICY tenant_access ON app.payments;
+CREATE POLICY payments_read ON app.payments
+  FOR SELECT USING (
+    current_setting('app.audience', true) = 'staff'
+    AND (SELECT app.has_permission('accounting.account:read')));
+CREATE POLICY payments_insert ON app.payments
+  FOR INSERT WITH CHECK (
+    current_setting('app.audience', true) = 'staff'
+    AND account_id IS NOT NULL AND status = 'captured'
+    AND ((SELECT app.has_permission('sales.order:write'))
+         OR (SELECT app.has_permission('accounting.deposit:write'))));
+REVOKE UPDATE, DELETE ON app.payments FROM joda_api;
+
+-- El cobro de un pedido o de una seña, para quien devuelve (sin pedirle leer cuentas).
+CREATE FUNCTION app.payment_for_refund(p_order uuid, p_payment uuid)
+RETURNS TABLE (id uuid, sale_order_id uuid, method text, provider text, status text,
+               collected bigint, account_id uuid, commission bigint)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
+BEGIN
+  IF app.current_audience() IS DISTINCT FROM 'staff' OR NOT app.payment_writer_allowed('refund') THEN
+    RAISE EXCEPTION 'Sin permiso para devolver cobros' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN QUERY
+    SELECT p.id, p.sale_order_id, p.method::text, p.provider, p.status::text, p.amount_pyg::bigint,
+           p.account_id, p.fee_pyg::bigint
+      FROM app.payments p
+     WHERE p.tenant_id = app.current_tenant_id() AND p.account_id IS NOT NULL
+       AND ((p_order IS NOT NULL AND p.sale_order_id = p_order)
+            OR (p_payment IS NOT NULL AND p.id = p_payment));
+END $$;
+REVOKE ALL ON FUNCTION app.payment_for_refund(uuid, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.payment_for_refund(uuid, uuid) TO joda_api;
+
+-- Pasa un cobro a devuelto (el disparador comprueba que esté devuelto por completo).
+CREATE FUNCTION app.mark_payment_refunded(p_payment uuid) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+BEGIN
+  IF app.current_audience() IS DISTINCT FROM 'staff' OR NOT app.payment_writer_allowed('refund') THEN
+    RAISE EXCEPTION 'Sin permiso para devolver cobros' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  UPDATE app.payments p SET status = 'refunded'
+   WHERE p.id = p_payment AND p.tenant_id = app.current_tenant_id() AND p.status = 'captured';
+END $$;
+REVOKE ALL ON FUNCTION app.mark_payment_refunded(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.mark_payment_refunded(uuid) TO joda_api;
+
+-- Los cobros de un pedido que la anulación NO sabe devolver (los que no pasan por una cuenta, o ya
+-- no cobrados): bloquean la anulación. Para quien anula, sin pedirle leer cuentas.
+CREATE FUNCTION app.order_unrevertable_payments(p_order uuid) RETURNS integer
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
+BEGIN
+  IF app.current_audience() IS DISTINCT FROM 'staff' OR NOT app.payment_writer_allowed('refund') THEN
+    RAISE EXCEPTION 'Sin permiso para devolver cobros' USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN (SELECT count(*)::int FROM app.payments p
+           WHERE p.tenant_id = app.current_tenant_id() AND p.sale_order_id = p_order
+             AND p.status <> 'failed'
+             AND NOT (p.account_id IS NOT NULL AND p.status = 'captured'));
+END $$;
+REVOKE ALL ON FUNCTION app.order_unrevertable_payments(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app.order_unrevertable_payments(uuid) TO joda_api;
+
+-- Las cuentas donde cobrar, para quien cobra (0057 lo pedía con `sales.order:write`: quien solo recibe
+-- señas, `accounting.deposit:write`, también cobra).
+CREATE OR REPLACE FUNCTION app.list_collection_accounts()
+RETURNS TABLE (account_id uuid, name text, account_type text, currency app.currency_code,
+               is_cashbox boolean)
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
+  SELECT a.id, a.name, a.account_type, a.currency, a.is_cashbox
+    FROM app.financial_accounts a
+   WHERE a.tenant_id = app.current_tenant_id()
+     AND current_setting('app.audience', true) = 'staff'
+     AND (app.payment_writer_allowed('collection') OR app.has_permission('accounting.account:read'))
+     AND a.archived_at IS NULL
+     AND NOT app.account_is_liability(a.account_type)
+   ORDER BY a.is_cashbox DESC, a.name, a.id
+$$;
 
 -- ---------------------------------------------------------------------
 -- 9. Permisos y RLS

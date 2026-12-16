@@ -495,9 +495,7 @@ async function refundInTransaction(
   // La plata de una seña recibida en una cuenta sale de una cuenta (WP-T04); una seña anterior, sin
   // cobro, solo mueve el pasivo. La sesión de caja se toma antes de escribir si fue efectivo.
   const payment =
-    before.payment_id === null
-      ? null
-      : await collectionsRepo.findPayment(tx, tenantId, before.payment_id);
+    before.payment_id === null ? null : await collectionsRepo.findPayment(tx, before.payment_id);
   const moneyRefund =
     payment === null
       ? null

@@ -23,3 +23,5 @@ Piso del v2 (`src/pages/Utilidades.tsx`, `UtilityDistribution`):
 - ¿La utilidad es margen bruto, o descuenta comisiones, envíos, insumos y otros gastos? (el v2 descuenta comisión, insumos y envío por venta)
 - ¿Dos distribuciones pueden solaparse? ¿Se puede anular una?
 - ¿La utilidad de las ventas históricas del v2 se muestra con su costo del v2? ([WP-D09](WP-D09.md))
+
+**Nota de WP-T04 (`0060`).** El dinero de una seña entra a la cuenta con las categorías `deposit` («Seña recibida») y `deposit_refund` («Devolución de seña»): **no es un ingreso de venta hasta aplicarse** (ADR-013, RN-SEN-01). Las utilidades y los reportes de ingresos por categoría no deben sumarlas en las ventas; se leen por `system_code`, no por nombre.

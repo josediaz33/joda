@@ -230,4 +230,55 @@ describe("dos transacciones sobre la misma cuenta (RN-TES-04, RN-TES-07, WP-T01)
       ).rows,
     ).toEqual([{ off: true }]);
   });
+
+  // WP-T04 (0060), ronda 1 de revisión. El guarda toma el cobro `FOR UPDATE` antes de sumar lo ya
+  // devuelto: sin ese bloqueo dos devoluciones leen la misma suma y juntas pasan de lo cobrado.
+  it("dos devoluciones del mismo cobro a la vez: la segunda espera al cobro y se rechaza por pasarse (RN-COB-05)", async () => {
+    const id = await account("Concurrencia devoluciones", 0);
+    const orderId = "f1040000-0000-0000-0000-000000000001";
+    const paymentId = "f1040000-0000-0000-0000-000000000002";
+    await db.client.query(
+      `INSERT INTO app.sale_orders (id, tenant_id, channel_id, code, status, subtotal_pyg, total_pyg)
+       VALUES ($1, $2, 'bbbbbbbb-0000-0000-0000-000000000001', 'VTA-T04-CONC', 'paid', 100000, 100000)`,
+      [orderId, TENANT_ID],
+    );
+    // El cobro y su entrada entran en una transacción: el control diferido los pide juntos.
+    await db.client.query("BEGIN");
+    await db.client.query(
+      `INSERT INTO app.payments (id, tenant_id, sale_order_id, method, status, amount_pyg, account_id,
+                                 captured_at, created_at)
+       VALUES ($1, $2, $3, 'wallet', 'captured', 100000, $4, now(), now())`,
+      [paymentId, TENANT_ID, orderId, id],
+    );
+    await db.client.query(
+      `INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency, amount_minor,
+                                          fx_rate_to_pyg, amount_pyg, concept, payment_id, payment_component,
+                                          occurred_at, created_at, created_by)
+       SELECT $1, $2, 'regular', 'in', 'PYG', 100000, 1, 100000, 'Cobro T04', $3, 'collection',
+              p.captured_at, p.created_at, $4
+         FROM app.payments p WHERE p.id = $3`,
+      [TENANT_ID, id, paymentId, OWNER_ID],
+    );
+    await db.client.query("COMMIT");
+
+    const refund = (amount: number) =>
+      `INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency, amount_minor,
+                                          fx_rate_to_pyg, amount_pyg, concept, payment_id, payment_component,
+                                          occurred_at, created_at, created_by)
+       VALUES ('${TENANT_ID}', '${id}', 'regular', 'out', 'PYG', ${amount}, 1, ${amount}, 'Devolución T04',
+               '${paymentId}', 'refund', now(), now(), '${OWNER_ID}')`;
+    await first.query("BEGIN");
+    await first.query(refund(60000));
+    await second.query("BEGIN");
+    const pending = outcome(second.query(refund(60000)));
+    await waitUntilBlocked(second);
+    await first.query("COMMIT");
+
+    const result = await pending;
+    expect(result.code).toBe("23514");
+    expect(result.message).toMatch(/superarían lo cobrado/);
+    await second.query("ROLLBACK");
+    expect(await state(id)).toEqual({ balance: "40000", archived: false });
+    expect((await db.client.query("SELECT * FROM app.v_account_balance_drift")).rows).toEqual([]);
+  });
 });

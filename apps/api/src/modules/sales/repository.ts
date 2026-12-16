@@ -439,11 +439,9 @@ export async function countUnrevertableEffects(
       (SELECT count(*)::int FROM app.customer_deposit_applications d
         WHERE d.tenant_id = ${tenantId}::uuid AND d.sale_order_id = ${orderId}::uuid)
         AS deposit_applications,
-      (SELECT count(*)::int FROM app.payments p
-        WHERE p.tenant_id = ${tenantId}::uuid AND p.sale_order_id = ${orderId}::uuid
-          AND p.status <> 'failed'
-          -- Un cobro capturado a una cuenta SÍ se sabe devolver (WP-T04): sale de la cuenta.
-          AND NOT (p.account_id IS NOT NULL AND p.status = 'captured')) AS payments,
+      -- Un cobro capturado a una cuenta SÍ se sabe devolver (WP-T04): sale de la cuenta. Los demás
+      -- bloquean la anulación. Función de la base: quien anula no lee los cobros.
+      app.order_unrevertable_payments(${orderId}::uuid) AS payments,
       (SELECT count(*)::int FROM app.fiscal_documents f
         WHERE f.tenant_id = ${tenantId}::uuid AND f.sale_order_id = ${orderId}::uuid
           AND f.status IN ('queued', 'sent', 'approved', 'contingency')) AS fiscal_documents`;

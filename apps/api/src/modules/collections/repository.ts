@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { TenantTx } from "../../db/withTenantTx.js";
 
 // Cobros y devoluciones a una cuenta (WP-T04, `0060_collections_to_accounts.sql`). Cada acceso
@@ -7,6 +8,9 @@ import type { TenantTx } from "../../db/withTenantTx.js";
 // EL VENDEDOR NO LEE EL LEDGER. Por eso los movimientos se insertan SIN `RETURNING` (su política de
 // INSERT no pide lectura) y las lecturas que necesita para decidir —la sesión de caja, la comisión,
 // las cuentas donde cobrar— son funciones de la base que no devuelven saldos ni filas del ledger.
+// Tampoco lee `payments` (la cuenta y la comisión de todos darían el extracto): el cobro se inserta SIN
+// `RETURNING` (con su id) y quien devuelve lo lee de a uno con `app.payment_for_refund()`; el paso a
+// devuelto es `app.mark_payment_refunded()`, porque `joda_api` no actualiza cobros.
 
 export interface CollectionAccountRow {
   account_id: string;
@@ -54,32 +58,24 @@ export interface PaymentRow {
   fee_pyg: bigint;
 }
 
-/** El cobro a una cuenta de un pedido, con su estado (a lo sumo uno: índice único de 0060). */
-export async function findOrderPayment(
-  tx: TenantTx,
-  tenantId: string,
-  orderId: string,
-): Promise<PaymentRow | null> {
+/**
+ * El cobro a una cuenta de un pedido, con su estado (a lo sumo uno: índice único de 0060). Solo para
+ * quien devuelve (`sales.order:refund`): la función de la base lo comprueba.
+ */
+export async function findOrderPayment(tx: TenantTx, orderId: string): Promise<PaymentRow | null> {
   const rows = await tx.$queryRaw<PaymentRow[]>`
-    SELECT id, sale_order_id, method::text AS method, provider, status::text AS status, amount_pyg::bigint AS amount_pyg,
-           account_id, fee_pyg::bigint AS fee_pyg
-      FROM app.payments
-     WHERE tenant_id = ${tenantId}::uuid AND sale_order_id = ${orderId}::uuid
-       AND account_id IS NOT NULL`;
+    SELECT id, sale_order_id, method, provider, status, collected AS amount_pyg, account_id,
+           commission AS fee_pyg
+      FROM app.payment_for_refund(${orderId}::uuid, NULL)`;
   return rows[0] ?? null;
 }
 
-/** El cobro de una seña, por su id. */
-export async function findPayment(
-  tx: TenantTx,
-  tenantId: string,
-  id: string,
-): Promise<PaymentRow | null> {
+/** El cobro de una seña, por su id (solo para quien devuelve). */
+export async function findPayment(tx: TenantTx, id: string): Promise<PaymentRow | null> {
   const rows = await tx.$queryRaw<PaymentRow[]>`
-    SELECT id, sale_order_id, method::text AS method, provider, status::text AS status, amount_pyg::bigint AS amount_pyg,
-           account_id, fee_pyg::bigint AS fee_pyg
-      FROM app.payments
-     WHERE tenant_id = ${tenantId}::uuid AND id = ${id}::uuid AND account_id IS NOT NULL`;
+    SELECT id, sale_order_id, method, provider, status, collected AS amount_pyg, account_id,
+           commission AS fee_pyg
+      FROM app.payment_for_refund(NULL, ${id}::uuid)`;
   return rows[0] ?? null;
 }
 
@@ -98,14 +94,16 @@ export async function insertPayment(
     createdAt: Date;
   },
 ): Promise<string> {
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    INSERT INTO app.payments (tenant_id, sale_order_id, method, provider, status, amount_pyg,
+  // Sin `RETURNING`: quien cobra no lee `payments` (su política de INSERT no pide lectura).
+  const id = randomUUID();
+  await tx.$executeRaw`
+    INSERT INTO app.payments (id, tenant_id, sale_order_id, method, provider, status, amount_pyg,
                               captured_at, created_at, account_id, fee_rate_bp, fee_pyg)
-    VALUES (${input.tenantId}::uuid, ${input.saleOrderId}::uuid, ${input.method}::app.payment_method,
-            ${input.provider}, 'captured', ${input.amountPyg}, ${input.capturedAt},
-            ${input.createdAt}, ${input.accountId}::uuid, ${input.feeRateBp}, ${input.feePyg})
-    RETURNING id`;
-  return rows[0]!.id;
+    VALUES (${id}::uuid, ${input.tenantId}::uuid, ${input.saleOrderId}::uuid,
+            ${input.method}::app.payment_method, ${input.provider}, 'captured', ${input.amountPyg},
+            ${input.capturedAt}, ${input.createdAt}, ${input.accountId}::uuid, ${input.feeRateBp},
+            ${input.feePyg})`;
+  return id;
 }
 
 /**
@@ -140,12 +138,6 @@ export async function insertPaymentMovement(
 }
 
 /** Pasa el cobro a devuelto cuando ya se devolvió todo (la base lo comprueba). */
-export async function markPaymentRefunded(
-  tx: TenantTx,
-  tenantId: string,
-  id: string,
-): Promise<void> {
-  await tx.$executeRaw`
-    UPDATE app.payments SET status = 'refunded'
-     WHERE id = ${id}::uuid AND tenant_id = ${tenantId}::uuid AND status = 'captured'`;
+export async function markPaymentRefunded(tx: TenantTx, id: string): Promise<void> {
+  await tx.$executeRaw`SELECT app.mark_payment_refunded(${id}::uuid)`;
 }

@@ -9,7 +9,12 @@ import {
   type CollectionProvider,
 } from "@joda/domain";
 import type { TenantTx } from "../../db/withTenantTx.js";
-import { appError, hasSqlState, toTRPCError } from "../../middleware/errorMapper.js";
+import { appError, toTRPCError } from "../../middleware/errorMapper.js";
+import {
+  bigintOverflow,
+  rejectingSqlStates,
+  type SqlRejection,
+} from "../../middleware/sqlRejection.js";
 import * as repo from "./repository.js";
 
 // Cobros y devoluciones a una cuenta — WP-T04 (docs/domain-rules.md RN-COB-01…09).
@@ -41,19 +46,19 @@ function fail(
   throw toTRPCError(appError(code, status, message, details));
 }
 
-/** Un saldo que desborda un bigint (22003) es una entrada inválida, no un 500. */
-export async function rejectingOverflow<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write();
-  } catch (error) {
-    if (!hasSqlState(error, "22003")) throw error;
-    return fail(
-      "VALIDATION_COLLECTION_AMOUNT_TOO_LARGE",
-      400,
-      "El importe pasa el máximo que admite el saldo de una cuenta.",
-    );
-  }
-}
+const OVERFLOW = bigintOverflow("VALIDATION_COLLECTION_AMOUNT_TOO_LARGE");
+
+/**
+ * Una guarda de la base que pierde una carrera con quien cambia la comisión del medio o archiva la
+ * cuenta entre que se leyeron y se escribió el cobro (23514): un conflicto claro, no el 409 genérico.
+ */
+const COLLECTION_CHANGED: SqlRejection = {
+  sqlState: "23514",
+  code: "CONFLICT_COLLECTION_CHANGED",
+  status: 409,
+  message:
+    "La comisión del medio o la cuenta cambiaron mientras se cobraba: volvé a intentar el cobro.",
+};
 
 /** Traduce un fallo de negocio del dominio a su error de API. */
 export function rejectWith(error: CollectionError): never {
@@ -187,7 +192,7 @@ export async function writeCollection(
 ): Promise<string> {
   const { plan, accountId } = input.prepared;
   const capturedAt = new Date(plan.capturedAtMs);
-  return rejectingOverflow(async () => {
+  return rejectingSqlStates(async () => {
     const paymentId = await repo.insertPayment(tx, {
       tenantId: input.tenantId,
       saleOrderId: input.saleOrderId,
@@ -225,7 +230,7 @@ export async function writeCollection(
       });
     }
     return paymentId;
-  });
+  }, [OVERFLOW, COLLECTION_CHANGED]);
 }
 
 export interface PreparedRefund {
@@ -285,19 +290,21 @@ export async function writeRefund(
   },
 ): Promise<void> {
   const { prepared } = input;
-  await rejectingOverflow(() =>
-    repo.insertPaymentMovement(tx, {
-      tenantId: input.tenantId,
-      userId: input.userId,
-      paymentId: prepared.paymentId,
-      component: "refund",
-      accountId: prepared.accountId,
-      sessionId: prepared.sessionId,
-      amountPyg: prepared.amountPyg,
-      concept: input.concept,
-      occurredAt: input.now,
-      createdAt: input.now,
-    }),
+  await rejectingSqlStates(
+    () =>
+      repo.insertPaymentMovement(tx, {
+        tenantId: input.tenantId,
+        userId: input.userId,
+        paymentId: prepared.paymentId,
+        component: "refund",
+        accountId: prepared.accountId,
+        sessionId: prepared.sessionId,
+        amountPyg: prepared.amountPyg,
+        concept: input.concept,
+        occurredAt: input.now,
+        createdAt: input.now,
+      }),
+    [OVERFLOW],
   );
-  if (prepared.completes) await repo.markPaymentRefunded(tx, input.tenantId, prepared.paymentId);
+  if (prepared.completes) await repo.markPaymentRefunded(tx, prepared.paymentId);
 }

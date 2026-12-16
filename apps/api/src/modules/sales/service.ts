@@ -1131,7 +1131,7 @@ async function refundInTransaction(
   // El dinero cobrado a una cuenta se devuelve (WP-T04): se decide ANTES de tocar el stock, con la
   // sesión de caja tomada si el cobro fue en efectivo. Un pedido sin cobro a una cuenta (anterior a
   // WP-T04 o confirmado sin `payment`) no mueve dinero.
-  const orderPayment = await collectionsRepo.findOrderPayment(tx, tenantId, input.id);
+  const orderPayment = await collectionsRepo.findOrderPayment(tx, input.id);
   const moneyRefund =
     orderPayment === null || orderPayment.status !== "captured"
       ? null

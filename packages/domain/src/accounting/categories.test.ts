@@ -19,6 +19,8 @@ describe("RN-TES-08 · qué categorías protege el sistema", () => {
     expect(SYSTEM_CATEGORY_CODES.filter((code) => isProtectedCategory(code))).toEqual([
       "sale",
       "sale_refund",
+      "deposit",
+      "deposit_refund",
       "restock",
       "shipping",
       "fees",

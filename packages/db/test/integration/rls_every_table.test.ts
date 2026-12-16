@@ -138,6 +138,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "apps/api deposits.integration.test.ts (WP-C20) e invariantes 205 y 207",
   "customer_deposits.trg_deposit_counter_matches":
     "apps/api deposits.integration.test.ts (WP-C20) e invariantes 205 y 206",
+  "customer_deposits.trg_deposit_payment_immutable":
+    "invariante 359 (WP-T04) y cross_tenant_fks.test.ts (el cobro de una seña no cambia)",
   "customer_deposits.trg_deposit_payment_matches":
     "invariante 356 (WP-T04) y apps/api collections.integration.test.ts (la seña con su cobro como joda_api)",
   "customer_deposits.trg_deposit_guard":
@@ -185,7 +187,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "invariantes 352 y 354 (WP-T04) y apps/api collections.integration.test.ts (cobrar como joda_api)",
   "payments.trg_payment_movements_complete":
     "invariantes 348 y 349 (WP-T04) y apps/api collections.integration.test.ts (cobrar como joda_api)",
-  "payments.trg_payments_updated": "este archivo: set_updated_at",
+  "payments.trg_payments_updated":
+    "invariante 354 (WP-T04: set_updated_at como dueño de la tabla); joda_api ya no actualiza cobros",
   "product_variants.trg_variant_serialized_unregistered":
     "invariantes 234, 235 y 238 (WP-B20) y serialized_unit_flag_locks.test.ts",
   "product_variants.trg_variants_updated": "este archivo: set_updated_at",
@@ -228,7 +231,6 @@ const UPDATED_AT_TABLES = [
   { table: "customers", filter: "tenant_id" },
   { table: "fiscal_documents", filter: "tenant_id" },
   { table: "inventory_lots", filter: "tenant_id" },
-  { table: "payments", filter: "tenant_id" },
   { table: "product_variants", filter: "tenant_id" },
   { table: "products", filter: "tenant_id" },
   { table: "purchase_orders", filter: "tenant_id" },

@@ -9,6 +9,8 @@ import * as cashbox from "../cashbox/service.js";
 import * as categories from "../categories/service.js";
 import * as deposits from "../sales/depositService.js";
 import * as sales from "../sales/service.js";
+import { withTenantTx } from "../../db/withTenantTx.js";
+import * as collectionsService from "./service.js";
 
 // WP-T04 · cobros y señas a una cuenta (docs/domain-rules.md RN-COB-01…09). Postgres real, el rol
 // `joda_api` y los roles sembrados de verdad: quien cobra es el vendedor, que NO lee saldos, extractos
@@ -29,9 +31,10 @@ const SESSIONS = {
   [OTHER_OWNER]: "10400000-0000-4000-a000-0000000000b5",
 } as const;
 
-// El reloj va en 2099: las reservas vencen según el `now()` de la base, y uno anterior las dejaría vencidas.
-const NOW = new Date("2099-06-15T12:00:00.000Z");
-const deps: sales.SalesServiceDeps = { clock: { now: () => NOW } };
+// El reloj es el de la hora: la base rechaza un cobro cuya fecha de registro se aleja más de 5 minutos del
+// `now()` de la base (0060), así que un reloj fijo en el pasado o en 2099 ya no sirve.
+const DAY_MS = 24 * 60 * 60 * 1000;
+const deps: sales.SalesServiceDeps = { clock: { now: () => new Date() } };
 const accountDeps = { clock: deps.clock };
 const auditMeta = { ip: "127.0.0.1", userAgent: "collections-test", requestId: "req-collections" };
 const ctxOf = (userId: keyof typeof SESSIONS, tenantId = TENANT): sales.SalesContext => ({
@@ -514,6 +517,7 @@ describe("WP-T04 · cobros y señas a una cuenta (RN-COB)", { timeout: 240_000 }
       const bank = await newAccount();
       const cash = await cashAccount();
       await openCash();
+      const PAST = new Date(Date.now() - 3 * DAY_MS).toISOString();
       const past = await awaiting();
       const future = await awaiting();
       const withCash = await awaiting();
@@ -521,18 +525,16 @@ describe("WP-T04 · cobros y señas a una cuenta (RN-COB)", { timeout: 240_000 }
       await collect(past, {
         accountId: bank.id,
         method: "transfer_sipap",
-        capturedAt: "2099-06-10T09:00:00.000Z",
+        capturedAt: PAST,
       });
 
-      expect((await paymentOf(past))[0]!.captured_at.toISOString()).toBe(
-        "2099-06-10T09:00:00.000Z",
-      );
+      expect((await paymentOf(past))[0]!.captured_at.toISOString()).toBe(PAST);
       expect(
         await rejection(
           collect(future, {
             accountId: bank.id,
             method: "card",
-            capturedAt: "2099-06-16T09:00:00.000Z",
+            capturedAt: new Date(Date.now() + DAY_MS).toISOString(),
           }),
         ),
       ).toEqual({ code: "VALIDATION_COLLECTION_DATE_IN_FUTURE", httpStatus: 400 });
@@ -541,7 +543,7 @@ describe("WP-T04 · cobros y señas a una cuenta (RN-COB)", { timeout: 240_000 }
           collect(withCash, {
             accountId: cash.id,
             method: "cash",
-            capturedAt: "2099-06-10T09:00:00.000Z",
+            capturedAt: PAST,
           }),
         ),
       ).toEqual({ code: "VALIDATION_COLLECTION_CASH_DATE", httpStatus: 400 });
@@ -864,7 +866,7 @@ describe("WP-T04 · cobros y señas a una cuenta (RN-COB)", { timeout: 240_000 }
       );
       const movements = await movementsOf(row.rows[0]!.payment_id);
       expect(movements.map((m) => [m.payment_component, m.amount_minor, m.category])).toEqual([
-        ["collection", "300000", "sale"],
+        ["collection", "300000", "deposit"],
         ["fee", "9900", "fees"],
       ]);
       expect(await balanceOf(bank.id)).toBe("290100");
@@ -977,6 +979,116 @@ describe("WP-T04 · cobros y señas a una cuenta (RN-COB)", { timeout: 240_000 }
         "SELECT count(*)::int AS n FROM app.account_movements WHERE payment_id IS NOT NULL",
       );
       expect(after.rows[0]!.n).toBe(before.rows[0]!.n);
+    });
+  });
+
+  describe("ronda 1 de revisión · desbordes, carreras y el cierre de caja", () => {
+    it("un saldo que desbordaría un bigint al cobrar es 400, no un 500", async () => {
+      const bank = await newAccount();
+      const orderId = await awaiting();
+      await q(
+        "UPDATE app.account_balances SET balance_minor = 9223372036854775000 WHERE account_id = $1",
+        [bank.id],
+      );
+
+      expect(
+        await rejection(collect(orderId, { accountId: bank.id, method: "transfer_sipap" })),
+      ).toEqual({
+        code: "VALIDATION_COLLECTION_AMOUNT_TOO_LARGE",
+        httpStatus: 400,
+      });
+      expect(await orderStatus(orderId)).toBe("awaiting_payment");
+      // Se deja el saldo como estaba (la prueba lo fijó a mano): sin movimientos, cero.
+      await q("UPDATE app.account_balances SET balance_minor = 0 WHERE account_id = $1", [bank.id]);
+    });
+
+    it("un saldo que desbordaría un bigint al devolver es 400, no un 500", async () => {
+      const bank = await newAccount();
+      const orderId = await awaiting();
+      await collect(orderId, { accountId: bank.id, method: "transfer_sipap" });
+      await q(
+        "UPDATE app.account_balances SET balance_minor = -9223372036854775000 WHERE account_id = $1",
+        [bank.id],
+      );
+
+      expect(
+        await rejection(
+          sales.refundOrder(db, ownerCtx, { id: orderId, reason: "Desborde" }, deps, null),
+        ),
+      ).toEqual({ code: "VALIDATION_COLLECTION_AMOUNT_TOO_LARGE", httpStatus: 400 });
+      expect(await orderStatus(orderId)).toBe("paid");
+      // Se deja el saldo como estaba: la entrada de 100.000 sin comisión.
+      await q("UPDATE app.account_balances SET balance_minor = 100000 WHERE account_id = $1", [
+        bank.id,
+      ]);
+    });
+
+    it("la comisión o la cuenta que cambian entre que se decide y se escribe el cobro son un 409 claro", async () => {
+      const bank = await newAccount();
+      const orderId = await awaiting();
+      const rejected = await rejection(
+        withTenantTx(
+          db,
+          { tenantId: TENANT, userId: SELLER, audience: "staff", sessionId: SESSIONS[SELLER] },
+          async (tx) => {
+            const now = new Date();
+            const prepared = await collectionsService.prepareCollection(tx, {
+              payment: { accountId: bank.id, method: "card" },
+              amountPyg: 100000n,
+              now,
+            });
+            // Entre medio, el dueño archiva la cuenta (otra conexión, ya confirmada).
+            await q(
+              "UPDATE app.financial_accounts SET archived_at = now(), archived_by = $2 WHERE id = $1",
+              [bank.id, OWNER],
+            );
+            await collectionsService.writeCollection(tx, {
+              tenantId: TENANT,
+              userId: SELLER,
+              prepared,
+              saleOrderId: orderId,
+              concept: "Carrera",
+              now,
+            });
+          },
+        ),
+      );
+
+      expect(rejected).toEqual({ code: "CONFLICT_COLLECTION_CHANGED", httpStatus: 409 });
+    });
+
+    it("anular un pedido cobrado en efectivo y cerrar la caja a la vez: la devolución entra al arqueo o se rechaza", async () => {
+      const cash = await cashAccount();
+      await openCash("200000");
+      const orderId = await awaiting();
+      await collect(orderId, { accountId: cash.id, method: "cash" });
+      const { session } = await cashbox.getCurrentSession(db, ownerCtx);
+
+      const [refunded, closed] = await Promise.all([
+        sales
+          .refundOrder(db, ownerCtx, { id: orderId, reason: "Carrera con el cierre" }, deps, null)
+          .then(
+            () => "ACEPTADO",
+            (error: unknown) =>
+              (error as { cause?: { code?: string } }).cause?.code ?? "SIN_CODIGO",
+          ),
+        cashbox.closeSession(
+          db,
+          ownerCtx,
+          {
+            sessionId: session!.id,
+            countedPyg: session!.expectedPyg,
+            countedUsdMinor: session!.expectedUsdMinor,
+          },
+          accountDeps,
+          null,
+        ),
+      ]);
+
+      // Gana el cierre (la devolución llega tarde y se rechaza) o gana la devolución (entra al arqueo).
+      expect(["ACEPTADO", "CONFLICT_CASH_SESSION_CLOSED"]).toContain(refunded);
+      expect(closed.expectedPyg).toBe(refunded === "ACEPTADO" ? "200000" : "300000");
+      expect(await drift()).toEqual([]);
     });
   });
 });

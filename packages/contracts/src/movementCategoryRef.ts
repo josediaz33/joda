@@ -5,6 +5,8 @@ import { z } from "zod";
 export const SYSTEM_CATEGORY_CODES = [
   "sale",
   "sale_refund",
+  "deposit",
+  "deposit_refund",
   "restock",
   "supplies",
   "packaging",

@@ -246,9 +246,19 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     why: "WP-T04 (0060): la política de UPDATE exige updated_by = el usuario de la sesión, y RLS se evalúa antes que la FK",
   },
   "payments.account_id": {
+    code: "42501",
+    message: /^permission denied for table payments$/,
+    why: "WP-T04 (0060): joda_api no actualiza cobros; el paso a devuelto es app.mark_payment_refunded()",
+  },
+  "payments.sale_order_id": {
+    code: "42501",
+    message: /^permission denied for table payments$/,
+    why: "WP-T04 (0060): joda_api no actualiza cobros; el paso a devuelto es app.mark_payment_refunded()",
+  },
+  "customer_deposits.payment_id": {
     code: "23514",
-    message: /^Un cobro a una cuenta no cambia/,
-    why: "trg_payment_guard (BEFORE, 0060): la cuenta de un cobro no cambia; con RLS eludida la FK la frena igual",
+    message: /^El cobro de la seña .* no cambia/,
+    why: "trg_deposit_payment_immutable (BEFORE, 0060): el cobro de una seña no cambia",
   },
   "cash_movements.created_by": {
     code: "42501",
