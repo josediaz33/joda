@@ -3,6 +3,7 @@ import { fastifyTRPCPlugin, type CreateFastifyContextOptions } from "@trpc/serve
 import Fastify from "fastify";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { jodaApiConnectionUrl, startTestDb, type TestDb } from "../../db/testDb.js";
+import { hasSqlState, sqlStateOfUnknownPrismaError } from "../../middleware/errorMapper.js";
 import { API_IDEMPOTENCY_SCOPE, hashIdempotencyRequestBody } from "../../middleware/idempotency.js";
 import { router } from "../../trpc/trpc.js";
 import * as accounts from "../accounts/service.js";
@@ -57,6 +58,19 @@ describe("WP-T03 · transferencias entre cuentas (RN-TES-09)", { timeout: 180_00
       await promise;
     } catch (error) {
       return (error as { cause?: { code?: string } }).cause?.code ?? "SIN_CODIGO";
+    }
+    return "ACEPTADO";
+  }
+
+  // El SQLSTATE con el que la base rechazó la escritura, o `ACEPTADO` (sin pasar por el mapa de la API).
+  async function sqlState(promise: Promise<unknown>): Promise<string> {
+    try {
+      await promise;
+    } catch (error) {
+      return (
+        sqlStateOfUnknownPrismaError(error) ??
+        (hasSqlState(error, "42501") ? "42501" : "SIN_SQLSTATE")
+      );
     }
     return "ACEPTADO";
   }
@@ -665,8 +679,10 @@ describe("WP-T03 · transferencias entre cuentas (RN-TES-09)", { timeout: 180_00
         await owner.close();
       }
       // Sin la capa de permisos de la API, la base rechaza igual: el vendedor no transfiere.
-      const result = await code(transfer(from.id, to.id, "10", {}, ctxOf(SELLER)));
-      expect(result).not.toBe("ACEPTADO");
+      // El vendedor ni lee las cuentas: ya no las encuentra, y la base no le habría dejado escribir.
+      expect(await code(transfer(from.id, to.id, "10", {}, ctxOf(SELLER)))).toBe(
+        "VALIDATION_ACCOUNT_NOT_FOUND",
+      );
       expect(await balanceOf(to.id)).toBe("10");
       expect(await drift()).toEqual([]);
     });
@@ -677,8 +693,9 @@ describe("WP-T03 · transferencias entre cuentas (RN-TES-09)", { timeout: 180_00
       const original = await transfer(from.id, to.id, "10");
       const treasurer = ctxOf(TREASURER);
 
-      expect(await code(transfer(from.id, to.id, "10", {}, treasurer))).not.toBe("ACEPTADO");
-      expect(await code(reverse(original.id, treasurer))).not.toBe("ACEPTADO");
+      // Lee las cuentas y llega a la base, que rechaza con 42501 (permiso insuficiente).
+      expect(await sqlState(transfer(from.id, to.id, "10", {}, treasurer))).toBe("42501");
+      expect(await sqlState(reverse(original.id, treasurer))).toBe("42501");
       expect([await balanceOf(from.id), await balanceOf(to.id)]).toEqual(["990", "10"]);
     });
 
@@ -767,6 +784,72 @@ describe("WP-T03 · transferencias entre cuentas (RN-TES-09)", { timeout: 180_00
       // Gana el cierre o gana la transferencia; nunca queda una transferencia fuera del arqueo.
       expect(["ACEPTADO", "CONFLICT_CASH_SESSION_CLOSED"]).toContain(moved);
       expect(closed.expectedPyg).toBe(moved === "ACEPTADO" ? "600" : "1000");
+      expect(await drift()).toEqual([]);
+    });
+  });
+
+  describe("RN-TES-09 · el importe tiene tope y un desborde no es un 500", () => {
+    it("un importe en dólares que convertido pasa el máximo de una transferencia es 400", async () => {
+      const usd = await create({
+        currency: "USD",
+        openingBalance: { amountMinor: "10000", fxRateToPyg: "7300" },
+      });
+      const to = await bank("0");
+
+      expect(await code(transfer(usd.id, to.id, "10000000000001", { fxRateToPyg: "10000" }))).toBe(
+        "VALIDATION_TRANSFER_AMOUNT_TOO_LARGE",
+      );
+      expect(await balanceOf(to.id)).toBe("0");
+    });
+
+    it("un saldo que desbordaría un bigint al sumar la entrada es 400, no un 500", async () => {
+      const from = await bank("1000");
+      const full = await bank("0");
+      await q(
+        "UPDATE app.account_balances SET balance_minor = 9223372036854775000 WHERE account_id = $1",
+        [full.id],
+      );
+
+      expect(await code(transfer(from.id, full.id, "1000"))).toBe(
+        "VALIDATION_TRANSFER_AMOUNT_TOO_LARGE",
+      );
+      expect(await balanceOf(from.id)).toBe("1000");
+      // Se devuelve el saldo que se forzó: el resto de las pruebas exige que no haya deriva.
+      await q("UPDATE app.account_balances SET balance_minor = 0 WHERE account_id = $1", [full.id]);
+    });
+  });
+
+  describe("RN-TES-09 · el concepto por defecto y la repetición de una anulación", () => {
+    it("la pata de la caja no nombra la cuenta de enfrente; la de la cuenta sí", async () => {
+      const target = await bank("0");
+      const session = await openCash("1000");
+      const cash = await cashAccount();
+
+      await transfer(cash.id, target.id, "100");
+
+      const cashLeg = (await statement(cash.id)).find((m) => m.kind === "transfer")!;
+      const bankLeg = (await statement(target.id)).find((m) => m.kind === "transfer")!;
+      expect(cashLeg.concept).toBe("Transferencia enviada");
+      expect(bankLeg.concept).toBe(`Transferencia desde ${cash.name}`);
+      await closeCash(session.id);
+    });
+
+    it("la misma Idempotency-Key no anula dos veces", async () => {
+      const from = await bank("1000");
+      const to = await bank("0");
+      const original = await transfer(from.id, to.id, "300");
+      const input = { transferId: original.id, reason: "Error de carga" };
+      const key = {
+        scope: API_IDEMPOTENCY_SCOPE,
+        key: "t03-reverse",
+        requestHash: hashIdempotencyRequestBody(input),
+      };
+
+      const first = await transfers.reverseTransfer(db, managerCtx, input, deps, key);
+      const second = await transfers.reverseTransfer(db, managerCtx, input, deps, key);
+
+      expect(second).toEqual(first);
+      expect([await balanceOf(from.id), await balanceOf(to.id)]).toEqual(["1000", "0"]);
       expect(await drift()).toEqual([]);
     });
   });

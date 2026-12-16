@@ -9756,7 +9756,8 @@ END $$;
 -- transacción), para correrlo como `joda_api` con `t02_as`.
 CREATE OR REPLACE FUNCTION pg_temp.t03_leg_sql(
   p_actor int, p_account uuid, p_kind text DEFAULT 'transfer', p_direction text DEFAULT 'in',
-  p_amount bigint DEFAULT 100, p_reverses uuid DEFAULT NULL, p_session uuid DEFAULT NULL
+  p_amount bigint DEFAULT 100, p_reverses uuid DEFAULT NULL, p_session uuid DEFAULT NULL,
+  p_created_by_actor int DEFAULT NULL
 ) RETURNS text LANGUAGE sql AS $$
   SELECT format(
     'INSERT INTO app.account_movements (tenant_id, account_id, session_id, kind, direction, currency,
@@ -9764,7 +9765,7 @@ CREATE OR REPLACE FUNCTION pg_temp.t03_leg_sql(
      VALUES (''11111111-1111-1111-1111-111111111111'', %L, %L, %L, %L, ''PYG'', %s, 1, %s,
              ''Pata 337'', %L, gen_random_uuid(), %L)',
     p_account, p_session, p_kind, p_direction, p_amount, p_amount, p_reverses,
-    'b1800000-0000-0000-0000-' || lpad(p_actor::text, 12, '0'))
+    'b1800000-0000-0000-0000-' || lpad(COALESCE(p_created_by_actor, p_actor)::text, 12, '0'))
 $$;
 
 -- 337 ─ RN-TES-09: una transferencia son dos patas que mueven los dos saldos. Pagar una tarjeta
@@ -9902,6 +9903,9 @@ SELECT pg_temp.expect_fail_like(339, 'Transferir: dueño y encargado; el vendedo
       v_actor int;
       v_guard boolean;
       v_result text;
+      v_tenant uuid := pg_temp.c24_tenant(339);
+      v_chart uuid;
+      v_foreign uuid;
     BEGIN
       PERFORM pg_temp.b18_actor('owner', 33901);
       PERFORM pg_temp.b18_actor('manager', 33902);
@@ -9913,6 +9917,12 @@ SELECT pg_temp.expect_fail_like(339, 'Transferir: dueño y encargado; el vendedo
         'accounting.cashbox:write']);
       PERFORM pg_temp.t03_transfer(v_bank, v_other, 100);
       SELECT id INTO STRICT v_original FROM app.account_movements WHERE account_id = v_bank AND kind = 'transfer';
+      -- La cuenta de otro tenant, antes de actuar como `joda_api` (el contexto queda puesto).
+      PERFORM app.seed_chart_of_accounts(v_tenant);
+      SELECT id INTO STRICT v_chart FROM app.chart_of_accounts
+       WHERE tenant_id = v_tenant AND code = '1.1.01.010';
+      INSERT INTO app.financial_accounts (tenant_id, name, account_type, currency, chart_account_id)
+      VALUES (v_tenant, 'Banco ajeno 339', 'bank', 'PYG', v_chart) RETURNING id INTO v_foreign;
 
       -- Primero la política sola (el guarda apagado, sin patas pendientes) y después con el guarda.
       FOREACH v_guard IN ARRAY ARRAY[false, true] LOOP
@@ -9940,6 +9950,29 @@ SELECT pg_temp.expect_fail_like(339, 'Transferir: dueño y encargado; el vendedo
         IF v_result <> 'error 42501' THEN
           RAISE EXCEPTION 'FALLO el inverso de una pata entró sin permiso de transferir (guarda=%): %',
             v_guard, v_result;
+        END IF;
+        -- La pata se firma con el usuario de la sesión: el dueño no escribe a nombre del encargado.
+        v_result := pg_temp.t02_as(33901, pg_temp.t03_leg_sql(33901, v_bank, 'transfer', 'in', 100, NULL, NULL, 33902));
+        IF v_result <> 'error 42501' THEN
+          RAISE EXCEPTION 'FALLO una pata firmada por otro usuario entró (guarda=%): %', v_guard, v_result;
+        END IF;
+      END LOOP;
+
+      -- Solo el guarda: las políticas de INSERT abiertas (este bloque se deshace). Quien no puede
+      -- transferir recibe 42501 ANTES de que el guarda lea nada: ni cuenta ajena, ni inexistente,
+      -- ni sesión inexistente dan 23514 (que le diría qué existe).
+      ALTER POLICY account_movements_insert_transfer ON app.account_movements WITH CHECK (true);
+      ALTER POLICY account_movements_insert_manage ON app.account_movements WITH CHECK (true);
+      FOREACH v_actor IN ARRAY ARRAY[33903, 33904, 33905, 33906] LOOP
+        IF pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank)) <> 'error 42501'
+           OR pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_foreign)) <> 'error 42501'
+           OR pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, gen_random_uuid())) <> 'error 42501'
+           OR pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank, 'transfer', 'in', 100, NULL, gen_random_uuid())) <> 'error 42501' THEN
+          RAISE EXCEPTION 'FALLO el guarda solo dejó pasar o delató a % (% / % / % / %)', v_actor,
+            pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank)),
+            pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_foreign)),
+            pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, gen_random_uuid())),
+            pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank, 'transfer', 'in', 100, NULL, gen_random_uuid()));
         END IF;
       END LOOP;
       RAISE EXCEPTION 'aceptado';
@@ -9979,6 +10012,14 @@ SELECT pg_temp.expect_fail_like(340, 'Transferir desde o hacia la caja pide el p
         RAISE EXCEPTION 'FALLO los controles positivos: %, %',
           pg_temp.t02_as(34001, pg_temp.t03_leg_sql(34001, v_cash, 'transfer', 'in', 100, NULL, v_session)),
           pg_temp.t02_as(34002, pg_temp.t03_leg_sql(34002, v_bank));
+      END IF;
+      -- Solo el guarda (la política de INSERT abierta; el bloque se deshace): sin permiso de caja,
+      -- una pata con sesión es 42501 aunque la política no mire.
+      ALTER POLICY account_movements_insert_transfer ON app.account_movements WITH CHECK (true);
+      v_result := pg_temp.t02_as(34002,
+        pg_temp.t03_leg_sql(34002, v_cash, 'transfer', 'in', 100, NULL, v_session));
+      IF v_result <> 'error 42501' THEN
+        RAISE EXCEPTION 'FALLO el guarda solo dejó mover la caja sin permiso de caja: %', v_result;
       END IF;
       RAISE EXCEPTION 'aceptado';
     END $x$

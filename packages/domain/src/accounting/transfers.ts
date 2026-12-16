@@ -29,7 +29,16 @@ export type TransferError =
   | { readonly code: "CASH_CLOSED" }
   | { readonly code: "DATE_IN_FUTURE" }
   /** Una pata de la caja ocurre en el momento: no se elige otra fecha. */
-  | { readonly code: "CASH_DATE_NOT_ALLOWED" };
+  | { readonly code: "CASH_DATE_NOT_ALLOWED" }
+  /** El valor en guaraníes pasa el tope: con un cambio de seis cifras el snapshot desbordaría. */
+  | { readonly code: "AMOUNT_TOO_LARGE" };
+
+/**
+ * Tope del valor en guaraníes de UNA transferencia (provisional, `docs/decisiones/WP-T03.md`): un
+ * billón. Muy por encima de cualquier operación real y a tres órdenes de magnitud de un `bigint`,
+ * así que ni sumas de muchas transferencias grandes desbordan el saldo proyectado.
+ */
+export const MAX_TRANSFER_PYG = 1_000_000_000_000_000n;
 
 export interface TransferAccount {
   readonly id: string;
@@ -92,6 +101,7 @@ export function planTransfer(input: TransferInput): Result<TransferPlan, Transfe
   });
   if (!prepared.ok) return prepared;
   const { amount, fxRateToPyg, amountPyg } = prepared.value;
+  if (amountPyg.minor > MAX_TRANSFER_PYG) return err({ code: "AMOUNT_TOO_LARGE" });
 
   const sessionOf = (account: TransferAccount) =>
     account.state.isCashbox ? input.openSessionId : null;

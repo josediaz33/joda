@@ -1044,7 +1044,7 @@ La caja de RN-CAJ son dos cuentas de efectivo del sistema (guaraníes y dólares
 
 ### RN-TES-06 · Quién ve la plata
 
-Cuentas, saldos y extractos: dueño y encargado (`accounting.account:read`). Crear, editar, archivar, ajustar y anular: solo el dueño (`accounting.account:write`; provisional). El vendedor no los lee: tiene la lista de cuentas para cobrar, **sin saldos** (`app.list_collection_accounts()`: activas y sin tarjetas ni deudas). Lo garantiza RLS, no solo la API.
+Cuentas, saldos y extractos: dueño y encargado (`accounting.account:read`). Crear, editar, archivar, ajustar y anular un movimiento: solo el dueño (`accounting.account:write`; provisional). Transferir y **anular una transferencia**: dueño y encargado (`accounting.transfer:write`, RN-TES-09). El vendedor no los lee: tiene la lista de cuentas para cobrar, **sin saldos** (`app.list_collection_accounts()`: activas y sin tarjetas ni deudas). Lo garantiza RLS, no solo la API.
 
 ### RN-TES-07 · Editar y archivar
 
@@ -1065,11 +1065,12 @@ Implementado por WP-T03 (`0059_account_transfers.sql`, `packages/domain/src/acco
 Una transferencia son **dos movimientos del ledger** (`kind = transfer`), la salida del origen y la entrada al destino, ligados por `transfer_id` y escritos en **una sola transacción**: no hay tabla de cabecera. La base impide que quede una pata sola (disparador de restricción diferido al `COMMIT`: exactamente dos patas, una de salida y otra de entrada, en cuentas distintas del mismo tenant, con la misma fecha y el mismo `amount_pyg`). Las patas no llevan categoría (RN-TES-08). **Pagar una tarjeta o una deuda es transferir hacia ella**: el signo lo pone RN-TES-03 (una entrada en un pasivo baja lo que se debe).
 
 - **Reglas.** Origen distinto de destino, importe mayor que cero, cuentas activas y del tenant. Si las monedas difieren, el importe es el de la cuenta en dólares, el tipo de cambio es obligatorio y las dos patas llevan los cuatro campos con el mismo `amount_pyg` (redondeo solo de `money.ts` y su espejo `app.round_pyg()`). Con las dos cuentas en guaraníes no hay tipo de cambio.
-- **Fecha (provisional).** Puede ser anterior (como en el v2), sin tope; nunca futura. Fecha y descripción no se editan: se corrige anulando y volviendo a cargar.
-- **Saldo (provisional).** Una cuenta que no es la caja puede quedar en rojo; la caja no (RN-TES-04).
+- **Fecha (provisional).** Puede ser anterior (como en el v2), sin tope; nunca futura. La regla de la fecha la pone la API (`resolveTransferDate`); la base solo exige `occurred_at <= created_at`. Fecha y descripción no se editan: se corrige anulando y volviendo a cargar. El inverso ocurre **ahora** (su fecha es la de la anulación, no la de la transferencia original).
+- **Saldo (provisional).** Una cuenta que no es la caja puede quedar en rojo; la caja no (RN-TES-04). El valor en guaraníes de una transferencia tiene tope de 10^15 (400 `VALIDATION_TRANSFER_AMOUNT_TOO_LARGE`); un saldo que desbordaría un `bigint` también es 400, no 500.
+- **Concepto.** Sin elegir, la pata de una cuenta dice «Transferencia a/desde <cuenta>»; la de la caja, «Transferencia enviada/recibida», sin nombrar la cuenta de enfrente: quien lee la caja (`cashbox:read`) no necesariamente lee las cuentas.
 - **Caja.** Desde o hacia la caja exige sesión abierta (RN-TES-05): la pata lleva su `session_id`, ocurre en el momento y entra en el arqueo; pide además `accounting.cashbox:write`.
 - **Anular.** Con la transferencia inversa: dos patas `reversal` juntas, una sola vez, con motivo. Una pata no se anula sola (ni desde `accounts.reverseMovement`: 409 `CONFLICT_TRANSFER_LEG`, ni en la base). Con la caja, solo con su sesión abierta.
-- **Bloqueo.** Primero la sesión de caja, después las cuentas por `account_id` ascendente; la base exige insertar las patas en ese orden, así que dos transferencias cruzadas no se interbloquean.
+- **Bloqueo.** Primero la sesión de caja, después las cuentas por `account_id` ascendente. La base solo impone lo segundo (insertar las patas en orden ascendente de cuenta, así que dos transferencias cruzadas no se interbloquean); **que la sesión de caja se tome antes que las cuentas lo hace el servicio, no la base**, y T04, T05 y el ETL tienen que respetarlo. La API no hace `SELECT … FOR UPDATE` de las cuentas: el encargado no tiene la política de UPDATE de `financial_accounts` (solo el dueño), y el guarda de la base toma `FOR SHARE` y el saldo proyectado se actualiza por disparador.
 - **Quién (provisional).** Dueño y encargado, con `accounting.transfer:write`; el vendedor no. `Idempotency-Key` y auditoría (`accounting.transfers.create` y `accounting.transfers.reverse`) en la misma transacción.
 
 ---

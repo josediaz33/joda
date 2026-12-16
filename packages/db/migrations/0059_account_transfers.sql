@@ -24,16 +24,27 @@
 --    una, las dos patas de UNA transferencia.
 -- 3. La pata de una transferencia no se anula sola (`guard_account_movement`):
 --    el inverso se registra siempre con sus dos patas juntas. Las patas se
---    insertan en orden ascendente de `account_id` (con la caja, antes la sesión,
---    que ya toma el guarda): dos transferencias cruzadas no se interbloquean.
---    Una pata de la caja nace en el momento (`occurred_at = created_at`) y
---    ninguna lleva una fecha futura.
+--    insertan en orden ascendente de `account_id`: dos transferencias cruzadas
+--    no se interbloquean. OJO: que la sesión de caja se bloquee ANTES de la
+--    primera pata lo hace el SERVICIO (la API), no la base; la base solo
+--    impone el orden entre cuentas. Quien escriba patas por otro camino (WP-T04,
+--    WP-T05, el ETL) tiene que tomar la sesión primero, como la API.
+--    La regla de la fecha la pone la API (`resolveTransferDate`: ninguna es
+--    futura y la de la caja es la de ahora); la base solo exige
+--    `occurred_at <= created_at` (`created_at` lo pone el servicio) y, en la
+--    caja, `occurred_at = created_at`. No es una cota contra un reloj.
 -- 4. Permiso NUEVO `accounting.transfer:write` (dueño y encargado; lo siembra
 --    `seed_roles`): transferir es de los dos, pero administrar y ajustar cuentas
 --    sigue siendo solo del dueño. La política de INSERT es angosta (solo
 --    `transfer` y el inverso de una transferencia, con su lectura) y la caja
 --    pide además `accounting.cashbox:write`. El vendedor no transfiere.
 --    `account_movements_insert_manage` deja de cubrir los inversos de patas.
+--
+-- CAPAS REDUNDANTES, A PROPÓSITO. El permiso de quien transfiere lo comprueban la
+-- política de INSERT y el guarda; el tenant de la pata, la política y el guarda; el
+-- orden de las patas, el guarda y el índice único `(transfer_id, account_id)`; la
+-- fecha, el CHECK y la API. Cada capa tiene su prueba con la otra apagada (invariantes
+-- 339 y 340), porque quitar una sin que ninguna prueba falle deja un solo muro.
 --
 -- No crea asientos: contabilizar es de WP-H01.
 --

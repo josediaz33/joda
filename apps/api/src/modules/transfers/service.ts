@@ -65,6 +65,36 @@ function fail(
   throw toTRPCError(appError(code, status, message, details));
 }
 
+/**
+ * El concepto por defecto de una pata. La pata de la caja no nombra la cuenta de enfrente: quien
+ * lee la caja (`cashbox:read`) no necesariamente lee las cuentas (`account:read`), y el concepto
+ * viaja en su extracto (decisión provisional, `docs/decisiones/WP-T03.md`).
+ */
+function defaultConcept(
+  leg: { readonly direction: "in" | "out"; readonly sessionId: string | null },
+  toName: string,
+  fromName: string,
+): string {
+  if (leg.sessionId !== null) {
+    return leg.direction === "out" ? "Transferencia enviada" : "Transferencia recibida";
+  }
+  return leg.direction === "out" ? `Transferencia a ${toName}` : `Transferencia desde ${fromName}`;
+}
+
+/** Un saldo o un snapshot que desborda un bigint (22003) es una entrada inválida, no un 500. */
+async function rejectingOverflow<T>(write: () => Promise<T>): Promise<T> {
+  try {
+    return await write();
+  } catch (error) {
+    if (!hasSqlState(error, "22003")) throw error;
+    return fail(
+      "VALIDATION_TRANSFER_AMOUNT_TOO_LARGE",
+      400,
+      "El importe pasa el máximo que admite el saldo de una cuenta.",
+    );
+  }
+}
+
 /** Traduce un fallo de negocio del dominio a su error de API. */
 function rejectWith(error: TransferError): never {
   switch (error.code) {
@@ -85,6 +115,12 @@ function rejectWith(error: TransferError): never {
         "VALIDATION_TRANSFER_DATE_IN_FUTURE",
         400,
         "La fecha de una transferencia no puede ser futura.",
+      );
+    case "AMOUNT_TOO_LARGE":
+      return fail(
+        "VALIDATION_TRANSFER_AMOUNT_TOO_LARGE",
+        400,
+        "El importe, convertido a guaraníes, pasa el máximo de una transferencia.",
       );
     case "CASH_DATE_NOT_ALLOWED":
       return fail(
@@ -227,27 +263,25 @@ export async function createTransfer(
     ]);
     let transferId: string | null = null;
     for (const leg of planned.value.legs) {
-      transferId = await repo.insertLeg(tx, {
-        tenantId: ctx.tenantId,
-        userId: ctx.userId,
-        transferId,
-        accountId: leg.accountId,
-        sessionId: leg.sessionId,
-        kind: "transfer",
-        direction: leg.direction,
-        currency: leg.amount.currency,
-        amountMinor: leg.amount.minor,
-        fxRateToPyg: leg.fxRateToPyg,
-        amountPyg: leg.amountPyg.minor,
-        concept:
-          input.concept ??
-          (leg.direction === "out"
-            ? `Transferencia a ${names.get(to.id)}`
-            : `Transferencia desde ${names.get(from.id)}`),
-        reversesMovementId: null,
-        occurredAt: new Date(date.value),
-        createdAt: now,
-      });
+      transferId = await rejectingOverflow(() =>
+        repo.insertLeg(tx, {
+          tenantId: ctx.tenantId,
+          userId: ctx.userId,
+          transferId,
+          accountId: leg.accountId,
+          sessionId: leg.sessionId,
+          kind: "transfer",
+          direction: leg.direction,
+          currency: leg.amount.currency,
+          amountMinor: leg.amount.minor,
+          fxRateToPyg: leg.fxRateToPyg,
+          amountPyg: leg.amountPyg.minor,
+          concept: input.concept ?? defaultConcept(leg, names.get(to.id)!, names.get(from.id)!),
+          reversesMovementId: null,
+          occurredAt: new Date(date.value),
+          createdAt: now,
+        }),
+      );
     }
     const id = transferId!;
     await audit(tx, ctx, "accounting.transfers.create", id, {
@@ -322,23 +356,25 @@ export async function reverseTransfer(
     let transferId: string | null = null;
     try {
       for (const leg of planned.value.legs) {
-        transferId = await repo.insertLeg(tx, {
-          tenantId: ctx.tenantId,
-          userId: ctx.userId,
-          transferId,
-          accountId: leg.accountId,
-          sessionId: leg.sessionId,
-          kind: "reversal",
-          direction: leg.direction,
-          currency: leg.amount.currency,
-          amountMinor: leg.amount.minor,
-          fxRateToPyg: leg.fxRateToPyg,
-          amountPyg: leg.amountPyg.minor,
-          concept: input.reason,
-          reversesMovementId: leg.reversesMovementId,
-          occurredAt: now,
-          createdAt: now,
-        });
+        transferId = await rejectingOverflow(() =>
+          repo.insertLeg(tx, {
+            tenantId: ctx.tenantId,
+            userId: ctx.userId,
+            transferId,
+            accountId: leg.accountId,
+            sessionId: leg.sessionId,
+            kind: "reversal",
+            direction: leg.direction,
+            currency: leg.amount.currency,
+            amountMinor: leg.amount.minor,
+            fxRateToPyg: leg.fxRateToPyg,
+            amountPyg: leg.amountPyg.minor,
+            concept: input.reason,
+            reversesMovementId: leg.reversesMovementId,
+            occurredAt: now,
+            createdAt: now,
+          }),
+        );
       }
     } catch (error) {
       // Dos anulaciones simultáneas: la segunda choca con el índice único del inverso.

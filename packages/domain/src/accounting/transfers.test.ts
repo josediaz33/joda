@@ -201,6 +201,25 @@ describe("RN-TES-09 · entre monedas, el importe es el del dólar y los guaraní
   });
 });
 
+describe("RN-TES-09 · el valor en guaraníes de una transferencia tiene tope", () => {
+  it("un importe en dólares que con su cambio pasa el tope se rechaza, y el tope exacto pasa", () => {
+    const usdAccount = { id: A, state: usd(0n) };
+    const input = {
+      from: usdAccount,
+      to: account(B),
+      fxRateToPyg: "10000",
+      openSessionId: null,
+    };
+
+    // 10^13 centavos a 10.000 son exactamente 10^15 guaraníes (el tope).
+    expect(planTransfer({ ...input, amountMinor: 10_000_000_000_000n }).ok).toBe(true);
+    expect(planTransfer({ ...input, amountMinor: 10_000_000_000_001n })).toMatchObject({
+      ok: false,
+      error: { code: "AMOUNT_TOO_LARGE" },
+    });
+  });
+});
+
 describe("RN-TES-09 y RN-TES-05 · transferir desde o hacia la caja", () => {
   const cash = (balance: bigint) =>
     account(A, { type: "cash", isCashbox: true, balance: Money.pyg(balance) });

@@ -245,6 +245,10 @@ Para qué fue un movimiento de dinero (venta, reposición, insumos, envíos, com
 
 La entrada o salida de dinero de una cuenta financiera: append-only y único registro del dinero. El saldo es su suma proyectada; en tarjeta y deuda es lo que se debe. Un error se corrige con el movimiento inverso (RN-TES-02, RN-TES-03).
 
+### Transferencia entre cuentas · Pata (`account_movements.transfer_id`)
+
+Mover dinero de una cuenta propia a otra: dos movimientos de cuenta (las **patas**, una de salida y otra de entrada) ligados por `transfer_id` y escritos en una sola transacción; la base impide que quede una pata sola. Pagar una tarjeta o una deuda es transferir hacia ella. Se corrige con la transferencia inversa, que anula las dos patas juntas. **No es** `transfer_in`/`transfer_out` del Kardex de inventario (apertura de frasco): aquel mueve mercadería entre lotes, este mueve dinero entre cuentas (RN-TES-09).
+
 ---
 
 ## Fiscal (Paraguay)
