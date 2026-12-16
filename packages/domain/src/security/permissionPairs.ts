@@ -76,6 +76,13 @@ export const PERMISSION_READ_PAIRS: readonly PermissionReadPair[] = [
     read: "accounting.account:read",
     table: "financial_accounts",
   },
+  // Las transferencias (WP-T03, `0059_account_transfers.sql`): dueño y encargado transfieren;
+  // la política de INSERT del ledger también pide leer las cuentas.
+  {
+    write: "accounting.transfer:write",
+    read: "accounting.account:read",
+    table: "account_movements",
+  },
   // La API valida la cuenta contable elegida leyéndola bajo RLS antes de ligarla.
   {
     write: "accounting.account:write",

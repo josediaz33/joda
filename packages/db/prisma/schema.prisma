@@ -1614,6 +1614,7 @@ model account_movements {
   created_at              DateTime             @default(now()) @db.Timestamptz(6)
   created_by              String               @default(dbgenerated("current_user_id()")) @db.Uuid
   category_id             String?              @db.Uuid
+  transfer_id             String?              @db.Uuid
   financial_accounts      financial_accounts   @relation(fields: [account_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_account_id_fkey")
   movement_categories     movement_categories? @relation(fields: [category_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_category_id_fkey")
   staff_users             staff_users          @relation(fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_created_by_fkey")

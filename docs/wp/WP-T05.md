@@ -34,3 +34,5 @@ Registrar la plata que sale (y los ingresos que no vienen de una venta).
 - Un egreso en efectivo con la caja cerrada: ¿se rechaza, como el cobro?
 
 **Nota de WP-T01 (`0057`):** Un egreso fuera de la caja es `kind = 'regular'` sin sesión: hoy ninguna política lo admite; hay que agregarla (y ajustar `guard_account_movement`) con el permiso que se decida para el encargado, que no tiene `accounting.account:write`.
+
+**Nota de WP-T03 (`0059`):** la comisión de una transferencia bancaria no la carga la transferencia (decisión provisional T03): es un egreso aparte con la categoría «Comisiones». Un egreso nuevo es `kind = regular` con `transfer_id` nulo; si agregás una política de INSERT, que exija `transfer_id IS NULL` como `account_movements_insert_manage`, para no cubrir patas. Pagar a un proveedor desde una cuenta propia a otra (p. ej. a una tarjeta) es una transferencia (`accounting.transfers.create`), no un egreso. Un egreso en efectivo toma la sesión de caja antes que la cuenta: ese orden lo pone el servicio, no la base.

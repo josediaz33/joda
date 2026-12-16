@@ -250,7 +250,7 @@
 | ------ | ------------------------------- | --------------------------- | ------------- |
 | ☑      | [WP-T01](wp/cerrados/WP-T01.md) | Cuentas financieras         | C22           |
 | ☑      | [WP-T02](wp/cerrados/WP-T02.md) | Categorías de movimiento    | T01           |
-| ☐      | [WP-T03](wp/WP-T03.md)          | Transferencias              | T01           |
+| ☑      | [WP-T03](wp/cerrados/WP-T03.md) | Transferencias              | T01           |
 | ☐      | [WP-T04](wp/WP-T04.md)          | Cobros y señas a una cuenta | T02, C19, C20 |
 | ☐      | [WP-T05](wp/WP-T05.md)          | Egresos y pagos a proveedor | T02, C14      |
 | ☐      | [WP-T06](wp/WP-T06.md)          | Tesorería en el admin       | T01–T05       |

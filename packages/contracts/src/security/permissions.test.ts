@@ -23,6 +23,7 @@ describe("docs/security-spec.md §2 · permissionCode — catálogo exacto", () 
       "accounting.account:write",
       "accounting.cashbox:read",
       "accounting.cashbox:write",
+      "accounting.transfer:write",
       "accounting.deposit:read",
       "accounting.deposit:write",
       "accounting.journal:read",

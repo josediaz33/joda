@@ -8229,7 +8229,7 @@ SELECT pg_temp.expect_true(291,
   AND NOT EXISTS (SELECT 1 FROM escribe_sin_leer)
   AND (SELECT count(*) FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
         WHERE c.relnamespace = 'app'::regnamespace
-          AND c.relname IN ('cash_sessions', 'account_movements')) = 8);
+          AND c.relname IN ('cash_sessions', 'account_movements')) = 9);
 
 -- 292 ─ La apertura (fondo en las dos monedas, fecha y quién abrió) no cambia al cerrar: el
 -- UPDATE que cierra y a la vez reescribe cualquiera de las cuatro se rechaza. Control positivo: el
@@ -9660,6 +9660,642 @@ SELECT pg_temp.expect_true(336, 'Categorías: RLS forzada, sin políticas abiert
   AND NOT has_table_privilege('joda_api', 'app.movement_categories', 'DELETE')
   AND (SELECT count(*) FROM pg_policy
         WHERE polrelid = 'app.movement_categories'::regclass AND polpermissive) = 3);
+
+-- ─────────────────────────────────────────────────────────────────────
+-- 337 a 347 ─ Las transferencias entre cuentas (WP-T03, `0059_account_transfers.sql`,
+-- RN-TES-09). Cada bloque termina en una excepción y no deja datos. Una transferencia son dos
+-- patas del ledger ligadas por `transfer_id`; el control de «nunca una pata sola» es un
+-- disparador diferido (corre al `COMMIT`), que acá se fuerza con `t03_flush()` porque ningún
+-- bloque llega a confirmar.
+-- ─────────────────────────────────────────────────────────────────────
+
+-- Fuerza el control diferido y lo deja diferido otra vez.
+CREATE OR REPLACE FUNCTION pg_temp.t03_flush() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  SET CONSTRAINTS app.trg_account_transfer_complete IMMEDIATE;
+  SET CONSTRAINTS app.trg_account_transfer_complete DEFERRED;
+END $$;
+
+-- Una pata como dueño de la tabla: en la moneda de la cuenta (USD a 7.300 salvo `p_fx`), sin
+-- categoría, a la hora `p_at` (y ocurrida a `p_occurred`, que por defecto es la misma).
+CREATE OR REPLACE FUNCTION pg_temp.t03_leg(
+  p_account uuid, p_direction text, p_amount bigint, p_transfer uuid,
+  p_kind text DEFAULT 'transfer', p_reverses uuid DEFAULT NULL, p_session uuid DEFAULT NULL,
+  p_pyg bigint DEFAULT NULL, p_occurred timestamptz DEFAULT NULL, p_fx numeric DEFAULT 7300,
+  p_at timestamptz DEFAULT '2026-12-15 12:00:00+00'
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid;
+BEGIN
+  INSERT INTO app.account_movements
+    (tenant_id, account_id, session_id, kind, direction, currency, amount_minor, fx_rate_to_pyg,
+     amount_pyg, concept, reverses_movement_id, transfer_id, occurred_at, created_at, created_by)
+  SELECT a.tenant_id, a.id, p_session, p_kind, p_direction, a.currency, p_amount,
+         CASE a.currency WHEN 'PYG' THEN 1 ELSE p_fx END,
+         COALESCE(p_pyg, CASE a.currency WHEN 'PYG' THEN p_amount
+                         ELSE app.round_pyg(p_amount::numeric * p_fx / 100) END),
+         'Invariante T03', p_reverses, p_transfer, COALESCE(p_occurred, p_at), p_at,
+         '22222222-2222-2222-2222-222222222222'
+    FROM app.financial_accounts a WHERE a.id = p_account
+  RETURNING id INTO STRICT v_id;
+  RETURN v_id;
+END $$;
+
+-- Las dos patas de una transferencia, en orden ascendente de cuenta, SIN forzar el control
+-- diferido. `p_in` es lo que entra al destino si no es lo mismo que sale (otra moneda); las
+-- sesiones son las de las patas que están en la caja.
+CREATE OR REPLACE FUNCTION pg_temp.t03_pair(
+  p_from uuid, p_to uuid, p_out bigint, p_in bigint DEFAULT NULL, p_id uuid DEFAULT gen_random_uuid(),
+  p_from_session uuid DEFAULT NULL, p_to_session uuid DEFAULT NULL
+) RETURNS uuid LANGUAGE plpgsql AS $$
+BEGIN
+  IF p_from < p_to THEN
+    PERFORM pg_temp.t03_leg(p_from, 'out', p_out, p_id, p_session => p_from_session);
+    PERFORM pg_temp.t03_leg(p_to, 'in', COALESCE(p_in, p_out), p_id, p_session => p_to_session);
+  ELSE
+    PERFORM pg_temp.t03_leg(p_to, 'in', COALESCE(p_in, p_out), p_id, p_session => p_to_session);
+    PERFORM pg_temp.t03_leg(p_from, 'out', p_out, p_id, p_session => p_from_session);
+  END IF;
+  RETURN p_id;
+END $$;
+
+-- Una transferencia completa: las dos patas y el control diferido forzado.
+CREATE OR REPLACE FUNCTION pg_temp.t03_transfer(
+  p_from uuid, p_to uuid, p_out bigint, p_in bigint DEFAULT NULL
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid := pg_temp.t03_pair(p_from, p_to, p_out, p_in);
+BEGIN
+  PERFORM pg_temp.t03_flush();
+  RETURN v_id;
+END $$;
+
+-- Como `t01_rejects`, pero fuerza el control diferido después de ejecutar: lo que falla es el
+-- `COMMIT` simulado.
+CREATE OR REPLACE FUNCTION pg_temp.t03_rejects(p_sql text, p_pattern text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_message text;
+BEGIN
+  BEGIN
+    EXECUTE p_sql;
+    PERFORM pg_temp.t03_flush();
+    RAISE EXCEPTION 'FALLO se aceptó: %', p_sql;
+  EXCEPTION WHEN others THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message LIKE 'FALLO se aceptó%' THEN
+      RAISE;
+    END IF;
+    IF v_message NOT LIKE p_pattern THEN
+      RAISE EXCEPTION 'FALLO rechazado por otro motivo (%): %', p_sql, v_message;
+    END IF;
+  END;
+END $$;
+
+-- El INSERT de una pata como el actor `p_actor` de `b18_actor` (a su nombre, en la hora de la
+-- transacción), para correrlo como `joda_api` con `t02_as`.
+CREATE OR REPLACE FUNCTION pg_temp.t03_leg_sql(
+  p_actor int, p_account uuid, p_kind text DEFAULT 'transfer', p_direction text DEFAULT 'in',
+  p_amount bigint DEFAULT 100, p_reverses uuid DEFAULT NULL, p_session uuid DEFAULT NULL,
+  p_created_by_actor int DEFAULT NULL
+) RETURNS text LANGUAGE sql AS $$
+  SELECT format(
+    'INSERT INTO app.account_movements (tenant_id, account_id, session_id, kind, direction, currency,
+        amount_minor, fx_rate_to_pyg, amount_pyg, concept, reverses_movement_id, transfer_id, created_by)
+     VALUES (''11111111-1111-1111-1111-111111111111'', %L, %L, %L, %L, ''PYG'', %s, 1, %s,
+             ''Pata 337'', %L, gen_random_uuid(), %L)',
+    p_account, p_session, p_kind, p_direction, p_amount, p_amount, p_reverses,
+    'b1800000-0000-0000-0000-' || lpad(COALESCE(p_created_by_actor, p_actor)::text, 12, '0'))
+$$;
+
+-- 337 ─ RN-TES-09: una transferencia son dos patas que mueven los dos saldos. Pagar una tarjeta
+-- baja lo que se debe; una cuenta que no es la caja puede quedar en rojo; entre monedas las dos
+-- patas comparten el mismo snapshot en guaraníes; y ninguna lleva categoría.
+SELECT pg_temp.expect_fail_like(337, 'Una transferencia mueve los dos saldos, también hacia una tarjeta y entre monedas',
+  $$DO $x$
+    DECLARE
+      v_a uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 337');
+      v_b uuid := pg_temp.t01_account('wallet', 'PYG', 'Billetera 337');
+      v_card uuid := pg_temp.t01_account('credit_card', 'PYG', 'Tarjeta 337');
+      v_usd uuid := pg_temp.t01_account('bank', 'USD', 'Dólares 337');
+      v_transfer uuid;
+    BEGIN
+      PERFORM pg_temp.t01_movement(v_a, 'opening_balance', 'in', 1000000);
+      PERFORM pg_temp.t01_movement(v_card, 'opening_balance', 'out', 500000);
+      PERFORM pg_temp.t01_movement(v_usd, 'opening_balance', 'in', 10000);
+
+      PERFORM pg_temp.t03_transfer(v_a, v_b, 300000);
+      IF pg_temp.t01_balance(v_a) <> 700000 OR pg_temp.t01_balance(v_b) <> 300000 THEN
+        RAISE EXCEPTION 'FALLO los saldos son % y %', pg_temp.t01_balance(v_a), pg_temp.t01_balance(v_b);
+      END IF;
+
+      -- Pagar la tarjeta es una entrada en un pasivo: lo que se debe baja.
+      PERFORM pg_temp.t03_transfer(v_a, v_card, 200000);
+      IF pg_temp.t01_balance(v_card) <> 300000 OR pg_temp.t01_balance(v_a) <> 500000 THEN
+        RAISE EXCEPTION 'FALLO pagar la tarjeta dejó % y %',
+          pg_temp.t01_balance(v_card), pg_temp.t01_balance(v_a);
+      END IF;
+
+      -- Sin tope por el saldo: una cuenta que no es la caja puede quedar en rojo.
+      PERFORM pg_temp.t03_transfer(v_a, v_b, 900000);
+      IF pg_temp.t01_balance(v_a) <> -400000 THEN
+        RAISE EXCEPTION 'FALLO el sobregiro dejó %', pg_temp.t01_balance(v_a);
+      END IF;
+
+      -- Entre monedas: 10,00 USD a 7.300 son 73.000 guaraníes, en las dos patas.
+      v_transfer := pg_temp.t03_transfer(v_usd, v_a, 1000, 73000);
+      IF pg_temp.t01_balance(v_usd) <> 9000 OR pg_temp.t01_balance(v_a) <> -327000
+         OR (SELECT count(DISTINCT amount_pyg) FROM app.account_movements WHERE transfer_id = v_transfer) <> 1
+         OR (SELECT amount_pyg FROM app.account_movements WHERE transfer_id = v_transfer LIMIT 1) <> 73000 THEN
+        RAISE EXCEPTION 'FALLO la transferencia entre monedas dejó % y %',
+          pg_temp.t01_balance(v_usd), pg_temp.t01_balance(v_a);
+      END IF;
+
+      IF EXISTS (SELECT 1 FROM app.account_movements WHERE kind = 'transfer' AND category_id IS NOT NULL)
+         OR NOT EXISTS (SELECT 1 FROM app.account_movements WHERE transfer_id = v_transfer)
+         OR EXISTS (SELECT 1 FROM app.v_account_balance_drift) THEN
+        RAISE EXCEPTION 'FALLO hay categoría en una pata o deriva';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 338 ─ RN-TES-09: nunca una pata sola ni dos que no cuadran. Al `COMMIT` cada `transfer_id` tiene
+-- exactamente una salida y una entrada, de la misma fecha, que mueven lo mismo (mismo importe y
+-- cambio en la misma moneda; mismo valor en guaraníes entre monedas).
+SELECT pg_temp.expect_fail_like(338, 'Una transferencia sin patas completas o descuadrada no se confirma',
+  $$DO $x$
+    DECLARE
+      v_a uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 338');
+      v_b uuid := pg_temp.t01_account('wallet', 'PYG', 'Billetera 338');
+      v_c uuid := pg_temp.t01_account('other', 'PYG', 'Otra 338');
+      v_x uuid := pg_temp.t01_account('bank', 'USD', 'Dólares 338');
+      v_y uuid := pg_temp.t01_account('wallet', 'USD', 'Dólares B 338');
+      v_lo uuid := least(v_a, v_b);
+      v_hi uuid := greatest(v_a, v_b);
+      v_lo_usd uuid := least(v_x, v_y);
+      v_hi_usd uuid := greatest(v_x, v_y);
+      v_three uuid[];
+      v_id uuid;
+    BEGIN
+      -- Una pata sola, y tres.
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''out'', 100, gen_random_uuid())', v_a),
+        '%tiene 1 patas%');
+      v_id := gen_random_uuid();
+      SELECT array_agg(x ORDER BY x) INTO v_three FROM unnest(ARRAY[v_a, v_b, v_c]) x;
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''out'', 100, %L), pg_temp.t03_leg(%L, ''in'', 100, %L),
+                       pg_temp.t03_leg(%L, ''in'', 100, %L)',
+               v_three[1], v_id, v_three[2], v_id, v_three[3], v_id),
+        '%tiene 3 patas%');
+      -- Dos salidas, o dos entradas.
+      v_id := gen_random_uuid();
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''out'', 100, %L), pg_temp.t03_leg(%L, ''out'', 100, %L)',
+               v_lo, v_id, v_hi, v_id),
+        '%necesita una salida y una entrada%');
+      -- Importes distintos en la misma moneda.
+      v_id := gen_random_uuid();
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''out'', 100, %L), pg_temp.t03_leg(%L, ''in'', 99, %L)',
+               v_lo, v_id, v_hi, v_id),
+        '%no mueven lo mismo%');
+      -- Entre monedas, valor en guaraníes distinto: 10,00 USD a 7.300 son 73.000, no 72.999.
+      v_id := gen_random_uuid();
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''out'', 1000, %L), pg_temp.t03_leg(%L, ''in'', 72999, %L)',
+               least(v_x, v_a), v_id, greatest(v_x, v_a), v_id),
+        '%no mueven lo mismo%');
+      -- Mismo importe y mismo valor en guaraníes (7.300 y 7.300,4 por dólar dan 7.300 por 1,00 USD),
+      -- pero otro cambio en cada pata: no es la misma operación.
+      v_id := gen_random_uuid();
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''out'', 100, %L, p_fx => 7300),
+                       pg_temp.t03_leg(%L, ''in'', 100, %L, p_fx => 7300.4)',
+               v_lo_usd, v_id, v_hi_usd, v_id),
+        '%no mueven lo mismo%');
+      -- Otra fecha en cada pata.
+      v_id := gen_random_uuid();
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''out'', 100, %L),
+                       pg_temp.t03_leg(%L, ''in'', 100, %L, p_occurred => %L::timestamptz)',
+               v_lo, v_id, v_hi, v_id, '2026-12-14 12:00:00+00'),
+        '%no coinciden en tipo, fecha o autor%');
+      -- Control positivo: las mismas patas, bien, entran.
+      PERFORM pg_temp.t03_transfer(v_a, v_b, 100);
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 339 ─ RN-TES-09, quién transfiere, como `joda_api`: el dueño y el encargado sí; el vendedor, el
+-- depósito, un rol que escribe sin leer y un rol que administra cuentas pero no transfiere, no.
+-- Cada «no» se prueba dos veces: con el guarda y con el guarda apagado (la política sola), y el
+-- inverso de una pata no entra por la política de ajustes.
+SELECT pg_temp.expect_fail_like(339, 'Transferir: dueño y encargado; el vendedor y los roles parciales no, ni por la política sola',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 339');
+      v_other uuid := pg_temp.t01_account('wallet', 'PYG', 'Billetera 339');
+      v_original uuid;
+      v_actor int;
+      v_guard boolean;
+      v_result text;
+      v_tenant uuid := pg_temp.c24_tenant(339);
+      v_chart uuid;
+      v_foreign uuid;
+    BEGIN
+      PERFORM pg_temp.b18_actor('owner', 33901);
+      PERFORM pg_temp.b18_actor('manager', 33902);
+      PERFORM pg_temp.b18_actor('vendedor', 33903);
+      PERFORM pg_temp.b18_actor('deposito', 33904);
+      PERFORM pg_temp.t01_role(33905, 't03-escribe-sin-leer', ARRAY['accounting.transfer:write']);
+      PERFORM pg_temp.t01_role(33906, 't03-solo-cuentas', ARRAY[
+        'accounting.account:read', 'accounting.account:write', 'accounting.cashbox:read',
+        'accounting.cashbox:write']);
+      PERFORM pg_temp.t03_transfer(v_bank, v_other, 100);
+      SELECT id INTO STRICT v_original FROM app.account_movements WHERE account_id = v_bank AND kind = 'transfer';
+      -- La cuenta de otro tenant, antes de actuar como `joda_api` (el contexto queda puesto).
+      PERFORM app.seed_chart_of_accounts(v_tenant);
+      SELECT id INTO STRICT v_chart FROM app.chart_of_accounts
+       WHERE tenant_id = v_tenant AND code = '1.1.01.010';
+      INSERT INTO app.financial_accounts (tenant_id, name, account_type, currency, chart_account_id)
+      VALUES (v_tenant, 'Banco ajeno 339', 'bank', 'PYG', v_chart) RETURNING id INTO v_foreign;
+
+      -- Primero la política sola (el guarda apagado, sin patas pendientes) y después con el guarda.
+      FOREACH v_guard IN ARRAY ARRAY[false, true] LOOP
+        IF NOT v_guard THEN
+          ALTER TABLE app.account_movements DISABLE TRIGGER trg_account_movement_guard;
+        ELSE
+          ALTER TABLE app.account_movements ENABLE TRIGGER trg_account_movement_guard;
+        END IF;
+        IF v_guard THEN
+          IF pg_temp.t02_as(33901, pg_temp.t03_leg_sql(33901, v_bank)) <> 'ok 1'
+             OR pg_temp.t02_as(33902, pg_temp.t03_leg_sql(33902, v_other)) <> 'ok 1' THEN
+            RAISE EXCEPTION 'FALLO el dueño o el encargado no transfieren: % %',
+              pg_temp.t02_as(33901, pg_temp.t03_leg_sql(33901, v_bank)),
+              pg_temp.t02_as(33902, pg_temp.t03_leg_sql(33902, v_other));
+          END IF;
+        END IF;
+        FOREACH v_actor IN ARRAY ARRAY[33903, 33904, 33905, 33906] LOOP
+          v_result := pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank));
+          IF v_result <> 'error 42501' THEN
+            RAISE EXCEPTION 'FALLO el actor % transfirió (guarda=%): %', v_actor, v_guard, v_result;
+          END IF;
+        END LOOP;
+        -- Un inverso con vínculo no entra por la política de los ajustes del dueño de cuentas.
+        v_result := pg_temp.t02_as(33906, pg_temp.t03_leg_sql(33906, v_bank, 'reversal', 'in', 100, v_original));
+        IF v_result <> 'error 42501' THEN
+          RAISE EXCEPTION 'FALLO el inverso de una pata entró sin permiso de transferir (guarda=%): %',
+            v_guard, v_result;
+        END IF;
+        -- La pata se firma con el usuario de la sesión: el dueño no escribe a nombre del encargado.
+        v_result := pg_temp.t02_as(33901, pg_temp.t03_leg_sql(33901, v_bank, 'transfer', 'in', 100, NULL, NULL, 33902));
+        IF v_result <> 'error 42501' THEN
+          RAISE EXCEPTION 'FALLO una pata firmada por otro usuario entró (guarda=%): %', v_guard, v_result;
+        END IF;
+      END LOOP;
+
+      -- Solo el guarda: las políticas de INSERT abiertas (este bloque se deshace). Quien no puede
+      -- transferir recibe 42501 ANTES de que el guarda lea nada: ni cuenta ajena, ni inexistente,
+      -- ni sesión inexistente dan 23514 (que le diría qué existe).
+      ALTER POLICY account_movements_insert_transfer ON app.account_movements WITH CHECK (true);
+      ALTER POLICY account_movements_insert_manage ON app.account_movements WITH CHECK (true);
+      FOREACH v_actor IN ARRAY ARRAY[33903, 33904, 33905, 33906] LOOP
+        IF pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank)) <> 'error 42501'
+           OR pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_foreign)) <> 'error 42501'
+           OR pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, gen_random_uuid())) <> 'error 42501'
+           OR pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank, 'transfer', 'in', 100, NULL, gen_random_uuid())) <> 'error 42501' THEN
+          RAISE EXCEPTION 'FALLO el guarda solo dejó pasar o delató a % (% / % / % / %)', v_actor,
+            pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank)),
+            pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_foreign)),
+            pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, gen_random_uuid())),
+            pg_temp.t02_as(v_actor, pg_temp.t03_leg_sql(v_actor, v_bank, 'transfer', 'in', 100, NULL, gen_random_uuid()));
+        END IF;
+      END LOOP;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 340 ─ RN-TES-09 y RN-TES-05: una pata en la caja pide además el permiso de caja y una sesión
+-- abierta, en el guarda y en la política (probada sola). Control positivo: el encargado sí.
+SELECT pg_temp.expect_fail_like(340, 'Transferir desde o hacia la caja pide el permiso de caja y la sesión abierta',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(1000, 0);
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 340');
+      v_guard boolean;
+      v_result text;
+    BEGIN
+      PERFORM pg_temp.b18_actor('manager', 34001);
+      PERFORM pg_temp.t01_role(34002, 't03-sin-caja', ARRAY[
+        'accounting.transfer:write', 'accounting.account:read']);
+      FOREACH v_guard IN ARRAY ARRAY[false, true] LOOP
+        IF NOT v_guard THEN
+          ALTER TABLE app.account_movements DISABLE TRIGGER trg_account_movement_guard;
+        ELSE
+          ALTER TABLE app.account_movements ENABLE TRIGGER trg_account_movement_guard;
+        END IF;
+        v_result := pg_temp.t02_as(34002,
+          pg_temp.t03_leg_sql(34002, v_cash, 'transfer', 'in', 100, NULL, v_session));
+        IF v_result <> 'error 42501' THEN
+          RAISE EXCEPTION 'FALLO sin permiso de caja movió la caja (guarda=%): %', v_guard, v_result;
+        END IF;
+      END LOOP;
+      -- Controles positivos: el encargado mueve la caja y quien no tiene permiso de caja, una cuenta común.
+      IF pg_temp.t02_as(34001, pg_temp.t03_leg_sql(34001, v_cash, 'transfer', 'in', 100, NULL, v_session)) <> 'ok 1'
+         OR pg_temp.t02_as(34002, pg_temp.t03_leg_sql(34002, v_bank)) <> 'ok 1' THEN
+        RAISE EXCEPTION 'FALLO los controles positivos: %, %',
+          pg_temp.t02_as(34001, pg_temp.t03_leg_sql(34001, v_cash, 'transfer', 'in', 100, NULL, v_session)),
+          pg_temp.t02_as(34002, pg_temp.t03_leg_sql(34002, v_bank));
+      END IF;
+      -- Solo el guarda (la política de INSERT abierta; el bloque se deshace): sin permiso de caja,
+      -- una pata con sesión es 42501 aunque la política no mire.
+      ALTER POLICY account_movements_insert_transfer ON app.account_movements WITH CHECK (true);
+      v_result := pg_temp.t02_as(34002,
+        pg_temp.t03_leg_sql(34002, v_cash, 'transfer', 'in', 100, NULL, v_session));
+      IF v_result <> 'error 42501' THEN
+        RAISE EXCEPTION 'FALLO el guarda solo dejó mover la caja sin permiso de caja: %', v_result;
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 341 ─ RN-TES-09: las patas entran en orden ascendente de cuenta. Con otro orden, dos
+-- transferencias cruzadas (A→B y B→A) tomarían las cuentas al revés y se interbloquearían.
+SELECT pg_temp.expect_fail_like(341, 'Las patas de una transferencia se insertan en orden ascendente de cuenta',
+  $$DO $x$
+    DECLARE
+      v_a uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 341');
+      v_b uuid := pg_temp.t01_account('wallet', 'PYG', 'Billetera 341');
+      v_lo uuid := least(v_a, v_b);
+      v_hi uuid := greatest(v_a, v_b);
+      v_id uuid := gen_random_uuid();
+    BEGIN
+      -- Control positivo: en un sentido y en el otro, con las patas en orden ascendente.
+      PERFORM pg_temp.t03_transfer(v_lo, v_hi, 100);
+      PERFORM pg_temp.t03_transfer(v_hi, v_lo, 100);
+      -- La de mayor id primero y después la de menor, no.
+      PERFORM pg_temp.t03_leg(v_hi, 'out', 100, v_id);
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''in'', 100, %L)', v_lo, v_id),
+        '%en orden ascendente de cuenta%');
+      -- Ni dos veces la misma cuenta.
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''in'', 100, %L)', v_hi, v_id),
+        '%en orden ascendente de cuenta%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 342 ─ RN-TES-09: una transferencia se corrige con la transferencia inversa, con sus dos patas
+-- juntas y una sola vez. Una pata no se anula sola, ni con las patas de dos transferencias.
+SELECT pg_temp.expect_fail_like(342, 'El inverso de una transferencia son las dos patas, una sola vez',
+  $$DO $x$
+    DECLARE
+      v_a uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 342');
+      v_b uuid := pg_temp.t01_account('wallet', 'PYG', 'Billetera 342');
+      v_lo uuid := least(v_a, v_b);
+      v_hi uuid := greatest(v_a, v_b);
+      v_one uuid;
+      v_two uuid;
+      v_one_lo uuid;
+      v_one_hi uuid;
+      v_two_hi uuid;
+      v_opening uuid;
+      v_reversal uuid := gen_random_uuid();
+    BEGIN
+      v_opening := pg_temp.t01_movement(v_lo, 'opening_balance', 'in', 1000);
+      v_one := pg_temp.t03_transfer(v_lo, v_hi, 100);
+      v_two := pg_temp.t03_transfer(v_lo, v_hi, 100);
+      SELECT id INTO v_one_lo FROM app.account_movements WHERE transfer_id = v_one AND account_id = v_lo;
+      SELECT id INTO v_one_hi FROM app.account_movements WHERE transfer_id = v_one AND account_id = v_hi;
+      SELECT id INTO v_two_hi FROM app.account_movements WHERE transfer_id = v_two AND account_id = v_hi;
+
+      -- Una pata sola, sin vínculo; y un inverso con vínculo de un movimiento que no es una pata.
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t01_movement(%L, ''reversal'', ''in'', 100, %L)', v_lo, v_one_lo),
+        '%no se anula sola%');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''out'', 1000, gen_random_uuid(), ''reversal'', %L)',
+               v_lo, v_opening),
+        '%no se anula sola%');
+      -- Una pata sola CON vínculo: al COMMIT falta la otra.
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''in'', 100, gen_random_uuid(), ''reversal'', %L)',
+               v_lo, v_one_lo),
+        '%tiene 1 patas%');
+      -- Dos inversos que anulan patas de transferencias distintas.
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''in'', 100, %L, ''reversal'', %L),
+                       pg_temp.t03_leg(%L, ''out'', 100, %L, ''reversal'', %L)',
+               v_lo, v_reversal, v_one_lo, v_hi, v_reversal, v_two_hi),
+        '%las dos patas de una misma transferencia%');
+      -- Control positivo: las dos patas de la misma transferencia.
+      PERFORM pg_temp.t03_leg(v_lo, 'in', 100, v_reversal, 'reversal', v_one_lo);
+      PERFORM pg_temp.t03_leg(v_hi, 'out', 100, v_reversal, 'reversal', v_one_hi);
+      PERFORM pg_temp.t03_flush();
+      IF pg_temp.t01_balance(v_lo) <> 900 OR pg_temp.t01_balance(v_hi) <> 100
+         OR EXISTS (SELECT 1 FROM app.v_account_balance_drift) THEN
+        RAISE EXCEPTION 'FALLO los saldos después de anular son % y %',
+          pg_temp.t01_balance(v_lo), pg_temp.t01_balance(v_hi);
+      END IF;
+      -- Una sola vez.
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''in'', 100, %L, ''reversal'', %L),
+                       pg_temp.t03_leg(%L, ''out'', 100, %L, ''reversal'', %L)',
+               v_lo, gen_random_uuid(), v_one_lo, v_hi, gen_random_uuid(), v_one_hi),
+        '%account_movements_reversed_once%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 343 ─ RN-TES-09: la fecha de una transferencia puede ser anterior (como en el v2), nunca futura,
+-- y una pata de la caja ocurre en el momento (su sesión es de ahora).
+SELECT pg_temp.expect_fail_like(343, 'La fecha de una transferencia: pasada sí, futura no, y la caja en el momento',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(1000, 0);
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_a uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 343');
+      v_b uuid := pg_temp.t01_account('wallet', 'PYG', 'Billetera 343');
+      v_id uuid := gen_random_uuid();
+    BEGIN
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''in'', 100, %L, p_occurred => %L::timestamptz)',
+               v_a, v_id, '2026-12-16 12:00:00+00'),
+        '%account_movement_transfer_date%');
+      PERFORM pg_temp.t01_rejects(
+        format('SELECT pg_temp.t03_leg(%L, ''in'', 100, %L, p_session => %L,
+                                       p_occurred => %L::timestamptz)',
+               v_cash, v_id, v_session, '2026-12-01 12:00:00+00'),
+        '%account_movement_transfer_date%');
+      -- Control positivo: una transferencia entre cuentas con un mes de atraso.
+      v_id := gen_random_uuid();
+      PERFORM pg_temp.t03_leg(least(v_a, v_b), 'out', 100, v_id, p_occurred => '2026-11-15 12:00:00+00');
+      PERFORM pg_temp.t03_leg(greatest(v_a, v_b), 'in', 100, v_id, p_occurred => '2026-11-15 12:00:00+00');
+      PERFORM pg_temp.t03_flush();
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 344 ─ RN-TES-08 y RN-TES-09: una pata no lleva categoría y las demás filas, sí: la restricción
+-- se relajó solo para el vínculo. Un movimiento común sin categoría, o un `transfer` sin vínculo,
+-- o un `regular` con vínculo, siguen rechazados.
+SELECT pg_temp.expect_fail_like(344, 'Categoría: las patas no la llevan; el resto, sí; y el tipo transfer exige el vínculo',
+  $$DO $x$
+    DECLARE
+      v_a uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 344');
+    BEGIN
+      PERFORM pg_temp.t01_rejects(
+        format('INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                  amount_minor, fx_rate_to_pyg, amount_pyg, concept, transfer_id, category_id, created_by)
+                VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''transfer'', ''in'', ''PYG'',
+                        100, 1, 100, ''Con categoría'', gen_random_uuid(), %L, ''22222222-2222-2222-2222-222222222222'')',
+               v_a, pg_temp.t02_cat('other_income')),
+        '%Una transferencia no lleva categoría%');
+      PERFORM pg_temp.t01_rejects(
+        format('INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                  amount_minor, fx_rate_to_pyg, amount_pyg, concept, created_by)
+                VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''regular'', ''in'', ''PYG'',
+                        100, 1, 100, ''Sin categoría'', ''22222222-2222-2222-2222-222222222222'')', v_a),
+        '%account_movement_has_category%');
+      PERFORM pg_temp.t01_rejects(
+        format('INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                  amount_minor, fx_rate_to_pyg, amount_pyg, concept, created_by)
+                VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''transfer'', ''in'', ''PYG'',
+                        100, 1, 100, ''Sin vínculo'', ''22222222-2222-2222-2222-222222222222'')', v_a),
+        '%account_movement_has_category%');
+      PERFORM pg_temp.t01_rejects(
+        format('INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                  amount_minor, fx_rate_to_pyg, amount_pyg, concept, transfer_id, created_by)
+                VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''regular'', ''in'', ''PYG'',
+                        100, 1, 100, ''Vínculo ajeno'', gen_random_uuid(), ''22222222-2222-2222-2222-222222222222'')', v_a),
+        '%account_movement_transfer_kind%');
+      PERFORM pg_temp.t01_rejects(
+        format('INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                  amount_minor, fx_rate_to_pyg, amount_pyg, concept, category_id, created_by)
+                VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''transfer'', ''in'', ''PYG'',
+                        100, 1, 100, ''Tipo sin vínculo'', %L, ''22222222-2222-2222-2222-222222222222'')', v_a, pg_temp.t02_cat('other_income')),
+        '%account_movement_transfer_kind%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 345 ─ RN-TES-09: las dos patas son del mismo tenant. Una pata de otro tenant con el mismo
+-- `transfer_id` no completa la transferencia (el control cuenta por tenant).
+SELECT pg_temp.expect_fail_like(345, 'Dos patas de tenants distintos no forman una transferencia',
+  $$DO $x$
+    DECLARE
+      v_tenant uuid := pg_temp.c24_tenant(345);
+      v_user uuid := pg_temp.c24_user(345, 1, 'owner');
+      v_chart uuid;
+      v_foreign uuid;
+      v_mine uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 345');
+      v_id uuid := gen_random_uuid();
+    BEGIN
+      PERFORM app.seed_chart_of_accounts(v_tenant);
+      SELECT id INTO STRICT v_chart FROM app.chart_of_accounts
+       WHERE tenant_id = v_tenant AND code = '1.1.01.010';
+      INSERT INTO app.financial_accounts (tenant_id, name, account_type, currency, chart_account_id)
+      VALUES (v_tenant, 'Banco ajeno 345', 'bank', 'PYG', v_chart) RETURNING id INTO v_foreign;
+      PERFORM pg_temp.t03_leg(v_mine, 'out', 100, v_id);
+      PERFORM pg_temp.t03_rejects(
+        format('INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency,
+                  amount_minor, fx_rate_to_pyg, amount_pyg, concept, transfer_id, occurred_at,
+                  created_at, created_by)
+                VALUES (%L, %L, ''transfer'', ''in'', ''PYG'', 100, 1, 100, ''Pata ajena'', %L,
+                        ''2026-12-15 12:00:00+00'', ''2026-12-15 12:00:00+00'', %L)',
+               v_tenant, v_foreign, v_id, v_user),
+        '%tiene 1 patas%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 346 ─ RN-TES-09 y RN-TES-05: una transferencia desde la caja no deja negativo su efectivo ni
+-- entra en una sesión cerrada, y la que sí entra cuenta para el esperado del arqueo.
+SELECT pg_temp.expect_fail_like(346, 'Transferir desde la caja: efectivo suficiente, sesión abierta y arqueo coherente',
+  $$DO $x$
+    DECLARE
+      v_session uuid := pg_temp.c22_session(1000, 0);
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 346');
+      v_id uuid;
+    BEGIN
+      -- Más de lo que hay en la caja.
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_pair(%L, %L, 1500, NULL, gen_random_uuid(), %L)',
+               v_cash, v_bank, v_session),
+        '%deja negativo el efectivo%');
+      -- Dentro del efectivo: entra, y el arqueo la cuenta.
+      v_id := pg_temp.t03_pair(v_cash, v_bank, 400, NULL, gen_random_uuid(), v_session);
+      PERFORM pg_temp.t03_flush();
+      IF pg_temp.t01_balance(v_cash) <> 600 OR pg_temp.t01_balance(v_bank) <> 400 THEN
+        RAISE EXCEPTION 'FALLO los saldos son % y %', pg_temp.t01_balance(v_cash), pg_temp.t01_balance(v_bank);
+      END IF;
+      PERFORM pg_temp.c22_close(v_session, 600, 0, 600, 0);
+      -- Cerrada la sesión, la caja no admite otra pata.
+      PERFORM pg_temp.t03_rejects(
+        format('SELECT pg_temp.t03_pair(%L, %L, 100, NULL, gen_random_uuid(), NULL, %L)',
+               v_bank, v_cash, v_session),
+        '%está cerrada: no admite movimientos%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 347 ─ La forma: el control de «nunca una pata sola» es un disparador de restricción diferido y
+-- sin EXECUTE para PUBLIC; hay exactamente tres políticas de INSERT sobre el ledger, la de ajustes
+-- ya no cubre los inversos con vínculo y la de transferencias pide transferir y leer; y
+-- `accounting.transfer:write` está en el catálogo y solo en el dueño y el encargado.
+WITH roles_sistema AS (
+  SELECT id, code, tenant_id FROM app.roles WHERE is_system
+), tiene AS (
+  SELECT rp.role_id FROM app.role_permissions rp WHERE rp.permission_code = 'accounting.transfer:write'
+), faltan AS (
+  SELECT r.code || ' (' || left(r.tenant_id::text, 8) || ')' AS descripcion
+    FROM roles_sistema r
+   WHERE r.code IN ('owner', 'manager') AND r.id NOT IN (SELECT role_id FROM tiene)
+), sobran AS (
+  SELECT r.code || ' (' || left(r.tenant_id::text, 8) || ')' AS descripcion
+    FROM app.roles r JOIN tiene t ON t.role_id = r.id
+   WHERE NOT (r.is_system AND r.code IN ('owner', 'manager'))
+)
+SELECT pg_temp.expect_true(347,
+  'Transferencias: control diferido, políticas de INSERT y permiso solo en dueño y encargado'
+    || COALESCE(' — faltan: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM faltan), '')
+    || COALESCE(' — sobran: ' || (SELECT string_agg(descripcion, ', ' ORDER BY descripcion) FROM sobran), ''),
+  EXISTS (SELECT 1 FROM app.permissions WHERE code = 'accounting.transfer:write')
+  AND NOT EXISTS (SELECT 1 FROM faltan) AND NOT EXISTS (SELECT 1 FROM sobran)
+  AND EXISTS (
+    SELECT 1 FROM pg_trigger t JOIN pg_proc f ON f.oid = t.tgfoid
+     WHERE t.tgname = 'trg_account_transfer_complete'
+       AND t.tgrelid = 'app.account_movements'::regclass
+       AND t.tgconstraint <> 0 AND t.tgdeferrable AND t.tginitdeferred
+       AND (t.tgtype & 2) = 0 AND (t.tgtype & 4) = 4 AND (t.tgtype & 1) = 1
+       AND f.proname = 'check_account_transfer'
+       AND NOT has_function_privilege('public', f.oid, 'EXECUTE'))
+  AND (SELECT count(*) FROM pg_policy p
+        WHERE p.polrelid = 'app.account_movements'::regclass AND p.polcmd = 'a') = 3
+  AND EXISTS (SELECT 1 FROM pg_policy p
+               WHERE p.polrelid = 'app.account_movements'::regclass AND p.polname = 'account_movements_insert_manage'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%transfer_id IS NULL%')
+  AND EXISTS (SELECT 1 FROM pg_policy p
+               WHERE p.polrelid = 'app.account_movements'::regclass AND p.polname = 'account_movements_insert_transfer'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.transfer:write%'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.account:read%'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.cashbox:write%'));
+
 
 \echo ''
 \echo '=============================================================='

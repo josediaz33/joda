@@ -73,7 +73,7 @@ function fail(
 }
 
 /** Traduce un fallo de negocio del dominio a su error de API. */
-function rejectWith(error: AccountError | CashboxError): never {
+export function rejectWith(error: AccountError | CashboxError): never {
   switch (error.code) {
     case "ACCOUNT_ARCHIVED":
       return fail("CONFLICT_ACCOUNT_ARCHIVED", 409, "La cuenta está archivada: reactivala antes.");
@@ -517,6 +517,15 @@ export async function reverseMovement(
   const { result } = await withIdempotentTx(db, ctx, idempotency, async (tx) => {
     const original = await repo.findMovement(tx, ctx.tenantId, input.movementId);
     if (!original) throw toTRPCError(NOT_FOUND);
+    // Una pata de transferencia no se anula sola: se anula la transferencia entera (RN-TES-09).
+    if (original.transfer_id !== null) {
+      fail(
+        "CONFLICT_TRANSFER_LEG",
+        409,
+        "Ese movimiento es una pata de una transferencia: anulá la transferencia entera.",
+        { transferId: original.transfer_id },
+      );
+    }
     // Anular un movimiento de caja mueve la caja: pide además su permiso (la base lo vuelve a
     // comprobar). 403 y antes de escribir: quien llega acá ya ve el movimiento.
     if (

@@ -112,6 +112,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "invariantes 278 a 280 y 309 a 317, y apps/api accounts y cashbox.integration.test.ts (como joda_api)",
   "account_movements.trg_account_movements_immutable":
     "invariantes 287 y 307; este archivo: el REVOKE de 0057 frena antes (42501)",
+  "account_movements.trg_account_transfer_complete":
+    "invariantes 337 a 347 (WP-T03) y apps/api transfers.integration.test.ts (como joda_api)",
   "audit_log.trg_audit_immutable": "este archivo: REVOKE de 0010 frena antes (42501)",
   "cash_movements.trg_cash_movements_immutable":
     "tabla congelada (0057): a joda_api lo frena antes el REVOKE de 0054 (42501)",

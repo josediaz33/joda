@@ -22,6 +22,7 @@ INSERT INTO permissions (code, description) VALUES
   ('accounting.account:write',      'Administrar cuentas y corregir sus movimientos'),
   ('accounting.cashbox:read',       'Ver caja y arqueos'),
   ('accounting.cashbox:write',      'Registrar movimientos de caja'),
+  ('accounting.transfer:write',     'Transferir entre cuentas y anular una transferencia'),
   ('accounting.deposit:read',       'Ver señas de clientes'),
   ('accounting.deposit:write',      'Registrar y aplicar señas'),
   ('accounting.journal:read',       'Ver asientos y balances'),
@@ -152,7 +153,8 @@ BEGIN
   -- Encargado: todo salvo gestión de usuarios, la bitácora de auditoría
   -- (`settings.audit:read`, WP-B11g: decisión provisional, solo el dueño la lee) y
   -- administrar cuentas de dinero (`accounting.account:write`, WP-T01: lee saldos,
-  -- pero crear, ajustar y anular es del dueño).
+  -- pero crear, ajustar y anular es del dueño). Sí transfiere entre cuentas
+  -- (`accounting.transfer:write`, WP-T03: dueño y encargado).
   -- Sí lee el costo de lo vendido (`sales.cogs:read`, decisión de José, 2026-12-02).
   INSERT INTO role_permissions (tenant_id, role_id, permission_code)
   SELECT p_tenant, v_manager, code FROM permissions
