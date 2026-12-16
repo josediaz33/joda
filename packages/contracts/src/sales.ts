@@ -7,6 +7,7 @@
 // migración 0037). El costo se agrega a una proyección propia, con su permiso,
 // cuando se decida qué ve cada rol de una venta.
 import { z } from "zod";
+import { collectionPaymentInput } from "./collections.js";
 import {
   MAX_PAGE_SIZE,
   paginatedOutputSchema,
@@ -192,13 +193,16 @@ export type TransitionSaleOrderInput = z.infer<typeof transitionSaleOrderInput>;
  * `transitionSaleOrderInput`: tiene su procedimiento, su `Idempotency-Key` y
  * su respuesta es el pedido administrativo de siempre, sin costos (el COGS que
  * esta operación calcula y persiste NO viaja: lo lee quien tenga permiso de
- * costos, WP-B11g). Sin monto ni medio de pago: el cobro lo registra el módulo
- * de pagos; acá el personal confirma que el pago ocurrió.
+ * costos, WP-B11g). El monto no viaja: es lo que falta del pedido tras las señas aplicadas. Con
+ * `payment` (WP-T04) el cobro entra a una cuenta y su comisión sale de ella; sin él el personal
+ * confirma que el pago ocurrió y no se mueve dinero (compatibilidad, `docs/decisiones/WP-T04.md`).
  */
 export const confirmSaleOrderInput = z
   .object({
     id: uuid,
     reason: z.string().trim().min(1).max(MAX_TRANSITION_REASON_LENGTH).nullable().optional(),
+    /** A qué cuenta entra el cobro (WP-T04). Sin él, el pedido se confirma sin registrar el dinero (compatibilidad; ver docs/decisiones/WP-T04.md). */
+    payment: collectionPaymentInput.optional(),
   })
   .strict();
 export type ConfirmSaleOrderInput = z.infer<typeof confirmSaleOrderInput>;
@@ -208,14 +212,16 @@ export type ConfirmSaleOrderInput = z.infer<typeof confirmSaleOrderInput>;
  * siguientes) `→ refunded`, devolviendo el inventario por reversión. Tiene su
  * procedimiento, su permiso (`sales.order:refund`) y su `Idempotency-Key`, y no
  * es una transición más de `transitionSaleOrderInput`. El motivo es OBLIGATORIO:
- * una anulación sin motivo no se puede auditar. Sin monto ni medio: devolver el
- * dinero al cliente es del módulo de pagos. La respuesta es el pedido
+ * una anulación sin motivo no se puede auditar. Sin monto: se devuelve lo cobrado (WP-T04), desde
+ * la cuenta del cobro o la que se elija con `accountId`. La respuesta es el pedido
  * administrativo de siempre, sin costos.
  */
 export const refundSaleOrderInput = z
   .object({
     id: uuid,
     reason: z.string().trim().min(1).max(MAX_TRANSITION_REASON_LENGTH),
+    /** Cuenta de donde sale el dinero devuelto; sin ella, la del cobro (WP-T04). */
+    accountId: uuid.optional(),
   })
   .strict();
 export type RefundSaleOrderInput = z.infer<typeof refundSaleOrderInput>;

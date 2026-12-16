@@ -9,6 +9,7 @@ export * from "./catalog.js";
 export * from "./catalog-defaults.js";
 export * from "./accounts.js";
 export * from "./cashbox.js";
+export * from "./collections.js";
 export * from "./categories.js";
 export * from "./transfers.js";
 export * from "./movementCategoryRef.js";
