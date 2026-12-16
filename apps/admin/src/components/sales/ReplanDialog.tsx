@@ -10,6 +10,7 @@ import {
 } from "@joda/ui/primitives/dialog";
 import { api } from "../../api";
 import { decantErrorMessage } from "../decants/decantErrors";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 
 // Replanificar una venta cobrada cuya orden de fraccionamiento se canceló (WP-C13i, WP-E08): una orden
 // NUEVA para la misma línea de la venta (`inventory.decant.plan`, permiso `inventory.decant:plan`). La
@@ -17,8 +18,7 @@ import { decantErrorMessage } from "../decants/decantErrors";
 // valida con `planDecantInput` de `packages/contracts`. Planificar no es idempotente: el envío se
 // bloquea mientras está en curso y, si no se sabe si llegó, se pide mirar la cola antes de repetir.
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 export function ReplanDialog({
   line,
@@ -86,7 +86,7 @@ export function ReplanDialog({
           onCloseFocus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>Replanificar {line.saleCode}</DialogTitle>
           <DialogDescription>
             Crea una orden de fraccionamiento nueva para {line.sku}. La venta ya está cobrada: la
@@ -150,7 +150,7 @@ export function ReplanDialog({
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
             <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               Volver
             </Button>

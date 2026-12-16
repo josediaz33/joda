@@ -167,3 +167,45 @@ export async function depositIdByNotes(customerId: string, notes: string): Promi
   if (!found) throw new Error(`No aparece la seña «${notes}».`);
   return found.id;
 }
+
+/** Importe de la seña que arma el humo responsivo: la que se ve con sus botones, y que se devuelve entera al terminar. */
+const RESPONSIVE_DEPOSIT_PYG = "5000";
+
+/**
+ * Una seña libre del cliente (Gs. 5.000, sin pedido), con saldo: es la que muestra los botones de
+ * «Aplicar» y «Devolver» en el detalle de un pedido que espera el pago (WP-E17b). Hay que devolverla
+ * con `refundResponsiveDeposit` al terminar: el ledger de señas es append-only, la deja en saldo cero.
+ */
+export async function createResponsiveDeposit(customerId: string): Promise<string> {
+  const owner = await apiAs("owner");
+  const notes = `Humo e2e: seña responsiva ${Date.now()}`;
+  await owner.mutation("sales.deposit.create", {
+    customerId,
+    amountPyg: RESPONSIVE_DEPOSIT_PYG,
+    notes,
+  });
+  return depositIdByNotes(customerId, notes);
+}
+
+/**
+ * Devuelve entera la seña de `createResponsiveDeposit`. Si ya no tiene saldo (una limpieza repetida)
+ * no hace nada; cualquier otro error de la devolución se propaga, no se esconde.
+ */
+export async function refundResponsiveDeposit(
+  customerId: string,
+  depositId: string,
+): Promise<void> {
+  const owner = await apiAs("owner");
+  const page: { items: Array<{ id: string; availablePyg: string }> } = await owner.query(
+    "sales.deposit.list",
+    { customerId, limit: 100 },
+  );
+  const deposit = page.items.find((item) => item.id === depositId);
+  if (!deposit) throw new Error(`No aparece la seña ${depositId} para devolverla.`);
+  if (deposit.availablePyg === "0") return;
+  await owner.mutation("sales.deposit.refund", {
+    depositId,
+    amountPyg: deposit.availablePyg,
+    reason: "Humo e2e: devolución de la seña responsiva",
+  });
+}

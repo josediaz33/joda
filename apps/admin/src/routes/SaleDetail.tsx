@@ -12,6 +12,15 @@ import { Button } from "@joda/ui/primitives/button";
 import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../api";
 import { Can } from "../Can";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_LINK } from "../components/layout/touch";
 import { ConfirmDialog } from "../components/sales/ConfirmDialog";
 import { DepositDialog, type DepositDialogMode } from "../components/sales/DepositDialog";
 import { ReasonDialog } from "../components/sales/ReasonDialog";
@@ -145,7 +154,7 @@ export default function SaleDetail() {
           Reintentar
         </Button>
         <p className="mt-4">
-          <Link to="/ventas" className="underline">
+          <Link to="/ventas" className={TOUCH_LINK}>
             Volver a Ventas
           </Link>
         </p>
@@ -163,7 +172,7 @@ export default function SaleDetail() {
   return (
     <main className="mx-auto max-w-5xl px-6 py-10">
       <p className="text-sm">
-        <Link to="/ventas" className="underline">
+        <Link to="/ventas" className={TOUCH_LINK}>
           Ventas
         </Link>
       </p>
@@ -279,53 +288,43 @@ export default function SaleDetail() {
         <h2 id="sale-lines-title" className="font-display text-heading-sm">
           Líneas
         </h2>
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full border-collapse text-left">
+        <div className="mt-2 md:overflow-x-auto">
+          <CardTable>
             <caption className="sr-only">Líneas del pedido</caption>
-            <thead>
-              <tr className="border-b border-border-strong">
-                <th scope="col" className="py-2 pr-4">
-                  Variante
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right">
-                  Cantidad
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right">
-                  Precio
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right">
-                  Descuento
-                </th>
-                <th scope="col" className="py-2 text-right">
-                  Total
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+            <CardTableHead>
+              <CardTableColumn>Variante</CardTableColumn>
+              <CardTableColumn className="text-right">Cantidad</CardTableColumn>
+              <CardTableColumn className="text-right">Precio</CardTableColumn>
+              <CardTableColumn className="text-right">Descuento</CardTableColumn>
+              <CardTableColumn className="text-right">Total</CardTableColumn>
+            </CardTableHead>
+            <CardTableBody>
               {data.lines.map((line) => (
-                <tr key={line.id} className="border-b border-border-subtle">
-                  <th scope="row" className="py-2 pr-4 font-normal">
+                <CardTableRow key={line.id}>
+                  <CardTableCell rowHeader className="font-normal">
                     {skuOf.get(line.variantId) ?? shortId(line.variantId)}
                     {line.serialUnitId && (
                       <span className="block text-sm text-text-secondary">
                         Unidad {shortId(line.serialUnitId)}
                       </span>
                     )}
-                  </th>
-                  <td className="py-2 pr-4 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Cantidad" className="text-right tabular-nums">
                     {qtyText(line.qty, line.uom)}
-                  </td>
-                  <td className="py-2 pr-4 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Precio" className="text-right tabular-nums">
                     {pygOrDash(line.unitPricePyg)}
-                  </td>
-                  <td className="py-2 pr-4 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Descuento" className="text-right tabular-nums">
                     {pygOrDash(line.discountPyg)}
-                  </td>
-                  <td className="py-2 text-right tabular-nums">{pygOrDash(line.lineTotalPyg)}</td>
-                </tr>
+                  </CardTableCell>
+                  <CardTableCell label="Total" className="text-right tabular-nums">
+                    {pygOrDash(line.lineTotalPyg)}
+                  </CardTableCell>
+                </CardTableRow>
               ))}
-            </tbody>
-          </table>
+            </CardTableBody>
+          </CardTable>
         </div>
       </section>
 

@@ -7,6 +7,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@joda/ui/primitives/dialog";
+import { DIALOG_HEADER } from "../layout/touch";
 import { isStaleSaleError, saleErrorMessage } from "./salesErrors";
 
 // Confirmación sin motivo para una acción que no lleva `Idempotency-Key` (borrar un borrador).
@@ -63,7 +64,7 @@ export function ConfirmDialog({
           onCloseFocus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
@@ -72,7 +73,7 @@ export function ConfirmDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
           <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
             Volver
           </Button>

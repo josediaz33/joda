@@ -8,6 +8,7 @@ import {
   DialogTitle,
 } from "@joda/ui/primitives/dialog";
 import { newIdempotencyKey } from "../inventory/idempotency";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { isStaleSaleError, saleErrorMessage } from "./salesErrors";
 
 // Confirmación con motivo para las acciones de una venta (WP-E08): confirmar el pago, anular una
@@ -16,8 +17,7 @@ import { isStaleSaleError, saleErrorMessage } from "./salesErrors";
 // envío falla sin saber si llegó (red, 500): reintentar no repite el efecto. Cambiar el motivo (otro
 // cuerpo) genera una clave nueva (docs/api-conventions.md §5).
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 export function ReasonDialog({
   title,
@@ -100,7 +100,7 @@ export function ReasonDialog({
           onCloseFocus();
         }}
       >
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
@@ -147,7 +147,7 @@ export function ReasonDialog({
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
             <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               Volver
             </Button>

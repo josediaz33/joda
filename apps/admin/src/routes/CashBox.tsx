@@ -22,13 +22,21 @@ import {
   previewDifference,
   type CashCurrency,
 } from "../components/cashbox/cashboxView";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_FIELD } from "../components/layout/touch";
 import { useSession } from "../session";
 
 const CURRENT_KEY = ["cashbox", "current"] as const;
 const HISTORY_KEY = ["cashbox", "history"] as const;
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 const AMOUNT_HINT = "Usá coma para los centavos (190,50) y punto solo para los miles (150.000).";
 
@@ -366,7 +374,7 @@ function MovementForm({
               ["out", "Salida"],
             ] as const
           ).map(([value, label]) => (
-            <label key={value} className="flex items-center gap-2">
+            <label key={value} className="flex items-center gap-2 max-sm:min-h-11">
               <input
                 type="radio"
                 name="cash-direction"
@@ -387,7 +395,7 @@ function MovementForm({
               ["USD", "Dólares"],
             ] as const
           ).map(([value, label]) => (
-            <label key={value} className="flex items-center gap-2">
+            <label key={value} className="flex items-center gap-2 max-sm:min-h-11">
               <input
                 type="radio"
                 name="cash-currency"
@@ -586,50 +594,42 @@ function OpenSession({
         {session.movements.length === 0 ? (
           <p className="mt-2 text-text-secondary">Todavía no hay movimientos en esta caja.</p>
         ) : (
-          <div className="mt-2 overflow-x-auto">
-            <table className="w-full border-collapse text-left">
+          <div className="mt-2 md:overflow-x-auto">
+            <CardTable>
               <caption className="sr-only">Movimientos de la caja abierta</caption>
-              <thead>
-                <tr className="border-b border-border-strong">
-                  <th scope="col" className="py-2 pr-4">
-                    Hora
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Tipo
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Importe
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    Tipo de cambio
-                  </th>
-                  <th scope="col" className="py-2 pr-4">
-                    En guaraníes
-                  </th>
-                  <th scope="col" className="py-2">
-                    Concepto
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
+              <CardTableHead>
+                <CardTableColumn>Hora</CardTableColumn>
+                <CardTableColumn>Tipo</CardTableColumn>
+                <CardTableColumn>Importe</CardTableColumn>
+                <CardTableColumn>Tipo de cambio</CardTableColumn>
+                <CardTableColumn>En guaraníes</CardTableColumn>
+                <CardTableColumn>Concepto</CardTableColumn>
+              </CardTableHead>
+              <CardTableBody>
                 {session.movements.map((movement) => (
-                  <tr key={movement.id} className="border-b border-border-subtle">
-                    <td className="py-2 pr-4">{formatInstantDateTime(movement.createdAt)}</td>
-                    <td className="py-2 pr-4">
+                  <CardTableRow key={movement.id}>
+                    <CardTableCell label="Hora">
+                      {formatInstantDateTime(movement.createdAt)}
+                    </CardTableCell>
+                    <CardTableCell label="Tipo">
                       {movement.direction === "in" ? "Entrada" : "Salida"}
-                    </td>
-                    <td className="py-2 pr-4">{money(movement.amountMinor, movement.currency)}</td>
-                    <td className="py-2 pr-4">
+                    </CardTableCell>
+                    <CardTableCell label="Importe">
+                      {money(movement.amountMinor, movement.currency)}
+                    </CardTableCell>
+                    <CardTableCell label="Tipo de cambio">
                       {movement.currency === "PYG" ? "—" : formatDecimal(movement.fxRateToPyg)}
-                    </td>
-                    <td className="py-2 pr-4">{money(movement.amountPyg, "PYG")}</td>
-                    <th scope="row" className="py-2 font-normal">
+                    </CardTableCell>
+                    <CardTableCell label="En guaraníes">
+                      {money(movement.amountPyg, "PYG")}
+                    </CardTableCell>
+                    <CardTableCell rowHeader label="Concepto" className="font-normal!">
                       {movement.concept}
-                    </th>
-                  </tr>
+                    </CardTableCell>
+                  </CardTableRow>
                 ))}
-              </tbody>
-            </table>
+              </CardTableBody>
+            </CardTable>
           </div>
         )}
       </section>
@@ -689,59 +689,47 @@ function History() {
         <p className="mt-2 text-text-secondary">Todavía no se cerró ninguna caja.</p>
       )}
       {closed.length > 0 && (
-        <div className="mt-2 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+        <div className="mt-2 md:overflow-x-auto">
+          <CardTable className="text-sm">
             <caption className="sr-only">Arqueos anteriores</caption>
-            <thead>
-              <tr className="border-b border-border-strong">
-                <th scope="col" className="py-2 pr-4">
-                  Cierre
-                </th>
-                <th scope="col" className="py-2 pr-4">
-                  Esperado
-                </th>
-                <th scope="col" className="py-2 pr-4">
-                  Contado
-                </th>
-                <th scope="col" className="py-2 pr-4">
-                  Diferencia
-                </th>
-                <th scope="col" className="py-2">
-                  Nota
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+            <CardTableHead>
+              <CardTableColumn>Cierre</CardTableColumn>
+              <CardTableColumn>Esperado</CardTableColumn>
+              <CardTableColumn>Contado</CardTableColumn>
+              <CardTableColumn>Diferencia</CardTableColumn>
+              <CardTableColumn>Nota</CardTableColumn>
+            </CardTableHead>
+            <CardTableBody>
               {closed.map((item) => (
-                <tr key={item.id} className="border-b border-border-subtle align-top">
-                  <th scope="row" className="py-2 pr-4 font-normal">
+                <CardTableRow key={item.id} className="align-top">
+                  <CardTableCell rowHeader className="font-normal!">
                     {item.closedAt ? formatInstantDateTime(item.closedAt) : "—"}
-                  </th>
-                  <td className="py-2 pr-4">
+                  </CardTableCell>
+                  <CardTableCell label="Esperado">
                     {money(item.expectedPyg, "PYG")}
                     <br />
                     {money(item.expectedUsdMinor, "USD")}
-                  </td>
-                  <td className="py-2 pr-4">
+                  </CardTableCell>
+                  <CardTableCell label="Contado">
                     {money(item.countedPyg ?? "0", "PYG")}
                     <br />
                     {money(item.countedUsdMinor ?? "0", "USD")}
-                  </td>
-                  <td className="py-2 pr-4">
+                  </CardTableCell>
+                  <CardTableCell label="Diferencia">
                     {differenceText(item.differencePyg ?? "0", "PYG")}
                     <br />
                     {differenceText(item.differenceUsdMinor ?? "0", "USD")}
-                  </td>
-                  <td className="py-2">
+                  </CardTableCell>
+                  <CardTableCell label="Nota">
                     {item.closingNote ?? "—"}
                     {item.openingNote && (
                       <p className="text-text-secondary">Apertura: {item.openingNote}</p>
                     )}
-                  </td>
-                </tr>
+                  </CardTableCell>
+                </CardTableRow>
               ))}
-            </tbody>
-          </table>
+            </CardTableBody>
+          </CardTable>
         </div>
       )}
       {history.hasNextPage && (
