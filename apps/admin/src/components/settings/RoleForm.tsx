@@ -9,9 +9,9 @@ import {
 } from "@joda/contracts";
 import { findMissingReadPermissions } from "@joda/domain";
 import { Button } from "@joda/ui/primitives/button";
+import { TOUCH_FIELD } from "../layout/touch";
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 const MODULE_LABEL: Readonly<Record<string, string>> = {
   catalog: "Catálogo",
@@ -131,7 +131,10 @@ export function RoleForm({
               {catalog
                 .filter((item) => moduleOf(item.code) === module)
                 .map((item) => (
-                  <label key={item.code} className="flex items-start gap-2 py-1 text-sm">
+                  <label
+                    key={item.code}
+                    className="flex items-start gap-2 py-1 text-sm max-sm:min-h-11 max-sm:items-center"
+                  >
                     <input
                       type="checkbox"
                       value={item.code}
@@ -172,7 +175,7 @@ export function RoleForm({
           {error}
         </p>
       )}
-      <div className="flex gap-2">
+      <div className="flex gap-2 max-sm:flex-col">
         <Button type="submit" disabled={isSubmitting || missing.length > 0}>
           {isSubmitting ? submittingLabel : submitLabel}
         </Button>

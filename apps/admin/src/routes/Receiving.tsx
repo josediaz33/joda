@@ -23,9 +23,17 @@ import {
 import { isUncertainOutcome } from "../components/inventory/inventoryErrors";
 import { useVariants } from "../components/purchasing/useVariants";
 import { dateOrDash, shortId } from "../components/sales/salesView";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_FIELD } from "../components/layout/touch";
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 type LineDraft = { qty: string; batchCode: string; expiryAt: string; serials: string };
 const EMPTY_LINE: LineDraft = { qty: "", batchCode: "", expiryAt: "", serials: "" };
@@ -80,7 +88,11 @@ export default function Receiving() {
         administración lo contabilice con los costos reales; recién ahí entra al inventario.
       </p>
 
-      <form className="mt-8 flex flex-wrap items-end gap-3" noValidate onSubmit={search}>
+      <form
+        className="mt-8 flex flex-wrap items-end gap-3 max-sm:flex-col max-sm:items-stretch"
+        noValidate
+        onSubmit={search}
+      >
         <div>
           <label htmlFor={codeId} className="mb-1 block font-semibold">
             Código de la orden
@@ -138,7 +150,7 @@ export default function Receiving() {
         {drafts.data && drafts.data.items.length > 0 && (
           <ul className="mt-3 space-y-2">
             {drafts.data.items.map((draft) => (
-              <li key={draft.id} className="flex flex-wrap items-center gap-3">
+              <li key={draft.id} className="flex flex-wrap items-center gap-x-3 gap-y-2">
                 <span className="font-semibold">{draft.code}</span>
                 <span className="text-text-secondary">
                   {draft.lines.length} {draft.lines.length === 1 ? "línea" : "líneas"} ·{" "}
@@ -288,32 +300,18 @@ function ReceiptForm({
         </p>
       )}
       <form className="mt-4 space-y-6" noValidate onSubmit={(event) => void submit(event)}>
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
+        <div className="md:overflow-x-auto">
+          <CardTable className="text-sm md:min-w-[56rem]">
             <caption className="sr-only">Líneas a recibir</caption>
-            <thead>
-              <tr className="border-b border-border-strong">
-                <th scope="col" className="py-2 pr-3">
-                  Variante
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Pendiente
-                </th>
-                <th scope="col" className="py-2 pr-3">
-                  Recibido ahora
-                </th>
-                <th scope="col" className="py-2 pr-3">
-                  Lote del fabricante
-                </th>
-                <th scope="col" className="py-2 pr-3">
-                  Vencimiento
-                </th>
-                <th scope="col" className="py-2">
-                  Números de serie
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+            <CardTableHead>
+              <CardTableColumn>Variante</CardTableColumn>
+              <CardTableColumn className="text-right">Pendiente</CardTableColumn>
+              <CardTableColumn>Recibido ahora</CardTableColumn>
+              <CardTableColumn>Lote del fabricante</CardTableColumn>
+              <CardTableColumn>Vencimiento</CardTableColumn>
+              <CardTableColumn>Números de serie</CardTableColumn>
+            </CardTableHead>
+            <CardTableBody>
               {order.lines.map((line) => {
                 const variant = variants.get(line.variantId);
                 const name = variant?.sku ?? shortId(line.variantId);
@@ -321,14 +319,12 @@ function ReceiptForm({
                 // Sin catálogo no se sabe si es serializada: se ofrece el campo y la API decide.
                 const serialized = variant ? variant.isSerialized : true;
                 return (
-                  <tr key={line.id} className="border-b border-border-subtle align-top">
-                    <th scope="row" className="py-2 pr-3 font-normal">
-                      {name}
-                    </th>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                  <CardTableRow key={line.id} className="align-top">
+                    <CardTableCell rowHeader>{name}</CardTableCell>
+                    <CardTableCell label="Pendiente" className="text-right tabular-nums">
                       {quantityOrDash(line.qtyPending, line.uom)}
-                    </td>
-                    <td className="py-2 pr-3">
+                    </CardTableCell>
+                    <CardTableCell label="Recibido ahora" stacked>
                       <input
                         className={inputClass}
                         inputMode="decimal"
@@ -337,8 +333,8 @@ function ReceiptForm({
                         disabled={!receivable}
                         onChange={(event) => update(line.id, { qty: event.target.value })}
                       />
-                    </td>
-                    <td className="py-2 pr-3">
+                    </CardTableCell>
+                    <CardTableCell label="Lote del fabricante" stacked>
                       <input
                         className={inputClass}
                         aria-label={`Lote del fabricante de ${name}`}
@@ -346,8 +342,8 @@ function ReceiptForm({
                         disabled={!receivable}
                         onChange={(event) => update(line.id, { batchCode: event.target.value })}
                       />
-                    </td>
-                    <td className="py-2 pr-3">
+                    </CardTableCell>
+                    <CardTableCell label="Vencimiento" stacked>
                       <input
                         type="date"
                         className={inputClass}
@@ -356,8 +352,8 @@ function ReceiptForm({
                         disabled={!receivable}
                         onChange={(event) => update(line.id, { expiryAt: event.target.value })}
                       />
-                    </td>
-                    <td className="py-2">
+                    </CardTableCell>
+                    <CardTableCell label="Números de serie" stacked>
                       {serialized ? (
                         <textarea
                           className={`${inputClass} min-h-16`}
@@ -369,12 +365,12 @@ function ReceiptForm({
                       ) : (
                         <span className="text-text-secondary">No lleva</span>
                       )}
-                    </td>
-                  </tr>
+                    </CardTableCell>
+                  </CardTableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </CardTableBody>
+          </CardTable>
         </div>
 
         <div className="grid gap-4 sm:grid-cols-2">

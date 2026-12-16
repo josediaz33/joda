@@ -7,10 +7,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@joda/ui/primitives/dialog";
+import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { isStalePurchasingError, purchasingErrorMessage } from "./purchasingErrors";
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 // Confirmación de una acción de compras (WP-E09): una transición de la orden o cancelar un borrador de
 // recepción. Con `reasonLabel`, pide un motivo obligatorio que queda en el historial; el campo no se
@@ -78,7 +78,7 @@ export function ActionDialog({
       }}
     >
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
@@ -118,7 +118,7 @@ export function ActionDialog({
               {error}
             </p>
           )}
-          <div className="flex justify-end gap-2">
+          <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
             <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               Volver
             </Button>

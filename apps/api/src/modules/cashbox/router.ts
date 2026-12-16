@@ -14,6 +14,7 @@ import { buildIdempotencyRequest } from "../../middleware/idempotency.js";
 import { router, staffProcedure } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
 import { createAccountsRouter } from "../accounts/router.js";
+import { createCategoriesRouter } from "../categories/router.js";
 import * as service from "./service.js";
 
 function requireDb(db: PrismaClient | null): PrismaClient {
@@ -63,6 +64,7 @@ export function createAccountingRouter(
 ) {
   return router({
     accounts: createAccountsRouter(db, deps),
+    categories: createCategoriesRouter(db, deps),
     cashbox: router({
       current: staffProcedure
         .meta(READ)

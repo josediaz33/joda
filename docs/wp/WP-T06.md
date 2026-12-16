@@ -10,6 +10,8 @@ Las pantallas de tesorería.
 
 - **Cuentas con su saldo**; alta (con saldo inicial), edición y archivo.
 - **Extracto** de una cuenta filtrable por fechas y categoría.
+- **Categorías** (WP-T02): alta (con su sentido), renombre y desactivación, solo para el dueño (`accounting.categories.*`); las del sistema se ven pero no se desactivan.
+- **Selector de categoría en Caja** y en los formularios de gasto, retiro e ingreso: solo las activas del mismo sentido del movimiento, sin «Saldos y ajustes»; la tabla de Caja y el extracto muestran la categoría de cada movimiento.
 - **Transferir**, **registrar gasto o retiro** (y devolución u otro ingreso) y **ajustar** (solo el dueño, con motivo).
 - Responsivo: celular y escritorio, sin scroll horizontal de página.
 - Las pantallas se suman a la configuración de navegación del Bloque UX (WP-E14); no se rediseña el layout ni el menú.
@@ -22,6 +24,8 @@ Si al tomarlo falta en la base o en la API un procedimiento o un permiso (por ej
 
 - `Cuentas.tsx`: capital total, tarjetas por cuenta, historial por mes con ingresos, egresos y saldo.
 - `Contabilidad.tsx` (en el v2 es el diario de movimientos, no contabilidad): todos los movimientos filtrados por mes, tipo (ingreso o egreso) y cuenta, con totales y balance neto.
+
+**Nota de WP-T02 (`0058`):** el extracto ya se filtra por `categoryId` y cada movimiento trae `category` (id, nombre y código). La pantalla Caja sigue registrando sin categoría (la base pone «Otro ingreso» u «Otro egreso»): agregarle el selector de categoría (`accounting.categories.list`, solo las activas del mismo sentido, sin «Saldos y ajustes») y mostrarla en la tabla. La administración de categorías (alta, renombre, desactivar) es del dueño.
 
 ## Preguntas abiertas
 

@@ -77,6 +77,11 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
       "accounting.cashbox.list",
       "accounting.cashbox.open",
       "accounting.cashbox.recordMovement",
+      "accounting.categories.create",
+      "accounting.categories.deactivate",
+      "accounting.categories.list",
+      "accounting.categories.reactivate",
+      "accounting.categories.rename",
       "auth.mfa.confirmEnroll",
       "auth.mfa.enroll",
       "auth.mfa.verify",
@@ -308,6 +313,21 @@ describe("docs/api-conventions.md §9 · todo procedimiento declara permission o
     expect(procedures["sales.deposit.list"]?._def.meta?.permission).toBe("accounting.deposit:read");
     expect(procedures["sales.deposit.byId"]?._def.meta?.permission).toBe("accounting.deposit:read");
     expect(procedures["sales.deposit.refund"]?._def.meta?.permission).toBe("sales.order:refund");
+  });
+
+  // WP-T02 · RN-TES-08: las categorías de movimiento se leen con accounting.account:read (dueño y
+  // encargado) y se administran con accounting.account:write (dueño), como dicen las políticas de 0058.
+  it("RN-TES-08 · accounting.categories.list exige account:read y administrar exige account:write", () => {
+    const procedures = flattenProcedures(createAppRouter(null));
+
+    expect(procedures["accounting.categories.list"]?._def.meta?.permission).toBe(
+      "accounting.account:read",
+    );
+    for (const name of ["create", "rename", "deactivate", "reactivate"]) {
+      expect(procedures[`accounting.categories.${name}`]?._def.meta?.permission).toBe(
+        "accounting.account:write",
+      );
+    }
   });
 
   it("WP-C17b · sales.channel.list exige sales.order:read: el channelId de sales.order.create sale de ahí", () => {

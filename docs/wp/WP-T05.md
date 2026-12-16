@@ -10,7 +10,7 @@ Registrar la plata que sale (y los ingresos que no vienen de una venta).
 
 - **Gasto** con cuenta, categoría, importe, fecha, descripción y **comprobante opcional**.
 - **Pago a proveedor ligado a la orden de compra**, anticipos incluidos (el `prepaidAmount` del v2): desde la orden se ve cuánto se pagó y cuánto falta. Una orden en dólares pagada desde una cuenta en guaraníes guarda los cuatro campos de moneda.
-- Retiro personal y devolución personal (tipos de [WP-T02](WP-T02.md)) y «otro ingreso» manual: el v2 los carga a mano y no se pierden.
+- Retiro personal y devolución personal (tipos de [WP-T02](cerrados/WP-T02.md)) y «otro ingreso» manual: el v2 los carga a mano y no se pierden.
 - Todo se corrige con el movimiento inverso, nunca editando.
 - `Idempotency-Key`, auditoría en la misma transacción, permisos de `owner`/`manager` en la base. El `vendedor` no registra egresos ni ve saldos.
 
@@ -22,6 +22,8 @@ Registrar la plata que sale (y los ingresos que no vienen de una venta).
 - `Decants.tsx`: compra de insumos que debita una cuenta (categoría insumos).
 - `Logistica.tsx`: envío pagado por el negocio al entregar (categoría envíos); lo engancha [WP-C31](WP-C31.md).
 - `Utilidades.tsx`: retiro y devolución personal.
+
+**Nota de WP-T02 (`0058`):** las categorías ya existen (`accounting.categories.list`) y el movimiento nuevo las pide por `categoryId`: la base rechaza un sentido que no coincide, una desactivada y una de otro tenant. Retiro y devolución personal se identifican por `system_code` (`personal_withdrawal`, `personal_return`), no por el nombre. Reposición (`restock`) es la del pago a proveedor.
 
 ## Preguntas abiertas
 

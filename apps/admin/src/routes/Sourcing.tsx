@@ -35,9 +35,17 @@ import { purchasingErrorMessage } from "../components/purchasing/purchasingError
 import { isUncertainOutcome } from "../components/inventory/inventoryErrors";
 import { canConvertScenario } from "../components/purchasing/purchasingView";
 import { SavedScenarios } from "../components/purchasing/SavedScenarios";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_FIELD } from "../components/layout/touch";
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-2 py-1.5 text-sm focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 // Sin PYG: procurement/landedCost.ts::convertToPyg (WP-A05, reusado por
 // projectScenarioLines) lanza InvalidLandedCostInputError si un componente
 // ya viene en PYG — no hay nada que convertir. RF-SRC-01 asume compra en
@@ -468,25 +476,31 @@ export default function Sourcing() {
         </div>
       </div>
 
-      <div className="mt-8 overflow-x-auto">
-        <table className="w-full min-w-[72rem] border-collapse text-sm">
-          <thead>
-            <tr className="border-b border-border-subtle text-left text-text-secondary">
-              <th className="py-2 pr-2">Variante</th>
-              <th className="py-2 pr-2">Etiqueta</th>
-              <th className="py-2 pr-2">Cantidad</th>
-              <th className="py-2 pr-2">Precio proveedor</th>
-              <th className="py-2 pr-2">FX asumido</th>
-              {assumptions.freightMethod === "manual" && <th className="py-2 pr-2">Flete</th>}
-              {assumptions.freightMethod === "by_volume" && <th className="py-2 pr-2">Volumen</th>}
-              <th className="py-2 pr-2">IVA</th>
-              <th className="py-2 pr-2">Precio de venta (Gs.)</th>
-              <th className="py-2 pr-2">Costo puesto/u.</th>
-              <th className="py-2 pr-2">Ganancia/u.</th>
-              <th className="py-2 pr-2" />
-            </tr>
-          </thead>
-          <tbody>
+      <div className="mt-8 md:overflow-x-auto">
+        <CardTable className="text-sm md:min-w-[72rem]">
+          <caption className="sr-only">Líneas del escenario</caption>
+          <CardTableHead>
+            <CardTableColumn className="text-text-secondary">Variante</CardTableColumn>
+            <CardTableColumn className="text-text-secondary">Etiqueta</CardTableColumn>
+            <CardTableColumn className="text-text-secondary">Cantidad</CardTableColumn>
+            <CardTableColumn className="text-text-secondary">Precio proveedor</CardTableColumn>
+            <CardTableColumn className="text-text-secondary">FX asumido</CardTableColumn>
+            {assumptions.freightMethod === "manual" && (
+              <CardTableColumn className="text-text-secondary">Flete</CardTableColumn>
+            )}
+            {assumptions.freightMethod === "by_volume" && (
+              <CardTableColumn className="text-text-secondary">Volumen</CardTableColumn>
+            )}
+            <CardTableColumn className="text-text-secondary">IVA</CardTableColumn>
+            <CardTableColumn className="text-text-secondary">Precio de venta (Gs.)</CardTableColumn>
+            <CardTableColumn className="text-text-secondary">Costo puesto/u.</CardTableColumn>
+            <CardTableColumn className="text-text-secondary">Ganancia/u.</CardTableColumn>
+            {/* `relative`: el texto sr-only es absoluto y, sin esto, se ubica fuera del contenedor con scroll y alarga la página. */}
+            <CardTableColumn className="relative">
+              <span className="sr-only">Acciones</span>
+            </CardTableColumn>
+          </CardTableHead>
+          <CardTableBody>
             {lines.map((line) => {
               const projection =
                 computation.status === "ok"
@@ -496,18 +510,18 @@ export default function Sourcing() {
                 computation.status === "ok" &&
                 computation.bestKeyByVariant.get(line.variantId) === line.key;
               return (
-                <tr key={line.key} className="border-b border-border-subtle">
-                  <td className="py-1.5 pr-2">
+                <CardTableRow key={line.key}>
+                  <CardTableCell label="Variante" stacked>
                     <input
                       className={inputClass}
                       value={line.variantId}
                       onChange={(event) => updateLine(line.key, { variantId: event.target.value })}
                       aria-label="Id de variante"
                     />
-                  </td>
-                  <td className="py-1.5 pr-2">
+                  </CardTableCell>
+                  <CardTableCell label="Etiqueta" stacked>
                     <input
-                      className={`${inputClass} w-16`}
+                      className={`${inputClass} md:w-16`}
                       maxLength={1}
                       value={line.variantLabel}
                       onChange={(event) =>
@@ -515,8 +529,8 @@ export default function Sourcing() {
                       }
                       aria-label="Etiqueta (A/B)"
                     />
-                  </td>
-                  <td className="py-1.5 pr-2">
+                  </CardTableCell>
+                  <CardTableCell label="Cantidad" stacked>
                     <div className="flex gap-1">
                       <input
                         type="number"
@@ -539,8 +553,8 @@ export default function Sourcing() {
                         <option value="ml">ml</option>
                       </select>
                     </div>
-                  </td>
-                  <td className="py-1.5 pr-2">
+                  </CardTableCell>
+                  <CardTableCell label="Precio proveedor" stacked>
                     <div className="flex gap-1">
                       <input
                         type="text"
@@ -571,8 +585,8 @@ export default function Sourcing() {
                         ))}
                       </select>
                     </div>
-                  </td>
-                  <td className="py-1.5 pr-2">
+                  </CardTableCell>
+                  <CardTableCell label="FX asumido" stacked>
                     <input
                       type="number"
                       min="0"
@@ -582,9 +596,9 @@ export default function Sourcing() {
                       onChange={(event) => updateLine(line.key, { fxAssumed: event.target.value })}
                       aria-label="Tipo de cambio asumido"
                     />
-                  </td>
+                  </CardTableCell>
                   {assumptions.freightMethod === "manual" && (
-                    <td className="py-1.5 pr-2">
+                    <CardTableCell label="Flete" stacked>
                       <input
                         type="text"
                         inputMode="numeric"
@@ -597,10 +611,10 @@ export default function Sourcing() {
                         }
                         aria-label="Flete manual (centavos)"
                       />
-                    </td>
+                    </CardTableCell>
                   )}
                   {assumptions.freightMethod === "by_volume" && (
-                    <td className="py-1.5 pr-2">
+                    <CardTableCell label="Volumen" stacked>
                       <input
                         type="number"
                         min="0"
@@ -610,9 +624,9 @@ export default function Sourcing() {
                         onChange={(event) => updateLine(line.key, { volume: event.target.value })}
                         aria-label="Volumen"
                       />
-                    </td>
+                    </CardTableCell>
                   )}
-                  <td className="py-1.5 pr-2">
+                  <CardTableCell label="IVA" stacked>
                     <select
                       className={inputClass}
                       value={line.vatRate}
@@ -627,8 +641,8 @@ export default function Sourcing() {
                       <option value="iva_5">5%</option>
                       <option value="exenta">Exenta</option>
                     </select>
-                  </td>
-                  <td className="py-1.5 pr-2">
+                  </CardTableCell>
+                  <CardTableCell label="Precio de venta (Gs.)" stacked>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -641,14 +655,13 @@ export default function Sourcing() {
                       }
                       aria-label="Precio de venta proyectado"
                     />
-                  </td>
-                  <td className="py-1.5 pr-2 font-medium">
+                  </CardTableCell>
+                  <CardTableCell label="Costo puesto/u." className="font-medium">
                     {projection ? formatPyg(projection.unitLandedPyg.minor.toString()) : "—"}
-                  </td>
-                  <td
-                    className={`py-1.5 pr-2 font-medium ${
-                      projection?.belowThreshold ? "text-error" : ""
-                    }`}
+                  </CardTableCell>
+                  <CardTableCell
+                    label="Ganancia/u."
+                    className={`font-medium ${projection?.belowThreshold ? "text-error" : ""}`}
                   >
                     {projection ? (
                       <span>
@@ -673,12 +686,13 @@ export default function Sourcing() {
                     ) : (
                       "—"
                     )}
-                  </td>
-                  <td className="py-1.5 pr-2">
+                  </CardTableCell>
+                  <CardTableCell>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
+                      className="max-sm:w-full"
                       disabled={lines.length === 1}
                       onClick={() =>
                         setLines((current) => current.filter((l) => l.key !== line.key))
@@ -686,18 +700,19 @@ export default function Sourcing() {
                     >
                       Quitar
                     </Button>
-                  </td>
-                </tr>
+                  </CardTableCell>
+                </CardTableRow>
               );
             })}
-          </tbody>
-        </table>
+          </CardTableBody>
+        </CardTable>
       </div>
 
       <div className="mt-3">
         <Button
           type="button"
           variant="outline"
+          className="max-sm:w-full"
           onClick={() => setLines((current) => [...current, newLine()])}
         >
           Agregar línea
@@ -719,7 +734,7 @@ export default function Sourcing() {
         </p>
       )}
 
-      <div className="mt-8 flex flex-wrap items-center gap-3">
+      <div className="mt-8 flex flex-wrap items-center gap-3 max-sm:flex-col max-sm:items-stretch">
         <Can perform="market.sourcing:write">
           <Button
             type="button"

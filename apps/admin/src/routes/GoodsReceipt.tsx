@@ -35,9 +35,17 @@ import {
 } from "../components/purchasing/purchasingView";
 import { useVariants } from "../components/purchasing/useVariants";
 import { dateTimeOrDash, pygOrDash, shortId } from "../components/sales/salesView";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { DIALOG_HEADER, TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
 
-const inputClass =
-  "w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error";
+const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
 type Expenses = {
   fx: string;
@@ -104,7 +112,7 @@ export default function GoodsReceipt() {
             ? purchasingReadErrorMessage(receipt.error, "la recepción")
             : purchasingReadErrorMessage(order.error, "la orden de la recepción")}
         </p>
-        <Link to="/compras" className="mt-4 inline-block underline">
+        <Link to="/compras" className={`mt-4 inline-block ${TOUCH_LINK}`}>
           Volver a compras
         </Link>
       </main>
@@ -115,11 +123,11 @@ export default function GoodsReceipt() {
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
-      <Link to={`/compras/${data.purchaseOrderId}`} className="text-sm underline">
+      <Link to={`/compras/${data.purchaseOrderId}`} className={`text-sm ${TOUCH_LINK}`}>
         Orden de compra
       </Link>
-      <h1 className="mt-2 font-display text-heading-lg">Recepción {data.code}</h1>
-      <dl className="mt-4 grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+      <h1 className="mt-2 break-words font-display text-heading-lg">Recepción {data.code}</h1>
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 break-words sm:gap-x-8 lg:grid-cols-4">
         <div>
           <dt className="text-sm text-text-secondary">Estado</dt>
           <dd className="font-semibold">{RECEIPT_STATUS_LABEL[data.status]}</dd>
@@ -201,50 +209,36 @@ function ReceiptLines({
       <h2 id="receipt-lines-title" className="font-display text-heading-sm">
         Líneas
       </h2>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full border-collapse text-left">
+      <div className="mt-3">
+        <CardTable>
           <caption className="sr-only">Líneas de la recepción</caption>
-          <thead>
-            <tr className="border-b border-border-strong">
-              <th scope="col" className="py-2 pr-4">
-                Variante
-              </th>
-              <th scope="col" className="py-2 pr-4 text-right">
-                Recibido
-              </th>
-              <th scope="col" className="py-2 pr-4 text-right">
-                Precio unitario
-              </th>
-              <th scope="col" className="py-2 pr-4 text-right">
-                Gastos prorrateados
-              </th>
-              <th scope="col" className="py-2">
-                Lote / seriales
-              </th>
-            </tr>
-          </thead>
-          <tbody>
+          <CardTableHead>
+            <CardTableColumn>Variante</CardTableColumn>
+            <CardTableColumn className="text-right">Recibido</CardTableColumn>
+            <CardTableColumn className="text-right">Precio unitario</CardTableColumn>
+            <CardTableColumn className="text-right">Gastos prorrateados</CardTableColumn>
+            <CardTableColumn>Lote / seriales</CardTableColumn>
+          </CardTableHead>
+          <CardTableBody>
             {receipt.lines.map((line) => (
-              <tr key={line.id} className="border-b border-border-subtle">
-                <th scope="row" className="py-2 pr-4 font-normal">
-                  {nameOf(line.variantId)}
-                </th>
-                <td className="py-2 pr-4 text-right tabular-nums">
+              <CardTableRow key={line.id}>
+                <CardTableCell rowHeader>{nameOf(line.variantId)}</CardTableCell>
+                <CardTableCell label="Recibido" className="text-right tabular-nums">
                   {quantityOrDash(line.qtyReceived, line.uom)}
-                </td>
-                <td className="py-2 pr-4 text-right tabular-nums">
+                </CardTableCell>
+                <CardTableCell label="Precio unitario" className="text-right tabular-nums">
                   {moneyOrDash(line.unitPriceMinor, receipt.currency)}
-                </td>
-                <td className="py-2 pr-4 text-right tabular-nums">
+                </CardTableCell>
+                <CardTableCell label="Gastos prorrateados" className="text-right tabular-nums">
                   {receipt.status === "posted" ? pygOrDash(line.allocatedFreightPyg) : "—"}
-                </td>
-                <td className="py-2 text-sm">
+                </CardTableCell>
+                <CardTableCell label="Lote / seriales" className="text-sm">
                   {[line.batchCode, ...line.serialNumbers].filter(Boolean).join(", ") || "—"}
-                </td>
-              </tr>
+                </CardTableCell>
+              </CardTableRow>
             ))}
-          </tbody>
-        </table>
+          </CardTableBody>
+        </CardTable>
       </div>
     </section>
   );
@@ -434,37 +428,21 @@ function PostForm({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[56rem] border-collapse text-left text-sm">
+        <div className="md:overflow-x-auto">
+          <CardTable className="text-sm md:min-w-[56rem]">
             <caption className="sr-only">Costo puesto proyectado por línea</caption>
-            <thead>
-              <tr className="border-b border-border-strong">
-                <th scope="col" className="py-2 pr-3">
-                  Variante
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Recibido
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Precio unitario
-                </th>
-                {expenses.method === "manual" && (
-                  <th scope="col" className="py-2 pr-3">
-                    Gastos de la línea ({unit})
-                  </th>
-                )}
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Gastos prorrateados
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Costo puesto/u.
-                </th>
-                <th scope="col" className="py-2 text-right">
-                  Margen proyectado
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+            <CardTableHead>
+              <CardTableColumn>Variante</CardTableColumn>
+              <CardTableColumn className="text-right">Recibido</CardTableColumn>
+              <CardTableColumn className="text-right">Precio unitario</CardTableColumn>
+              {expenses.method === "manual" && (
+                <CardTableColumn>Gastos de la línea ({unit})</CardTableColumn>
+              )}
+              <CardTableColumn className="text-right">Gastos prorrateados</CardTableColumn>
+              <CardTableColumn className="text-right">Costo puesto/u.</CardTableColumn>
+              <CardTableColumn className="text-right">Margen proyectado</CardTableColumn>
+            </CardTableHead>
+            <CardTableBody>
               {receipt.lines.map((line) => {
                 const projected = byLine.get(line.id);
                 const name = nameOf(line.variantId);
@@ -474,18 +452,16 @@ function PostForm({
                   receipt.currency,
                 );
                 return (
-                  <tr key={line.id} className="border-b border-border-subtle">
-                    <th scope="row" className="py-2 pr-3 font-normal">
-                      {name}
-                    </th>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                  <CardTableRow key={line.id}>
+                    <CardTableCell rowHeader>{name}</CardTableCell>
+                    <CardTableCell label="Recibido" className="text-right tabular-nums">
                       {quantityOrDash(line.qtyReceived, line.uom)}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                    </CardTableCell>
+                    <CardTableCell label="Precio unitario" className="text-right tabular-nums">
                       {moneyOrDash(line.unitPriceMinor, receipt.currency)}
-                    </td>
+                    </CardTableCell>
                     {expenses.method === "manual" && (
-                      <td className="py-2 pr-3">
+                      <CardTableCell label={`Gastos de la línea (${unit})`} stacked>
                         <input
                           className={inputClass}
                           inputMode="decimal"
@@ -509,28 +485,32 @@ function PostForm({
                             {manualHint === null ? DECIMAL_HINT : `= ${manualHint}`}
                           </p>
                         )}
-                      </td>
+                      </CardTableCell>
                     )}
-                    <td className="py-2 pr-3 text-right tabular-nums">
+                    <CardTableCell label="Gastos prorrateados" className="text-right tabular-nums">
                       {projected ? pygOrDash(projected.allocatedFreightPyg) : "—"}
-                    </td>
-                    <td className="py-2 pr-3 text-right font-semibold tabular-nums">
+                    </CardTableCell>
+                    <CardTableCell
+                      label="Costo puesto/u."
+                      className="text-right font-semibold tabular-nums"
+                    >
                       {projected ? pygOrDash(projected.unitLandedCostPyg) : "—"}
-                    </td>
-                    <td
-                      className={`py-2 text-right tabular-nums ${
+                    </CardTableCell>
+                    <CardTableCell
+                      label="Margen proyectado"
+                      className={`text-right tabular-nums ${
                         projected?.profitPyg?.startsWith("-") ? "text-error" : ""
                       }`}
                     >
                       {projected && projected.profitPyg !== null && projected.marginPct !== null
                         ? `${pygOrDash(projected.profitPyg)} (${formatPercent(projected.marginPct)})`
                         : "—"}
-                    </td>
-                  </tr>
+                    </CardTableCell>
+                  </CardTableRow>
                 );
               })}
-            </tbody>
-          </table>
+            </CardTableBody>
+          </CardTable>
         </div>
         {preview.status === "ok" && (
           <p className="font-semibold">
@@ -548,7 +528,9 @@ function PostForm({
             {formError}
           </p>
         )}
-        <Button type="submit">Revisar y contabilizar</Button>
+        <Button type="submit" className="max-sm:w-full">
+          Revisar y contabilizar
+        </Button>
       </form>
 
       {confirming && preview.status === "ok" && (
@@ -668,7 +650,7 @@ function ConfirmPostDialog({
       }}
     >
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+        <DialogHeader className={DIALOG_HEADER}>
           <DialogTitle>Contabilizar la recepción {receiptCode}</DialogTitle>
           <DialogDescription>
             Se crean los lotes con su costo puesto ({pygOrDash(totalLandedCostPyg)} en total, según
@@ -680,7 +662,7 @@ function ConfirmPostDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
+        <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
           <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
             Volver
           </Button>

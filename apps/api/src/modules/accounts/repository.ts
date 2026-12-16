@@ -9,7 +9,12 @@ import type { TenantTx } from "../../db/withTenantTx.js";
 export type AccountRow = Prisma.financial_accountsGetPayload<{
   include: { account_balances: true };
 }>;
-export type AccountMovementRow = Prisma.account_movementsGetPayload<object>;
+const MOVEMENT_CATEGORY = {
+  movement_categories: { select: { id: true, name: true, system_code: true } },
+} as const;
+export type AccountMovementRow = Prisma.account_movementsGetPayload<{
+  include: typeof MOVEMENT_CATEGORY;
+}>;
 
 export const listAccounts = (
   tx: TenantTx,
@@ -148,6 +153,7 @@ export const listMovements = (
     accountId: string;
     from?: Date;
     to?: Date;
+    categoryId?: string;
     cursor?: string;
     limit: number;
   },
@@ -156,6 +162,7 @@ export const listMovements = (
     where: {
       tenant_id: input.tenantId,
       account_id: input.accountId,
+      ...(input.categoryId && { category_id: input.categoryId }),
       occurred_at: {
         ...(input.from && { gte: input.from }),
         ...(input.to && { lt: input.to }),
@@ -164,6 +171,7 @@ export const listMovements = (
     orderBy: [{ occurred_at: "desc" }, { id: "desc" }],
     ...(input.cursor && { cursor: { id: input.cursor }, skip: 1 }),
     take: input.limit + 1,
+    include: MOVEMENT_CATEGORY,
   });
 
 /** Las cuentas donde se puede cobrar, sin saldos: la única lectura de cuentas del vendedor. */

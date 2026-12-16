@@ -24,6 +24,15 @@ import {
   dateTimeOrDash,
   shortId,
 } from "../components/sales/salesView";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../components/layout/CardTable";
+import { TOUCH_LINK } from "../components/layout/touch";
 
 const DESCRIPTIONS: Record<PoAction["to"], string> = {
   pending_approval: "La orden queda esperando que alguien con permiso de aprobación la revise.",
@@ -73,7 +82,7 @@ export default function PurchaseOrderDetail() {
         <p role="alert" className="text-error">
           {purchasingReadErrorMessage(order.error, "la orden de compra")}
         </p>
-        <Link to="/compras" className="mt-4 inline-block underline">
+        <Link to="/compras" className={`mt-4 inline-block ${TOUCH_LINK}`}>
           Volver a compras
         </Link>
       </main>
@@ -84,11 +93,11 @@ export default function PurchaseOrderDetail() {
 
   return (
     <main className="mx-auto max-w-6xl px-6 py-10">
-      <Link to="/compras" className="text-sm underline">
+      <Link to="/compras" className={`text-sm ${TOUCH_LINK}`}>
         Compras
       </Link>
-      <h1 className="mt-2 font-display text-heading-lg">Orden {data.code}</h1>
-      <dl className="mt-4 grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-4">
+      <h1 className="mt-2 break-words font-display text-heading-lg">Orden {data.code}</h1>
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 break-words sm:gap-x-8 lg:grid-cols-4">
         <div>
           <dt className="text-sm text-text-secondary">Estado</dt>
           <dd className="font-semibold">{PO_STATUS_LABEL[data.status]}</dd>
@@ -125,7 +134,7 @@ export default function PurchaseOrderDetail() {
       {data.notes && <p className="mt-4 max-w-3xl text-text-secondary">{data.notes}</p>}
 
       {actions.length > 0 && (
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-6 flex flex-wrap gap-3 max-sm:flex-col max-sm:*:w-full">
           {actions.map((item) => (
             <Button
               key={item.to}
@@ -143,44 +152,34 @@ export default function PurchaseOrderDetail() {
         <h2 id="po-lines-title" className="font-display text-heading-sm">
           Líneas
         </h2>
-        <div className="mt-3 overflow-x-auto">
-          <table className="w-full border-collapse text-left">
+        <div className="mt-3">
+          <CardTable>
             <caption className="sr-only">Líneas de la orden</caption>
-            <thead>
-              <tr className="border-b border-border-strong">
-                <th scope="col" className="py-2 pr-4">
-                  Variante
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right">
-                  Pedido
-                </th>
-                <th scope="col" className="py-2 pr-4 text-right">
-                  Recibido
-                </th>
-                <th scope="col" className="py-2 text-right">
-                  Precio unitario
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+            <CardTableHead>
+              <CardTableColumn>Variante</CardTableColumn>
+              <CardTableColumn className="text-right">Pedido</CardTableColumn>
+              <CardTableColumn className="text-right">Recibido</CardTableColumn>
+              <CardTableColumn className="text-right">Precio unitario</CardTableColumn>
+            </CardTableHead>
+            <CardTableBody>
               {data.lines.map((line) => (
-                <tr key={line.id} className="border-b border-border-subtle">
-                  <th scope="row" className="py-2 pr-4 font-normal">
+                <CardTableRow key={line.id}>
+                  <CardTableCell rowHeader>
                     {variants.get(line.variantId)?.sku ?? shortId(line.variantId)}
-                  </th>
-                  <td className="py-2 pr-4 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Pedido" className="text-right tabular-nums">
                     {quantityOrDash(line.qtyOrdered, line.uom)}
-                  </td>
-                  <td className="py-2 pr-4 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Recibido" className="text-right tabular-nums">
                     {quantityOrDash(line.qtyReceived, line.uom)}
-                  </td>
-                  <td className="py-2 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Precio unitario" className="text-right tabular-nums">
                     {moneyOrDash(line.unitPriceMinor, data.currency)}
-                  </td>
-                </tr>
+                  </CardTableCell>
+                </CardTableRow>
               ))}
-            </tbody>
-          </table>
+            </CardTableBody>
+          </CardTable>
         </div>
       </section>
 
@@ -203,8 +202,11 @@ export default function PurchaseOrderDetail() {
         {receipts.data && receipts.data.items.length > 0 && (
           <ul className="mt-3 space-y-2">
             {receipts.data.items.map((receipt) => (
-              <li key={receipt.id} className="flex flex-wrap gap-3">
-                <Link to={`/compras/recepciones/${receipt.id}`} className="font-semibold underline">
+              <li key={receipt.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <Link
+                  to={`/compras/recepciones/${receipt.id}`}
+                  className={`font-semibold ${TOUCH_LINK}`}
+                >
                   {receipt.code}
                 </Link>
                 <span>{RECEIPT_STATUS_LABEL[receipt.status]}</span>

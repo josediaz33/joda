@@ -32,6 +32,8 @@ Que todo cobro y toda seña dejen la plata en una cuenta. **Absorbe [WP-C22b](WP
 - **Vuelto desde otra cuenta:** el cliente entrega efectivo de más y el vuelto se transfiere (entrada por lo recibido y egreso del vuelto).
 - Desde el pedido se llega al movimiento de la seña.
 
+**Nota de WP-T02 (`0058`):** el cobro lleva la categoría `sale` y la comisión `fees`, y el movimiento de caja que no la indica cae en «Otro ingreso»: no confiar en el default, pasarla. El vendedor **no lee** `movement_categories`: la base tiene que resolver `sale` y `fees` por código (una función `SECURITY DEFINER` o el propio disparador), no el cliente por id. Una devolución de dinero es un egreso: categoría de sentido `out`.
+
 ## Preguntas abiertas
 
 - ¿La tasa de comisión es configurable por medio y por cuenta, y quién la cambia? ¿Se redondea sobre cada cobro?

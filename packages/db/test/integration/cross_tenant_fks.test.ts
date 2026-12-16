@@ -33,6 +33,7 @@ const CROSS_TENANT_FKS = [
   "accessory_details.product_id",
   "account_balances.account_id",
   "account_movements.account_id",
+  "account_movements.category_id",
   "account_movements.created_by",
   "account_movements.reverses_movement_id",
   "account_movements.session_id",
@@ -91,6 +92,8 @@ const CROSS_TENANT_FKS = [
   "journal_entries.reverses_id",
   "journal_lines.account_id",
   "journal_lines.entry_id",
+  "movement_categories.created_by",
+  "movement_categories.deactivated_by",
   "movement_cost_allocations.lot_id",
   "movement_cost_allocations.movement_id",
   "payment_events.payment_id",
@@ -188,6 +191,21 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     code: "23514",
     message: /^La naturaleza, la moneda y el origen de la cuenta .* no cambian/,
     why: "trg_financial_account_guard (BEFORE, 0057): quién creó la cuenta no cambia",
+  },
+  "account_movements.category_id": {
+    code: "23514",
+    message: /^El movimiento inverso lleva la categoría del original/,
+    why: "trg_account_movement_set_category (BEFORE, 0058): el inverso copia la categoría del original",
+  },
+  "movement_categories.created_by": {
+    code: "23514",
+    message: /^El sentido, el tipo y el origen de la categoría .* no cambian/,
+    why: "trg_movement_category_guard (BEFORE, 0058): quién creó la categoría no cambia",
+  },
+  "movement_categories.deactivated_by": {
+    code: "23514",
+    message: /^La desactivación de la categoría .* no se reescribe/,
+    why: "trg_movement_category_guard (BEFORE, 0058): quién desactivó no se reescribe",
   },
   "account_balances.account_id": {
     code: "42501",
@@ -345,6 +363,8 @@ const ROW_FILTER: Record<string, string> = {
   account_movements: "kind = 'reversal'",
   // Una cuenta archivada: en una activa, escribir `archived_by` lo frena el CHECK antes que la FK.
   financial_accounts: "archived_at IS NOT NULL",
+  // Una categoría desactivada: escribir `deactivated_by` en una activa lo frena el CHECK antes que la FK.
+  movement_categories: "deactivated_at IS NOT NULL",
   inventory_lots:
     "NOT EXISTS (SELECT 1 FROM app.inventory_movements m WHERE m.lot_id = inventory_lots.id)",
   inventory_movements: "lot_id IN (SELECT id FROM app.inventory_lots WHERE status = 'available')",

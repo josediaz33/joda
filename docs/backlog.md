@@ -249,7 +249,7 @@
 | Estado | WP                              | Título                      | Depende de    |
 | ------ | ------------------------------- | --------------------------- | ------------- |
 | ☑      | [WP-T01](wp/cerrados/WP-T01.md) | Cuentas financieras         | C22           |
-| ☐      | [WP-T02](wp/WP-T02.md)          | Categorías de movimiento    | T01           |
+| ☑      | [WP-T02](wp/cerrados/WP-T02.md) | Categorías de movimiento    | T01           |
 | ☐      | [WP-T03](wp/WP-T03.md)          | Transferencias              | T01           |
 | ☐      | [WP-T04](wp/WP-T04.md)          | Cobros y señas a una cuenta | T02, C19, C20 |
 | ☐      | [WP-T05](wp/WP-T05.md)          | Egresos y pagos a proveedor | T02, C14      |
@@ -338,7 +338,7 @@
 | ☐      | [WP-E16b](wp/WP-E16b.md)          | Idempotency-Key al crear el pedido            | E16           |
 | ☑      | [WP-E17](wp/cerrados/WP-E17.md)   | Responsivo: catálogo e inventario             | E14           |
 | ☑      | [WP-E17b](wp/cerrados/WP-E17b.md) | Responsivo: ventas y caja                     | E16           |
-| ☐      | [WP-E17c](wp/WP-E17c.md)          | Responsivo: compras, admin e ingreso          | E14           |
+| ☑      | [WP-E17c](wp/cerrados/WP-E17c.md) | Responsivo: compras, admin e ingreso          | E14           |
 | ☐      | [WP-E18](wp/WP-E18.md)            | Pulido: estados, formatos, foco               | E15–E17c      |
 
 ## Bloque F — Corte

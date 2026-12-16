@@ -7,6 +7,15 @@ import { Button } from "@joda/ui/primitives/button";
 import { api } from "../../api";
 import { useSession } from "../../session";
 import { dateOrDash, pygOrDash, shortId } from "../sales/salesView";
+import {
+  CardTable,
+  CardTableBody,
+  CardTableCell,
+  CardTableColumn,
+  CardTableHead,
+  CardTableRow,
+} from "../layout/CardTable";
+import { TOUCH_LINK } from "../layout/touch";
 import { ConvertScenarioDialog } from "./ConvertScenarioDialog";
 import { purchasingReadErrorMessage } from "./purchasingErrors";
 import { canConvertScenario, moneyOrDash } from "./purchasingView";
@@ -53,7 +62,7 @@ export function SavedScenarios({
         <p role="status" className="mt-3 text-success">
           Orden de compra creada en borrador.{" "}
           {canReadOrders && (
-            <Link to={`/compras/${convertedOrder}`} className="underline">
+            <Link to={`/compras/${convertedOrder}`} className={TOUCH_LINK}>
               Ver la orden
             </Link>
           )}
@@ -71,7 +80,7 @@ export function SavedScenarios({
       {scenarios.data && scenarios.data.items.length > 0 && (
         <ul className="mt-3 space-y-2">
           {scenarios.data.items.map((scenario) => (
-            <li key={scenario.id} className="flex flex-wrap items-center gap-3">
+            <li key={scenario.id} className="flex flex-wrap items-center gap-x-3 gap-y-1">
               <Button
                 type="button"
                 variant="ghost"
@@ -91,7 +100,7 @@ export function SavedScenarios({
                   {canReadOrders && (
                     <Link
                       to={`/compras/${scenario.convertedToPurchaseOrderId}`}
-                      className="underline"
+                      className={TOUCH_LINK}
                     >
                       en orden
                     </Link>
@@ -115,58 +124,42 @@ export function SavedScenarios({
       )}
 
       {selected && (
-        <div className="mt-6 overflow-x-auto">
-          <table className="w-full border-collapse text-left text-sm">
+        <div className="mt-6">
+          <CardTable className="text-sm">
             <caption className="mb-2 text-left font-semibold">
               {selected.name}: proyección guardada
             </caption>
-            <thead>
-              <tr className="border-b border-border-strong">
-                <th scope="col" className="py-2 pr-3">
-                  Variante
-                </th>
-                <th scope="col" className="py-2 pr-3">
-                  Alternativa
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Precio proveedor
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Costo puesto/u.
-                </th>
-                <th scope="col" className="py-2 pr-3 text-right">
-                  Precio de venta
-                </th>
-                <th scope="col" className="py-2 text-right">
-                  Margen
-                </th>
-              </tr>
-            </thead>
-            <tbody>
+            <CardTableHead>
+              <CardTableColumn>Variante</CardTableColumn>
+              <CardTableColumn>Alternativa</CardTableColumn>
+              <CardTableColumn className="text-right">Precio proveedor</CardTableColumn>
+              <CardTableColumn className="text-right">Costo puesto/u.</CardTableColumn>
+              <CardTableColumn className="text-right">Precio de venta</CardTableColumn>
+              <CardTableColumn className="text-right">Margen</CardTableColumn>
+            </CardTableHead>
+            <CardTableBody>
               {selected.lines.map((line) => (
-                <tr key={line.id} className="border-b border-border-subtle">
-                  <th scope="row" className="py-2 pr-3 font-normal">
-                    {shortId(line.variantId)}
-                  </th>
-                  <td className="py-2 pr-3">{line.variantLabel ?? "—"}</td>
-                  <td className="py-2 pr-3 text-right tabular-nums">
+                <CardTableRow key={line.id}>
+                  <CardTableCell rowHeader>{shortId(line.variantId)}</CardTableCell>
+                  <CardTableCell label="Alternativa">{line.variantLabel ?? "—"}</CardTableCell>
+                  <CardTableCell label="Precio proveedor" className="text-right tabular-nums">
                     {moneyOrDash(line.unitPriceMinor, line.currency)}
-                  </td>
-                  <td className="py-2 pr-3 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Costo puesto/u." className="text-right tabular-nums">
                     {pygOrDash(line.projectedLandedPyg)}
-                  </td>
-                  <td className="py-2 pr-3 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Precio de venta" className="text-right tabular-nums">
                     {pygOrDash(line.projectedPricePyg)}
-                  </td>
-                  <td className="py-2 text-right tabular-nums">
+                  </CardTableCell>
+                  <CardTableCell label="Margen" className="text-right tabular-nums">
                     {line.projectedMarginPct === null
                       ? "—"
                       : formatPercent(Number(line.projectedMarginPct))}
-                  </td>
-                </tr>
+                  </CardTableCell>
+                </CardTableRow>
               ))}
-            </tbody>
-          </table>
+            </CardTableBody>
+          </CardTable>
         </div>
       )}
 

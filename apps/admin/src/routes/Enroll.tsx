@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { mfaConfirmEnrollInput } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
+import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
 import { api } from "../api";
 import { useLogout, useRefreshSession } from "../session";
 
@@ -33,7 +34,7 @@ export default function Enroll() {
       </p>
       {!enrollment.data ? (
         <Button
-          className="mt-8"
+          className="mt-8 max-sm:w-full"
           disabled={enrollment.isPending}
           onClick={() => enrollment.mutate()}
         >
@@ -47,7 +48,7 @@ export default function Enroll() {
             </p>
             <code className="mt-2 block break-all font-mono text-lg">{enrollment.data.secret}</code>
             <a
-              className="mt-3 block text-sm text-accent underline"
+              className={`mt-3 block text-sm text-accent ${TOUCH_LINK}`}
               href={enrollment.data.otpauthUri}
             >
               Abrir en la aplicación autenticadora
@@ -64,12 +65,12 @@ export default function Enroll() {
               value={code}
               onChange={(event) => setCode(event.target.value)}
               aria-describedby="mfa-error"
-              className="block w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus"
+              className={`block w-full rounded-control border border-border-strong px-3 py-2 focus-visible:outline-2 focus-visible:outline-focus ${TOUCH_FIELD}`}
             />
             <p id="mfa-error" role="alert" className="mt-2 text-sm text-error">
               {validation || confirmation.error?.message}
             </p>
-            <Button className="mt-4" type="submit" disabled={confirmation.isPending}>
+            <Button className="mt-4 max-sm:w-full" type="submit" disabled={confirmation.isPending}>
               Confirmar inscripción
             </Button>
           </form>
