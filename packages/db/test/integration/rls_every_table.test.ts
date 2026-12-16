@@ -43,6 +43,7 @@ const TENANT_TABLES = [
   "categories",
   "channel_listings",
   "chart_of_accounts",
+  "collection_fee_rates",
   "customer_addresses",
   "customer_deposit_applications",
   "customer_deposits",
@@ -110,6 +111,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "invariantes 328 a 331 (WP-T02) y apps/api cashbox y accounts.integration.test.ts (como joda_api)",
   "account_movements.trg_account_movement_guard":
     "invariantes 278 a 280 y 309 a 317, y apps/api accounts y cashbox.integration.test.ts (como joda_api)",
+  "account_movements.trg_refund_matches_deposit":
+    "invariante 356 (WP-T04) y apps/api collections.integration.test.ts (devolver una seña como joda_api)",
   "account_movements.trg_account_movements_immutable":
     "invariantes 287 y 307; este archivo: el REVOKE de 0057 frena antes (42501)",
   "account_movements.trg_account_transfer_complete":
@@ -135,6 +138,8 @@ const TRIGGER_COVERAGE: Record<string, string> = {
     "apps/api deposits.integration.test.ts (WP-C20) e invariantes 205 y 207",
   "customer_deposits.trg_deposit_counter_matches":
     "apps/api deposits.integration.test.ts (WP-C20) e invariantes 205 y 206",
+  "customer_deposits.trg_deposit_payment_matches":
+    "invariante 356 (WP-T04) y apps/api collections.integration.test.ts (la seña con su cobro como joda_api)",
   "customer_deposits.trg_deposit_guard":
     "apps/api deposits.integration.test.ts (WP-C20: devolver como joda_api) e invariantes 208 y 209",
   "customers.trg_customers_updated": "este archivo: set_updated_at",
@@ -176,6 +181,10 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "movement_cost_allocations.trg_cost_alloc_immutable":
     "este archivo: REVOKE de 0010 frena antes (42501)",
   "movement_cost_allocations.trg_cost_allocation_matches": "rls_isolation.test.ts (WP-B09)",
+  "payments.trg_payment_guard":
+    "invariantes 352 y 354 (WP-T04) y apps/api collections.integration.test.ts (cobrar como joda_api)",
+  "payments.trg_payment_movements_complete":
+    "invariantes 348 y 349 (WP-T04) y apps/api collections.integration.test.ts (cobrar como joda_api)",
   "payments.trg_payments_updated": "este archivo: set_updated_at",
   "product_variants.trg_variant_serialized_unregistered":
     "invariantes 234, 235 y 238 (WP-B20) y serialized_unit_flag_locks.test.ts",

@@ -164,15 +164,15 @@ describe("0058 sobre un ledger con movimientos de todos los tipos (RN-TES-08, WP
     expect(mismatched).toEqual([]);
   });
 
-  it("todo tenant, también el que no tenía dinero, tiene las doce categorías del sistema", async () => {
+  it("todo tenant, también el que no tenía dinero, tiene las trece categorías del sistema (las doce de 0058 y `sale_refund` de 0060)", async () => {
     const counts = await rows(
       `SELECT tenant_id, count(*)::int AS n FROM app.movement_categories
         WHERE system_code IS NOT NULL GROUP BY tenant_id ORDER BY tenant_id`,
     );
 
     expect(counts).toEqual([
-      { tenant_id: TENANT, n: 12 },
-      { tenant_id: EMPTY, n: 12 },
+      { tenant_id: TENANT, n: 13 },
+      { tenant_id: EMPTY, n: 13 },
     ]);
   });
 

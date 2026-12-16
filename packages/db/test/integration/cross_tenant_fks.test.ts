@@ -35,6 +35,7 @@ const CROSS_TENANT_FKS = [
   "account_movements.account_id",
   "account_movements.category_id",
   "account_movements.created_by",
+  "account_movements.payment_id",
   "account_movements.reverses_movement_id",
   "account_movements.session_id",
   "accounting_periods.closed_by",
@@ -49,6 +50,7 @@ const CROSS_TENANT_FKS = [
   "channel_listings.channel_id",
   "channel_listings.variant_id",
   "chart_of_accounts.parent_id",
+  "collection_fee_rates.updated_by",
   "customer_addresses.customer_id",
   "customer_deposit_applications.applied_by",
   "customer_deposit_applications.deposit_id",
@@ -97,6 +99,7 @@ const CROSS_TENANT_FKS = [
   "movement_cost_allocations.lot_id",
   "movement_cost_allocations.movement_id",
   "payment_events.payment_id",
+  "payments.account_id",
   "payments.sale_order_id",
   "perfume_details.product_id",
   "product_categories.category_id",
@@ -222,6 +225,11 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     message: /^new row violates row-level security policy for table "account_movements"$/,
     why: "WP-T01 (0057): las políticas de INSERT exigen created_by = el usuario de la sesión, y RLS se evalúa antes que la FK",
   },
+  "account_movements.payment_id": {
+    code: "23514",
+    message: /^El cobro .* no existe en el tenant del movimiento/,
+    why: "trg_account_movement_guard (BEFORE, 0060) busca el cobro en el tenant del movimiento",
+  },
   "account_movements.reverses_movement_id": {
     code: "23514",
     message: /^El movimiento que se anula no es de la cuenta/,
@@ -231,6 +239,16 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     code: "23514",
     message: /^La sesión de caja .* no existe en el tenant del movimiento/,
     why: "trg_account_movement_guard (BEFORE, 0057) busca la sesión en el tenant del movimiento",
+  },
+  "collection_fee_rates.updated_by": {
+    code: "42501",
+    message: /^new row violates row-level security policy for table "collection_fee_rates"$/,
+    why: "WP-T04 (0060): la política de UPDATE exige updated_by = el usuario de la sesión, y RLS se evalúa antes que la FK",
+  },
+  "payments.account_id": {
+    code: "23514",
+    message: /^Un cobro a una cuenta no cambia/,
+    why: "trg_payment_guard (BEFORE, 0060): la cuenta de un cobro no cambia; con RLS eludida la FK la frena igual",
   },
   "cash_movements.created_by": {
     code: "42501",
