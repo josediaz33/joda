@@ -255,7 +255,6 @@
 | ☐      | [WP-T04b](wp/WP-T04b.md)        | Paginar movimientos de caja | T04           |
 | ☐      | [WP-T04c](wp/WP-T04c.md)        | Cobro repartido y vuelto    | T04           |
 | ☐      | [WP-T04d](wp/WP-T04d.md)        | Cobro obligatorio           | T04, T06      |
-| ☐      | [WP-T04e](wp/WP-T04e.md)        | Test de transferencias      | T03           |
 | ☐      | [WP-T05](wp/WP-T05.md)          | Egresos y pagos a proveedor | T02, C14      |
 | ☐      | [WP-T06](wp/WP-T06.md)          | Tesorería en el admin       | T01–T05       |
 | ☐      | [WP-T07](wp/WP-T07.md)          | Conciliación del extracto   | T06           |
