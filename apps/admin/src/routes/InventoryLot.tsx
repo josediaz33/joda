@@ -29,6 +29,7 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_LINK } from "../components/layout/touch";
+import { QueryStatus } from "../components/feedback/QueryStatus";
 
 type Dialogs = "adjust" | "open" | null;
 
@@ -96,18 +97,13 @@ export default function InventoryLot() {
           nuevo.
         </p>
       )}
-      {validId && history.isPending && (
-        <p className="mt-8 text-text-secondary">Cargando el lote…</p>
-      )}
-      {history.isError && (
-        <div className="mt-8">
-          <p role="alert" className="text-error">
-            {inventoryReadErrorMessage(history.error, "el lote")}
-          </p>
-          <Button className="mt-3" variant="outline" onClick={() => void history.refetch()}>
-            Reintentar
-          </Button>
-        </div>
+      {validId && (
+        <QueryStatus
+          className="mt-8"
+          query={history}
+          loading="el lote"
+          message={(error) => inventoryReadErrorMessage(error, "el lote")}
+        />
       )}
       <p role="status" className="sr-only">
         {status}

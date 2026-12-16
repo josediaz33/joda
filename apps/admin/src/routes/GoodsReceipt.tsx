@@ -44,6 +44,7 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { DIALOG_HEADER, TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
+import { ErrorNotice, PageLoading } from "../components/feedback/QueryStatus";
 
 const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
@@ -98,20 +99,20 @@ export default function GoodsReceipt() {
     ]);
   }
 
-  if (receipt.isPending) {
-    return <main className="mx-auto max-w-6xl px-6 py-10 text-text-secondary">Cargando…</main>;
-  }
-  if (isDraft && order.isPending) {
-    return <main className="mx-auto max-w-6xl px-6 py-10 text-text-secondary">Cargando…</main>;
-  }
+  if (receipt.isPending) return <PageLoading what="la recepción" />;
+  if (isDraft && order.isPending) return <PageLoading what="la orden de la recepción" />;
   if (receipt.isError || order.isError || !data) {
     return (
       <main className="mx-auto max-w-6xl px-6 py-10">
-        <p role="alert" className="text-error">
-          {receipt.isError
-            ? purchasingReadErrorMessage(receipt.error, "la recepción")
-            : purchasingReadErrorMessage(order.error, "la orden de la recepción")}
-        </p>
+        <ErrorNotice
+          message={
+            receipt.isError
+              ? purchasingReadErrorMessage(receipt.error, "la recepción")
+              : purchasingReadErrorMessage(order.error, "la orden de la recepción")
+          }
+          error={receipt.isError ? receipt.error : order.error}
+          onRetry={() => void (receipt.isError ? receipt.refetch() : order.refetch())}
+        />
         <Link to="/compras" className={`mt-4 inline-block ${TOUCH_LINK}`}>
           Volver a compras
         </Link>
@@ -465,7 +466,7 @@ function PostForm({
                         <input
                           className={inputClass}
                           inputMode="decimal"
-                          aria-label={`Gastos de la línea ${name}`}
+                          aria-label={`Gastos de la línea (${unit}) ${name}`}
                           aria-invalid={manualHint === null ? true : undefined}
                           aria-describedby={
                             manualHint === "" ? undefined : `manual-${line.id}-hint`
@@ -662,7 +663,7 @@ function ConfirmPostDialog({
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
+        <div className="flex justify-end gap-2 max-sm:flex-col">
           <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
             Volver
           </Button>

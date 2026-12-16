@@ -17,6 +17,7 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
+import { QueryStatus, EmptyNotice } from "../components/feedback/QueryStatus";
 
 const selectClass = `rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus max-sm:w-full ${TOUCH_FIELD}`;
 
@@ -78,19 +79,13 @@ export default function PurchaseOrders() {
         <h2 id="po-list-title" className="sr-only">
           Órdenes
         </h2>
-        {orders.isPending && <p className="text-text-secondary">Cargando órdenes…</p>}
-        {orders.isError && (
-          <div>
-            <p role="alert" className="text-error">
-              {purchasingReadErrorMessage(orders.error, "las órdenes de compra")}
-            </p>
-            <Button className="mt-3" variant="outline" onClick={() => void orders.refetch()}>
-              Reintentar
-            </Button>
-          </div>
-        )}
+        <QueryStatus
+          query={orders}
+          loading="órdenes"
+          message={(error) => purchasingReadErrorMessage(error, "las órdenes de compra")}
+        />
         {orders.data && items.length === 0 && (
-          <p className="text-text-secondary">No hay órdenes con este filtro.</p>
+          <EmptyNotice>No hay órdenes con este filtro.</EmptyNotice>
         )}
         {items.length > 0 && (
           <CardTable>

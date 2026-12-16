@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { Button } from "@joda/ui/primitives/button";
+import { ErrorNotice, PageLoading } from "./components/feedback/QueryStatus";
 import type { PermissionCode } from "@joda/contracts";
 import { Can } from "./Can";
 import { AppLayout } from "./components/layout/AppLayout";
@@ -31,21 +31,21 @@ const Receiving = lazy(() => import("./routes/Receiving"));
 const Users = lazy(() => import("./routes/Users"));
 const Roles = lazy(() => import("./routes/Roles"));
 
-function Loading() {
-  return <main className="p-8 text-text-secondary">Cargando…</main>;
-}
-
 function SessionBoundary() {
   const session = useSession();
   const location = useLocation();
 
-  if (session.isPending) return <Loading />;
+  if (session.isPending) return <PageLoading what="la sesión" />;
   if (session.isError && !session.isUnauthenticated) {
     return (
       <main className="mx-auto max-w-lg p-8">
         <h1 className="font-display text-heading-md">No se pudo cargar la sesión</h1>
-        <p className="mb-4 text-text-secondary">Comprobá la conexión e intentá de nuevo.</p>
-        <Button onClick={() => void session.refetch()}>Reintentar</Button>
+        <ErrorNotice
+          className="mt-2"
+          message="Comprobá la conexión e intentá de nuevo."
+          error={session.error}
+          onRetry={() => void session.refetch()}
+        />
       </main>
     );
   }
@@ -77,7 +77,7 @@ function SessionBoundary() {
 
   return (
     <AppLayout>
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<PageLoading />}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route
@@ -273,7 +273,7 @@ function Guard({
 export function App() {
   return (
     <BrowserRouter>
-      <Suspense fallback={<Loading />}>
+      <Suspense fallback={<PageLoading />}>
         <SessionBoundary />
       </Suspense>
     </BrowserRouter>

@@ -52,6 +52,7 @@ import { dateTimeOrDash, pygOrDash } from "../components/sales/salesView";
 import { SerialUnitSelect } from "../components/sales/SerialUnitSelect";
 import { SALE_CATALOG_KEY, useSaleCatalog } from "../components/sales/useSaleCatalog";
 import { useSession } from "../session";
+import { ErrorNotice, PageLoading } from "../components/feedback/QueryStatus";
 
 const MAX_RESULTS = 12;
 const ONLY_A_NOTE =
@@ -82,7 +83,7 @@ interface LineErrors {
 export default function QuickSale() {
   const session = useSession();
   if (!session.data) {
-    return <main className="p-8 text-text-secondary">Cargando…</main>;
+    return <PageLoading what="la sesión" />;
   }
   const permissions = session.data.permissions;
   const allowed = (
@@ -370,11 +371,19 @@ function Counter({
         </p>
       )}
       {(channels.isError || products.isError) && (
-        <p role="alert" className="mt-4 text-error">
-          {channels.isError
-            ? saleReadErrorMessage(channels.error, "los canales de venta")
-            : saleReadErrorMessage(products.error, "el catálogo")}
-        </p>
+        <ErrorNotice
+          className="mt-4"
+          message={
+            channels.isError
+              ? saleReadErrorMessage(channels.error, "los canales de venta")
+              : saleReadErrorMessage(products.error, "el catálogo")
+          }
+          error={channels.isError ? channels.error : products.error}
+          onRetry={() => {
+            if (channels.isError) void channels.refetch();
+            if (products.isError) void products.refetch();
+          }}
+        />
       )}
       <form
         className="mt-6 grid gap-8 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]"
@@ -418,10 +427,11 @@ function Counter({
                     <button
                       type="button"
                       className="flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left hover:bg-surface-elevated focus-visible:outline-2 focus-visible:outline-focus"
-                      aria-label={`Agregar ${product.name}, ${variantLabel(variant)}, ${variant.sku}`}
                       onClick={() => add({ product, variant })}
                     >
                       <span className="min-w-0">
+                        {/* El nombre accesible CONTIENE el texto visible (WCAG 2.5.3): solo suma el verbo. */}
+                        <span className="sr-only">Agregar </span>
                         <span className="block wrap-anywhere font-semibold">{product.name}</span>
                         <span className="block text-sm text-text-secondary">
                           {variantLabel(variant)} · {variant.sku}

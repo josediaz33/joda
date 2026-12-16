@@ -217,4 +217,15 @@ describe("docs/frontend-spec.md §7 · ruta activa marcada y menú usable con te
     renderApp("/", PERMISSIONS);
     expect(await screen.findByRole("button", { name: "Expandir menú" })).toBeTruthy();
   });
+
+  it("con el menú contraído, quien navega con teclado ve la etiqueta del enlace enfocado (WP-E18)", async () => {
+    const user = userEvent.setup();
+    renderApp("/", PERMISSIONS);
+
+    await user.click(await screen.findByRole("button", { name: "Contraer menú" }));
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    (await within(await mainNav()).findByRole("link", { name: "Ventas" })).focus();
+
+    expect((await screen.findByRole("tooltip")).textContent).toBe("Ventas");
+  });
 });

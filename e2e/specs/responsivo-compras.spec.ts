@@ -163,13 +163,13 @@ test.describe("compras y recepción se usan de 360 px a escritorio (WP-E17c)", (
     await page.getByLabel("Flete total").fill("2000");
     await page.getByLabel("Id de variante").fill(variantId);
     await page.getByLabel("Etiqueta (A/B)").fill("A");
-    await page.getByLabel("Precio del proveedor (centavos)").fill("30000");
-    await page.getByLabel("Precio de venta proyectado").fill("3500000");
+    await page.getByLabel("Precio proveedor (centavos)").fill("30000");
+    await page.getByLabel("Precio de venta (Gs.) proyectado").fill("3500000");
     await page.getByRole("button", { name: "Agregar línea" }).click();
     await page.getByLabel("Id de variante").nth(1).fill(variantId);
     await page.getByLabel("Etiqueta (A/B)").nth(1).fill("B");
-    await page.getByLabel("Precio del proveedor (centavos)").nth(1).fill("28000");
-    await page.getByLabel("Precio de venta proyectado").nth(1).fill("3500000");
+    await page.getByLabel("Precio proveedor (centavos)").nth(1).fill("28000");
+    await page.getByLabel("Precio de venta (Gs.) proyectado").nth(1).fill("3500000");
     await expect(page.getByRole("button", { name: "Guardar escenario" })).toBeEnabled();
     await expectResponsive(page, { cardTables: true });
     await page.getByLabel("Método de prorrateo").selectOption("manual");

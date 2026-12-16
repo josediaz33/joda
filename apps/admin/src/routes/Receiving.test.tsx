@@ -153,9 +153,9 @@ describe("RF-MKT-04/05 · el depósito carga el borrador sin ver precios (WP-E09
 
     await searchOrder(user);
     await screen.findByRole("rowheader", { name: "CASIO-F91W" });
-    await user.type(screen.getByLabelText("Cantidad recibida de LAYTON-125 (unidades)"), "6");
+    await user.type(screen.getByLabelText("Recibido ahora de LAYTON-125 (unidades)"), "6");
     await user.type(screen.getByLabelText("Lote del fabricante de LAYTON-125"), "L-2026");
-    await user.type(screen.getByLabelText("Cantidad recibida de CASIO-F91W (unidades)"), "2");
+    await user.type(screen.getByLabelText("Recibido ahora de CASIO-F91W (unidades)"), "2");
     await user.type(
       screen.getByLabelText("Números de serie de CASIO-F91W, uno por renglón"),
       "SN-1{enter}SN-2",
@@ -197,10 +197,7 @@ describe("RF-MKT-04/05 · el depósito carga el borrador sin ver precios (WP-E09
     renderScreen();
 
     await searchOrder(user);
-    await user.type(
-      await screen.findByLabelText("Cantidad recibida de LAYTON-125 (unidades)"),
-      "1",
-    );
+    await user.type(await screen.findByLabelText("Recibido ahora de LAYTON-125 (unidades)"), "1");
     await user.type(screen.getByLabelText("Código de la recepción"), "REM-1");
     await user.click(screen.getByRole("button", { name: "Guardar borrador" }));
 
@@ -256,7 +253,7 @@ describe("RN-DIN-01 y docs/api-conventions.md §5 · cantidades y resultados inc
     renderScreen();
 
     await searchOrder(user);
-    const qty = await screen.findByLabelText("Cantidad recibida de LAYTON-125 (unidades)");
+    const qty = await screen.findByLabelText("Recibido ahora de LAYTON-125 (unidades)");
     await user.type(screen.getByLabelText("Código de la recepción"), "REM-1");
     await user.type(qty, "1.5");
     await user.click(screen.getByRole("button", { name: "Guardar borrador" }));
@@ -279,10 +276,7 @@ describe("RN-DIN-01 y docs/api-conventions.md §5 · cantidades y resultados inc
     renderScreen();
 
     await searchOrder(user);
-    await user.type(
-      await screen.findByLabelText("Cantidad recibida de LAYTON-125 (unidades)"),
-      "1",
-    );
+    await user.type(await screen.findByLabelText("Recibido ahora de LAYTON-125 (unidades)"), "1");
     await user.type(screen.getByLabelText("Código de la recepción"), "REM-1");
     const before = vi.mocked(api.listReceiptDrafts).mock.calls.length;
     await user.click(screen.getByRole("button", { name: "Guardar borrador" }));

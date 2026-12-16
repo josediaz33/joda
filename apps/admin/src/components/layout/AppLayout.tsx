@@ -1,10 +1,17 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Menu, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { Menu, PanelLeftClose, PanelLeftOpen, type LucideIcon } from "lucide-react";
 import { Button } from "@joda/ui/primitives/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@joda/ui/primitives/sheet";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@joda/ui/primitives/tooltip";
 import { activeEntry, visibleNavigation, type NavGroup } from "../../navigation";
 import { useLogout, useSession } from "../../session";
+import "./scrollShadow.css";
 
 // Preferencia de presentación (menú contraído en escritorio); no guarda nada de la sesión.
 const COLLAPSED_KEY = "joda.admin.menu-contraido";
@@ -25,6 +32,51 @@ function saveCollapsed(collapsed: boolean): void {
   } catch {
     // Sin almacenamiento (modo privado estricto) la preferencia dura lo que dure la pestaña.
   }
+}
+
+/** Una entrada del menú. Contraído, el texto se oculta y la etiqueta sale al enfocar o apuntar. */
+function NavLink({
+  to,
+  label,
+  icon: Icon,
+  collapsed,
+  isActive,
+  current,
+  onNavigate,
+}: {
+  to: string;
+  label: string;
+  icon: LucideIcon;
+  collapsed: boolean;
+  isActive: boolean;
+  current: "page" | "true" | undefined;
+  onNavigate?: () => void;
+}) {
+  const link = (
+    <Link
+      to={to}
+      aria-current={current}
+      onClick={onNavigate}
+      className={`flex min-h-11 items-center gap-3 rounded-md border-l-4 px-3 text-sm outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-focus pointer-fine:min-h-9 ${
+        collapsed ? "justify-center" : ""
+      } ${
+        isActive
+          ? "border-accent bg-surface-elevated font-semibold text-text"
+          : "border-transparent text-text hover:bg-surface-elevated"
+      }`}
+    >
+      <Icon aria-hidden="true" className="size-4 shrink-0" />
+      <span className={collapsed ? "sr-only" : ""}>{label}</span>
+    </Link>
+  );
+  // El árbol es el mismo con el menú abierto y contraído (sin la etiqueta): así el enlace no se
+  // vuelve a montar al cambiar y el foco no se pierde.
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{link}</TooltipTrigger>
+      {collapsed && <TooltipContent side="right">{label}</TooltipContent>}
+    </Tooltip>
+  );
 }
 
 function NavList({
@@ -68,22 +120,15 @@ function NavList({
                 const isActive = active?.to === to;
                 return (
                   <li key={to}>
-                    <Link
+                    <NavLink
                       to={to}
-                      title={collapsed ? label : undefined}
-                      aria-current={isActive ? (pathname === to ? "page" : "true") : undefined}
-                      onClick={onNavigate}
-                      className={`flex min-h-11 items-center gap-3 rounded-md border-l-4 px-3 text-sm outline-offset-[-2px] focus-visible:outline-2 focus-visible:outline-focus pointer-fine:min-h-9 ${
-                        collapsed ? "justify-center" : ""
-                      } ${
-                        isActive
-                          ? "border-accent bg-surface-elevated font-semibold text-text"
-                          : "border-transparent text-text hover:bg-surface-elevated"
-                      }`}
-                    >
-                      <Icon aria-hidden="true" className="size-4 shrink-0" />
-                      <span className={collapsed ? "sr-only" : ""}>{label}</span>
-                    </Link>
+                      label={label}
+                      icon={Icon}
+                      collapsed={collapsed}
+                      isActive={isActive}
+                      current={isActive ? (pathname === to ? "page" : "true") : undefined}
+                      onNavigate={onNavigate}
+                    />
                   </li>
                 );
               })}
@@ -146,6 +191,16 @@ function Sidebar({ groups }: { groups: readonly NavGroup[] }) {
   };
   const Icon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const label = collapsed ? "Expandir menú" : "Contraer menú";
+  const toggleButton = (
+    <Button
+      variant="ghost"
+      className={`min-h-11 w-full pointer-fine:min-h-9 ${collapsed ? "" : "justify-start gap-3"}`}
+      onClick={toggle}
+    >
+      <Icon aria-hidden="true" />
+      <span className={collapsed ? "sr-only" : ""}>{label}</span>
+    </Button>
+  );
 
   return (
     <aside
@@ -153,19 +208,14 @@ function Sidebar({ groups }: { groups: readonly NavGroup[] }) {
         collapsed ? "w-16" : "w-60"
       }`}
     >
-      <div className="flex-1 overflow-y-auto">
+      <div className="scroll-shadow-y flex-1 overflow-y-auto">
         <NavList groups={groups} collapsed={collapsed} />
       </div>
       <div className="border-t border-border-subtle p-2">
-        <Button
-          variant="ghost"
-          className={`min-h-11 w-full pointer-fine:min-h-9 ${collapsed ? "" : "justify-start gap-3"}`}
-          title={collapsed ? label : undefined}
-          onClick={toggle}
-        >
-          <Icon aria-hidden="true" />
-          <span className={collapsed ? "sr-only" : ""}>{label}</span>
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>{toggleButton}</TooltipTrigger>
+          {collapsed && <TooltipContent side="right">{label}</TooltipContent>}
+        </Tooltip>
       </div>
     </aside>
   );
@@ -178,39 +228,41 @@ export function AppLayout({ children }: { children: ReactNode }) {
   const groups = visibleNavigation(session.data?.permissions ?? []);
 
   return (
-    <div className="min-h-screen bg-surface text-text">
-      <header className="sticky top-0 z-40 flex min-h-16 flex-wrap items-center gap-3 border-b border-border-subtle bg-surface-elevated px-4">
-        <MobileMenu groups={groups} />
-        <Link
-          to="/"
-          className="flex min-h-11 items-center font-display text-heading-sm uppercase tracking-tight focus-visible:outline-2 focus-visible:outline-focus"
-        >
-          JODA / Admin
-        </Link>
-        <div className="ml-auto flex items-center gap-3 text-sm">
-          <span className="hidden text-text-secondary sm:inline">
-            {session.data?.profile.fullName}
-          </span>
-          {logout.isError && (
-            <span role="alert" className="text-error">
-              No se pudo cerrar la sesión.
-            </span>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            className="max-lg:min-h-11"
-            disabled={logout.isPending}
-            onClick={() => logout.mutate()}
+    <TooltipProvider>
+      <div className="min-h-screen bg-surface text-text">
+        <header className="sticky top-0 z-40 flex min-h-16 flex-wrap items-center gap-3 border-b border-border-subtle bg-surface-elevated px-4">
+          <MobileMenu groups={groups} />
+          <Link
+            to="/"
+            className="flex min-h-11 items-center font-display text-heading-sm uppercase tracking-tight focus-visible:outline-2 focus-visible:outline-focus"
           >
-            Salir
-          </Button>
+            JODA / Admin
+          </Link>
+          <div className="ml-auto flex items-center gap-3 text-sm">
+            <span className="hidden text-text-secondary sm:inline">
+              {session.data?.profile.fullName}
+            </span>
+            {logout.isError && (
+              <span role="alert" className="text-error">
+                No se pudo cerrar la sesión.
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              className="max-lg:min-h-11"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+            >
+              Salir
+            </Button>
+          </div>
+        </header>
+        <div className="flex">
+          <Sidebar groups={groups} />
+          <div className="min-w-0 flex-1">{children}</div>
         </div>
-      </header>
-      <div className="flex">
-        <Sidebar groups={groups} />
-        <div className="min-w-0 flex-1">{children}</div>
       </div>
-    </div>
+    </TooltipProvider>
   );
 }

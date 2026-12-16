@@ -141,7 +141,7 @@ function renderScreen(permissions: readonly string[] = SELLER, user = `user-${us
 
 async function addProduct(user: UserEvent, search: string, sku: string) {
   await user.type(await screen.findByLabelText("Buscar producto"), search);
-  await user.click(await screen.findByRole("button", { name: new RegExp(`^Agregar .*${sku}$`) }));
+  await user.click(await screen.findByRole("button", { name: new RegExp(`^Agregar .*${sku}`) }));
 }
 
 async function openConfirmation(user: UserEvent, method = "Efectivo") {

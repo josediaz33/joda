@@ -167,6 +167,25 @@ export default [
     rules: { "joda-ui/semantic-colors": "error" },
   },
 
+  // WP-E18: montos, cantidades, porcentajes y fechas salen de packages/ui/format (docs/frontend-spec.md
+  // §7), nunca de un formateo suelto: dos pantallas que formatean distinto el mismo dato son un bug.
+  {
+    files: ["apps/admin/**/*.{ts,tsx}", "apps/storefront/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}", "**/*.spec.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector:
+            "CallExpression[callee.property.name=/^toLocale(Date|Time)?String$/], " +
+            "NewExpression[callee.object.name='Intl'][callee.property.name=/^(NumberFormat|DateTimeFormat)$/]",
+          message:
+            "Formateá con packages/ui/format (formatPyg, formatQuantity, formatInstantDate…), no con toLocale*String ni Intl suelto (WP-E18).",
+        },
+      ],
+    },
+  },
+
   // --- Pureza de packages/domain: restricción mecánica, no convención ---
   {
     files: ["packages/domain/**/*.ts"],

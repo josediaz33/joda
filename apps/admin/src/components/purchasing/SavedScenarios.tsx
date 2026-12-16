@@ -19,6 +19,7 @@ import { TOUCH_LINK } from "../layout/touch";
 import { ConvertScenarioDialog } from "./ConvertScenarioDialog";
 import { purchasingReadErrorMessage } from "./purchasingErrors";
 import { canConvertScenario, moneyOrDash } from "./purchasingView";
+import { EmptyNotice, QueryStatus } from "../feedback/QueryStatus";
 
 // WP-C16d/E09. Los escenarios guardados (`market.sourcing.list`), con su proyección calculada por el
 // SERVIDOR al guardarlos (no la del navegador), y la conversión en orden de compra para quien reúne
@@ -68,14 +69,14 @@ export function SavedScenarios({
           )}
         </p>
       )}
-      {scenarios.isPending && <p className="mt-3 text-text-secondary">Cargando escenarios…</p>}
-      {scenarios.isError && (
-        <p role="alert" className="mt-3 text-error">
-          {purchasingReadErrorMessage(scenarios.error, "los escenarios guardados")}
-        </p>
-      )}
+      <QueryStatus
+        className="mt-3"
+        query={scenarios}
+        loading="escenarios"
+        message={(error) => purchasingReadErrorMessage(error, "los escenarios guardados")}
+      />
       {scenarios.data && scenarios.data.items.length === 0 && (
-        <p className="mt-3 text-text-secondary">Todavía no hay escenarios guardados.</p>
+        <EmptyNotice className="mt-3">Todavía no hay escenarios guardados.</EmptyNotice>
       )}
       {scenarios.data && scenarios.data.items.length > 0 && (
         <ul className="mt-3 space-y-2">

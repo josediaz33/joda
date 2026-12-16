@@ -246,7 +246,7 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
 
     await user.click(
       await screen.findByRole("button", {
-        name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
+        name: /^Iniciar todas \(\d+\), órdenes pendientes del frasco LAYTON-FRASCO-1$/,
       }),
     );
 
@@ -265,7 +265,7 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
     renderQueue(OPERATOR, [group({ orders: [running] })]);
 
     const button = await screen.findByRole("button", {
-      name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
+      name: /^Iniciar todas \(\d+\), órdenes pendientes del frasco LAYTON-FRASCO-1$/,
     });
 
     expect((button as HTMLButtonElement).disabled).toBe(true);
@@ -281,7 +281,7 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
       )
       .mockResolvedValueOnce(running);
     const startAll = await screen.findByRole("button", {
-      name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
+      name: /^Iniciar todas \(\d+\), órdenes pendientes del frasco LAYTON-FRASCO-1$/,
     });
     vi.mocked(api.listDecantQueue).mockResolvedValue({
       groups: [
@@ -311,7 +311,7 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
 
     await user.click(
       await screen.findByRole("button", {
-        name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
+        name: /^Iniciar todas \(\d+\), órdenes pendientes del frasco LAYTON-FRASCO-1$/,
       }),
     );
 
@@ -329,7 +329,7 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
 
     await user.click(
       await screen.findByRole("button", {
-        name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
+        name: /^Iniciar todas \(\d+\), órdenes pendientes del frasco LAYTON-FRASCO-1$/,
       }),
     );
 
@@ -349,7 +349,7 @@ describe("RN-EST-03 · iniciar una orden o todas las del frasco (WP-E07)", () =>
     });
     await user.click(
       await screen.findByRole("button", {
-        name: "Iniciar todas las órdenes pendientes del frasco LAYTON-FRASCO-1",
+        name: /^Iniciar todas \(\d+\), órdenes pendientes del frasco LAYTON-FRASCO-1$/,
       }),
     );
     await screen.findByText(/No se pudieron iniciar: #bbbbbbbb/);
@@ -625,7 +625,7 @@ describe("RF-FRA-06 · un frasco sin código se distingue de otro (WP-E07; el lo
     expect(screen.getByRole("heading", { level: 2 }).textContent).toBe("Frasco #11111111");
     expect(
       await screen.findByRole("button", {
-        name: "Iniciar todas las órdenes pendientes del frasco #11111111",
+        name: /^Iniciar todas \(\d+\), órdenes pendientes del frasco #11111111$/,
       }),
     ).toBeTruthy();
   });

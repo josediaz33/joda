@@ -201,7 +201,7 @@ export function ConvertScenarioDialog({
               ))}
             </ul>
           )}
-          <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
+          <div className="flex justify-end gap-2 max-sm:flex-col">
             <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               Volver
             </Button>

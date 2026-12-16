@@ -162,7 +162,7 @@ export function ReleaseSerialDialog({
                 <legend className="mb-1 font-semibold">Destino</legend>
                 <div className="space-y-2">
                   {DESTINATIONS.map((option, index) => (
-                    <label key={option.value} className="flex items-start gap-2 max-sm:min-h-11">
+                    <label key={option.value} className="flex items-start gap-2 max-md:min-h-11">
                       <input
                         ref={index === 0 ? firstOptionRef : undefined}
                         type="radio"
@@ -223,7 +223,7 @@ export function ReleaseSerialDialog({
                   {error}
                 </p>
               )}
-              <div className="flex justify-end gap-2 max-sm:flex-col-reverse">
+              <div className="flex justify-end gap-2 max-sm:flex-col">
                 <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
                   Cancelar
                 </Button>

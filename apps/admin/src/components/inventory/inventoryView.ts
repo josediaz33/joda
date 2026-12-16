@@ -1,6 +1,5 @@
 import type { AdminLot, LotStatus, MovementType, SerialStatus } from "@joda/contracts";
 import { Quantity } from "@joda/domain";
-import { formatCalendarDate, formatInstantDate } from "@joda/ui/format/date";
 import { formatQuantity, type QuantityUom } from "@joda/ui/format/quantity";
 
 // Presentación pura del módulo inventario (WP-E06). Las cantidades se suman y se restan con
@@ -69,18 +68,7 @@ export function signedQuantity(value: number, uom: QuantityUom): string {
   return value > 0 && text !== "—" ? `+${text}` : text;
 }
 
-export function dateOrDash(value: string | null): string {
-  if (value === null) return "—";
-  try {
-    return formatInstantDate(value);
-  } catch {
-    try {
-      return formatCalendarDate(value);
-    } catch {
-      return "—";
-    }
-  }
-}
+export { dateOrDash } from "@joda/ui/format/orDash";
 
 /** Un sellado abierto es terminal (RN-LOT-03): no admite movimientos. El granel hijo comparte el estado y sí se mueve. */
 export function isTerminalSealedLot(lot: Pick<AdminLot, "status" | "uom">): boolean {

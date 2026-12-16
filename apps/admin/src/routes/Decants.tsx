@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AdminDecantWorkOrder, DecantQueueGroup } from "@joda/contracts";
 import { Button } from "@joda/ui/primitives/button";
-import { formatInstantDate } from "@joda/ui/format/date";
+import { dateOrDash } from "@joda/ui/format/orDash";
 import { formatQuantity } from "@joda/ui/format/quantity";
 import { api } from "../api";
 import { Can } from "../Can";
@@ -22,6 +22,7 @@ import {
   STATUS_LABEL,
 } from "../components/decants/decantQueue";
 import { ExecuteDecantDialog } from "../components/decants/ExecuteDecantDialog";
+import { QueryStatus, EmptyNotice } from "../components/feedback/QueryStatus";
 
 const QUEUE_KEY = ["decant-queue"] as const;
 
@@ -32,15 +33,6 @@ interface OpenExecute {
 
 function ml(value: number): string {
   return formatQuantity(value, "ml");
-}
-
-function dateOrDash(value: string | null): string {
-  if (value === null) return "—";
-  try {
-    return formatInstantDate(value);
-  } catch {
-    return "—";
-  }
 }
 
 function sizeSummary(group: DecantQueueGroup): string {
@@ -161,22 +153,17 @@ export default function Decants() {
         frasco de una vez.
       </p>
 
-      {queue.isPending && <p className="mt-8 text-text-secondary">Cargando la cola…</p>}
-      {queue.isError && (
-        <div className="mt-8">
-          <p role="alert" className="text-error">
-            {decantReadErrorMessage(queue.error)}
-          </p>
-          <Button className="mt-3" variant="outline" onClick={() => void queue.refetch()}>
-            Reintentar
-          </Button>
-        </div>
-      )}
+      <QueryStatus
+        className="mt-8"
+        query={queue}
+        loading="la cola"
+        message={(error) => decantReadErrorMessage(error)}
+      />
       <p role="status" className="sr-only">
         {status}
       </p>
       {queue.data && groups.length === 0 && (
-        <p className="mt-8 text-text-secondary">No hay órdenes de fraccionamiento pendientes.</p>
+        <EmptyNotice className="mt-8">No hay órdenes de fraccionamiento pendientes.</EmptyNotice>
       )}
 
       <div className="mt-8 space-y-8">
@@ -225,7 +212,7 @@ export default function Decants() {
                       variant="outline"
                       className="max-sm:w-full"
                       disabled={busy || pending.length === 0}
-                      aria-label={`Iniciar todas las órdenes pendientes del frasco ${lot}`}
+                      aria-label={`Iniciar todas (${pending.length}), órdenes pendientes del frasco ${lot}`}
                       onClick={() => void startMany(group, pending)}
                     >
                       Iniciar todas ({pending.length})

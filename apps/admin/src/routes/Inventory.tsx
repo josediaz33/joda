@@ -19,6 +19,7 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_FIELD, TOUCH_LINK } from "../components/layout/touch";
+import { QueryStatus } from "../components/feedback/QueryStatus";
 
 const VARIANT_TYPE_LABEL: Readonly<Record<VariantType, string>> = {
   sealed: "Sellado",
@@ -63,17 +64,11 @@ export default function Inventory() {
         <h2 id="inventory-balance-title" className="font-display text-heading-sm">
           Saldo por variante
         </h2>
-        {products.isPending && <p className="text-text-secondary">Cargando productos…</p>}
-        {products.isError && (
-          <div>
-            <p role="alert" className="text-error">
-              {inventoryReadErrorMessage(products.error, "el catálogo")}
-            </p>
-            <Button className="mt-3" variant="outline" onClick={() => void products.refetch()}>
-              Reintentar
-            </Button>
-          </div>
-        )}
+        <QueryStatus
+          query={products}
+          loading="productos"
+          message={(error) => inventoryReadErrorMessage(error, "el catálogo")}
+        />
         {products.data && (
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
@@ -149,17 +144,11 @@ function Balance({ variant }: { variant: AdminVariant }) {
   const uom = variant.uom;
   return (
     <div aria-live="polite">
-      {stock.isPending && <p className="text-text-secondary">Cargando el saldo…</p>}
-      {stock.isError && (
-        <div>
-          <p role="alert" className="text-error">
-            {inventoryReadErrorMessage(stock.error, `el saldo de ${variant.sku}`)}
-          </p>
-          <Button className="mt-3" variant="outline" onClick={() => void stock.refetch()}>
-            Reintentar
-          </Button>
-        </div>
-      )}
+      <QueryStatus
+        query={stock}
+        loading="el saldo"
+        message={(error) => inventoryReadErrorMessage(error, `el saldo de ${variant.sku}`)}
+      />
       {stock.data && (
         <dl
           aria-label={`Saldo de ${variant.sku}`}
@@ -198,17 +187,12 @@ function SerialUnits({ variant }: { variant: AdminVariant }) {
       <h2 id="inventory-serials-title" className="font-display text-heading-sm">
         Unidades serializadas de {variant.sku}
       </h2>
-      {units.isPending && <p className="mt-3 text-text-secondary">Cargando las unidades…</p>}
-      {units.isError && (
-        <div className="mt-3">
-          <p role="alert" className="text-error">
-            {inventoryReadErrorMessage(units.error, "las unidades serializadas")}
-          </p>
-          <Button className="mt-3" variant="outline" onClick={() => void units.refetch()}>
-            Reintentar
-          </Button>
-        </div>
-      )}
+      <QueryStatus
+        className="mt-3"
+        query={units}
+        loading="las unidades"
+        message={(error) => inventoryReadErrorMessage(error, "las unidades serializadas")}
+      />
       {units.data && items.length === 0 && (
         <p className="mt-3 text-text-secondary">Esta variante no tiene unidades registradas.</p>
       )}
@@ -236,7 +220,7 @@ function SerialUnits({ variant }: { variant: AdminVariant }) {
                       <Link
                         className={TOUCH_LINK}
                         to={`/inventario/lotes/${unit.lotId}`}
-                        aria-label={`Ver el lote de la unidad ${unit.serialNumber}`}
+                        aria-label={`Ver el lote #${unit.lotId.slice(0, 8)} de la unidad ${unit.serialNumber}`}
                       >
                         #{unit.lotId.slice(0, 8)}
                       </Link>

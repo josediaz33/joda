@@ -42,6 +42,12 @@ import {
   STATUS_LABEL,
 } from "../components/sales/salesView";
 import { useSession } from "../session";
+import {
+  EmptyNotice,
+  ErrorNotice,
+  LoadingNotice,
+  QueryStatus,
+} from "../components/feedback/QueryStatus";
 
 type OpenDialog =
   | { kind: "confirm" }
@@ -140,19 +146,18 @@ export default function SaleDetail() {
   if (order.isPending) {
     return (
       <main className="mx-auto max-w-5xl px-6 py-10">
-        <p className="text-text-secondary">Cargando el pedido…</p>
+        <LoadingNotice what="el pedido" />
       </main>
     );
   }
   if (order.isError || !data) {
     return (
       <main className="mx-auto max-w-5xl px-6 py-10">
-        <p role="alert" className="text-error">
-          {saleReadErrorMessage(order.error, "el pedido")}
-        </p>
-        <Button className="mt-3" variant="outline" onClick={() => void order.refetch()}>
-          Reintentar
-        </Button>
+        <ErrorNotice
+          message={saleReadErrorMessage(order.error, "el pedido")}
+          error={order.error}
+          onRetry={() => void order.refetch()}
+        />
         <p className="mt-4">
           <Link to="/ventas" className={TOUCH_LINK}>
             Volver a Ventas
@@ -358,14 +363,14 @@ export default function SaleDetail() {
             </p>
           ) : (
             <>
-              {deposits.isPending && <p className="mt-2 text-text-secondary">Cargando señas…</p>}
-              {deposits.isError && (
-                <p role="alert" className="mt-2 text-error">
-                  {saleReadErrorMessage(deposits.error, "las señas")}
-                </p>
-              )}
+              <QueryStatus
+                className="mt-2"
+                query={deposits}
+                loading="señas"
+                message={(error) => saleReadErrorMessage(error, "las señas")}
+              />
               {deposits.data && deposits.data.items.length === 0 && (
-                <p className="mt-2 text-text-secondary">El cliente no tiene señas registradas.</p>
+                <EmptyNotice className="mt-2">El cliente no tiene señas registradas.</EmptyNotice>
               )}
               {deposits.data && deposits.data.items.length > 0 && (
                 <ul className="mt-2 space-y-3">
@@ -618,7 +623,7 @@ function DepositItem({
             type="button"
             size="sm"
             onClick={() => onDialog({ kind: "apply", order, deposit })}
-            aria-label={`Aplicar la seña ${ref} al pedido`}
+            aria-label={`Aplicar al pedido la seña ${ref}`}
           >
             Aplicar al pedido
           </Button>

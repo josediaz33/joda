@@ -1,6 +1,4 @@
 import type { PermissionCode, SaleOrderDto } from "@joda/contracts";
-import { formatCalendarDate, formatInstantDate, formatInstantDateTime } from "@joda/ui/format/date";
-import { formatPyg } from "@joda/ui/format/money";
 
 // Lo que el admin sabe decir de una venta sin tocar la API (WP-E08): etiquetas, qué acciones
 // admite cada estado y qué permisos pide anular. La API vuelve a resolver todo esto; acá solo
@@ -81,42 +79,8 @@ export function isRefundable(status: OrderStatus): boolean {
   return REFUNDABLE.has(status);
 }
 
-/** Un importe de la API como «Gs. 1.450.000», o «—» si no es un importe (nunca rompe la pantalla). */
-export function pygOrDash(value: string): string {
-  try {
-    return formatPyg(value);
-  } catch {
-    return "—";
-  }
-}
-
-export function dateOrDash(value: string | null): string {
-  if (value === null) return "—";
-  try {
-    return formatInstantDate(value);
-  } catch {
-    return "—";
-  }
-}
-
-/** Una fecha calendario (sin hora, como el vencimiento de una seña): no se convierte de zona. */
-export function calendarDateOrDash(value: string | null): string {
-  if (value === null) return "—";
-  try {
-    return formatCalendarDate(value);
-  } catch {
-    return "—";
-  }
-}
-
-export function dateTimeOrDash(value: string | null): string {
-  if (value === null) return "—";
-  try {
-    return formatInstantDateTime(value);
-  } catch {
-    return "—";
-  }
-}
+// Los formateadores que no rompen la pantalla viven en packages/ui/format/orDash (WP-E18).
+export { calendarDateOrDash, dateOrDash, dateTimeOrDash, pygOrDash } from "@joda/ui/format/orDash";
 
 /** Una referencia corta para un id que la pantalla no puede nombrar mejor. */
 export function shortId(id: string): string {

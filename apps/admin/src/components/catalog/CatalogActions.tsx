@@ -23,6 +23,7 @@ import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
 import { CATEGORIES_QUERY_KEY, loadCategories } from "./categoryData";
 import { AccessoryForm, PerfumeForm, WatchForm } from "./ProductForms";
 import { CreateVariantForm, EditVariantForm } from "./VariantForms";
+import { QueryStatus } from "../feedback/QueryStatus";
 
 const kindNames: Record<ProductKind, string> = {
   perfume: "perfume",
@@ -135,15 +136,11 @@ export function ProductEditor({
             Completá los datos del producto y su categoría primaria.
           </DialogDescription>
         </DialogHeader>
-        {categories.isPending && <p role="status">Cargando categorías…</p>}
-        {categories.isError && (
-          <p role="alert" className="text-error">
-            No se pudieron cargar las categorías.{" "}
-            <Button type="button" variant="outline" onClick={() => void categories.refetch()}>
-              Reintentar
-            </Button>
-          </p>
-        )}
+        <QueryStatus
+          query={categories}
+          loading="categorías"
+          message={() => "No se pudieron cargar las categorías."}
+        />
         {categories.data?.length === 0 && <InitialCategoryForm />}
         {categories.data && categories.data.length > 0 && kind === "perfume" && (
           <PerfumeForm key={product?.id ?? "new-perfume"} {...props} />
@@ -239,7 +236,7 @@ export function ImageUpload({ product, onClose }: { product: AdminProduct; onClo
               type="file"
               accept="image/jpeg,image/png,image/webp"
               required
-              className="block w-full text-sm max-sm:min-h-11"
+              className="block w-full text-sm max-md:min-h-11"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             />
           </div>

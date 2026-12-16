@@ -133,7 +133,7 @@ export function RoleForm({
                 .map((item) => (
                   <label
                     key={item.code}
-                    className="flex items-start gap-2 py-1 text-sm max-sm:min-h-11 max-sm:items-center"
+                    className="flex items-start gap-2 py-1 text-sm max-md:min-h-11 max-sm:items-center"
                   >
                     <input
                       type="checkbox"
