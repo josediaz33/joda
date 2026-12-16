@@ -7858,9 +7858,11 @@ WITH f AS (
 ), inventario(firma) AS (
   VALUES
     ('app.can_allocate_cost_to_movement(p_movement_id bigint) → boolean'),
+    ('app.collection_fee_rate_bp(p_method app.payment_method) → integer'),
     ('app.find_staff_login_by_email(p_email text) → TABLE(id uuid, tenant_id uuid, auth_subject text, is_active boolean, mfa_enrolled boolean)'),
     ('app.find_staff_refresh_token(p_token_hash text) → TABLE(token_id uuid, tenant_id uuid, session_id uuid, consumed_at timestamp with time zone, staff_user_id uuid, session_revoked_at timestamp with time zone, session_expires_at timestamp with time zone, session_mfa_verified_at timestamp with time zone, mfa_enrolled boolean)'),
     ('app.has_permission(p_code text) → boolean'),
+    ('app.lock_open_cash_session() → uuid'),
     ('app.list_collection_accounts() → TABLE(account_id uuid, name text, account_type text, currency app.currency_code, is_cashbox boolean)'),
     ('app.list_decant_plan_lots(p_variant_id uuid) → TABLE(lot_id uuid, available app.qty, opened_at timestamp with time zone)'),
     ('app.list_sale_allocation_lots(p_variant_ids uuid[]) → TABLE(lot_id uuid, variant_id uuid, received_at timestamp with time zone, expiry_at date, on_hand app.qty, unit_landed_cost_pyg app.pyg)'),
@@ -8229,7 +8231,7 @@ SELECT pg_temp.expect_true(291,
   AND NOT EXISTS (SELECT 1 FROM escribe_sin_leer)
   AND (SELECT count(*) FROM pg_policy p JOIN pg_class c ON c.oid = p.polrelid
         WHERE c.relnamespace = 'app'::regnamespace
-          AND c.relname IN ('cash_sessions', 'account_movements')) = 9);
+          AND c.relname IN ('cash_sessions', 'account_movements')) = 10);
 
 -- 292 ─ La apertura (fondo en las dos monedas, fecha y quién abrió) no cambia al cerrar: el
 -- UPDATE que cierra y a la vez reescribe cualquiera de las cuatro se rechaza. Control positivo: el
@@ -9326,7 +9328,7 @@ BEGIN
   RETURN v_result;
 END $$;
 
--- 328 ─ RN-TES-08: cada tenant tiene las doce categorías del sistema con su sentido; sembrar de
+-- 328 ─ RN-TES-08: cada tenant tiene las trece categorías del sistema con su sentido; sembrar de
 -- nuevo no duplica; y si el negocio ya usó un nombre, el sistema conserva su categoría con otro.
 SELECT pg_temp.expect_fail_like(328, 'Las categorías del sistema, idempotentes y sin quedarse sin una',
   $$DO $x$
@@ -9338,7 +9340,8 @@ SELECT pg_temp.expect_fail_like(328, 'Las categorías del sistema, idempotentes 
             FROM app.movement_categories
            WHERE tenant_id = '11111111-1111-1111-1111-111111111111' AND system_code IS NOT NULL)
          <> 'balance:- fees:out other_expense:out other_income:in packaging:out personal_return:in '
-            || 'personal_withdrawal:out restock:out sale:in services:out shipping:out supplies:out' THEN
+            || 'personal_withdrawal:out restock:out sale:in sale_refund:out services:out shipping:out '
+            || 'supplies:out' THEN
         RAISE EXCEPTION 'FALLO las categorías del sistema son otras';
       END IF;
       INSERT INTO app.movement_categories (tenant_id, name, direction)
@@ -9346,8 +9349,8 @@ SELECT pg_temp.expect_fail_like(328, 'Las categorías del sistema, idempotentes 
       PERFORM app.ensure_movement_categories(v_other);
       PERFORM app.ensure_movement_categories(v_other);
       IF (SELECT count(*) FROM app.movement_categories
-           WHERE tenant_id = v_other AND system_code IS NOT NULL) <> 12
-         OR (SELECT count(*) FROM app.movement_categories WHERE tenant_id = v_other) <> 13
+           WHERE tenant_id = v_other AND system_code IS NOT NULL) <> 13
+         OR (SELECT count(*) FROM app.movement_categories WHERE tenant_id = v_other) <> 14
          OR pg_temp.t02_cat('sale', v_other) IS NULL THEN
         RAISE EXCEPTION 'FALLO sembrar dos veces duplicó o dejó al sistema sin Venta';
       END IF;
@@ -9604,7 +9607,7 @@ SELECT pg_temp.expect_fail_like(334, 'Políticas de las categorías, sin el guar
          OR pg_temp.t02_as(33401, format(v_insert, '', v_other, '')) <> 'error 42501' THEN
         RAISE EXCEPTION 'FALLO una política de INSERT deja pasar a quien no debe';
       END IF;
-      IF pg_temp.t02_as(33401, format(v_rename, v_mine)) <> 'ok 13'
+      IF pg_temp.t02_as(33401, format(v_rename, v_mine)) <> 'ok 14'
          OR pg_temp.t02_as(33401, format(v_rename, v_other)) <> 'ok 0'
          OR pg_temp.t02_as(33402, format(v_rename, v_mine)) <> 'ok 0'
          OR pg_temp.t02_as(33403, format(v_rename, v_mine)) <> 'ok 0'
@@ -10286,7 +10289,7 @@ SELECT pg_temp.expect_true(347,
        AND f.proname = 'check_account_transfer'
        AND NOT has_function_privilege('public', f.oid, 'EXECUTE'))
   AND (SELECT count(*) FROM pg_policy p
-        WHERE p.polrelid = 'app.account_movements'::regclass AND p.polcmd = 'a') = 3
+        WHERE p.polrelid = 'app.account_movements'::regclass AND p.polcmd = 'a') = 4
   AND EXISTS (SELECT 1 FROM pg_policy p
                WHERE p.polrelid = 'app.account_movements'::regclass AND p.polname = 'account_movements_insert_manage'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%transfer_id IS NULL%')
@@ -10295,6 +10298,752 @@ SELECT pg_temp.expect_true(347,
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.transfer:write%'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.account:read%'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.cashbox:write%'));
+
+
+-- ─────────────────────────────────────────────────────────────────────
+-- 348 a 357 ─ Los cobros y las señas a una cuenta (WP-T04 y WP-C22b,
+-- `0060_collections_to_accounts.sql`, RN-COB-01…09). Cada bloque termina en una excepción y no deja
+-- datos. Los controles de «nunca un cobro sin su movimiento» y «la seña cuadra con su cobro» son
+-- disparadores diferidos (corren al `COMMIT`): acá se fuerzan con `t04_flush()` porque ningún
+-- bloque llega a confirmar.
+-- ─────────────────────────────────────────────────────────────────────
+
+CREATE OR REPLACE FUNCTION pg_temp.t04_flush() RETURNS void LANGUAGE plpgsql AS $$
+BEGIN
+  SET CONSTRAINTS app.trg_payment_movements_complete IMMEDIATE;
+  SET CONSTRAINTS app.trg_payment_movements_complete DEFERRED;
+  SET CONSTRAINTS app.trg_deposit_payment_matches IMMEDIATE;
+  SET CONSTRAINTS app.trg_deposit_payment_matches DEFERRED;
+  SET CONSTRAINTS app.trg_refund_matches_deposit IMMEDIATE;
+  SET CONSTRAINTS app.trg_refund_matches_deposit DEFERRED;
+END $$;
+
+-- Como `t01_rejects`, pero fuerza los controles diferidos después de ejecutar.
+CREATE OR REPLACE FUNCTION pg_temp.t04_rejects(p_sql text, p_pattern text) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+  v_message text;
+BEGIN
+  BEGIN
+    EXECUTE p_sql;
+    PERFORM pg_temp.t04_flush();
+    RAISE EXCEPTION 'FALLO se aceptó: %', p_sql;
+  EXCEPTION WHEN others THEN
+    GET STACKED DIAGNOSTICS v_message = MESSAGE_TEXT;
+    IF v_message LIKE 'FALLO se aceptó%' THEN
+      RAISE;
+    END IF;
+    IF v_message NOT LIKE p_pattern THEN
+      RAISE EXCEPTION 'FALLO rechazado por otro motivo (%): %', p_sql, v_message;
+    END IF;
+  END;
+END $$;
+
+-- El usuario del actor `p_n` de `b18_actor`.
+CREATE OR REPLACE FUNCTION pg_temp.t04_user(p_n int) RETURNS uuid LANGUAGE sql AS $$
+  SELECT ('b1800000-0000-0000-0000-' || lpad(p_n::text, 12, '0'))::uuid
+$$;
+
+-- El INSERT de un cobro a una cuenta. La comisión es la tasa del v2 (330 puntos en tarjeta) salvo que
+-- se pida otra; el guaraní se redondea con `app.round_pyg`, como el CHECK.
+CREATE OR REPLACE FUNCTION pg_temp.t04_payment_sql(
+  p_id uuid, p_account uuid, p_amount bigint, p_method text DEFAULT 'card',
+  p_rate int DEFAULT NULL, p_order uuid DEFAULT NULL,
+  p_at timestamptz DEFAULT '2026-12-16 12:00:00+00'
+) RETURNS text LANGUAGE sql AS $$
+  SELECT format(
+    'INSERT INTO app.payments (id, tenant_id, sale_order_id, method, status, amount_pyg, account_id,
+        fee_rate_bp, fee_pyg, captured_at, created_at)
+     VALUES (%L, ''11111111-1111-1111-1111-111111111111'', %L, %L, ''captured'', %s, %L, %s, %s, %L, %L)',
+    p_id, p_order, p_method, p_amount, p_account,
+    COALESCE(p_rate, CASE p_method WHEN 'card' THEN 330 ELSE 0 END),
+    app.round_pyg(p_amount::numeric * COALESCE(p_rate, CASE p_method WHEN 'card' THEN 330 ELSE 0 END) / 10000),
+    p_at, p_at)
+$$;
+
+-- El INSERT de un movimiento de cobro (sin RETURNING, como lo escribe el vendedor).
+CREATE OR REPLACE FUNCTION pg_temp.t04_move_sql(
+  p_payment uuid, p_component text, p_account uuid, p_amount bigint,
+  p_by uuid DEFAULT '22222222-2222-2222-2222-222222222222', p_session uuid DEFAULT NULL,
+  p_at timestamptz DEFAULT '2026-12-16 12:00:00+00', p_category uuid DEFAULT NULL,
+  p_currency text DEFAULT 'PYG', p_kind text DEFAULT 'regular', p_created timestamptz DEFAULT NULL
+) RETURNS text LANGUAGE sql AS $$
+  SELECT format(
+    'INSERT INTO app.account_movements (tenant_id, account_id, session_id, kind, direction, currency,
+        amount_minor, fx_rate_to_pyg, amount_pyg, concept, payment_id, payment_component, category_id,
+        occurred_at, created_at, created_by)
+     VALUES (''11111111-1111-1111-1111-111111111111'', %L, %L, %L, %L, %L, %s, 1, %s, ''Cobro 348'',
+             %L, %L, %L, %L, %L, %L)',
+    p_account, p_session, p_kind, CASE p_component WHEN 'collection' THEN 'in' ELSE 'out' END,
+    p_currency, p_amount, p_amount, p_payment, p_component, p_category, p_at,
+    COALESCE(p_created, p_at), p_by)
+$$;
+
+-- Un cobro COMPLETO como dueño de la tabla: el cobro, su entrada y su comisión (si la hay), con los
+-- controles diferidos forzados. Devuelve el id del cobro.
+CREATE OR REPLACE FUNCTION pg_temp.t04_collect(
+  p_account uuid, p_amount bigint, p_method text DEFAULT 'card', p_session uuid DEFAULT NULL,
+  p_rate int DEFAULT NULL, p_order uuid DEFAULT NULL, p_flush boolean DEFAULT true
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid := gen_random_uuid();
+  v_fee bigint;
+BEGIN
+  EXECUTE pg_temp.t04_payment_sql(v_id, p_account, p_amount, p_method, p_rate, p_order);
+  EXECUTE pg_temp.t04_move_sql(v_id, 'collection', p_account, p_amount, p_session => p_session);
+  SELECT fee_pyg INTO v_fee FROM app.payments WHERE id = v_id;
+  IF v_fee > 0 THEN
+    EXECUTE pg_temp.t04_move_sql(v_id, 'fee', p_account, v_fee, p_session => p_session);
+  END IF;
+  IF p_flush THEN
+    PERFORM pg_temp.t04_flush();
+  END IF;
+  RETURN v_id;
+END $$;
+
+-- Un cobro SIN sus movimientos (para que el actor los escriba).
+CREATE OR REPLACE FUNCTION pg_temp.t04_bare(
+  p_account uuid, p_amount bigint, p_method text DEFAULT 'card', p_rate int DEFAULT NULL,
+  p_order uuid DEFAULT NULL
+) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v_id uuid := gen_random_uuid();
+BEGIN
+  EXECUTE pg_temp.t04_payment_sql(v_id, p_account, p_amount, p_method, p_rate, p_order);
+  RETURN v_id;
+END $$;
+
+-- Un uuid que el actor obtiene como `joda_api` (una consulta de una fila y una columna).
+CREATE OR REPLACE FUNCTION pg_temp.b11g_uuid(p_sql text, p_actor int) RETURNS uuid LANGUAGE plpgsql AS $$
+DECLARE
+  v uuid;
+BEGIN
+  PERFORM pg_temp.b11g_ctx(p_actor);
+  EXECUTE p_sql INTO v;
+  RESET ROLE;
+  RETURN v;
+END $$;
+
+-- 348 ─ RN-COB-01 y RN-COB-02: el cobro con tarjeta deja la plata en la cuenta (la entrada) y la
+-- comisión sale como egreso: la cuenta queda con el neto. La entrada es de la categoría `sale` y la
+-- comisión de `fees`, que pone la base. El efectivo entra a la caja entero y, abierta la sesión, es
+-- parte de lo esperado en el arqueo. Una devolución es un egreso `sale_refund`. El saldo sigue
+-- siendo Σ movimientos.
+SELECT pg_temp.expect_fail_like(348, 'Un cobro deja el neto en la cuenta, con sus categorías, y la devolución es un egreso',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 348');
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_session uuid := pg_temp.c22_session(1000, 0);
+      v_card uuid;
+      v_cashpay uuid;
+      v_refund uuid;
+    BEGIN
+      v_card := pg_temp.t04_collect(v_bank, 1000000, 'card');
+      -- 3,3 % de 1.000.000 son 33.000: la cuenta queda con 967.000.
+      IF pg_temp.t01_balance(v_bank) <> 967000
+         OR (SELECT fee_pyg FROM app.payments WHERE id = v_card) <> 33000 THEN
+        RAISE EXCEPTION 'FALLO el neto de la cuenta es %', pg_temp.t01_balance(v_bank);
+      END IF;
+      IF (SELECT string_agg(c.system_code || ':' || m.direction, ' ' ORDER BY m.payment_component)
+            FROM app.account_movements m JOIN app.movement_categories c ON c.id = m.category_id
+           WHERE m.payment_id = v_card) <> 'sale:in fees:out' THEN
+        RAISE EXCEPTION 'FALLO las categorías del cobro son otras';
+      END IF;
+
+      -- El efectivo entra entero a la caja, sin comisión, y es parte de lo esperado de la sesión.
+      v_cashpay := pg_temp.t04_collect(v_cash, 50000, 'cash', v_session);
+      IF pg_temp.t01_balance(v_cash) <> 51000
+         OR (SELECT count(*) FROM app.account_movements WHERE payment_id = v_cashpay) <> 1
+         OR (SELECT sum(CASE direction WHEN 'in' THEN amount_minor ELSE -amount_minor END)
+               FROM app.account_movements
+              WHERE session_id = v_session AND kind NOT IN ('cash_opening', 'cash_count')) <> 50000 THEN
+        RAISE EXCEPTION 'FALLO el efectivo de la caja es %', pg_temp.t01_balance(v_cash);
+      END IF;
+
+      -- Devolver 200.000 del cobro con tarjeta es un egreso de «Devolución de venta».
+      EXECUTE pg_temp.t04_move_sql(v_card, 'refund', v_bank, 200000);
+      SELECT m.id INTO v_refund FROM app.account_movements m
+       WHERE m.payment_id = v_card AND m.payment_component = 'refund';
+      IF pg_temp.t01_balance(v_bank) <> 767000
+         OR pg_temp.t02_code(v_refund) <> 'sale_refund' THEN
+        RAISE EXCEPTION 'FALLO la devolución dejó % y la categoría %', pg_temp.t01_balance(v_bank),
+          pg_temp.t02_code(v_refund);
+      END IF;
+      IF EXISTS (SELECT 1 FROM app.v_account_balance_drift) THEN
+        RAISE EXCEPTION 'FALLO hay deriva';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 349 ─ RN-COB-03: nunca un cobro sin su movimiento. Al `COMMIT`, un cobro a una cuenta tiene su
+-- entrada (de su cuenta y su importe) y, si lleva comisión, su egreso. Control positivo: el cobro
+-- completo se confirma.
+SELECT pg_temp.expect_fail_like(349, 'Un cobro a una cuenta sin su entrada o sin su comisión no se confirma',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 349');
+      v_id uuid;
+    BEGIN
+      PERFORM pg_temp.t04_collect(v_bank, 100000, 'card');
+      PERFORM pg_temp.t04_collect(v_bank, 100000, 'wallet');
+
+      -- Sin entrada.
+      v_id := pg_temp.t04_bare(v_bank, 100000, 'card');
+      PERFORM pg_temp.t04_rejects('SELECT 1', '%no tiene su entrada%');
+      EXECUTE pg_temp.t04_move_sql(v_id, 'collection', v_bank, 100000);
+      -- Con entrada pero sin la comisión de 3.300.
+      PERFORM pg_temp.t04_rejects('SELECT 1', '%no tiene su comisión%');
+      EXECUTE pg_temp.t04_move_sql(v_id, 'fee', v_bank, 3300);
+      PERFORM pg_temp.t04_flush();
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 350 ─ RN-COB-04, quién cobra y quién devuelve, como `joda_api`: el vendedor cobra y no devuelve; el
+-- encargado devuelve; quien tiene solo `accounting.deposit:write` cobra; quien tiene solo
+-- `sales.order:refund` devuelve y no cobra; un rol sin ninguno de los permisos, un rol que solo
+-- escribe la caja y el depósito, ninguno. Cada «no» se prueba con el guarda y con el guarda apagado (la
+-- política sola), el movimiento a nombre de otro usuario se rechaza, y la categoría no la elige quien
+-- cobra. Quien cobra no lee el ledger (ni sus saldos): su INSERT va sin RETURNING.
+SELECT pg_temp.expect_fail_like(350, 'Cobrar: vendedor y quien recibe señas sí; sin permiso, no; ni por la política sola',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 350');
+      v_guard boolean;
+      v_actor int;
+      v_p uuid;
+      v_result text;
+      v_category uuid;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 35001);
+      PERFORM pg_temp.b18_actor('manager', 35002);
+      PERFORM pg_temp.b18_actor('deposito', 35003);
+      PERFORM pg_temp.t01_role(35004, 't04-solo-senas', ARRAY['accounting.deposit:write']);
+      PERFORM pg_temp.t01_role(35005, 't04-solo-devuelve', ARRAY['sales.order:refund']);
+      PERFORM pg_temp.t01_role(35006, 't04-solo-caja', ARRAY[
+        'accounting.cashbox:write', 'accounting.cashbox:read']);
+      SELECT id INTO v_category FROM app.movement_categories
+       WHERE tenant_id = '11111111-1111-1111-1111-111111111111' AND system_code = 'sale';
+
+      FOREACH v_guard IN ARRAY ARRAY[false, true] LOOP
+       -- Cada pasada se deshace entera (los cobros sueltos dejan eventos diferidos pendientes, que no
+       -- dejan tocar la tabla), también el apagado del guarda.
+       BEGIN
+        IF NOT v_guard THEN
+          ALTER TABLE app.account_movements DISABLE TRIGGER trg_account_movement_guard;
+        END IF;
+        -- Quienes cobran, cobran: la entrada y la comisión.
+        FOREACH v_actor IN ARRAY ARRAY[35001, 35002, 35004] LOOP
+          v_p := pg_temp.t04_bare(v_bank, 100000, 'card');
+          IF pg_temp.t02_as(v_actor, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000,
+               pg_temp.t04_user(v_actor))) <> 'ok 1'
+             OR pg_temp.t02_as(v_actor, pg_temp.t04_move_sql(v_p, 'fee', v_bank, 3300,
+               pg_temp.t04_user(v_actor))) <> 'ok 1' THEN
+            RAISE EXCEPTION 'FALLO el actor % no cobra (guarda=%)', v_actor, v_guard;
+          END IF;
+        END LOOP;
+        -- Quienes no cobran: 42501, también sin permiso de caja ni de cuentas.
+        FOREACH v_actor IN ARRAY ARRAY[35003, 35005, 35006] LOOP
+          v_p := pg_temp.t04_bare(v_bank, 100000, 'card');
+          v_result := pg_temp.t02_as(v_actor, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000,
+            pg_temp.t04_user(v_actor)));
+          IF v_result <> 'error 42501' THEN
+            RAISE EXCEPTION 'FALLO el actor % cobró (guarda=%): %', v_actor, v_guard, v_result;
+          END IF;
+        END LOOP;
+        -- Devolver: el encargado y quien solo devuelve; el vendedor, el de las señas y el depósito no.
+        v_p := pg_temp.t04_collect(v_bank, 100000, 'wallet', p_flush => false);
+        FOREACH v_actor IN ARRAY ARRAY[35002, 35005] LOOP
+          IF pg_temp.t02_as(v_actor, pg_temp.t04_move_sql(v_p, 'refund', v_bank, 1000,
+               pg_temp.t04_user(v_actor))) <> 'ok 1' THEN
+            RAISE EXCEPTION 'FALLO el actor % no devuelve (guarda=%)', v_actor, v_guard;
+          END IF;
+        END LOOP;
+        FOREACH v_actor IN ARRAY ARRAY[35001, 35003, 35004, 35006] LOOP
+          v_result := pg_temp.t02_as(v_actor, pg_temp.t04_move_sql(v_p, 'refund', v_bank, 1000,
+            pg_temp.t04_user(v_actor)));
+          IF v_result <> 'error 42501' THEN
+            RAISE EXCEPTION 'FALLO el actor % devolvió (guarda=%): %', v_actor, v_guard, v_result;
+          END IF;
+        END LOOP;
+        -- A nombre de otro usuario, en dólares (con el guarda, la moneda de la cuenta lo frena antes) o con otro tipo.
+        v_p := pg_temp.t04_bare(v_bank, 100000, 'wallet');
+        IF pg_temp.t02_as(35001, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000,
+             pg_temp.t04_user(35002))) <> 'error 42501'
+           OR pg_temp.t02_as(35001, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000,
+             pg_temp.t04_user(35001), p_currency => 'USD')) <> (CASE WHEN v_guard THEN 'error 23514' ELSE 'error 42501' END)
+           OR pg_temp.t02_as(35001, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000,
+             pg_temp.t04_user(35001), p_kind => 'adjustment')) <> 'error 42501' THEN
+          RAISE EXCEPTION 'FALLO % / % / % (guarda=%)',
+            pg_temp.t02_as(35001, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000, pg_temp.t04_user(35002))),
+            pg_temp.t02_as(35001, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000, pg_temp.t04_user(35001), p_currency => 'USD')),
+            pg_temp.t02_as(35001, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000, pg_temp.t04_user(35001), p_kind => 'adjustment')), v_guard;
+        END IF;
+        RAISE EXCEPTION 'pasada';
+       EXCEPTION WHEN others THEN
+        IF SQLERRM <> 'pasada' THEN
+          RAISE;
+        END IF;
+       END;
+      END LOOP;
+
+      -- La categoría no la elige quien cobra: el guarda la rechaza aunque exista y sea la correcta.
+      v_p := pg_temp.t04_bare(v_bank, 100000, 'wallet');
+      v_result := pg_temp.t02_as(35001, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000,
+        pg_temp.t04_user(35001), p_category => v_category));
+      IF v_result <> 'error 23514' THEN
+        RAISE EXCEPTION 'FALLO el vendedor eligió la categoría: %', v_result;
+      END IF;
+
+      -- Sin leer: el vendedor no ve el movimiento que escribió, ni cuentas, ni saldos, ni categorías.
+      v_p := pg_temp.t04_bare(v_bank, 100000, 'wallet');
+      IF pg_temp.t02_as(35001, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000,
+           pg_temp.t04_user(35001))) <> 'ok 1'
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.account_movements', 35001) <> 0
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.financial_accounts', 35001) <> 0
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.account_balances', 35001) <> 0
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.movement_categories', 35001) <> 0 THEN
+        RAISE EXCEPTION 'FALLO el vendedor lee el ledger, las cuentas, los saldos o las categorías';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 351 ─ RN-COB-04 y RN-COB-05, el guarda solo (las políticas de INSERT abiertas; el bloque se deshace):
+-- quien no puede cobrar recibe 42501 ANTES de que el guarda lea nada, así que ni un cobro ajeno, ni
+-- inexistente, ni una cuenta de otro tenant dan 23514 (que le diría qué existe); y un cobro de otro
+-- tenant no se usa aunque el vendedor lo conozca.
+SELECT pg_temp.expect_fail_like(351, 'Cobrar: el guarda solo no delata cobros ni cuentas ajenas',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 351');
+      v_tenant uuid := pg_temp.c24_tenant(351);
+      v_chart uuid;
+      v_foreign_account uuid;
+      v_foreign_payment uuid := gen_random_uuid();
+      v_p uuid;
+      v_result text;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 35101);
+      PERFORM pg_temp.b18_actor('deposito', 35102);
+      v_p := pg_temp.t04_bare(v_bank, 100000, 'wallet');
+      -- Un cobro y una cuenta de otro tenant, creados antes de actuar como `joda_api`.
+      PERFORM app.seed_chart_of_accounts(v_tenant);
+      SELECT id INTO STRICT v_chart FROM app.chart_of_accounts
+       WHERE tenant_id = v_tenant AND code = '1.1.01.010';
+      INSERT INTO app.financial_accounts (tenant_id, name, account_type, currency, chart_account_id)
+      VALUES (v_tenant, 'Banco ajeno 351', 'bank', 'PYG', v_chart) RETURNING id INTO v_foreign_account;
+      INSERT INTO app.payments (id, tenant_id, method, status, amount_pyg, account_id, captured_at, created_at)
+      VALUES (v_foreign_payment, v_tenant, 'wallet', 'captured', 5000, v_foreign_account,
+              '2026-12-16 12:00:00+00', '2026-12-16 12:00:00+00');
+
+      ALTER POLICY account_movements_insert_payment ON app.account_movements WITH CHECK (true);
+      -- Sin permiso: 42501 aunque la cuenta, el cobro o ambos no existan o sean ajenos.
+      IF pg_temp.t02_as(35102, pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000, pg_temp.t04_user(35102))) <> 'error 42501'
+         OR pg_temp.t02_as(35102, pg_temp.t04_move_sql(v_p, 'collection', v_foreign_account, 100000, pg_temp.t04_user(35102))) <> 'error 42501'
+         OR pg_temp.t02_as(35102, pg_temp.t04_move_sql(v_foreign_payment, 'collection', v_foreign_account, 5000, pg_temp.t04_user(35102))) <> 'error 42501'
+         OR pg_temp.t02_as(35102, pg_temp.t04_move_sql(gen_random_uuid(), 'collection', v_bank, 100000, pg_temp.t04_user(35102))) <> 'error 42501' THEN
+        RAISE EXCEPTION 'FALLO el guarda solo dejó pasar o delató a quien no cobra';
+      END IF;
+      -- Con permiso, un cobro o una cuenta de otro tenant no se usan (23514, sin decir de quién son:
+      -- el mismo error que un cobro que no existe).
+      v_result := pg_temp.t02_as(35101,
+        pg_temp.t04_move_sql(v_foreign_payment, 'collection', v_foreign_account, 5000, pg_temp.t04_user(35101)));
+      IF v_result <> 'error 23514'
+         OR pg_temp.t02_as(35101, pg_temp.t04_move_sql(gen_random_uuid(), 'collection', v_bank, 100000, pg_temp.t04_user(35101))) <> 'error 23514'
+         OR pg_temp.t02_as(35101, pg_temp.t04_move_sql(v_p, 'collection', v_foreign_account, 100000, pg_temp.t04_user(35101))) <> 'error 23514' THEN
+        RAISE EXCEPTION 'FALLO el cobro o la cuenta de otro tenant se usaron: %', v_result;
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 352 ─ RN-COB-05: el movimiento es el del cobro. Con el cobro existente de su tenant, la entrada y la
+-- comisión son de SU cuenta, SU fecha y SU importe; una devolución es de ahora y no pasa de lo cobrado
+-- (la suma de las anteriores cuenta); no se cobra dos veces; un cobro inexistente, una cuenta archivada y
+-- un pasivo no reciben. El efectivo entra solo a la caja y la caja solo recibe efectivo.
+SELECT pg_temp.expect_fail_like(352, 'El movimiento del cobro es el del cobro: cuenta, fecha, importe y devoluciones acotadas',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 352');
+      v_other uuid := pg_temp.t01_account('wallet', 'PYG', 'Billetera 352');
+      v_card uuid := pg_temp.t01_account('credit_card', 'PYG', 'Tarjeta 352');
+      v_archived uuid := pg_temp.t01_account('bank', 'PYG', 'Archivada 352');
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_session uuid := pg_temp.c22_session(1000, 0);
+      v_p uuid;
+      v_paid uuid;
+    BEGIN
+      v_p := pg_temp.t04_bare(v_bank, 100000, 'wallet');
+      -- Otra cuenta, otro importe, otra fecha.
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_p, 'collection', v_other, 100000), '%no es el del cobro%');
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_p, 'collection', v_bank, 99999), '%no es el del cobro%');
+      PERFORM pg_temp.t01_rejects(
+        pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000, p_at => '2026-12-15 12:00:00+00'),
+        '%no es el del cobro%');
+      -- La comisión de un cobro sin comisión no existe: un importe de cero no entra.
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_p, 'fee', v_bank, 0), '%amount_positive%');
+      EXECUTE pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000);
+      -- No se cobra dos veces.
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000), '%payment_once%');
+
+      -- Devolver: de ahora, y entre todas no más de lo cobrado.
+      v_paid := pg_temp.t04_collect(v_bank, 100000, 'wallet', p_flush => false);
+      PERFORM pg_temp.t01_rejects(
+        pg_temp.t04_move_sql(v_paid, 'refund', v_bank, 1000, p_at => '2026-12-16 11:00:00+00',
+                             p_created => '2026-12-16 12:00:00+00'),
+        '%ocurre en el momento%');
+      EXECUTE pg_temp.t04_move_sql(v_paid, 'refund', v_bank, 60000);
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_paid, 'refund', v_bank, 40001), '%superarían lo cobrado%');
+      EXECUTE pg_temp.t04_move_sql(v_paid, 'refund', v_bank, 40000);
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_paid, 'refund', v_bank, 1), '%superarían lo cobrado%');
+
+      -- Un cobro que no existe (o es de otro tenant) no recibe movimientos.
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(gen_random_uuid(), 'collection', v_bank, 100000),
+        '%no existe en el tenant%');
+
+      -- Una tarjeta o una deuda no recibe cobros ni paga devoluciones.
+      v_p := pg_temp.t04_bare(v_card, 100000, 'wallet');
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_p, 'collection', v_card, 100000), '%es un pasivo%');
+
+      -- Una cuenta archivada no recibe.
+      v_p := pg_temp.t04_bare(v_archived, 100000, 'wallet');
+      UPDATE app.financial_accounts SET archived_at = now(), archived_by = '22222222-2222-2222-2222-222222222222'
+       WHERE id = v_archived;
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_p, 'collection', v_archived, 100000), '%archivada%');
+
+      -- El efectivo entra solo a la caja y la caja solo recibe efectivo.
+      v_p := pg_temp.t04_bare(v_bank, 100000, 'cash');
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_p, 'collection', v_bank, 100000),
+        '%efectivo se cobra en la caja%');
+      v_p := pg_temp.t04_bare(v_cash, 100000, 'card');
+      PERFORM pg_temp.t01_rejects(
+        pg_temp.t04_move_sql(v_p, 'collection', v_cash, 100000, p_session => v_session),
+        '%efectivo se cobra en la caja%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 353 ─ RN-COB-06 y RN-CAJ-05: con la caja cerrada el cobro en efectivo se rechaza. La entrada a la
+-- caja pide una sesión abierta (no hay entrada sin sesión ni con una cerrada), y
+-- `app.lock_open_cash_session()` le dice al vendedor, que no lee sesiones, solo si hay una abierta. La
+-- llama quien cobra o devuelve; el depósito no.
+SELECT pg_temp.expect_fail_like(353, 'Caja cerrada: el cobro en efectivo se rechaza; la sesión abierta se bloquea sin leerla',
+  $$DO $x$
+    DECLARE
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_session uuid;
+      v_p uuid;
+      v_found uuid;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 35301);
+      PERFORM pg_temp.b18_actor('deposito', 35302);
+      -- Cerrada (no hay sesión abierta): sin sesión, 23514, y el vendedor ve que no hay.
+      v_p := pg_temp.t04_bare(v_cash, 100000, 'cash');
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_move_sql(v_p, 'collection', v_cash, 100000),
+        '%solo se mueve con una sesión de caja abierta%');
+      IF pg_temp.b11g_scalar('SELECT count(*) FROM app.lock_open_cash_session() s WHERE s IS NOT NULL', 35301) <> 0 THEN
+        RAISE EXCEPTION 'FALLO el vendedor ve una sesión abierta que no hay';
+      END IF;
+      -- Abierta: la ve (y la bloquea), la entrada entra y cuenta en el esperado.
+      v_session := pg_temp.c22_session(1000, 0);
+      v_found := pg_temp.b11g_uuid('SELECT app.lock_open_cash_session()', 35301);
+      IF v_found IS DISTINCT FROM v_session THEN
+        RAISE EXCEPTION 'FALLO el vendedor no ve la sesión abierta: %', v_found;
+      END IF;
+      IF pg_temp.t02_as(35301, pg_temp.t04_move_sql(v_p, 'collection', v_cash, 100000,
+           pg_temp.t04_user(35301), v_session)) <> 'ok 1' THEN
+        RAISE EXCEPTION 'FALLO el vendedor no cobra en efectivo con la caja abierta';
+      END IF;
+      -- Cerrada otra vez: la sesión cerrada no admite movimientos.
+      PERFORM pg_temp.c22_close(v_session, 101000, 0, 101000, 0);
+      v_p := pg_temp.t04_bare(v_cash, 1000, 'cash');
+      PERFORM pg_temp.t01_rejects(
+        pg_temp.t04_move_sql(v_p, 'collection', v_cash, 1000, p_session => v_session),
+        '%está cerrada%');
+      -- El depósito no pregunta por la caja.
+      IF pg_temp.t02_as(35302, 'SELECT app.lock_open_cash_session()') <> 'error 42501' THEN
+        RAISE EXCEPTION 'FALLO el depósito consulta la sesión de caja';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 354 ─ RN-COB-07, el cobro mismo: la comisión es la configurada y no la elige quien cobra, un cobro a
+-- una cuenta no se escribe sin permiso de cobrar, no cambia después (monto, cuenta, comisión, fecha ni
+-- se le agrega cuenta a uno que no tenía) y solo pasa a «devuelto» con todo devuelto; un solo cobro por
+-- pedido. Los cobros sin cuenta (webhooks) siguen solo por tenant.
+SELECT pg_temp.expect_fail_like(354, 'El cobro a una cuenta: comisión configurada, quién lo escribe, inmutable y uno por pedido',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 354');
+      v_order uuid := gen_random_uuid();
+      v_other_order uuid := gen_random_uuid();
+      v_p uuid;
+      v_legacy uuid := gen_random_uuid();
+      v_set text;
+      v_result text;
+    BEGIN
+      PERFORM pg_temp.b18_actor('vendedor', 35401);
+      PERFORM pg_temp.b18_actor('deposito', 35402);
+      PERFORM pg_temp.b18_actor('manager', 35403);
+      INSERT INTO app.sale_orders (id, tenant_id, channel_id, code, status)
+      VALUES (v_order, '11111111-1111-1111-1111-111111111111',
+              'bbbbbbbb-0000-0000-0000-000000000001', 'VTA-INV-354A', 'draft'),
+             (v_other_order, '11111111-1111-1111-1111-111111111111',
+              'bbbbbbbb-0000-0000-0000-000000000001', 'VTA-INV-354B', 'draft');
+      -- La comisión es la del medio: tarjeta 3,3 % (el v2), el resto 0; ni más ni menos.
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_payment_sql(gen_random_uuid(), v_bank, 100000, 'card', 0),
+        '%no es la configurada%');
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_payment_sql(gen_random_uuid(), v_bank, 100000, 'card', 500),
+        '%no es la configurada%');
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_payment_sql(gen_random_uuid(), v_bank, 100000, 'wallet', 330),
+        '%no es la configurada%');
+      -- Una comisión mal calculada, o que se come el cobro, la rechaza el CHECK.
+      PERFORM pg_temp.t01_rejects(
+        'UPDATE app.payments SET fee_pyg = 1 WHERE false; INSERT INTO app.payments (tenant_id, method, status, amount_pyg, account_id, fee_rate_bp, fee_pyg, captured_at, created_at)
+         VALUES (''11111111-1111-1111-1111-111111111111'', ''card'', ''captured'', 100000, ''' || v_bank || ''', 330, 3301, now(), now())',
+        '%payment_fee_consistent%');
+      -- La tasa configurada por el dueño rige: con 500 puntos, la de 330 ya no vale.
+      INSERT INTO app.collection_fee_rates (tenant_id, method, rate_bp, updated_by)
+      VALUES ('11111111-1111-1111-1111-111111111111', 'card', 500, '22222222-2222-2222-2222-222222222222');
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_payment_sql(gen_random_uuid(), v_bank, 100000, 'card', 330),
+        '%no es la configurada%');
+      EXECUTE pg_temp.t04_payment_sql(gen_random_uuid(), v_bank, 100000, 'card', 500);
+
+      -- Quién lo escribe: sin permiso de cobrar, 42501 (y no por la política: payments es por tenant).
+      v_result := pg_temp.t02_as(35402, pg_temp.t04_payment_sql(gen_random_uuid(), v_bank, 1000, 'wallet'));
+      IF v_result <> 'error 42501'
+         OR pg_temp.t02_as(35401, pg_temp.t04_payment_sql(gen_random_uuid(), v_bank, 1000, 'wallet')) <> 'ok 1' THEN
+        RAISE EXCEPTION 'FALLO quién escribe un cobro: %', v_result;
+      END IF;
+
+      -- Inmutable: ni monto, ni cuenta, ni comisión, ni fecha, ni se le da cuenta a uno que no tenía.
+      v_p := pg_temp.t04_collect(v_bank, 100000, 'wallet', p_flush => false);
+      FOREACH v_set IN ARRAY ARRAY['amount_pyg = 90000', 'method = ''other''', 'fee_rate_bp = 10',
+                                   'captured_at = captured_at - interval ''1 day''',
+                                   'sale_order_id = ''' || v_order || '''', 'provider = ''qr'''] LOOP
+        PERFORM pg_temp.t01_rejects(format('UPDATE app.payments SET %s WHERE id = %L', v_set, v_p),
+          '%no cambia: se devuelve%');
+      END LOOP;
+      INSERT INTO app.payments (id, tenant_id, method, status, amount_pyg, captured_at)
+      VALUES (v_legacy, '11111111-1111-1111-1111-111111111111', 'card', 'captured', 5000, now());
+      PERFORM pg_temp.t01_rejects(format('UPDATE app.payments SET account_id = %L WHERE id = %L', v_bank, v_legacy),
+        '%no cambia: se devuelve%');
+      -- Un cobro sin cuenta sigue por tenant: su estado cambia como siempre.
+      UPDATE app.payments SET status = 'refunded' WHERE id = v_legacy;
+
+      -- Estado: solo de cobrado a devuelto, con todo devuelto, y por quien devuelve.
+      PERFORM pg_temp.t01_rejects(format('UPDATE app.payments SET status = ''refunded'' WHERE id = %L', v_p),
+        '%no está devuelto por completo%');
+      PERFORM pg_temp.t01_rejects(format('UPDATE app.payments SET status = ''failed'' WHERE id = %L', v_p),
+        '%solo pasa de cobrado a devuelto%');
+      EXECUTE pg_temp.t04_move_sql(v_p, 'refund', v_bank, 100000);
+      IF pg_temp.t02_as(35401, format('UPDATE app.payments SET status = ''refunded'' WHERE id = %L', v_p)) <> 'error 42501'
+         OR pg_temp.t02_as(35403, format('UPDATE app.payments SET status = ''refunded'' WHERE id = %L', v_p)) <> 'ok 1' THEN
+        RAISE EXCEPTION 'FALLO quién devuelve un cobro';
+      END IF;
+      PERFORM pg_temp.t01_rejects(format('UPDATE app.payments SET status = ''captured'' WHERE id = %L', v_p),
+        '%solo pasa de cobrado a devuelto%');
+
+      -- Un solo cobro por pedido.
+      PERFORM pg_temp.t04_collect(v_bank, 50000, 'wallet', NULL, NULL, v_order, false);
+      PERFORM pg_temp.t01_rejects(pg_temp.t04_payment_sql(gen_random_uuid(), v_bank, 50000, 'wallet', NULL, v_order),
+        '%one_collection_per_order%');
+      PERFORM pg_temp.t04_collect(v_bank, 50000, 'wallet', NULL, NULL, v_other_order, false);
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 355 ─ RN-COB-08, la comisión configurable: la lee quien administra y quien lee cuentas; la escribe
+-- solo el dueño (que además la lee); el vendedor, el depósito y un rol que escribe sin leer no ven
+-- ni cambian nada, tampoco con un UPDATE sin WHERE. Sin fila rige el valor del v2 (tarjeta 3,3 %). Quien
+-- cobra la consulta con `app.collection_fee_rate_bp()`, de su tenant, sin leer la tabla. Tope 10 %.
+SELECT pg_temp.expect_fail_like(355, 'La comisión: la configura el dueño, la consulta quien cobra, y rige el valor del v2 sin fila',
+  $$DO $x$
+    DECLARE
+      v_other uuid := pg_temp.c24_tenant(355);
+      v_set text := 'UPDATE app.collection_fee_rates SET rate_bp = 100';
+      v_ins text := 'INSERT INTO app.collection_fee_rates (tenant_id, method, rate_bp) VALUES (%L, %L, 250)';
+    BEGIN
+      PERFORM pg_temp.b18_actor('owner', 35501);
+      PERFORM pg_temp.b18_actor('manager', 35502);
+      PERFORM pg_temp.b18_actor('vendedor', 35503);
+      PERFORM pg_temp.b18_actor('deposito', 35504);
+      PERFORM pg_temp.t01_role(35505, 't04-escribe-sin-leer', ARRAY['accounting.account:write']);
+      -- Sin fila: 330 en tarjeta, 0 en lo demás; el de un tenant sin filas, igual.
+      IF pg_temp.b11g_scalar('SELECT app.collection_fee_rate_bp(''card'')', 35503) <> 330
+         OR pg_temp.b11g_scalar('SELECT app.collection_fee_rate_bp(''wallet'')', 35503) <> 0
+         OR pg_temp.b11g_scalar('SELECT app.collection_fee_rate_bp(''card'')', 35501) <> 330
+         OR app.collection_fee_rate_for(v_other, 'card') <> 330 THEN
+        RAISE EXCEPTION 'FALLO el valor del v2 sin fila no rige';
+      END IF;
+      -- La consulta es de quien cobra o lee cuentas: el depósito no.
+      IF pg_temp.t02_as(35504, 'SELECT app.collection_fee_rate_bp(''card'')') <> 'ok 1'
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM (SELECT app.collection_fee_rate_bp(''card'') AS r) x WHERE r IS NOT NULL', 35504) <> 0 THEN
+        RAISE EXCEPTION 'FALLO el depósito conoce la comisión';
+      END IF;
+      -- Alta: solo el dueño; el encargado, el vendedor y el que escribe sin leer, 42501; el de otro
+      -- tenant, también.
+      IF pg_temp.t02_as(35501, format(v_ins, '11111111-1111-1111-1111-111111111111', 'card')) <> 'ok 1'
+         OR pg_temp.t02_as(35502, format(v_ins, '11111111-1111-1111-1111-111111111111', 'wallet')) <> 'error 42501'
+         OR pg_temp.t02_as(35503, format(v_ins, '11111111-1111-1111-1111-111111111111', 'wallet')) <> 'error 42501'
+         OR pg_temp.t02_as(35505, format(v_ins, '11111111-1111-1111-1111-111111111111', 'wallet')) <> 'error 42501'
+         OR pg_temp.t02_as(35501, format(v_ins, v_other, 'wallet')) <> 'error 42501' THEN
+        RAISE EXCEPTION 'FALLO quién configura la comisión';
+      END IF;
+      -- Con la fila, rige la del dueño; la leen el dueño y el encargado.
+      IF pg_temp.b11g_scalar('SELECT app.collection_fee_rate_bp(''card'')', 35503) <> 250
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.collection_fee_rates', 35502) <> 1
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.collection_fee_rates', 35503) <> 0
+         OR pg_temp.b11g_scalar('SELECT count(*) FROM app.collection_fee_rates', 35505) <> 0 THEN
+        RAISE EXCEPTION 'FALLO la tasa configurada no rige o la lee quien no debe';
+      END IF;
+      -- Modificar: el dueño sí; los demás, cero filas (también sin WHERE).
+      IF pg_temp.t02_as(35501, v_set || ' WHERE method = ''card''') <> 'ok 1'
+         OR pg_temp.t02_as(35502, v_set) <> 'ok 0'
+         OR pg_temp.t02_as(35503, v_set) <> 'ok 0'
+         OR pg_temp.t02_as(35505, v_set) <> 'ok 0' THEN
+        RAISE EXCEPTION 'FALLO quién modifica la comisión: % % % %',
+          pg_temp.t02_as(35501, v_set || ' WHERE method = ''card'''), pg_temp.t02_as(35502, v_set),
+          pg_temp.t02_as(35503, v_set), pg_temp.t02_as(35505, v_set);
+      END IF;
+      -- El tope del 10 % y no hay tasa para una seña aplicada.
+      PERFORM pg_temp.t01_rejects(
+        'INSERT INTO app.collection_fee_rates (tenant_id, method, rate_bp, updated_by) VALUES
+           (''11111111-1111-1111-1111-111111111111'', ''other'', 1001, ''22222222-2222-2222-2222-222222222222'')',
+        '%rate_range%');
+      PERFORM pg_temp.t01_rejects(
+        'INSERT INTO app.collection_fee_rates (tenant_id, method, rate_bp, updated_by) VALUES
+           (''11111111-1111-1111-1111-111111111111'', ''deposit_applied'', 100, ''22222222-2222-2222-2222-222222222222'')',
+        '%fee_rate_method%');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 356 ─ RN-COB-09, la seña con su cobro: al `COMMIT` el monto de la seña es el del cobro (que no está
+-- enganchado a un pedido) y lo devuelto es la suma de las devoluciones del cobro, en los dos sentidos
+-- (un movimiento de devolución sin tocar la seña, o la seña que declara de más). Una seña anterior a
+-- WP-T04 (sin cobro) o con un cobro que no pasa por una cuenta no se controla.
+SELECT pg_temp.expect_fail_like(356, 'La seña cuadra con su cobro y con sus devoluciones',
+  $$DO $x$
+    DECLARE
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 356');
+      v_customer uuid;
+      v_p uuid;
+      v_deposit uuid := gen_random_uuid();
+      v_order uuid := gen_random_uuid();
+      v_legacy uuid := gen_random_uuid();
+    BEGIN
+      SELECT id INTO v_customer FROM app.customers
+       WHERE tenant_id = '11111111-1111-1111-1111-111111111111' LIMIT 1;
+      IF v_customer IS NULL THEN
+        INSERT INTO app.customers (tenant_id, full_name) VALUES
+          ('11111111-1111-1111-1111-111111111111', 'Cliente 356') RETURNING id INTO v_customer;
+      END IF;
+      v_p := pg_temp.t04_collect(v_bank, 100000, 'wallet');
+      -- El monto distinto del cobro.
+      INSERT INTO app.customer_deposits (id, tenant_id, customer_id, amount_pyg, payment_id)
+      VALUES (v_deposit, '11111111-1111-1111-1111-111111111111', v_customer, 99999, v_p);
+      PERFORM pg_temp.t04_rejects('SELECT 1', '%no coincide con su cobro%');
+      DELETE FROM app.customer_deposits WHERE id = v_deposit;
+      -- La seña de un cobro enganchado a un pedido no es una seña.
+      INSERT INTO app.sale_orders (id, tenant_id, channel_id, code, status)
+      VALUES (v_order, '11111111-1111-1111-1111-111111111111',
+              'bbbbbbbb-0000-0000-0000-000000000001', 'VTA-INV-356', 'draft');
+      INSERT INTO app.customer_deposits (id, tenant_id, customer_id, amount_pyg, payment_id)
+      VALUES (v_deposit, '11111111-1111-1111-1111-111111111111', v_customer, 100000,
+              pg_temp.t04_collect(v_bank, 100000, 'wallet', NULL, NULL, v_order));
+      PERFORM pg_temp.t04_rejects('SELECT 1', '%no coincide con su cobro%');
+      DELETE FROM app.customer_deposits WHERE id = v_deposit;
+
+      -- La seña de verdad: cuadra. Devolver sin declararlo no cuadra; declarar sin devolver, tampoco.
+      INSERT INTO app.customer_deposits (id, tenant_id, customer_id, amount_pyg, payment_id)
+      VALUES (v_deposit, '11111111-1111-1111-1111-111111111111', v_customer, 100000, v_p);
+      PERFORM pg_temp.t04_flush();
+      EXECUTE pg_temp.t04_move_sql(v_p, 'refund', v_bank, 30000);
+      PERFORM pg_temp.t04_rejects('SELECT 1', '%declara 0 devueltos y sus devoluciones suman 30000%');
+      UPDATE app.customer_deposits SET refunded_pyg = 30000 WHERE id = v_deposit;
+      PERFORM pg_temp.t04_flush();
+      -- Declarar de más (la devolución no baja: se prueba aparte y se deshace).
+      BEGIN
+        UPDATE app.customer_deposits SET refunded_pyg = 40000 WHERE id = v_deposit;
+        PERFORM pg_temp.t04_rejects('SELECT 1', '%declara 40000 devueltos y sus devoluciones suman 30000%');
+        RAISE EXCEPTION 'pasada';
+      EXCEPTION WHEN others THEN
+        IF SQLERRM <> 'pasada' THEN
+          RAISE;
+        END IF;
+      END;
+
+      -- Una seña sin cobro (anterior a T04) se devuelve como siempre, sin movimiento.
+      INSERT INTO app.customer_deposits (id, tenant_id, customer_id, amount_pyg)
+      VALUES (v_legacy, '11111111-1111-1111-1111-111111111111', v_customer, 50000);
+      UPDATE app.customer_deposits SET refunded_pyg = 10000 WHERE id = v_legacy;
+      PERFORM pg_temp.t04_flush();
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 357 ─ La forma: los controles diferidos son disparadores de restricción diferidos y sin EXECUTE para
+-- PUBLIC; las funciones nuevas no se ejecutan por PUBLIC y las que `joda_api` llama son exactamente
+-- dos; hay cuatro políticas de INSERT sobre el ledger, la de la caja y la de ajustes excluyen los
+-- movimientos de cobro y la de cobros pide cobrar o devolver sin pedir leer; `account_movements_insert_manage`
+-- sigue con `transfer_id IS NULL`; el índice que impide cobrar dos veces existe; la tabla de comisiones
+-- tiene RLS forzada y sin políticas abiertas; y no hay permisos nuevos (el catálogo no cambió).
+SELECT pg_temp.expect_true(357,
+  'Cobros: controles diferidos, políticas de INSERT, funciones del vendedor e índices',
+  (SELECT count(*) FROM pg_trigger t
+    WHERE t.tgname IN ('trg_payment_movements_complete', 'trg_deposit_payment_matches',
+                       'trg_refund_matches_deposit')
+      AND t.tgconstraint <> 0 AND t.tgdeferrable AND t.tginitdeferred
+      AND (t.tgtype & 2) = 0 AND (t.tgtype & 4) = 4) = 3
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_proc f
+     WHERE f.proname IN ('check_payment_movements', 'check_deposit_payment', 'guard_payment',
+                         'payment_writer_allowed', 'collection_fee_rate_for')
+       AND f.pronamespace = 'app'::regnamespace
+       AND has_function_privilege('public', f.oid, 'EXECUTE'))
+  AND NOT has_function_privilege('public', 'app.lock_open_cash_session()'::regprocedure, 'EXECUTE')
+  AND has_function_privilege('joda_api', 'app.lock_open_cash_session()'::regprocedure, 'EXECUTE')
+  AND has_function_privilege('joda_api', 'app.collection_fee_rate_bp(app.payment_method)'::regprocedure, 'EXECUTE')
+  AND (SELECT count(*) FROM pg_policy p
+        WHERE p.polrelid = 'app.account_movements'::regclass AND p.polcmd = 'a') = 4
+  AND EXISTS (SELECT 1 FROM pg_policy p
+               WHERE p.polrelid = 'app.account_movements'::regclass AND p.polname = 'account_movements_insert_cashbox'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%payment_id IS NULL%')
+  AND EXISTS (SELECT 1 FROM pg_policy p
+               WHERE p.polrelid = 'app.account_movements'::regclass AND p.polname = 'account_movements_insert_manage'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%transfer_id IS NULL%')
+  AND EXISTS (SELECT 1 FROM pg_policy p
+               WHERE p.polrelid = 'app.account_movements'::regclass AND p.polname = 'account_movements_insert_payment'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%payment_id IS NOT NULL%'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%sales.order:refund%'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.deposit:write%'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) NOT LIKE '%account:read%')
+  AND EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'app'
+                 AND indexname IN ('account_movements_payment_once', 'payments_one_collection_per_order')
+              HAVING count(*) = 2)
+  AND (SELECT relrowsecurity AND relforcerowsecurity FROM pg_class
+        WHERE oid = 'app.collection_fee_rates'::regclass)
+  AND NOT EXISTS (
+    SELECT 1 FROM pg_policy p
+     WHERE p.polrelid = 'app.collection_fee_rates'::regclass AND p.polpermissive
+       AND (p.polcmd = '*' OR (p.polcmd = 'r' AND COALESCE(pg_get_expr(p.polqual, p.polrelid), 'true') = 'true')))
+  AND NOT has_table_privilege('joda_api', 'app.collection_fee_rates', 'DELETE')
+  AND NOT EXISTS (SELECT 1 FROM app.permissions
+                   WHERE code IN ('accounting.collection:write', 'accounting.payment:write')));
 
 
 \echo ''

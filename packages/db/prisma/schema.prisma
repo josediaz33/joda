@@ -659,25 +659,30 @@ model payment_events {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model payments {
-  id                String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  tenant_id         String              @db.Uuid
-  sale_order_id     String?             @db.Uuid
-  method            payment_method
-  provider          String?
-  provider_ref      String?
-  status            payment_status      @default(pending)
-  amount_pyg        BigInt
-  card_last4        String?             @db.Char(4)
-  card_brand        String?
-  authorized_at     DateTime?           @db.Timestamptz(6)
-  captured_at       DateTime?           @db.Timestamptz(6)
-  failed_reason     String?
-  created_at        DateTime            @default(now()) @db.Timestamptz(6)
-  updated_at        DateTime            @default(now()) @db.Timestamptz(6)
-  customer_deposits customer_deposits[]
-  payment_events    payment_events[]
-  sale_orders       sale_orders?        @relation(fields: [sale_order_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "payments_sale_order_id_fkey")
-  tenants           tenants             @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  id                 String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id          String              @db.Uuid
+  sale_order_id      String?             @db.Uuid
+  method             payment_method
+  provider           String?
+  provider_ref       String?
+  status             payment_status      @default(pending)
+  amount_pyg         BigInt
+  card_last4         String?             @db.Char(4)
+  card_brand         String?
+  authorized_at      DateTime?           @db.Timestamptz(6)
+  captured_at        DateTime?           @db.Timestamptz(6)
+  failed_reason      String?
+  created_at         DateTime            @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime            @default(now()) @db.Timestamptz(6)
+  account_id         String?             @db.Uuid
+  fee_rate_bp        Int                 @default(0)
+  fee_pyg            BigInt              @default(0)
+  account_movements  account_movements[]
+  customer_deposits  customer_deposits[]
+  payment_events     payment_events[]
+  financial_accounts financial_accounts? @relation(fields: [account_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "payments_account_fkey")
+  sale_orders        sale_orders?        @relation(fields: [sale_order_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "payments_sale_order_id_fkey")
+  tenants            tenants             @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([provider, provider_ref])
   @@unique([id, tenant_id], map: "payments_id_tenant_key")
@@ -1236,6 +1241,7 @@ model staff_users {
   cash_movements                                                                cash_movements[]
   cash_sessions_cash_sessions_closed_by_tenant_idTostaff_users                  cash_sessions[]                 @relation("cash_sessions_closed_by_tenant_idTostaff_users")
   cash_sessions_cash_sessions_opened_by_tenant_idTostaff_users                  cash_sessions[]                 @relation("cash_sessions_opened_by_tenant_idTostaff_users")
+  collection_fee_rates                                                          collection_fee_rates[]
   customer_deposit_applications                                                 customer_deposit_applications[]
   customer_deposits                                                             customer_deposits[]
   decant_work_orders_decant_work_orders_created_by_tenant_idTostaff_users       decant_work_orders[]            @relation("decant_work_orders_created_by_tenant_idTostaff_users")
@@ -1365,6 +1371,7 @@ model tenants {
   categories                    categories[]
   channel_listings              channel_listings[]
   chart_of_accounts             chart_of_accounts[]
+  collection_fee_rates          collection_fee_rates[]
   customer_addresses            customer_addresses[]
   customer_deposit_applications customer_deposit_applications[]
   customer_deposits             customer_deposits[]
@@ -1615,9 +1622,12 @@ model account_movements {
   created_by              String               @default(dbgenerated("current_user_id()")) @db.Uuid
   category_id             String?              @db.Uuid
   transfer_id             String?              @db.Uuid
+  payment_id              String?              @db.Uuid
+  payment_component       String?
   financial_accounts      financial_accounts   @relation(fields: [account_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_account_id_fkey")
   movement_categories     movement_categories? @relation(fields: [category_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_category_id_fkey")
   staff_users             staff_users          @relation(fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_created_by_fkey")
+  payments                payments?            @relation(fields: [payment_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_payment_fkey")
   account_movements       account_movements?   @relation("account_movementsToaccount_movements", fields: [reverses_movement_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_reverses_movement_id_fkey")
   other_account_movements account_movements[]  @relation("account_movementsToaccount_movements")
   cash_sessions           cash_sessions?       @relation(fields: [session_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_session_id_fkey")
@@ -1651,6 +1661,7 @@ model financial_accounts {
   chart_of_accounts                                                 chart_of_accounts   @relation(fields: [chart_account_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "financial_accounts_chart_account_id_fkey")
   staff_users_financial_accounts_created_by_tenant_idTostaff_users  staff_users?        @relation("financial_accounts_created_by_tenant_idTostaff_users", fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "financial_accounts_created_by_fkey")
   tenants                                                           tenants             @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  payments                                                          payments[]
 
   @@unique([id, tenant_id], map: "financial_accounts_id_tenant_key")
   @@schema("app")
@@ -1676,6 +1687,22 @@ model movement_categories {
   tenants                                                               tenants             @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
 
   @@unique([id, tenant_id], map: "movement_categories_id_tenant_key")
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model collection_fee_rates {
+  tenant_id   String         @db.Uuid
+  method      payment_method
+  rate_bp     Int
+  updated_at  DateTime       @default(now()) @db.Timestamptz(6)
+  updated_by  String         @default(dbgenerated("current_user_id()")) @db.Uuid
+  tenants     tenants        @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+  staff_users staff_users    @relation(fields: [updated_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "collection_fee_rates_updated_by_fkey")
+
+  @@id([tenant_id, method])
   @@schema("app")
 }
 
