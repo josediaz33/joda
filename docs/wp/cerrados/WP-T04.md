@@ -1,6 +1,6 @@
 # WP-T04 — Cobros y señas a una cuenta
 
-**Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T01, T02, C19, C20 · **Nivel:** CRÍTICO · [Índice](../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** T · **Depende de:** T01, T02, C19, C20 · **Nivel:** CRÍTICO · [Índice](../../../backlog.md)
 
 ## Paquete
 
@@ -46,3 +46,16 @@ Que todo cobro y toda seña dejen la plata en una cuenta. **Absorbe [WP-C22b](WP
 **Nota de WP-T01 (`0057`):** La base de WP-T01 es `account_movements` (no `cash_movements`, congelada). El vendedor necesita una política de INSERT estrecha (sin lectura: sin `RETURNING`) y que `guard_account_movement` la admita; hoy exige `cashbox:write` o `account:write`. El selector es `accounting.accounts.options`. Un cobro en efectivo lleva `session_id`; la base elige la cuenta de caja por la moneda.
 
 **Nota de WP-T03 (`0059`):** `account_movements_insert_manage` ahora exige `transfer_id IS NULL`; el cobro del vendedor sigue siendo una política propia y estrecha (no se amplía lo que `joda_api` puede escribir). La categoría de un movimiento que no es transferencia sigue obligatoria (`account_movement_has_category` es `(transfer_id IS NULL) = (category_id IS NOT NULL)`). `kind = transfer` y `transfer_id` son solo de WP-T03: un cobro o una seña no los usa. La pata de la caja de una transferencia ya valida sesión abierta y `cashbox:write`; reusá ese guarda. El orden de bloqueo «la sesión de caja antes que las cuentas» lo pone el servicio, no la base (la base solo impone el orden ascendente entre cuentas de las patas de una transferencia): tu servicio toma la sesión primero, como `createTransfer`.
+
+## Resolución (resumen)
+
+**Resolución (T04, 2026-12-16, `0060_collections_to_accounts.sql`; invariantes 348 a 357, `db:test` en 357/357; absorbe WP-C22b).** Reglas RN-COB-01 a 09 en `docs/domain-rules.md`.
+
+- **Base:** `payments` con cuenta destino y comisión (snapshot); `account_movements` con `payment_id` y `payment_component` (cobro, comisión, devolución); `collection_fee_rates`; categoría `sale_refund`. Disparadores diferidos: nunca un cobro sin su entrada, una seña que cuadra con su cobro.
+- **Vendedor:** política de INSERT angosta sin lectura; el guarda ata el movimiento al cobro de su tenant y la categoría la pone la base. Sin permisos nuevos ni más alcance para `joda_api`.
+- **Dominio y API:** `accounting/collections.ts`; `sales.order.confirm` y `sales.deposit.create` aceptan `payment`; `sales.order.refund` y la devolución de seña sacan el dinero de una cuenta; `accounting.accounts.feeRates` y `setFeeRate`. Caja cerrada rechaza el efectivo (decisión de José); orden de bloqueo: la sesión primero.
+- **Venta rápida:** pide la cuenta (cambio mínimo, sin tocar el layout).
+- **Preguntas abiertas:** resueltas como decisiones provisionales en `docs/decisiones/WP-T04.md` (3,3 % configurable por el dueño, QR = tarjeta con proveedor, un cobro por pedido, fecha anterior sí).
+- **Fuera de alcance, ya abierto:** paginar la caja ([T04b](../WP-T04b.md)), cobro repartido, USD y vuelto ([T04c](../WP-T04c.md)), `payment` obligatorio ([T04d](../WP-T04d.md)), pantallas (T06), asientos (H01), ETL (D07).
+
+**PRs:** #171

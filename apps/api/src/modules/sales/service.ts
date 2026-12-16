@@ -736,7 +736,10 @@ async function confirmInTransaction(
   // El importe no lo manda el cliente: es lo que falta del pedido tras las señas aplicadas.
   // Las señas aplicadas se leen bajo RLS (`accounting.deposit:read`): sin ese permiso la suma vendría
   // en cero y se cobraría de más, así que se rechaza antes (403) en vez de adivinar.
-  if (input.payment !== undefined && !(await repo.sessionHasPermission(tx, "accounting.deposit:read"))) {
+  if (
+    input.payment !== undefined &&
+    !(await repo.sessionHasPermission(tx, "accounting.deposit:read"))
+  ) {
     throw toTRPCError(FORBIDDEN_ACTION);
   }
   const collection =
