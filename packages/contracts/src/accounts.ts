@@ -26,6 +26,7 @@ export const ACCOUNT_MOVEMENT_KINDS = [
   "reversal",
   "cash_opening",
   "cash_count",
+  "transfer",
 ] as const;
 export const accountMovementKindSchema = z.enum(ACCOUNT_MOVEMENT_KINDS);
 
@@ -86,8 +87,10 @@ export const accountMovementSchema = z
     fxRateToPyg: z.string(),
     amountPyg: minorAmountSchema,
     concept: z.string(),
-    /** Siempre la lleva, salvo las transferencias entre cuentas (WP-T03). */
+    /** Siempre la lleva, salvo las patas de una transferencia entre cuentas (WP-T03). */
     category: movementCategoryRefSchema.nullable(),
+    /** El vínculo de la transferencia de la que es una pata (o de su inverso); `null` si no lo es. */
+    transferId: uuid.nullable(),
     cashSessionId: uuid.nullable(),
     reversesMovementId: uuid.nullable(),
     reversedByMovementId: uuid.nullable(),

@@ -526,6 +526,15 @@ Dos guardas de invariante sobre la administración de usuarios. Ninguna decide q
 - **Expand/contract y excepción sancionada a la inmutabilidad del ledger.** La migración completa `category_id` de las filas existentes con la misma regla, y para eso apaga `trg_account_movements_immutable`: es la única vez que `account_movements` admite un UPDATE. Es atómica (una sola transacción, `--single-transaction`), con la tabla bloqueada (`LOCK TABLE ... IN ACCESS EXCLUSIVE MODE`), y el guarda vuelve a `O` antes del `COMMIT`; el invariante 335 lo comprueba y `movement_categories_backfill.test.ts` prueba la migración sobre filas en uso. Ninguna otra migración ni ruta puede repetirlo.
 - **Verificación.** Invariantes 328 a 336, `account_ledger_concurrency.test.ts` (desactivar contra un movimiento) y `movement_categories_backfill.test.ts`.
 
+### 4.25 Transferencias entre cuentas (WP-T03, `0059_account_transfers.sql`)
+
+Sin tabla nueva: `account_movements.transfer_id` (uuid, nulo fuera de una transferencia) y el tipo `transfer`. Una transferencia son dos filas con el mismo `transfer_id`, una de salida y otra de entrada; el inverso son dos `reversal` con su propio `transfer_id` y `reverses_movement_id` a cada pata original. Las reglas son RN-TES-09.
+
+- **CHECK.** `account_movement_has_category` pasó a `(transfer_id IS NULL) = (category_id IS NOT NULL)` (las patas no llevan categoría); `account_movement_transfer_kind` (solo `transfer` y `reversal` llevan `transfer_id`); `account_movement_transfer_date` (`occurred_at <= created_at`, y en la caja `occurred_at = created_at`); índice único `(transfer_id, account_id)`.
+- **Invariantes.** `trg_account_transfer_complete` (`CONSTRAINT TRIGGER` diferido): dos patas, entrada y salida, cuentas distintas del tenant, misma fecha y mismo `amount_pyg`, y mismo importe y cambio si la moneda es la misma. `guard_account_movement`: orden ascendente de `account_id` (bloqueo sin interbloqueo) y el XOR del inverso de una sola pata.
+- **Expand/contract.** Solo agrega una columna nula y relaja un CHECK; la API anterior sigue registrando. `LOCK` sobre `cash_sessions` y `account_movements`: se aplica sola.
+- **Verificación.** Invariantes 337 a 347 y `transfers.integration.test.ts`.
+
 ## 5. Vistas
 
 | Vista                          | Propósito                                                                    | Consumidor                   |
@@ -605,6 +614,7 @@ Qué comandos cubre la política de permiso, en cada una:
 
 - **Las cuentas (0057, WP-T01):** `financial_accounts` y `account_balances` se leen con `accounting.account:read`; `account_movements` con ese permiso o, si son de una sesión, con `accounting.cashbox:read`. Escribir cuentas, saldos iniciales, ajustes e inversos exige `accounting.account:write`; un movimiento de caja, `accounting.cashbox:write`. `account_balances` no tiene escritura para `joda_api`. El vendedor solo tiene `app.list_collection_accounts()`, sin saldos.
 - **Las categorías (0058, WP-T02):** `movement_categories` se lee con `accounting.account:read` o `accounting.cashbox:read` y se escribe con `accounting.account:write` (dueño; el INSERT exige además poder leer y `system_code` nulo). Sin DELETE. El vendedor no las lee. Ninguna política de `account_movements` cambió.
+- **Las transferencias (0059, WP-T03):** se escriben con `accounting.transfer:write` (dueño y encargado; el INSERT exige además `account:read` y, en la caja, `cashbox:write`) por una política propia; la de administrar cuentas exige `transfer_id IS NULL`. El vendedor no transfiere.
 - **La caja (0054, WP-C22; el ledger se mudó en 0057):** `cash_sessions` y `account_movements` con sesión se leen con `accounting.cashbox:read` y se escriben con `accounting.cashbox:write` (que exige además poder leer, §3.1), una política por comando. El INSERT de una sesión exige `opened_by` = el usuario de la sesión, el cierre `closed_by` y el de un movimiento `created_by`. Vendedor y depósito no leen ni escriben (invariantes 289 a 291) y quien solo lee no escribe ni cierra (`cashbox_permissions.test.ts`).
 - **El COGS y los snapshots de costo fuera del alcance del vendedor (0053, WP-B11g):** `sale_cogs_entries` se lee con `sales.cogs:read` y se inserta con el permiso de su origen, sin UPDATE ni DELETE (y con `guard_append_only`). `audit_log` se lee con `settings.audit:read`, `idempotency_keys` solo con el usuario que la escribió (`created_by`) y `unposted_events` con `accounting.journal:read`: las tres dejaron la `tenant_access` `FOR ALL` por políticas por comando. `goods_receipts` y sus líneas: con `market.purchase_order:receive` sin `:read`, solo las que no están `posted`. El depósito sigue leyendo el costo de lote y del ledger con `inventory.stock:read` (WP-B11k).
 

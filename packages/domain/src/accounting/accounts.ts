@@ -26,7 +26,8 @@ export type AccountCurrency = CashCurrency;
 
 /**
  * `regular` lo registra una operación (hoy, la caja); `cash_opening` y `cash_count` son las
- * diferencias que escribe la base al abrir y al cerrar la caja.
+ * diferencias que escribe la base al abrir y al cerrar la caja; `transfer` es una pata de una
+ * transferencia entre cuentas (WP-T03).
  */
 export const ACCOUNT_MOVEMENT_KINDS = [
   "regular",
@@ -35,6 +36,7 @@ export const ACCOUNT_MOVEMENT_KINDS = [
   "reversal",
   "cash_opening",
   "cash_count",
+  "transfer",
 ] as const;
 export type AccountMovementKind = (typeof ACCOUNT_MOVEMENT_KINDS)[number];
 

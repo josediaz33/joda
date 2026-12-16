@@ -15,6 +15,7 @@ import { router, staffProcedure } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
 import { createAccountsRouter } from "../accounts/router.js";
 import { createCategoriesRouter } from "../categories/router.js";
+import { createTransfersRouter } from "../transfers/router.js";
 import * as service from "./service.js";
 
 function requireDb(db: PrismaClient | null): PrismaClient {
@@ -57,7 +58,7 @@ function staff(ctx: RequestContext): service.CashboxContext {
 const READ = { permission: "accounting.cashbox:read" } as const;
 const WRITE = { permission: "accounting.cashbox:write" } as const;
 
-/** Contabilidad: la caja y su arqueo (WP-C22) y las cuentas de dinero (WP-T01). */
+/** Contabilidad: la caja y su arqueo (WP-C22), las cuentas de dinero (WP-T01) y sus transferencias (WP-T03). */
 export function createAccountingRouter(
   db: PrismaClient | null,
   deps: service.CashboxServiceDeps | null,
@@ -65,6 +66,7 @@ export function createAccountingRouter(
   return router({
     accounts: createAccountsRouter(db, deps),
     categories: createCategoriesRouter(db, deps),
+    transfers: createTransfersRouter(db, deps),
     cashbox: router({
       current: staffProcedure
         .meta(READ)

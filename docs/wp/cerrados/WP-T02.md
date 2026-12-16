@@ -12,7 +12,7 @@ Clasificar cada movimiento de una cuenta, con categorías administrables.
 - Administrables: alta, renombre y desactivación. Una categoría usada no se borra.
 - **Retiro personal y devolución personal son tipos propios**, no solo un nombre: Utilidades ([WP-E21](../WP-E21.md)) y los reportes los identifican aunque alguien renombre la categoría.
 - Las categorías que escribe el sistema (venta, comisiones, retiro, devolución) no se pueden desactivar ni cambiar de sentido.
-- Cada movimiento nuevo lleva categoría, salvo los de una transferencia ([WP-T03](../WP-T03.md)).
+- Cada movimiento nuevo lleva categoría, salvo los de una transferencia ([WP-T03](WP-T03.md)).
 - `tenant_id`, RLS por comando, seed por tenant, contratos Zod `.strict()`, auditoría y permisos verificados en la base.
 
 ## Piso funcional del v2

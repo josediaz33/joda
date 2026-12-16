@@ -64,6 +64,7 @@ export function toAccountMovement(
     amountPyg: row.amount_pyg.toString(),
     concept: row.concept,
     category: toCategoryRef(row.movement_categories),
+    transferId: row.transfer_id,
     cashSessionId: row.session_id,
     reversesMovementId: row.reverses_movement_id,
     reversedByMovementId: reversedBy ?? null,

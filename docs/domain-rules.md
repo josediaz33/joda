@@ -1058,6 +1058,20 @@ Todo movimiento de dinero lleva una **categoría**, salvo los de una transferenc
 
 Elegir una categoría para un movimiento exige que sea del tenant, del **mismo sentido** que el movimiento y activa; «Saldos y ajustes» no se elige. Si no se elige (provisional): el saldo inicial, el ajuste y las diferencias de apertura y arqueo van a «Saldos y ajustes»; un movimiento de caja, a «Otro ingreso» u «Otro egreso» según su sentido; el **inverso lleva siempre la categoría de su original**, para que un reporte por categoría netee. Cualquier otro movimiento tiene que traerla. Lo repite la base (disparador `trg_account_movement_set_category`, `FOR SHARE` sobre la categoría para no cruzarse con una desactivación). El extracto se filtra por categoría.
 
+### RN-TES-09 · Transferencias entre cuentas propias
+
+Implementado por WP-T03 (`0059_account_transfers.sql`, `packages/domain/src/accounting/transfers.ts`, `apps/api/src/modules/transfers/`). Lo que José no decidió está en `docs/decisiones/WP-T03.md`.
+
+Una transferencia son **dos movimientos del ledger** (`kind = transfer`), la salida del origen y la entrada al destino, ligados por `transfer_id` y escritos en **una sola transacción**: no hay tabla de cabecera. La base impide que quede una pata sola (disparador de restricción diferido al `COMMIT`: exactamente dos patas, una de salida y otra de entrada, en cuentas distintas del mismo tenant, con la misma fecha y el mismo `amount_pyg`). Las patas no llevan categoría (RN-TES-08). **Pagar una tarjeta o una deuda es transferir hacia ella**: el signo lo pone RN-TES-03 (una entrada en un pasivo baja lo que se debe).
+
+- **Reglas.** Origen distinto de destino, importe mayor que cero, cuentas activas y del tenant. Si las monedas difieren, el importe es el de la cuenta en dólares, el tipo de cambio es obligatorio y las dos patas llevan los cuatro campos con el mismo `amount_pyg` (redondeo solo de `money.ts` y su espejo `app.round_pyg()`). Con las dos cuentas en guaraníes no hay tipo de cambio.
+- **Fecha (provisional).** Puede ser anterior (como en el v2), sin tope; nunca futura. Fecha y descripción no se editan: se corrige anulando y volviendo a cargar.
+- **Saldo (provisional).** Una cuenta que no es la caja puede quedar en rojo; la caja no (RN-TES-04).
+- **Caja.** Desde o hacia la caja exige sesión abierta (RN-TES-05): la pata lleva su `session_id`, ocurre en el momento y entra en el arqueo; pide además `accounting.cashbox:write`.
+- **Anular.** Con la transferencia inversa: dos patas `reversal` juntas, una sola vez, con motivo. Una pata no se anula sola (ni desde `accounts.reverseMovement`: 409 `CONFLICT_TRANSFER_LEG`, ni en la base). Con la caja, solo con su sesión abierta.
+- **Bloqueo.** Primero la sesión de caja, después las cuentas por `account_id` ascendente; la base exige insertar las patas en ese orden, así que dos transferencias cruzadas no se interbloquean.
+- **Quién (provisional).** Dueño y encargado, con `accounting.transfer:write`; el vendedor no. `Idempotency-Key` y auditoría (`accounting.transfers.create` y `accounting.transfers.reverse`) en la misma transacción.
+
 ---
 
 ## RN-FIS — Documentos fiscales
