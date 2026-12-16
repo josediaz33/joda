@@ -38,7 +38,7 @@ De la revisión de WP-E17b (#167):
 - Formatos: ya no quedaban `toLocale*` sueltos; las tres copias de «o guion» pasaron a `packages/ui/format/orDash.ts` y una regla de lint (`no-restricted-syntax`, admin y storefront) prohíbe `toLocale*String` e `Intl.NumberFormat/DateTimeFormat` fuera de `packages/ui`.
 - `Dialog` y `Sheet`: animaciones con `data-[state=…]` (estaban muertas); «Cerrar» fijo (`sticky`, 0 de alto, último en el DOM para no robar el foco inicial); pies apilados en el orden del DOM (Cancelar arriba, acción abajo), así Tab sigue al orden visual.
 - Menú: etiqueta con `Tooltip` (Radix) al enfocar o apuntar con el menú contraído, sombra en el borde que indica que hay más para scrollear («Administración», «Contabilidad»).
-- Corte táctil de 44 px de `Button`, `Select`, campos y enlaces: de 640 a 768 px (`max-md`), el mismo que las tarjetas.
+- Corte táctil de 44 px de `Button`, `Select`, campos y enlaces: de 640 a 768 px (`max-md`), el mismo que las tarjetas. Sin humo en la franja 640–767 px (solo se mide a 360 y 1280 px): va a E18b.
 - WCAG 2.5.3: el nombre accesible contiene el rótulo visible (sourcing, recepción, gastos de la línea, seña, «Iniciar todas», lote de la unidad, venta rápida); los e2e y tests se ajustaron juntos. «Guardar borrador» del depósito a todo el ancho a 360 px.
 - `th` de nombre de fila en `font-semibold` (GoodsReceipt, Receiving, Users): es lo declarado en `CardTableCell`; el cambio de E17c queda como decisión de diseño.
 - `expectResponsive` mide ahora «Cerrar» alcanzable con el diálogo scrolleado al final y el orden de Tab de cada diálogo.

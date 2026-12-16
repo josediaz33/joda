@@ -371,7 +371,7 @@ Marcá en el admin qué fichas tienen descripción propia y cuáles no. Es una m
 - **Navegación completa por teclado** en checkout y catálogo.
 - **Errores de formulario asociados** al campo con `aria-describedby` y anunciados en una región `aria-live`.
 - **Texto alternativo real** en las imágenes de producto: `"Frasco de Parfums de Marly Layton 125 ml"`, no `"producto"`.
-- **Zonas táctiles de 44×44 px** como mínimo en móvil. En el admin, por debajo de 768 px (`max-md`: el mismo corte que pasa las tablas a tarjetas).
+- **Zonas táctiles de 44×44 px** como mínimo en móvil. En el admin, por debajo de 768 px (`max-md`: el mismo corte que pasa las tablas a tarjetas). El corte táctil de `packages/ui` (`Button`, `Select`) es 768 px para ambas apps, admin y storefront.
 - `prefers-reduced-motion` respetado en toda animación.
 
 `@axe-core/playwright` corre sobre las rutas críticas en el pipeline.

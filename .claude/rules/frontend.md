@@ -21,6 +21,8 @@ fuerza `"use client"`. En el admin, libre.
 
 El presupuesto de JavaScript por ruta bloquea la fusión igual que un test.
 
+El corte táctil de `packages/ui` (44 px en `Button` y `Select`, `max-md`) es 768 px para ambas apps.
+
 ## Formateo y formularios
 
 Guaraníes, cantidades y fechas **solo** desde `packages/ui/format`. Ningún
