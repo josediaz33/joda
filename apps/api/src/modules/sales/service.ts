@@ -36,6 +36,8 @@ import {
   createPlannedWorkOrder,
   listDecantVariantIds,
 } from "../decant/service.js";
+import * as collections from "../collections/service.js";
+import * as collectionsRepo from "../collections/repository.js";
 import * as inventoryRepo from "../inventory/repository.js";
 import * as depositRepo from "./depositRepository.js";
 import * as reservationsRepo from "../reservations/repository.js";
@@ -730,6 +732,23 @@ async function confirmInTransaction(
     }
   }
 
+  // El cobro (WP-T04): se decide ANTES de tocar el stock, con la sesión de caja tomada si es efectivo.
+  // El importe no lo manda el cliente: es lo que falta del pedido tras las señas aplicadas.
+  // Las señas aplicadas se leen bajo RLS (`accounting.deposit:read`): sin ese permiso la suma vendría
+  // en cero y se cobraría de más, así que se rechaza antes (403) en vez de adivinar.
+  if (input.payment !== undefined && !(await repo.sessionHasPermission(tx, "accounting.deposit:read"))) {
+    throw toTRPCError(FORBIDDEN_ACTION);
+  }
+  const collection =
+    input.payment === undefined
+      ? null
+      : await collections.prepareCollection(tx, {
+          payment: input.payment,
+          amountPyg:
+            before.total_pyg - (await depositRepo.sumAppliedToOrder(tx, tenantId, input.id)),
+          now,
+        });
+
   // 2. Las variantes, TODAS en la misma llamada y ascendentes (RN-RES-07): las que se
   // consumen, las que un decant bajo pedido toca (la suya, su granel y su BOM) y las
   // de las reservas del pedido (que se sueltan al final). Los lotes de todas.
@@ -928,6 +947,19 @@ async function confirmInTransaction(
     occurred_at: now,
   });
 
+  // El dinero entra a la cuenta en la misma transacción: el cobro, su entrada y su comisión.
+  const paymentId =
+    collection === null
+      ? null
+      : await collections.writeCollection(tx, {
+          tenantId,
+          userId: ctx.userId,
+          prepared: collection,
+          saleOrderId: input.id,
+          concept: `Cobro ${before.code}`,
+          now,
+        });
+
   // 5. Los decants bajo pedido: la orden nace con la venta cobrada (RN-FRA-01). No se
   // asienta su costo: se asienta al ejecutarla.
   const alreadyPlanned = await repo.listLinesWithActiveDecantOrder(
@@ -965,6 +997,13 @@ async function confirmInTransaction(
       serialUnitsSold,
       reservationsReleased,
       decantOrdersCreated,
+      ...(collection !== null && {
+        paymentId,
+        paymentAccountId: collection.accountId,
+        paymentMethod: collection.plan.method,
+        collectedPyg: collection.plan.amount.minor.toString(),
+        feePyg: collection.plan.fee.minor.toString(),
+      }),
     },
   );
 
@@ -1086,6 +1125,20 @@ async function refundInTransaction(
     );
   }
 
+  // El dinero cobrado a una cuenta se devuelve (WP-T04): se decide ANTES de tocar el stock, con la
+  // sesión de caja tomada si el cobro fue en efectivo. Un pedido sin cobro a una cuenta (anterior a
+  // WP-T04 o confirmado sin `payment`) no mueve dinero.
+  const orderPayment = await collectionsRepo.findOrderPayment(tx, tenantId, input.id);
+  const moneyRefund =
+    orderPayment === null || orderPayment.status !== "captured"
+      ? null
+      : await collections.prepareRefund(tx, {
+          payment: orderPayment,
+          alreadyRefunded: 0n,
+          amountPyg: orderPayment.amount_pyg,
+          accountId: input.accountId,
+        });
+
   // 3. Leer, decidir, escribir. Las salidas del pedido son inmutables y el pedido está bloqueado.
   const movements = await repo.listSaleMovementsOfOrder(tx, tenantId, input.id);
   if (movements.some((movement) => movement.already_reversed)) {
@@ -1205,6 +1258,16 @@ async function refundInTransaction(
     [...costByLine].map(([lineId, cogsPyg]) => ({ lineId, cogsPyg: -cogsPyg })),
   );
 
+  if (moneyRefund !== null) {
+    await collections.writeRefund(tx, {
+      tenantId,
+      userId: ctx.userId,
+      prepared: moneyRefund,
+      concept: `Devolución ${before.code}`,
+      now,
+    });
+  }
+
   const updated = await repo.updateOrderStatus(tx, tenantId, input.id, before.status, {
     status: "refunded",
   });
@@ -1232,6 +1295,10 @@ async function refundInTransaction(
       movementsReversed: reversed.movements,
       costLayers: reversed.layers,
       serialUnitsReturned: unitsReturned,
+      ...(moneyRefund !== null && {
+        refundedPyg: moneyRefund.amountPyg.toString(),
+        refundAccountId: moneyRefund.accountId,
+      }),
     },
   );
 

@@ -22,6 +22,8 @@ import { decodeCursor, encodeCursor } from "../../db/cursor.js";
 import { withIdempotentTx, type IdempotencyRequest } from "../../db/withIdempotentTx.js";
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
 import { appError, toTRPCError } from "../../middleware/errorMapper.js";
+import * as collections from "../collections/service.js";
+import * as collectionsRepo from "../collections/repository.js";
 import { toCustomerDeposit } from "./depositMappers.js";
 import * as depositRepo from "./depositRepository.js";
 import * as orderRepo from "./repository.js";
@@ -234,8 +236,26 @@ async function createInTransaction(
   }
 
   const amount = BigInt(input.amountPyg);
+  // El dinero de la seña entra a una cuenta (WP-T04): el cobro y sus movimientos van primero, y la
+  // seña lo referencia. La sesión de caja se toma antes de escribir si es efectivo.
+  const collection =
+    input.payment === undefined
+      ? null
+      : await collections.prepareCollection(tx, { payment: input.payment, amountPyg: amount, now });
+  const paymentId =
+    collection === null
+      ? null
+      : await collections.writeCollection(tx, {
+          tenantId,
+          userId: ctx.userId,
+          prepared: collection,
+          saleOrderId: null,
+          concept: "Seña recibida",
+          now,
+        });
   const created = await depositRepo.insertDeposit(tx, {
     tenant_id: tenantId,
+    payment_id: paymentId,
     customer_id: input.customerId,
     sale_order_id: saleOrderId,
     amount_pyg: amount,
@@ -253,7 +273,15 @@ async function createInTransaction(
     amount,
     saleOrderId,
   );
-  await audit(tx, ctx, "sales.deposit.create", created.id, null, snapshot(created));
+  await audit(tx, ctx, "sales.deposit.create", created.id, null, {
+    ...snapshot(created),
+    ...(collection !== null && {
+      paymentId,
+      paymentAccountId: collection.accountId,
+      paymentMethod: collection.plan.method,
+      feePyg: collection.plan.fee.minor.toString(),
+    }),
+  });
   return toCustomerDeposit(created);
 }
 
@@ -464,8 +492,32 @@ async function refundInTransaction(
     );
   }
   const amount = decision.value.refund.amountPyg.minor;
+  // La plata de una seña recibida en una cuenta sale de una cuenta (WP-T04); una seña anterior, sin
+  // cobro, solo mueve el pasivo. La sesión de caja se toma antes de escribir si fue efectivo.
+  const payment =
+    before.payment_id === null
+      ? null
+      : await collectionsRepo.findPayment(tx, tenantId, before.payment_id);
+  const moneyRefund =
+    payment === null
+      ? null
+      : await collections.prepareRefund(tx, {
+          payment,
+          alreadyRefunded: before.refunded_pyg,
+          amountPyg: amount,
+          accountId: input.accountId,
+        });
   if (!(await depositRepo.addRefunded(tx, tenantId, before.id, amount))) {
     throw toTRPCError(FORBIDDEN_ACTION);
+  }
+  if (moneyRefund !== null) {
+    await collections.writeRefund(tx, {
+      tenantId,
+      userId: ctx.userId,
+      prepared: moneyRefund,
+      concept: "Devolución de seña",
+      now: deps.clock.now(),
+    });
   }
   await recordDepositEvent(
     tx,
@@ -482,6 +534,7 @@ async function refundInTransaction(
     ...snapshot(after),
     refundPyg: amount.toString(),
     reason: input.reason,
+    ...(moneyRefund !== null && { refundAccountId: moneyRefund.accountId }),
   });
   return toCustomerDeposit(after);
 }

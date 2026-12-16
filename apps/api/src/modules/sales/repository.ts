@@ -403,7 +403,7 @@ export async function markSerialUnitsReturned(
 
 /**
  * Efectos de la venta que esta anulación NO sabe revertir: asientos de la venta, aplicaciones de
- * señas, cobros (`payments` que no fallaron) y documentos fiscales emitidos (cola, enviado,
+ * señas, cobros (`payments` que no fallaron ni están cobrados a una cuenta, que sí se devuelven) y documentos fiscales emitidos (cola, enviado,
  * aprobado o en contingencia: un documento fiscal no se anula con un movimiento de inventario,
  * hace falta una nota de crédito, RN-FIS-01). Desde WP-C20 la API escribe aplicaciones de seña
  * (los demás todavía no: no hay motor de posteo ni módulos de pagos o fiscal); si aparece uno, la
@@ -441,7 +441,9 @@ export async function countUnrevertableEffects(
         AS deposit_applications,
       (SELECT count(*)::int FROM app.payments p
         WHERE p.tenant_id = ${tenantId}::uuid AND p.sale_order_id = ${orderId}::uuid
-          AND p.status <> 'failed') AS payments,
+          AND p.status <> 'failed'
+          -- Un cobro capturado a una cuenta SÍ se sabe devolver (WP-T04): sale de la cuenta.
+          AND NOT (p.account_id IS NOT NULL AND p.status = 'captured')) AS payments,
       (SELECT count(*)::int FROM app.fiscal_documents f
         WHERE f.tenant_id = ${tenantId}::uuid AND f.sale_order_id = ${orderId}::uuid
           AND f.status IN ('queued', 'sent', 'approved', 'contingency')) AS fiscal_documents`;

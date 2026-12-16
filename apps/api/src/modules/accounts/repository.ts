@@ -187,3 +187,24 @@ export const listCollectionAccounts = (tx: TenantTx) =>
   >`
     SELECT account_id, name, account_type, currency::text AS currency, is_cashbox
       FROM app.list_collection_accounts()`;
+
+/** Las comisiones que el dueño configuró (WP-T04); un medio sin fila rige el valor del v2. */
+export const listFeeRates = (tx: TenantTx, tenantId: string) =>
+  tx.$queryRaw<{ method: string; rate_bp: number }[]>`
+    SELECT method::text AS method, rate_bp
+      FROM app.collection_fee_rates
+     WHERE tenant_id = ${tenantId}::uuid`;
+
+/** Fija la comisión de un medio. Las políticas piden escribir y leer cuentas (dueño). */
+export async function upsertFeeRate(
+  tx: TenantTx,
+  input: { tenantId: string; userId: string; method: string; rateBp: number; now: Date },
+): Promise<void> {
+  await tx.$executeRaw`
+    INSERT INTO app.collection_fee_rates (tenant_id, method, rate_bp, updated_at, updated_by)
+    VALUES (${input.tenantId}::uuid, ${input.method}::app.payment_method, ${input.rateBp},
+            ${input.now}, ${input.userId}::uuid)
+    ON CONFLICT (tenant_id, method)
+    DO UPDATE SET rate_bp = EXCLUDED.rate_bp, updated_at = EXCLUDED.updated_at,
+                  updated_by = EXCLUDED.updated_by`;
+}
