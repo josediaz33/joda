@@ -12,7 +12,7 @@ Piso del v2 (`src/pages/Logistica.tsx`, `LocalOrder`):
 
 - Tablero con contadores y filtro por estado (pendiente, en preparación, listo, entregado) y avance con un toque desde el celular.
 - Datos de entrega: dirección, teléfono, fecha estimada y notas (`shipping_address` o `shipments`).
-- **Costo de envío** y quién lo paga (cliente o negocio); si lo paga el negocio, es un egreso de categoría envíos ([WP-T05](WP-T05.md)).
+- **Costo de envío** y quién lo paga (cliente o negocio); si lo paga el negocio, es un egreso de categoría envíos ([WP-T05](cerrados/WP-T05.md)).
 - Insumos de empaque usados en el pedido (descuentan inventario y suman al costo).
 - **Pre-pedido** sin stock: se carga igual y se valida al preparar, con el detalle de lo que falta.
 - Señas visibles en la tarjeta, saldo pendiente y cobro al entregar ([WP-T04](cerrados/WP-T04.md)).

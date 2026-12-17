@@ -83,6 +83,19 @@ export const PERMISSION_READ_PAIRS: readonly PermissionReadPair[] = [
     read: "accounting.account:read",
     table: "account_movements",
   },
+  // Los egresos, los ingresos manuales y los pagos a proveedor (WP-T05, `0061_expenses_supplier_payments.sql`):
+  // dueño y encargado los registran; las políticas del ledger y de `supplier_payments` también piden
+  // leer las cuentas. El pago pide además leer la orden (`WRITE_WITHOUT_READ_EXCEPTIONS` no lo exime).
+  {
+    write: "accounting.entry:write",
+    read: "accounting.account:read",
+    table: "account_movements",
+  },
+  {
+    write: "accounting.entry:write",
+    read: "market.purchase_order:read",
+    table: "supplier_payments",
+  },
   // La API valida la cuenta contable elegida leyéndola bajo RLS antes de ligarla.
   {
     write: "accounting.account:write",

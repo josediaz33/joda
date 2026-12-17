@@ -7,3 +7,4 @@ export * from "./accounts.js";
 export * from "./categories.js";
 export * from "./transfers.js";
 export * from "./collections.js";
+export * from "./entries.js";

@@ -531,6 +531,16 @@ export async function reverseMovement(
         { transferId: original.transfer_id },
       );
     }
+    // El movimiento de un pago a un proveedor se anula con su pago: anulado a mano, la orden seguiría
+    // figurando como pagada (WP-T05, RN-TES-11).
+    if (original.supplier_payment_id !== null) {
+      fail(
+        "CONFLICT_SUPPLIER_PAYMENT_MOVEMENT",
+        409,
+        "Ese movimiento es el de un pago a proveedor: anulá el pago desde la orden de compra.",
+        { paymentId: original.supplier_payment_id },
+      );
+    }
     // Anular un movimiento de caja mueve la caja: pide además su permiso (la base lo vuelve a
     // comprobar). 403 y antes de escribir: quien llega acá ya ve el movimiento.
     if (

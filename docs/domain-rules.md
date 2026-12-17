@@ -1044,7 +1044,7 @@ La caja de RN-CAJ son dos cuentas de efectivo del sistema (guaraníes y dólares
 
 ### RN-TES-06 · Quién ve la plata
 
-Cuentas, saldos y extractos: dueño y encargado (`accounting.account:read`). Crear, editar, archivar, ajustar y anular un movimiento: solo el dueño (`accounting.account:write`; provisional). Transferir y **anular una transferencia**: dueño y encargado (`accounting.transfer:write`, RN-TES-09). El vendedor no los lee: tiene la lista de cuentas para cobrar, **sin saldos** (`app.list_collection_accounts()`: activas y sin tarjetas ni deudas). Lo garantiza RLS, no solo la API.
+Cuentas, saldos y extractos: dueño y encargado (`accounting.account:read`). Crear, editar, archivar, ajustar y anular un movimiento: solo el dueño (`accounting.account:write`; provisional). Transferir y **anular una transferencia**: dueño y encargado (`accounting.transfer:write`, RN-TES-09). Registrar un **egreso, un ingreso manual o un pago a proveedor**: dueño y encargado (`accounting.entry:write`, RN-TES-10 y RN-TES-11); anularlos, solo el dueño. El vendedor no los lee: tiene la lista de cuentas para cobrar, **sin saldos** (`app.list_collection_accounts()`: activas y sin tarjetas ni deudas). Lo garantiza RLS, no solo la API.
 
 ### RN-TES-07 · Editar y archivar
 
@@ -1056,7 +1056,7 @@ Implementado por WP-T02 (`0058_movement_categories.sql`, `packages/domain/src/ac
 
 Todo movimiento de dinero lleva una **categoría**, salvo los de una transferencia (WP-T03). Cada una tiene un **sentido** fijo, ingreso (`in`) o egreso (`out`), y las que el sistema conoce, un **código** estable que no cambia aunque se renombre: `sale`, `restock`, `supplies`, `packaging`, `shipping`, `services`, `fees` (comisiones), `personal_withdrawal` (retiro personal), `personal_return` (devolución personal), `other_income`, `other_expense` y `balance` («Saldos y ajustes»). Utilidades y los reportes identifican retiro y devolución por el código, no por el nombre. Se crean, renombran y desactivan (solo el dueño, `accounting.account:write`; provisional); nunca se borran ni cambian de sentido, y las que escribe el sistema (venta, reposición, envíos, comisiones, retiro, devolución, los dos «otro» y «Saldos y ajustes») no se desactivan. El nombre es único por tenant. Una categoría desactivada no se elige para un movimiento nuevo.
 
-Elegir una categoría para un movimiento exige que sea del tenant, del **mismo sentido** que el movimiento y activa; «Saldos y ajustes» no se elige. Si no se elige (provisional): el saldo inicial, el ajuste y las diferencias de apertura y arqueo van a «Saldos y ajustes»; un movimiento de caja, a «Otro ingreso» u «Otro egreso» según su sentido; el **inverso lleva siempre la categoría de su original**, para que un reporte por categoría netee. Cualquier otro movimiento tiene que traerla. Lo repite la base (disparador `trg_account_movement_set_category`, `FOR SHARE` sobre la categoría para no cruzarse con una desactivación). El extracto se filtra por categoría.
+Elegir una categoría para un movimiento exige que sea del tenant, del **mismo sentido** que el movimiento y activa; «Saldos y ajustes» no se elige, ni las que escribe el cobro (devolución de venta, seña recibida y su devolución; WP-T05). Si no se elige (provisional): el saldo inicial, el ajuste y las diferencias de apertura y arqueo van a «Saldos y ajustes»; un movimiento de caja, a «Otro ingreso» u «Otro egreso» según su sentido; el **inverso lleva siempre la categoría de su original**, para que un reporte por categoría netee. Cualquier otro movimiento tiene que traerla. Lo repite la base (disparador `trg_account_movement_set_category`, `FOR SHARE` sobre la categoría para no cruzarse con una desactivación). El extracto se filtra por categoría.
 
 ### RN-TES-09 · Transferencias entre cuentas propias
 
@@ -1072,6 +1072,34 @@ Una transferencia son **dos movimientos del ledger** (`kind = transfer`), la sal
 - **Anular.** Con la transferencia inversa: dos patas `reversal` juntas, una sola vez, con motivo. Una pata no se anula sola (ni desde `accounts.reverseMovement`: 409 `CONFLICT_TRANSFER_LEG`, ni en la base). Con la caja, solo con su sesión abierta.
 - **Bloqueo.** Primero la sesión de caja, después las cuentas por `account_id` ascendente. La base solo impone lo segundo (insertar las patas en orden ascendente de cuenta, así que dos transferencias cruzadas no se interbloquean); **que la sesión de caja se tome antes que las cuentas lo hace el servicio, no la base**, y T04, T05 y el ETL tienen que respetarlo. La API no hace `SELECT … FOR UPDATE` de las cuentas: el encargado no tiene la política de UPDATE de `financial_accounts` (solo el dueño), y el guarda de la base toma `FOR SHARE` y el saldo proyectado se actualiza por disparador.
 - **Quién (provisional).** Dueño y encargado, con `accounting.transfer:write`; el vendedor no. `Idempotency-Key` y auditoría (`accounting.transfers.create` y `accounting.transfers.reverse`) en la misma transacción.
+
+### RN-TES-10 · Egresos e ingresos manuales
+
+Implementado por WP-T05 (`0061_expenses_supplier_payments.sql`, `packages/domain/src/accounting/entries.ts`, `apps/api/src/modules/entries/`). Lo que José no decidió está en `docs/decisiones/WP-T05.md`. No genera asientos: contabilizar el gasto es del motor de posteo (WP-H01).
+
+Un **gasto**, un **retiro personal**, una **devolución personal** y «**otro ingreso**» son UN movimiento del ledger (`kind = regular`) con **categoría obligatoria** de su sentido, cuenta, importe, fecha, concepto y un **comprobante opcional** que es una referencia de texto (número de factura o enlace, hasta 200 caracteres; adjuntar el archivo es WP-T05b). No es de un cobro, de una transferencia ni de un pago a proveedor (`payment_id`, `transfer_id` y `supplier_payment_id` nulos).
+
+- **Reglas.** Cuenta del tenant y activa; el importe es en la moneda de la cuenta (con tipo de cambio si es en dólares, que fija los cuatro campos). La **fecha** puede ser anterior y nunca futura; el valor en guaraníes tiene tope de 10^15 (400 `VALIDATION_ENTRY_AMOUNT_TOO_LARGE`). Una cuenta que no es la caja puede quedar en rojo; la caja no (RN-TES-04).
+- **Categorías.** Sentido del movimiento, activa y que no sea una que escribe el sistema: «Saldos y ajustes» ni las del cobro (`sale_refund`, `deposit`, `deposit_refund`) se eligen a mano (400 `VALIDATION_CATEGORY_RESERVED`).
+- **Caja.** Un egreso de la cuenta de caja exige sesión abierta y `accounting.cashbox:write`: con la caja cerrada se rechaza (409 `CONFLICT_CASH_SESSION_CLOSED`, como el cobro), el movimiento lleva su `session_id`, entra en el arqueo y ocurre en el momento.
+- **Quién.** `accounting.entry:write` (dueño y encargado); el INSERT exige además `accounting.account:read`. El vendedor no registra egresos ni ve saldos. La base lo repite (política `account_movements_insert_entry` y el guarda, que comprueba el permiso antes de leer nada).
+- **Corregir.** Con el movimiento inverso, solo del dueño (`accounting.accounts.reverseMovement`, RN-TES-02); el inverso lleva la categoría de su original. Nunca se edita.
+- **Bloqueo.** Primero la sesión de caja (si la cuenta es la caja), después la cuenta y su saldo, que toma la guarda. `Idempotency-Key` y auditoría (`accounting.entries.create`) en la misma transacción.
+
+### RN-TES-11 · Pagos a proveedor ligados a la orden de compra
+
+Implementado por WP-T05 (`0061`, `packages/domain/src/accounting/entries.ts`, `apps/api/src/modules/supplierPayments/`). Decisiones provisionales en `docs/decisiones/WP-T05.md`.
+
+Un pago es de **una orden de compra** (`supplier_payments`: una fila **en la moneda de la orden con los cuatro campos**, RN-DIN-04) más **un movimiento de la cuenta** de la que sale la plata (categoría «Reposición», que pone la base y no se elige). Desde la orden se ve **cuánto se debe, cuánto se pagó y cuánto falta** (`accounting.supplierPayments.byOrder`: sin pagar, parcial o pagada).
+
+- **Qué se debe.** La suma de las líneas (`cantidad × precio`, redondeada con `app.round_pyg`) más el mayor entre el flete cargado en la orden y el costo real de las recepciones posteadas (`app.po_due_minor`).
+- **Cuándo se paga.** Orden **aprobada o posterior** (no borrador, en aprobación ni cancelada; 409 `CONFLICT_ORDER_NOT_PAYABLE`). **Varios pagos y anticipos parciales: sí**, hasta saldar; **más que lo que falta, no** (409 `CONFLICT_PAYMENT_EXCEEDS_REMAINING`; la base lo repite). El anticipo del v2 (`prepaidAmount`) es un pago más. Un pago a proveedor sin orden es un gasto común de categoría «Reposición» (RN-TES-10).
+- **Monedas.** Una orden en dólares pagada desde una cuenta en guaraníes guarda el pago en dólares con su cambio y su valor en guaraníes, y la cuenta baja ese valor en guaraníes; desde una cuenta en dólares, los mismos dólares. Una orden en guaraníes no se paga desde una cuenta en dólares.
+- **Caja.** Pagar desde la caja exige sesión abierta (409 si está cerrada) y `accounting.cashbox:write`, y ocurre en el momento.
+- **Anular.** Con la fila inversa y el movimiento inverso, **una sola vez y solo el dueño** (`accounting.account:write`); lo pagado vuelve a deberse. El movimiento de un pago **no se anula a mano** (409 `CONFLICT_SUPPLIER_PAYMENT_MOVEMENT`): se anula con su pago. Con la caja, solo con su sesión abierta.
+- **Quién.** Pagar: `accounting.entry:write`, `accounting.account:read` y `market.purchase_order:read` (dueño y encargado); ver lo pagado de una orden, `accounting.account:read` y leer la orden. El vendedor no ve ni paga. El concepto del movimiento nombra la orden y no al proveedor.
+- **Bloqueo.** La sesión de caja, la orden de compra (`FOR UPDATE`: dos pagos de la misma orden se serializan y el segundo ve lo que pagó el primero) y por último la cuenta. Que cada pago tenga su movimiento lo garantiza la base (disparador diferido al `COMMIT`).
+- **Pendiente.** Cancelar una orden con pagos vigentes no los mira (WP-T05c). `Idempotency-Key` y auditoría (`accounting.supplierPayments.create` y `.reverse`) en la misma transacción.
 
 ---
 

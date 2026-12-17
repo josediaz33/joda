@@ -12,6 +12,8 @@ export * from "./cashbox.js";
 export * from "./collections.js";
 export * from "./categories.js";
 export * from "./transfers.js";
+export * from "./entries.js";
+export * from "./supplierPayments.js";
 export * from "./movementCategoryRef.js";
 export * from "./dashboard.js";
 export * from "./decant.js";
