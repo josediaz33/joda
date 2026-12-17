@@ -38,6 +38,7 @@ const CROSS_TENANT_FKS = [
   "account_movements.payment_id",
   "account_movements.reverses_movement_id",
   "account_movements.session_id",
+  "account_movements.supplier_payment_id",
   "accounting_periods.closed_by",
   "bom_components.component_variant_id",
   "bom_components.parent_variant_id",
@@ -153,6 +154,9 @@ const CROSS_TENANT_FKS = [
   "stock_reservations.serial_unit_id",
   "stock_reservations.variant_id",
   "supplier_contacts.supplier_id",
+  "supplier_payments.created_by",
+  "supplier_payments.purchase_order_id",
+  "supplier_payments.reverses_payment_id",
   "unposted_events.entry_id",
   "watch_details.product_id",
 ];
@@ -164,6 +168,8 @@ const INSERT_ONLY_TABLES = new Set([
   // WP-T01 (0057): un movimiento de dinero no se edita (sin UPDATE para joda_api).
   "account_movements",
   "audit_log",
+  // WP-T05 (0061): un pago a proveedor no se edita (sin UPDATE para joda_api); el intento es un INSERT.
+  "supplier_payments",
   // WP-C22 (0054): un movimiento de caja no se edita (sin UPDATE para joda_api).
   "cash_movements",
   // Una aplicación de seña no se edita (0044: sin política de UPDATE); el intento es un INSERT.
@@ -239,6 +245,26 @@ const REJECTED_BEFORE_THE_FK: Record<string, { code: string; message: RegExp; wh
     code: "23514",
     message: /^La sesión de caja .* no existe en el tenant del movimiento/,
     why: "trg_account_movement_guard (BEFORE, 0057) busca la sesión en el tenant del movimiento",
+  },
+  "account_movements.supplier_payment_id": {
+    code: "23514",
+    message: /^El pago a proveedor .* no existe en el tenant del movimiento/,
+    why: "trg_account_movement_guard (BEFORE, 0061) busca el pago a proveedor en el tenant del movimiento",
+  },
+  "supplier_payments.created_by": {
+    code: "42501",
+    message: /^new row violates row-level security policy for table "supplier_payments"$/,
+    why: "WP-T05 (0061): la política de INSERT exige created_by = el usuario de la sesión, y RLS se evalúa antes que la FK",
+  },
+  "supplier_payments.purchase_order_id": {
+    code: "23514",
+    message: /^La orden de compra .* no existe en el tenant del pago/,
+    why: "trg_supplier_payment_guard (BEFORE, 0061) busca la orden en el tenant del pago",
+  },
+  "supplier_payments.reverses_payment_id": {
+    code: "23514",
+    message: /violates check constraint "supplier_payment_reversal_has_target"$/,
+    why: "WP-T05 (0061): la copia de un pago con un `reverses_payment_id` no es un inverso; el CHECK lo frena antes que la FK",
   },
   "collection_fee_rates.updated_by": {
     code: "42501",

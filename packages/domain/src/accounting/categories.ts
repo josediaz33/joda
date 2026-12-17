@@ -41,6 +41,16 @@ const PROTECTED_CODES: ReadonlySet<SystemCategoryCode> = new Set([
   "balance",
 ]);
 
+/**
+ * Las que escribe el cobro (WP-T04): no se eligen a mano en un movimiento común (WP-T05). Espejo del
+ * guarda `app.set_account_movement_category` (`0061`). Reservada también es «Saldos y ajustes».
+ */
+const CHARGE_CODES: ReadonlySet<SystemCategoryCode> = new Set([
+  "sale_refund",
+  "deposit",
+  "deposit_refund",
+]);
+
 /** RN-TES-08 · espejo de `app.movement_category_is_protected`. */
 export function isProtectedCategory(code: SystemCategoryCode | null): boolean {
   return code !== null && PROTECTED_CODES.has(code);
@@ -62,14 +72,17 @@ export type CategoryError =
 
 /**
  * RN-TES-08 · si una persona puede poner esta categoría a un movimiento que registra: «Saldos y
- * ajustes» es del sistema (saldo inicial, ajuste y diferencias de caja), el sentido coincide con
+ * ajustes» es del sistema (saldo inicial, ajuste y diferencias de caja) y las tres del cobro
+ * (devolución de venta, seña recibida y su devolución) las escribe el cobro; el sentido coincide con
  * el del movimiento y está activa.
  */
 export function checkChosenCategory(
   category: CategoryState,
   direction: CashDirection,
 ): Result<void, CategoryError> {
-  if (category.code === "balance") return err({ code: "CATEGORY_RESERVED" });
+  if (category.code === "balance" || (category.code !== null && CHARGE_CODES.has(category.code))) {
+    return err({ code: "CATEGORY_RESERVED" });
+  }
   if (category.direction !== direction) return err({ code: "CATEGORY_DIRECTION_MISMATCH" });
   if (!category.active) return err({ code: "CATEGORY_INACTIVE" });
   return ok(undefined);

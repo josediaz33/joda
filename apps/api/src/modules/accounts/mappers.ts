@@ -65,6 +65,8 @@ export function toAccountMovement(
     concept: row.concept,
     category: toCategoryRef(row.movement_categories),
     transferId: row.transfer_id,
+    supplierPaymentId: row.supplier_payment_id,
+    reference: row.reference,
     cashSessionId: row.session_id,
     reversesMovementId: row.reverses_movement_id,
     reversedByMovementId: reversedBy ?? null,

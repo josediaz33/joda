@@ -15,6 +15,8 @@ import { router, staffProcedure } from "../../trpc/trpc.js";
 import type { RequestContext } from "../../trpc/context.js";
 import { createAccountsRouter } from "../accounts/router.js";
 import { createCategoriesRouter } from "../categories/router.js";
+import { createEntriesRouter } from "../entries/router.js";
+import { createSupplierPaymentsRouter } from "../supplierPayments/router.js";
 import { createTransfersRouter } from "../transfers/router.js";
 import * as service from "./service.js";
 
@@ -67,6 +69,8 @@ export function createAccountingRouter(
     accounts: createAccountsRouter(db, deps),
     categories: createCategoriesRouter(db, deps),
     transfers: createTransfersRouter(db, deps),
+    entries: createEntriesRouter(db, deps),
+    supplierPayments: createSupplierPaymentsRouter(db, deps),
     cashbox: router({
       current: staffProcedure
         .meta(READ)

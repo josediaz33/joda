@@ -56,6 +56,24 @@ describe("RN-TES-08 · elegir la categoría de un movimiento", () => {
     });
   });
 
+  it("las que escribe el cobro (devolución de venta, seña y su devolución) no se eligen a mano; «Venta» sí, como en el v2", () => {
+    for (const code of ["sale_refund", "deposit", "deposit_refund"] as const) {
+      expect(
+        checkChosenCategory(
+          category({ code, direction: code === "deposit" ? "in" : "out" }),
+          code === "deposit" ? "in" : "out",
+        ),
+      ).toEqual({
+        ok: false,
+        error: { code: "CATEGORY_RESERVED" },
+      });
+    }
+    expect(checkChosenCategory(category({ code: "sale", direction: "in" }), "in")).toEqual({
+      ok: true,
+      value: undefined,
+    });
+  });
+
   it("«Saldos y ajustes» no se elige a mano", () => {
     expect(checkChosenCategory(category({ code: "balance", direction: null }), "in")).toEqual({
       ok: false,
