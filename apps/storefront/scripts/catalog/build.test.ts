@@ -215,3 +215,15 @@ describe("WP-S01 · categorías, imagen y orden", () => {
     expect(bare).toMatchObject({ family: "Perfume", description: "" });
   });
 });
+
+describe("WP-S01 · filas sin id: el orden no depende de su posición en el archivo", () => {
+  it("da el mismo catálogo con las filas en cualquier orden", () => {
+    const rows = [
+      perfumeRow({ id: undefined, price3ML: 20000 }),
+      perfumeRow({ id: undefined, price3ML: 25000 }),
+      sealedRow({ id: undefined }),
+      perfumeRow({ id: undefined, name: "Otro", brand: "Creed" }),
+    ];
+    expect(JSON.stringify(build([...rows].reverse()))).toBe(JSON.stringify(build(rows)));
+  });
+});

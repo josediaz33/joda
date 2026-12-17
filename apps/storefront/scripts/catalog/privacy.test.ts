@@ -1,74 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildCatalog } from "./build.ts";
+import { ALLOWED_KEYS, FORBIDDEN_KEYS, collectKeys } from "./privacy-rules.ts";
 import { CANARY, CATEGORIES, perfumeRow, sealedRow, watchRow } from "./fixtures.ts";
-
-// Campos que jamás pueden aparecer en el catálogo público (WP-S01, ADR-027).
-const FORBIDDEN_KEYS = [
-  "costPYG",
-  "costUSD",
-  "exchangeRateUsed",
-  "stockSealed",
-  "stockOpenML",
-  "minStock",
-  "notes",
-  "supplierId",
-  "supplier",
-  "suppliers",
-  "customer",
-  "customers",
-  "customerId",
-  "imageIds",
-  "categoryIds",
-  "catalogVisible",
-  "createdAt",
-  "updatedAt",
-  "sellingPricePYG",
-  "price3ML",
-  "price5ML",
-  "price10ML",
-  "price30ML",
-  "sizeML",
-  "concentration",
-  "olfactiveFamily",
-];
-
-// Lista blanca: las únicas claves que puede tener la salida, por nivel.
-const ALLOWED_KEYS = new Set([
-  "categories",
-  "products",
-  "id",
-  "name",
-  "group",
-  "slug",
-  "brand",
-  "image",
-  "imageAlt",
-  "description",
-  "kind",
-  "family",
-  "variants",
-  "pricePyg",
-  "availability",
-  "format",
-  "label",
-  "volumeMl",
-  "pricePerMlPyg",
-  "src",
-  "srcSet",
-  "width",
-  "height",
-]);
-
-function collectKeys(value: unknown, into = new Set<string>()): Set<string> {
-  if (Array.isArray(value)) value.forEach((item) => collectKeys(item, into));
-  else if (value && typeof value === "object") {
-    for (const [key, child] of Object.entries(value)) {
-      into.add(key);
-      collectKeys(child, into);
-    }
-  }
-  return into;
-}
 
 const rows = [
   perfumeRow({

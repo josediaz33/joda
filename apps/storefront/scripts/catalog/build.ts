@@ -114,7 +114,12 @@ export function slugify(value: string): string {
     .replace(/-+$/g, "");
 }
 
-/** Guaraníes por ml: entero, mitad hacia arriba, sin flotantes ni `Math.round`. */
+/**
+ * Guaraníes por ml: entero, mitad hacia arriba, sin flotantes ni `Math.round`.
+ * Es un valor de comparación para mostrar («Gs. X / ml»), no un importe contable:
+ * no se suma ni se factura, por eso el redondeo vive acá y no en `money.ts`
+ * (que gobierna importes del ledger). BigInt evita flotantes.
+ */
 export function pricePerMl(pricePyg: number, volumeMl: number): bigint {
   const p = BigInt(pricePyg);
   const v = BigInt(volumeMl);
@@ -147,8 +152,29 @@ type Group = {
   slug: string;
 };
 
-function rowId(row: Row, index: number): number {
-  return int(row.id) ?? Number.MAX_SAFE_INTEGER - 1_000_000 + index;
+/** Fila sin id válido: va al final y se ordena por `rowKey`, nunca por su posición en el archivo. */
+function rowId(row: Row): number {
+  return int(row.id) ?? Number.MAX_SAFE_INTEGER;
+}
+
+/** Clave estable de una fila (tipo, tamaño, nombre y precios) para desempatar ids iguales o ausentes. */
+function rowKey(row: Row): string {
+  return JSON.stringify([
+    text(row.type),
+    int(row.sizeML),
+    text(row.name),
+    int(row.sellingPricePYG),
+    int(row.price3ML),
+    int(row.price5ML),
+    int(row.price10ML),
+    int(row.price30ML),
+  ]);
+}
+
+function compareRows(a: Row, b: Row): number {
+  const ka = rowKey(a);
+  const kb = rowKey(b);
+  return rowId(a) - rowId(b) || (ka < kb ? -1 : ka > kb ? 1 : 0);
 }
 
 export function buildCatalog(input: SnapshotTables): BuildResult {
@@ -166,7 +192,7 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
   // 1. Agrupar TODAS las filas por (tipo, marca, nombre): un perfume existe en
   //    el v2 como varias filas (sellado, tester, fuente de decants).
   const groups = new Map<string, Group>();
-  input.products.forEach((raw, index) => {
+  input.products.forEach((raw) => {
     if (!isRow(raw)) return;
     const name = text(raw.name);
     const brand = text(raw.brand);
@@ -183,7 +209,7 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
       return;
     }
     const key = `${kind}|${normalize(brand)}|${normalize(name)}`;
-    const id = rowId(raw, index);
+    const id = rowId(raw);
     const group = groups.get(key) ?? { key, kind, minId: id, rows: [], slug: "" };
     group.minId = Math.min(group.minId, id);
     group.rows.push(raw);
@@ -193,7 +219,7 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
     (a, b) => a.minId - b.minId || (a.key < b.key ? -1 : 1),
   );
   for (const group of ordered) {
-    group.rows.sort((a, b) => rowId(a, 0) - rowId(b, 0));
+    group.rows.sort(compareRows);
   }
 
   // 2. Slugs estables. Se asignan sobre todos los grupos, visibles o no, en
