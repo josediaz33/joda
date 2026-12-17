@@ -69,6 +69,32 @@ test.describe("el catálogo se muestra por tandas y filtra desde la URL (WP-S05)
     await expect(page.getByRole("heading", { name: "Relojes", level: 1 })).toBeVisible();
   });
 
+  test("cada marca que ofrece el desplegable deja productos, y filtrar no pide nada a la red (WP-S02b)", async ({
+    page,
+  }) => {
+    const requests: string[] = [];
+    page.on("request", (request) => {
+      if (/_rsc=|\.txt(\?|$)/.test(request.url())) requests.push(request.url());
+    });
+    await page.goto("/catalogo?categoria=perfumes&filtros=1");
+    const brand = page.locator("#catalog-filters").getByLabel("Marca");
+    await expect(brand).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    requests.length = 0;
+    const options = await brand.locator("option").evaluateAll((nodes) =>
+      nodes.map((node) => ({
+        value: (node as HTMLOptionElement).value,
+        label: node.textContent ?? "",
+      })),
+    );
+    for (const option of options.filter((entry) => entry.value).slice(0, 4)) {
+      const offered = Number(/\((\d+)\)$/.exec(option.label)?.[1]);
+      await brand.selectOption(option.value);
+      await expect(page.locator(".result-count")).toHaveText(new RegExp(`^${offered} productos?$`));
+    }
+    expect(requests).toEqual([]);
+  });
+
   test("las páginas del pedido no se indexan y la ficha trae JSON-LD", async ({
     page,
     request,

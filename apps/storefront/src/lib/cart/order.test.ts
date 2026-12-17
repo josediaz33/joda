@@ -6,6 +6,7 @@ import {
   buildWhatsappUrl,
   normalizeParaguayPhone,
   parseOrderForm,
+  shippingCostHint,
   type OrderData,
   type OrderFormValues,
 } from "./order";
@@ -248,5 +249,23 @@ describe("WP-S03 · enlace de WhatsApp (ADR-027)", () => {
     expect(parsed.hash).toBe("");
     expect(parsed.searchParams.get("text")).toBe(message);
     expect(parsed.searchParams.get("text")).toContain(notes);
+  });
+});
+
+describe("WP-S02b · ayuda del costo de envío (ADR-027)", () => {
+  it("arma la frase con un texto sin punto final", () => {
+    expect(shippingCostHint("Gs. 10.000")).toBe(
+      "Costo de envío: Gs. 10.000. Lo confirmamos por WhatsApp.",
+    );
+  });
+
+  it("no duplica el punto si el texto ya termina en «.» (ni deja espacios sobrantes)", () => {
+    expect(shippingCostHint("Gs. 10.000 a 20.000.")).toBe(
+      "Costo de envío: Gs. 10.000 a 20.000. Lo confirmamos por WhatsApp.",
+    );
+    expect(shippingCostHint("  A coordinar . ")).toBe(
+      "Costo de envío: A coordinar. Lo confirmamos por WhatsApp.",
+    );
+    expect(shippingCostHint("Gs. 10.000..")).not.toContain("..");
   });
 });

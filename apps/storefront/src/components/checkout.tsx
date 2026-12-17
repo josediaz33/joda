@@ -17,6 +17,7 @@ import {
   buildOrderMessage,
   buildWhatsappUrl,
   parseOrderForm,
+  shippingCostHint,
   type OrderErrors,
   type OrderField,
   type OrderFormValues,
@@ -312,7 +313,7 @@ export function Checkout() {
               error={errors.zone}
               hint={
                 zone
-                  ? `Costo de envío: ${zone.shippingNote}. Lo confirmamos por WhatsApp.`
+                  ? shippingCostHint(zone.shippingNote)
                   : "El costo de envío se suma al total y lo confirmamos por WhatsApp."
               }
             >

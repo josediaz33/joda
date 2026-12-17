@@ -33,6 +33,11 @@ export type ProductImage = {
   /** Dimensiones de `src`: reservan el espacio y evitan el salto de layout. */
   width: number;
   height: number;
+  /**
+   * Color `#rrggbb` del fondo liso de la foto, muestreado de su borde por el script del catálogo
+   * (WP-S02b). Rellena el marco cuando la foto no es cuadrada. Ausente si el fondo no es liso.
+   */
+  background?: string;
 };
 
 export type Category = {

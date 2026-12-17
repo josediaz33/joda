@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import sharp from "sharp";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { writeImageVariants } from "./images.ts";
+import { sampleBackground, writeImageVariants } from "./images.ts";
 
 let dir = "";
 beforeEach(async () => {
@@ -76,5 +76,53 @@ describe("WP-S01 · imágenes webp responsivas", () => {
         publicBase: "/catalog-img",
       }),
     ).rejects.toThrow();
+  });
+});
+
+// Un frasco centrado sobre un fondo liso, más ancho que alto (no cuadrado).
+const onBackground = (background: string, width = 400, height = 300) =>
+  sharp({ create: { width, height, channels: 3, background } })
+    .composite([
+      {
+        input: { create: { width: 80, height: 160, channels: 3, background: "#101010" } },
+        gravity: "centre",
+      },
+    ])
+    .png()
+    .toBuffer();
+
+describe("WP-S02b · color de fondo de la foto", () => {
+  it("devuelve el blanco de una foto sobre fondo blanco, aunque no sea cuadrada", async () => {
+    expect(await sampleBackground(await onBackground("#ffffff"))).toBe("#ffffff");
+  });
+
+  it("devuelve el color liso del borde, sin contar el producto del centro", async () => {
+    expect(await sampleBackground(await onBackground("#f0ede7", 300, 400))).toBe("#f0ede7");
+  });
+
+  it("devuelve null si el borde no es liso (mitad clara, mitad oscura)", async () => {
+    const split = await sharp({
+      create: { width: 200, height: 200, channels: 3, background: "#ffffff" },
+    })
+      .composite([
+        {
+          input: { create: { width: 100, height: 200, channels: 3, background: "#203040" } },
+          left: 100,
+          top: 0,
+        },
+      ])
+      .jpeg()
+      .toBuffer();
+    expect(await sampleBackground(split)).toBeNull();
+  });
+
+  it("writeImageVariants lo incluye en la imagen del catálogo", async () => {
+    const image = await writeImageVariants({
+      slug: "con-fondo",
+      bytes: await onBackground("#ffffff"),
+      outDir: dir,
+      publicBase: "/catalog-img",
+    });
+    expect(image.background).toBe("#ffffff");
   });
 });

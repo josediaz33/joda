@@ -246,16 +246,72 @@ export function filterCatalog(
   return entries.map((item) => item.entry);
 }
 
-/** Tamaños (ml) que ofrece el catálogo para la categoría elegida, de menor a mayor. */
-export function volumeFacets(products: Product[], category: CategoryFilter): number[] {
-  const volumes = new Set<number>();
-  for (const product of products) {
-    if (product.kind !== "perfume") continue;
-    for (const variant of product.variants) {
-      if (category === "decants" && variant.format !== "decant") continue;
-      if (category === "perfumes" && variant.format === "decant") continue;
-      volumes.add(variant.volumeMl);
-    }
-  }
-  return [...volumes].sort((a, b) => a - b);
+/** Opciones de cada desplegable del panel de filtros. */
+export type CatalogFacets = {
+  families: FacetOption[];
+  brands: FacetOption[];
+  /** Tamaños (ml), de menor a mayor. */
+  volumes: number[];
+  /** Rangos de precio con al menos un producto. */
+  priceRanges: { id: string; label: string }[];
+};
+
+/** Productos que cumplen todos los filtros salvo los indicados (el desplegable que se está armando). */
+function matching(
+  products: Product[],
+  filters: CatalogFilters,
+  without: Partial<CatalogFilters>,
+  favorites: readonly string[],
+): CatalogEntry[] {
+  return filterCatalog(products, { ...filters, ...without }, favorites);
+}
+
+/**
+ * Lo que ofrece cada desplegable: solo opciones con resultados, calculadas sobre lo que dejan los
+ * DEMÁS filtros activos (categoría, búsqueda y el resto del panel), de modo que elegir una opción
+ * nunca termina en cero productos. Cada faceta ignora su propio filtro para poder cambiar de opción.
+ * La opción ya elegida se conserva aunque dé cero (así se puede quitar).
+ */
+export function catalogFacets(
+  products: Product[],
+  filters: CatalogFilters,
+  favorites: readonly string[] = [],
+): CatalogFacets {
+  const keepSelected = (facets: FacetOption[], selected: string, all: FacetOption[]) =>
+    !selected || facets.some((option) => option.key === selected)
+      ? facets
+      : [
+          ...facets,
+          {
+            key: selected,
+            label: all.find((option) => option.key === selected)?.label ?? selected,
+            count: 0,
+          },
+        ].sort((a, b) => a.label.localeCompare(b.label, "es"));
+
+  const forFamilies = matching(products, filters, { family: "" }, favorites);
+  const forBrands = matching(products, filters, { brand: "" }, favorites);
+  const forVolumes = matching(products, filters, { volume: null }, favorites);
+
+  const volumes = new Set(forVolumes.flatMap((entry) => entry.options.map((o) => o.volumeMl)));
+  if (filters.volume !== null) volumes.add(filters.volume);
+
+  return {
+    families: keepSelected(
+      familyFacets(forFamilies.map((entry) => entry.product)),
+      filters.family,
+      familyFacets(products),
+    ),
+    brands: keepSelected(
+      brandFacets(forBrands.map((entry) => entry.product)),
+      filters.brand,
+      brandFacets(products),
+    ),
+    volumes: [...volumes].sort((a, b) => a - b),
+    priceRanges: PRICE_RANGES.filter(
+      (range) =>
+        range.id === filters.price ||
+        matching(products, filters, { price: range.id }, favorites).length > 0,
+    ).map(({ id, label }) => ({ id, label })),
+  };
 }

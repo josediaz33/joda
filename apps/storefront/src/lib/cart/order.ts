@@ -146,6 +146,16 @@ export type OrderMessageInput = {
 };
 
 /**
+ * Ayuda bajo la zona de delivery: «Costo de envío: <texto>. Lo confirmamos por WhatsApp.». El texto
+ * lo escribe JODA en `business.ts` y puede terminar en punto (o espacios): se limpia para que no
+ * quede «..» (WP-S02b).
+ */
+export function shippingCostHint(shippingNote: string): string {
+  const note = shippingNote.trim().replace(/[.\s]+$/, "");
+  return `Costo de envío: ${note}. Lo confirmamos por WhatsApp.`;
+}
+
+/**
  * Texto del pedido que la clienta envía por WhatsApp. Aclara que el total no
  * incluye el envío (delivery), que los formatos «a consultar» se confirman y
  * que el pedido no reserva stock hasta que JODA lo confirme.
