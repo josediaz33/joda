@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   DEFAULT_FILTERS,
   brandFacets,
+  catalogFacets,
   defaultVariant,
   familyFacets,
   filterCatalog,
@@ -202,5 +203,93 @@ describe("WP-S02 · los filtros viven en la URL", () => {
   it("cuenta solo los filtros del panel", () => {
     expect(panelFilterCount({ ...DEFAULT_FILTERS, category: "perfumes", query: "x" })).toBe(0);
     expect(panelFilterCount({ ...DEFAULT_FILTERS, family: "floral", volume: 5 })).toBe(2);
+  });
+});
+
+describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
+  const facets = (filters: Partial<CatalogFilters>) =>
+    catalogFacets(products, { ...DEFAULT_FILTERS, ...filters });
+  const keys = (options: { key: string }[]) => options.map((option) => option.key);
+
+  it("sin filtros ofrece todo el catálogo", () => {
+    expect(keys(facets({}).brands)).toEqual(["armaf", "casio", "dior", "lattafa", "otra"]);
+    expect(facets({}).volumes).toEqual([5, 10, 30, 100]);
+  });
+
+  it("«Perfumes» no ofrece una marca que solo tiene decants (Armaf), y los conteos son de lo visible", () => {
+    const { brands } = facets({ category: "perfumes" });
+    expect(keys(brands)).toEqual(["dior", "lattafa", "otra"]);
+    expect(brands.every((brand) => brand.count === 1)).toBe(true);
+  });
+
+  it("cada marca ofrecida con la categoría activa devuelve al menos un producto", () => {
+    for (const category of ["perfumes", "decants", "relojes"] as const) {
+      for (const brand of facets({ category }).brands) {
+        expect(names({ category, brand: brand.key }).length).toBe(brand.count);
+        expect(brand.count).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("«Decants» deja la familia sin la de un perfume que solo se vende sellado", () => {
+    expect(keys(facets({ category: "decants" }).families)).toEqual([
+      "amaderada",
+      "citrica",
+      "gourmand",
+    ]);
+    expect(keys(facets({ category: "perfumes" }).families)).toEqual(["citrica", "gourmand"]);
+  });
+
+  it("«Relojes» no ofrece familias ni tamaños", () => {
+    const relojes = facets({ category: "relojes" });
+    expect(relojes.families).toEqual([]);
+    expect(relojes.volumes).toEqual([]);
+    expect(keys(relojes.brands)).toEqual(["casio"]);
+  });
+
+  it("las facetas se cruzan: con una familia elegida, las marcas son las de esa familia", () => {
+    expect(keys(facets({ family: "gourmand" }).brands)).toEqual(["lattafa"]);
+    expect(keys(facets({ brand: "armaf" }).families)).toEqual(["amaderada"]);
+  });
+
+  it("una faceta ignora su propio filtro: con una marca elegida se puede pasar a otra", () => {
+    expect(keys(facets({ brand: "dior" }).brands)).toContain("lattafa");
+  });
+
+  it("los tamaños respetan categoría y precio, y los rangos vacíos desaparecen", () => {
+    expect(facets({ category: "perfumes" }).volumes).toEqual([100]);
+    expect(facets({ category: "decants", price: "hasta-50" }).volumes).toEqual([5]);
+    expect(facets({ category: "relojes" }).priceRanges.map((range) => range.id)).toEqual([
+      "150-300",
+      "300-500",
+    ]);
+  });
+
+  it("la búsqueda también acota las opciones", () => {
+    expect(keys(facets({ query: "citrica" }).brands)).toEqual(["dior"]);
+  });
+
+  it("conserva la opción elegida aunque dé cero resultados, para poder quitarla", () => {
+    const { brands, families, volumes, priceRanges } = facets({
+      category: "perfumes",
+      brand: "armaf",
+      family: "amaderada",
+      volume: 30,
+      price: "hasta-50",
+    });
+    expect(brands).toContainEqual({ key: "armaf", label: "Armaf", count: 0 });
+    expect(families).toContainEqual({ key: "amaderada", label: "Amaderada", count: 0 });
+    expect(volumes).toContain(30);
+    expect(priceRanges.map((range) => range.id)).toContain("hasta-50");
+  });
+
+  it("con favoritos, solo ofrece las marcas de los favoritos", () => {
+    const favorites = ["armaf-club"];
+    const { brands } = catalogFacets(
+      products,
+      { ...DEFAULT_FILTERS, category: "favoritos" },
+      favorites,
+    );
+    expect(keys(brands)).toEqual(["armaf"]);
   });
 });

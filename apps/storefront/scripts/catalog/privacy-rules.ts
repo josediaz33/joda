@@ -55,6 +55,7 @@ export const ALLOWED_KEYS = new Set([
   "srcSet",
   "width",
   "height",
+  "background",
 ]);
 
 export function collectKeys(value: unknown, into = new Set<string>()): Set<string> {

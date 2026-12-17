@@ -23,6 +23,18 @@ function subscribe(onChange: () => void): () => void {
   };
 }
 
+/**
+ * Cambia la URL (y por lo tanto la query que lee `useLocationSearch`) SIN navegar: `replaceState`
+ * no pide nada al servidor. `router.replace` en un export estático dispara una petición RSC
+ * (`catalogo.txt?…&_rsc=`) por cada filtro, que además falla según cómo el hosting sirva los `.txt`
+ * (WP-S02b). Next integra `history.replaceState` con su router (`useSearchParams` se actualiza) y
+ * atrás/adelante siguen funcionando por `popstate`.
+ */
+export function replaceLocationSearch(url: string): void {
+  window.history.replaceState(null, "", url);
+  window.dispatchEvent(new Event(CHANGE_EVENT));
+}
+
 /** `?categoria=perfumes&…` actual, o `""` en el servidor y durante la hidratación. */
 export function useLocationSearch(): string {
   return useSyncExternalStore(
@@ -32,7 +44,7 @@ export function useLocationSearch(): string {
   );
 }
 
-/** Avisa a `useLocationSearch` cuando el router de Next cambia la query (navegación o `router.replace`). */
+/** Avisa a `useLocationSearch` cuando el router de Next cambia la query (navegación del router o `history.replaceState`). */
 export function LocationSearchSync() {
   const params = useSearchParams();
   useLayoutEffect(() => {

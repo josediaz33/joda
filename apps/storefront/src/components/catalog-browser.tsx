@@ -1,25 +1,22 @@
 "use client";
 import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, ChevronDown } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { formatPyg } from "@joda/ui/format/money";
 import { productPath, startingPrice } from "@/lib/catalog/queries";
 import {
   PRICE_RANGES,
-  brandFacets,
-  familyFacets,
+  catalogFacets,
   filterCatalog,
   panelFilterCount,
   parseFilters,
   serializeFilters,
-  volumeFacets,
   type CatalogFilters,
   type CategoryFilter,
   type FacetOption,
 } from "@/lib/catalog/filters";
-import { LocationSearchSync, useLocationSearch } from "./location-search";
+import { LocationSearchSync, replaceLocationSearch, useLocationSearch } from "./location-search";
 import { PerfumeCard, WatchCard } from "./product-cards";
 import { useStore } from "./store-provider";
 
@@ -46,6 +43,38 @@ const HEADING: Record<CategoryFilter, string> = {
 export function catalogHref(filters: CatalogFilters): string {
   const query = serializeFilters(filters);
   return query ? `/catalogo?${query}` : "/catalogo";
+}
+
+/**
+ * Enlace que cambia solo la query del catálogo: con un clic simple actualiza la URL en el lugar (sin
+ * petición de red); con Ctrl/Cmd/Mayús, botón del medio o sin JavaScript, es un enlace normal.
+ */
+function FilterLink({
+  href,
+  className,
+  children,
+  ...rest
+}: {
+  href: string;
+  className?: string;
+  children: React.ReactNode;
+  "aria-current"?: "page";
+}) {
+  return (
+    <a
+      href={href}
+      className={className}
+      {...rest}
+      onClick={(event) => {
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+          return;
+        event.preventDefault();
+        replaceLocationSearch(href);
+      }}
+    >
+      {children}
+    </a>
+  );
 }
 
 function SelectField({
@@ -84,11 +113,10 @@ const facetOptions = (facets: FacetOption[]) =>
 /**
  * Catálogo con filtros. Isla de cliente: el HTML exportado ya trae las primeras tarjetas y el estado
  * vive en la URL (`useLocationSearch`, sin Suspense alrededor del contenido); cada cambio de filtro es
- * un `router.replace` sin recargar. Recibe el catálogo serializado; en la Fase 2 (G01) pasa a
+ * un `history.replaceState` sin recargar ni pedir nada a la red. Recibe el catálogo serializado; en la Fase 2 (G01) pasa a
  * componentes de servidor.
  */
 export function CatalogBrowser({ products }: { products: Product[] }) {
-  const router = useRouter();
   const search = useLocationSearch();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const { favorites } = useStore();
@@ -106,15 +134,14 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
     () => filterCatalog(products, filters, favorites),
     [products, filters, favorites],
   );
-  const families = useMemo(() => familyFacets(products), [products]);
-  const brands = useMemo(() => brandFacets(products), [products]);
-  const volumes = useMemo(
-    () => volumeFacets(products, filters.category),
-    [products, filters.category],
+  // Cada desplegable ofrece solo lo que deja resultados con los demás filtros (incluida la categoría).
+  const { families, brands, volumes, priceRanges } = useMemo(
+    () => catalogFacets(products, filters, favorites),
+    [products, filters, favorites],
   );
 
   function go(next: Partial<CatalogFilters>) {
-    router.replace(catalogHref({ ...filters, ...next }), { scroll: false });
+    replaceLocationSearch(catalogHref({ ...filters, ...next }));
   }
   function tabHref(category: CategoryFilter): string {
     return catalogHref({
@@ -173,17 +200,14 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
       <div className="catalog-toolbar">
         <nav className="category-tabs" aria-label="Categorías">
           {TABS.map((tab) => (
-            <Link
+            <FilterLink
               key={tab.id}
               href={tabHref(tab.id)}
-              replace
-              scroll={false}
-              prefetch={false}
               className={filters.category === tab.id ? "active" : ""}
               aria-current={filters.category === tab.id ? "page" : undefined}
             >
               {tab.label}
-            </Link>
+            </FilterLink>
           ))}
         </nav>
         <div className="catalog-controls">
@@ -238,7 +262,7 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
           value={filters.price}
           onChange={(price) => go({ price })}
           allLabel="Cualquier precio"
-          options={PRICE_RANGES.map((range) => ({ value: range.id, label: range.label }))}
+          options={priceRanges.map((range) => ({ value: range.id, label: range.label }))}
         />
         <SelectField
           label="Tamaño"
@@ -261,7 +285,7 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
               </li>
             ))}
           </ul>
-          <Link
+          <FilterLink
             className="text-link"
             href={catalogHref({
               ...filters,
@@ -271,12 +295,9 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
               price: "",
               volume: null,
             })}
-            replace
-            scroll={false}
-            prefetch={false}
           >
             Limpiar filtros
-          </Link>
+          </FilterLink>
         </div>
       )}
       {count ? (
@@ -348,9 +369,9 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
                 : "Probá con otra búsqueda o quitá algún filtro para ver más."}
           </p>
           {products.length > 0 && (
-            <Link className="button" href="/catalogo" replace scroll={false}>
+            <FilterLink className="button" href="/catalogo">
               Ver todos los productos
-            </Link>
+            </FilterLink>
           )}
         </div>
       )}

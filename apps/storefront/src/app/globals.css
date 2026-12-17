@@ -1466,11 +1466,15 @@ ul.plain,
   display: flex;
   flex-direction: column;
 }
+/* Marco de las fotos (WP-S02b): casi todas están sobre blanco, y el sobrante lo pinta cada foto con su fondo. */
+:root {
+  --photo-frame: #fff;
+}
 .product-media {
   position: relative;
   overflow: hidden;
   border-radius: 10px;
-  background: var(--color-stone);
+  background: var(--photo-frame);
 }
 .product-image-link {
   display: block;
@@ -1481,6 +1485,8 @@ ul.plain,
   width: 100%;
   aspect-ratio: 1;
   object-fit: contain;
+  /* Sin fondo muestreado, el del marco (el color propio de la foto va en línea). */
+  background-color: var(--photo-frame);
 }
 .favorite-button {
   position: absolute;
@@ -1705,7 +1711,7 @@ ul.plain,
   top: 1rem;
   overflow: hidden;
   border-radius: 12px;
-  background: var(--color-stone);
+  background: var(--photo-frame);
 }
 .product-summary h1 {
   font-size: clamp(1.625rem, 3vw, 2.25rem);
