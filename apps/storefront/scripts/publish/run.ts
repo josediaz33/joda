@@ -6,11 +6,14 @@ import {
   deployLimitProblems,
   forbiddenDeployEntries,
   formatPreflight,
+  describeSnapshot,
   parsePublishArgs,
   preflight,
+  resolvePublishSnapshot,
   publishSteps,
   USAGE,
   type Env,
+  type SnapshotInfo,
   type Step,
 } from "./plan.ts";
 
@@ -20,8 +23,13 @@ export type PublishDeps = {
   run: (step: Step) => Promise<number>;
   /** Hallazgos de `businessProblems()`, ya como texto. */
   pendingBusiness: () => string[];
-  snapshotPath: (explicit: string | null) => string;
+  /** Ruta de último recurso (la copia local de joda-datos). */
+  defaultSnapshotPath: () => string;
   fileExists: (path: string) => Promise<boolean>;
+  /** Nombre, `exportedAt` y fecha del snapshot, o `null` si no se puede leer. */
+  snapshotInfo: (path: string) => Promise<SnapshotInfo | null>;
+  /** Reloj inyectado (milisegundos). */
+  now: () => number;
   /** Archivos de `out/` (ruta relativa con `/` y tamaño), o `null` si no existe. */
   listOut: () => Promise<{ path: string; bytes: number }[] | null>;
   /** Borra `out/` para que el build parta de cero (nada viejo, ni de muestra, llega al deploy). */
@@ -38,7 +46,7 @@ export async function runPublish(argv: readonly string[], deps: PublishDeps): Pr
     return 0;
   }
 
-  const snapshotPath = deps.snapshotPath(options.snapshot);
+  const snapshotPath = resolvePublishSnapshot(options.snapshot, deps.env, deps.defaultSnapshotPath);
   const problems = preflight({
     env: deps.env,
     options,
@@ -65,7 +73,9 @@ export async function runPublish(argv: readonly string[], deps: PublishDeps): Pr
     return deps.run(createProjectStep(deps.env));
   }
 
-  const steps = publishSteps(deps.env, options);
+  const info = await deps.snapshotInfo(snapshotPath);
+  if (info) for (const line of describeSnapshot(info, deps.now())) deps.log(line);
+  const steps = publishSteps(deps.env, options, snapshotPath);
   const toRun = options.dryRun ? steps.filter((step) => step.id !== "deploy") : steps;
   for (const [index, step] of toRun.entries()) {
     deps.log(`\n[${index + 1}/${steps.length}] ${step.title}`);

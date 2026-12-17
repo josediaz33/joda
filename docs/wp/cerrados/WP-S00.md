@@ -17,4 +17,4 @@ Traer el prototipo de diseño aprobado a `apps/storefront` como base del storefr
 - Fuera del repo a propósito: las fotos conceptuales del prototipo y la página `/sistema`.
 - Pendiente de pulido (S02/S05): contraste y objetivos táctiles de 44 px o más; `DESIGN.md` no certifica accesibilidad.
 - Decisiones provisionales: [decisiones/WP-S00.md](../../decisiones/WP-S00.md).
-- PR: rama `feat/s00-prototipo-storefront`.
+- PR: [#173](https://github.com/josediaz33/joda/pull/173) (rama `feat/s00-prototipo-storefront`).

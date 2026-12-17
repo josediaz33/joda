@@ -25,7 +25,4 @@ Todo el bloque S respeta [ADR-027](../../adr/027-storefront-temporada.md): sitio
 - Rendimiento: `/catalogo` de ~450 a ~210 KB de HTML (primeras 16 tarjetas, «Ver más», sin respaldo duplicado), foto LCP sin diferir, Zod fuera de `/pedido` (−400 KB de JS), sin saltos de layout en el pedido.
 - Accesibilidad: axe en 390 y 1280 px sin violaciones serias (corregidos nombres accesibles de marca, bolsa y favoritos, y el orden de encabezados del pie).
 - CI: job `storefront` (humo, axe, Lighthouse móvil ≥ 90 / ≥ 95) sobre un catálogo sintético de muestra; con el catálogo real se mide a mano. Guía: [storefront-seo-rendimiento.md](../../runbooks/storefront-seo-rendimiento.md). Decisiones: [decisiones/WP-S05.md](../../decisiones/WP-S05.md).
-
-## Notas heredadas de S00
-
-- **Pulido pendiente de accesibilidad:** revisar contraste y objetivos táctiles de 44 px o más con axe y a mano. `DESIGN.md` (línea 190) **no** certifica accesibilidad.
+- PR: [#178](https://github.com/josediaz33/joda/pull/178).

@@ -34,7 +34,7 @@ La tienda estática ([ADR-027](../adr/027-storefront-temporada.md)) no inventa p
 
 El sitio **solo afirma** sobre decants lo que el producto ya establece: qué es, que se vende por mililitros con precio por ml, que la disponibilidad es un estado y que un frasco abierto para fraccionar no vuelve a venderse como sellado. Higiene, origen, lote y duración son tuyos: no se escribió nada por vos.
 
-## Prueba del flujo de pedido con el número real (pendiente de WP-S03)
+## Prueba del flujo de pedido con el número real
 
 Con `whatsappNumber` real y las zonas cargadas, antes de publicar (y otra vez sobre el sitio ya publicado):
 

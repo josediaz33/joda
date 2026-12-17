@@ -26,4 +26,4 @@ Todo el bloque S respeta [ADR-027](../../adr/027-storefront-temporada.md): sitio
 - `/pedido/confirmacion`: próximos pasos, «Abrir WhatsApp de nuevo» y «Vaciar mi bolsa».
 - `config/business.ts` (marcadores `[COMPLETAR: José]`: número, zonas, costo de envío). Sin número el botón se deshabilita y avisa. **Pendiente para WP-S04:** completar los valores y hacer fallar el build de producción con `findPendingMarkers`.
 - Verificado con Playwright en 390 y 1280 px (flujo agregar → bolsa → pedido → WhatsApp interceptado → confirmación → vaciar; recarga, reconciliación y `localStorage` bloqueado): 0 objetivos táctiles menores de 44 px y 0 contrastes bajo AA en las pantallas nuevas.
-- Decisiones: [decisiones/WP-S03.md](../../decisiones/WP-S03.md). PR: rama `feat/s03-carrito-whatsapp`.
+- Decisiones: [decisiones/WP-S03.md](../../decisiones/WP-S03.md). PR: [#176](https://github.com/josediaz33/joda/pull/176) (rama `feat/s03-carrito-whatsapp`).

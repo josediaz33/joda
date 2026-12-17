@@ -16,4 +16,4 @@ Script `pnpm storefront:catalog` que lee el snapshot del v2 y genera el catálog
 - `CatalogSource` suma `listCategories()`; `SnapshotSource` lee lo generado (vacío si falta, salvo `CATALOG_REQUIRED=1`, que corta el build). Portada conectada al catálogo real; `types.ts` y componentes ajustados (imagen `<img srcSet>`, `availability`, marca; sin movimiento/diámetro: el v2 no los tiene).
 - `privacy.test.ts` falla si sale cualquier clave o valor prohibido (costos, stock, notas, ids, proveedores, clientes); `storefront` pasa a tener `vitest`.
 - Verificado con el snapshot real: salida idéntica entre corridas y ningún nombre/teléfono de cliente, proveedor ni nota en el catálogo ni en `out/`.
-- PR: rama `feat/s01-catalogo-snapshot`.
+- PR: [#174](https://github.com/josediaz33/joda/pull/174) (rama `feat/s01-catalogo-snapshot`).

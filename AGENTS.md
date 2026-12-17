@@ -121,7 +121,7 @@ Estas no son preferencias de estilo. Romper cualquiera de ellas produce pérdida
 
 ### Seguridad
 
-- **Solo `apps/api` escribe en la base.** El storefront lee vistas estables (`v_catalog_*`), nunca tablas.
+- **Solo `apps/api` escribe en la base.** El storefront lee vistas estables (`v_catalog_*`), nunca tablas. Excepción temporal ([ADR-027](docs/adr/027-storefront-temporada.md)): la tienda de temporada (bloque S, Fase 1) es un export estático que lee un catálogo generado desde el snapshot del v2, sin base de datos; la Fase 2 (bloque G) vuelve a esta regla.
 - **Tres roles de base, y cada uno tiene su lugar.** `joda_api` (`NOBYPASSRLS`) para el runtime de la API; `joda_readonly` para la lectura del catálogo público desde el storefront, limitado a las vistas de `public`; `service_role` **solo** para migraciones y ETL desde CI. Nunca uses `service_role` ni el owner de las tablas en código de runtime: con credencial privilegiada RLS no se evalúa y toda la capa de aislamiento desaparece.
 - **Toda transacción abre con `set_config('app.user_id'|'app.tenant_id'|'app.audience'|'app.session_id', ..., true)`.** El `true` final es obligatorio: hace el valor local a la transacción para que no se filtre por el pool.
 - **Rutas administrativas no autorizadas devuelven 404, no 403.**
@@ -214,7 +214,7 @@ El orquestador clasifica cada WP al tomarlo. El nivel fija el agente, el revisor
 
 ## Estado actual
 
-El estado de cada bloque (A a H) y de cada WP vive en `docs/backlog.md` (índice, una línea por WP) y en `docs/wp/`, que son la fuente única: acá no se duplica.
+El estado de cada bloque (A a H, más el bloque S de la tienda de temporada) y de cada WP vive en `docs/backlog.md` (índice, una línea por WP) y en `docs/wp/`, que son la fuente única: acá no se duplica.
 
 El sistema v2 (Dexie) sigue en producción hasta el bloque F. Nada de lo que se escriba acá lo afecta: el ETL solo lee.
 
