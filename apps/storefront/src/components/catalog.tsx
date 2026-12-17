@@ -13,16 +13,7 @@ function WatchDetails({ product }: { product: Watch }) {
   const [added, setAdded] = useState(false);
   return (
     <>
-      <dl className="watch-spec">
-        <div>
-          <dt>Movimiento</dt>
-          <dd>{product.movement}</dd>
-        </div>
-        <div>
-          <dt>Diámetro</dt>
-          <dd>{product.diameter}</dd>
-        </div>
-      </dl>
+      <p className="product-meta">{product.brand}</p>
       <div className="variant-price">
         <strong>{formatPyg(product.pricePyg)}</strong>
       </div>
@@ -84,7 +75,9 @@ export function Catalog({
         .filter((product) => product.kind === "perfume")
         .map((product) => {
           const available = product.variants.filter(
-            (variant) => variant.available && (category !== "decants" || variant.volumeMl < 100),
+            (variant) =>
+              variant.availability !== "consult" &&
+              (category !== "decants" || variant.volumeMl < 100),
           );
           return [
             product.id,
@@ -123,9 +116,11 @@ export function Catalog({
             normalize(
               product.name +
                 " " +
+                product.brand +
+                " " +
                 (product.kind === "perfume"
                   ? `${product.family} perfume perfumes fragancia fragancias decant decants sellado sellados ${product.variants.map((variant) => `${variant.label} ${variant.volumeMl}ml`).join(" ")}`
-                  : `${product.movement} ${product.diameter} reloj relojes relojería`),
+                  : "reloj relojes relojería"),
             ).includes(term),
           ),
     );

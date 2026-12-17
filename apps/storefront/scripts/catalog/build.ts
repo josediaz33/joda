@@ -1,0 +1,385 @@
+// Generador del catálogo público (WP-S01, ADR-027). Función pura: recibe las
+// tablas del snapshot del v2 y devuelve SOLO lo publicable. Cada objeto de la
+// salida se arma campo por campo (lista blanca): nunca se copia ni se esparce
+// (`...row`) una fila del snapshot, así que un campo nuevo del v2 (costos,
+// proveedores, stock, notas) no puede llegar al sitio por descuido.
+import type {
+  Availability,
+  Catalog,
+  Category,
+  Perfume,
+  Product,
+  Variant,
+  Watch,
+} from "../../src/lib/catalog/types.ts";
+
+/** Tablas del snapshot que el generador lee; el resto (clientes, ventas, costos…) ni se toca. */
+export type SnapshotTables = {
+  products: unknown[];
+  categories: unknown[];
+  /** Solo los ids de las imágenes disponibles: los bytes los procesa `images.ts`. */
+  imageIds: ReadonlySet<string>;
+};
+
+export type CatalogReport = {
+  emitted: number;
+  perfumes: number;
+  watches: number;
+  withImage: number;
+  withoutImage: number;
+  variants: number;
+  /** Productos del snapshot que quedaron fuera, por motivo. */
+  skipped: {
+    notVisible: number;
+    otherKind: number;
+    perfumeWithoutFormats: number;
+    watchWithoutPrice: number;
+  };
+  availability: Record<Availability, number>;
+};
+
+export type BuildResult = {
+  catalog: Catalog;
+  /** slug → id de la imagen del snapshot que hay que procesar. */
+  imageJobs: Map<string, string>;
+  report: CatalogReport;
+};
+
+/** Formatos de decant que vende JODA, en ml, con el campo del v2 que guarda su precio. */
+const DECANT_FORMATS = [
+  { ml: 3, field: "price3ML" },
+  { ml: 5, field: "price5ML" },
+  { ml: 10, field: "price10ML" },
+  { ml: 30, field: "price30ML" },
+] as const;
+
+/** Con menos de este múltiplo del formato en existencia, el estado pasa a «Últimas unidades». */
+const LOW_DECANT_FACTOR = 3;
+/** Un solo frasco sellado = «Últimas unidades». */
+const LOW_SEALED_UNITS = 1;
+
+const CONCENTRATION_LABEL: Record<string, string> = {
+  EDP: "Eau de Parfum",
+  EDT: "Eau de Toilette",
+  EDC: "Eau de Cologne",
+  EXP: "Extrait de Parfum",
+  PARFUM: "Parfum",
+};
+
+const FAMILY_LABEL: Record<string, string> = {
+  floral: "Floral",
+  woody: "Amaderada",
+  oriental: "Oriental",
+  fresh: "Fresca",
+  citrus: "Cítrica",
+  aromatic: "Aromática",
+  gourmand: "Gourmand",
+  chypre: "Chipre",
+  fougere: "Fougère",
+};
+
+type Row = Record<string, unknown>;
+
+const isRow = (value: unknown): value is Row => typeof value === "object" && value !== null;
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "";
+}
+
+/** Entero finito o `null`: cualquier otra cosa (NaN, decimal, texto) se descarta. */
+function int(value: unknown): number | null {
+  return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
+}
+
+function price(value: unknown): number | null {
+  const n = int(value);
+  return n !== null && n > 0 ? n : null;
+}
+
+/** Existencia numérica no negativa; lo inválido cuenta como cero (nunca suma de más). */
+function stock(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+function normalize(value: string): string {
+  return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+}
+
+export function slugify(value: string): string {
+  return normalize(value)
+    .replace(/&/g, " y ")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80)
+    .replace(/-+$/g, "");
+}
+
+/** Guaraníes por ml: entero, mitad hacia arriba, sin flotantes ni `Math.round`. */
+export function pricePerMl(pricePyg: number, volumeMl: number): bigint {
+  const p = BigInt(pricePyg);
+  const v = BigInt(volumeMl);
+  return (p * 2n + v) / (v * 2n);
+}
+
+function sealedAvailability(units: number): Availability {
+  if (units <= 0) return "consult";
+  return units <= LOW_SEALED_UNITS ? "low" : "available";
+}
+
+function decantAvailability(totalMl: number, formatMl: number): Availability {
+  if (totalMl < formatMl) return "consult";
+  return totalMl < formatMl * LOW_DECANT_FACTOR ? "low" : "available";
+}
+
+/** Frase factual con los atributos públicos; sin ninguno, vacía (no se inventa texto comercial). */
+function describe(concentration: string | undefined, family: string | undefined): string {
+  if (concentration && family) return `${concentration} de familia ${family.toLowerCase()}.`;
+  if (concentration) return `${concentration}.`;
+  if (family) return `Perfume de familia ${family.toLowerCase()}.`;
+  return "";
+}
+
+type Group = {
+  key: string;
+  kind: "perfume" | "watch";
+  minId: number;
+  rows: Row[];
+  slug: string;
+};
+
+function rowId(row: Row, index: number): number {
+  return int(row.id) ?? Number.MAX_SAFE_INTEGER - 1_000_000 + index;
+}
+
+export function buildCatalog(input: SnapshotTables): BuildResult {
+  const report: CatalogReport = {
+    emitted: 0,
+    perfumes: 0,
+    watches: 0,
+    withImage: 0,
+    withoutImage: 0,
+    variants: 0,
+    skipped: { notVisible: 0, otherKind: 0, perfumeWithoutFormats: 0, watchWithoutPrice: 0 },
+    availability: { available: 0, low: 0, consult: 0 },
+  };
+
+  // 1. Agrupar TODAS las filas por (tipo, marca, nombre): un perfume existe en
+  //    el v2 como varias filas (sellado, tester, fuente de decants).
+  const groups = new Map<string, Group>();
+  input.products.forEach((raw, index) => {
+    if (!isRow(raw)) return;
+    const name = text(raw.name);
+    const brand = text(raw.brand);
+    if (!name || !brand) return;
+    const category = raw.category;
+    const kind =
+      category === "watch"
+        ? "watch"
+        : category === undefined || category === "fragrance"
+          ? "perfume"
+          : null;
+    if (kind === null) {
+      if (raw.catalogVisible === true) report.skipped.otherKind += 1;
+      return;
+    }
+    const key = `${kind}|${normalize(brand)}|${normalize(name)}`;
+    const id = rowId(raw, index);
+    const group = groups.get(key) ?? { key, kind, minId: id, rows: [], slug: "" };
+    group.minId = Math.min(group.minId, id);
+    group.rows.push(raw);
+    groups.set(key, group);
+  });
+  const ordered = [...groups.values()].sort(
+    (a, b) => a.minId - b.minId || (a.key < b.key ? -1 : 1),
+  );
+  for (const group of ordered) {
+    group.rows.sort((a, b) => rowId(a, 0) - rowId(b, 0));
+  }
+
+  // 2. Slugs estables. Se asignan sobre todos los grupos, visibles o no, en
+  //    orden de id del v2: que un producto se oculte o se muestre no corre el
+  //    sufijo de otro, y un producto nuevo (id mayor) nunca le quita su slug
+  //    a uno existente. El slug cambia solo si cambia el nombre o la marca.
+  const used = new Set<string>();
+  for (const group of ordered) {
+    const sample = group.rows[0] as Row;
+    const base = slugify(`${text(sample.brand)} ${text(sample.name)}`) || "producto";
+    let slug = base;
+    for (let n = 2; used.has(slug); n += 1) slug = `${base}-${n}`;
+    used.add(slug);
+    group.slug = slug;
+  }
+
+  // 3. Categorías públicas (género, estilo…), ordenadas por su `sortOrder`.
+  const categoryById = new Map<string, Category & { sortOrder: number }>();
+  for (const raw of input.categories) {
+    if (!isRow(raw)) continue;
+    const id = text(raw.id);
+    const name = text(raw.name);
+    if (!id || !name) continue;
+    const type = raw.type;
+    categoryById.set(id, {
+      id,
+      name,
+      group: type === "gender" || type === "olfactive" || type === "style" ? type : "other",
+      sortOrder: int(raw.sortOrder) ?? 0,
+    });
+  }
+  const usedCategories = new Set<string>();
+
+  // 4. Emitir.
+  const imageJobs = new Map<string, string>();
+  const products: Product[] = [];
+  for (const group of ordered) {
+    const rows = group.rows.filter((row) => row.catalogVisible === true);
+    if (rows.length === 0) {
+      report.skipped.notVisible += 1;
+      continue;
+    }
+    const first = rows[0] as Row;
+    const name = text(first.name);
+    const brand = text(first.brand);
+
+    const categoryIds = new Set<string>();
+    for (const row of rows) {
+      const ids = Array.isArray(row.categoryIds) ? row.categoryIds : [];
+      for (const id of ids) if (typeof id === "string" && categoryById.has(id)) categoryIds.add(id);
+    }
+    const categories = [...categoryIds].sort((a, b) => {
+      const ca = categoryById.get(a) as { sortOrder: number };
+      const cb = categoryById.get(b) as { sortOrder: number };
+      return ca.sortOrder - cb.sortOrder || (a < b ? -1 : 1);
+    });
+
+    const imageId = rows
+      .flatMap((row) => (Array.isArray(row.imageIds) ? row.imageIds : []))
+      .find((id): id is string => typeof id === "string" && input.imageIds.has(id));
+
+    const base = {
+      id: group.slug,
+      slug: group.slug,
+      name,
+      brand,
+      categories,
+      image: null,
+      imageAlt: `${name} de ${brand}`,
+    };
+
+    let product: Product | null = null;
+    if (group.kind === "watch") {
+      const priced = rows.find((row) => price(row.sellingPricePYG) !== null);
+      const pricePyg = priced ? price(priced.sellingPricePYG) : null;
+      if (pricePyg === null) {
+        report.skipped.watchWithoutPrice += 1;
+        continue;
+      }
+      const units = rows.reduce((sum, row) => sum + stock(row.stockSealed), 0);
+      const watch: Watch = {
+        ...base,
+        kind: "watch",
+        description: "",
+        pricePyg: String(pricePyg),
+        availability: sealedAvailability(units),
+      };
+      report.availability[watch.availability] += 1;
+      report.watches += 1;
+      product = watch;
+    } else {
+      const variants = new Map<string, Variant>();
+      // Existencia para decants: ml abiertos + frascos sellados × su tamaño.
+      // Los testers no son fuente de decants.
+      let totalMl = 0;
+      for (const row of rows) {
+        if (row.type === "tester") continue;
+        const size = int(row.sizeML);
+        totalMl +=
+          stock(row.stockOpenML) + (size !== null && size > 0 ? stock(row.stockSealed) * size : 0);
+      }
+      for (const row of rows) {
+        if (row.type === "decant_source") {
+          for (const format of DECANT_FORMATS) {
+            const pricePyg = price(row[format.field]);
+            const id = `${group.slug}-decant-${format.ml}`;
+            if (pricePyg === null || variants.has(id)) continue;
+            variants.set(id, {
+              id,
+              format: "decant",
+              label: `Decant ${format.ml} ml`,
+              volumeMl: format.ml,
+              pricePyg: String(pricePyg),
+              pricePerMlPyg: String(pricePerMl(pricePyg, format.ml)),
+              availability: decantAvailability(totalMl, format.ml),
+            });
+          }
+        } else if (row.type === "sealed" || row.type === "tester") {
+          const pricePyg = price(row.sellingPricePYG);
+          const size = int(row.sizeML);
+          if (pricePyg === null || size === null || size <= 0) continue;
+          const id = `${group.slug}-${row.type}-${size}`;
+          if (variants.has(id)) continue;
+          const units = rows
+            .filter((other) => other.type === row.type && int(other.sizeML) === size)
+            .reduce((sum, other) => sum + stock(other.stockSealed), 0);
+          variants.set(id, {
+            id,
+            format: row.type,
+            label: `${row.type === "tester" ? "Tester" : "Sellado"} ${size} ml`,
+            volumeMl: size,
+            pricePyg: String(pricePyg),
+            pricePerMlPyg: String(pricePerMl(pricePyg, size)),
+            availability: sealedAvailability(units),
+          });
+        }
+      }
+      const list = [...variants.values()].sort(
+        (a, b) => a.volumeMl - b.volumeMl || (a.id < b.id ? -1 : 1),
+      );
+      const [head, ...rest] = list;
+      if (!head) {
+        report.skipped.perfumeWithoutFormats += 1;
+        continue;
+      }
+      const concentration = CONCENTRATION_LABEL[text(first.concentration)];
+      const family = FAMILY_LABEL[text(first.olfactiveFamily)];
+      const perfume: Perfume = {
+        ...base,
+        kind: "perfume",
+        family: [concentration, family].filter(Boolean).join(" · ") || "Perfume",
+        description: describe(concentration, family),
+        variants: [head, ...rest],
+      };
+      for (const variant of list) report.availability[variant.availability] += 1;
+      report.variants += list.length;
+      report.perfumes += 1;
+      product = perfume;
+    }
+
+    if (imageId) {
+      imageJobs.set(group.slug, imageId);
+      report.withImage += 1;
+    } else {
+      report.withoutImage += 1;
+    }
+    for (const id of categories) usedCategories.add(id);
+    products.push(product);
+    report.emitted += 1;
+  }
+
+  // 5. Orden «nuestra selección» determinista: con foto primero, luego marca y nombre.
+  products.sort((a, b) => {
+    const photo = Number(imageJobs.has(b.slug)) - Number(imageJobs.has(a.slug));
+    return (
+      photo ||
+      a.brand.localeCompare(b.brand, "es") ||
+      a.name.localeCompare(b.name, "es") ||
+      (a.slug < b.slug ? -1 : 1)
+    );
+  });
+
+  const categories: Category[] = [...usedCategories]
+    .map((id) => categoryById.get(id) as Category & { sortOrder: number })
+    .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1))
+    .map(({ id, name, group }) => ({ id, name, group }));
+
+  return { catalog: { categories, products }, imageJobs, report };
+}

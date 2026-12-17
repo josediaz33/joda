@@ -85,6 +85,7 @@ pnpm dev --filter=api    # uno solo
 pnpm dev:setup            # entorno local completo: Docker, .env.local, db:reset, usuarios y datos de muestra
 pnpm dev:totp <rol>      # código del segundo factor de un usuario de prueba
 pnpm e2e:smoke           # humo de punta a punta (Playwright)
+pnpm storefront:catalog  # catálogo público del storefront desde el snapshot del v2 (--snapshot <ruta>)
 pnpm build
 pnpm test                # vitest en todos los paquetes
 pnpm test:domain         # solo packages/domain (rápido, corré esto seguido)

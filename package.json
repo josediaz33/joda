@@ -31,7 +31,8 @@
     "check:decisiones": "node scripts/checks/decisiones-provisionales.mjs",
     "test:checks": "node --test scripts/checks/lib/*.test.mjs",
     "test:dev-scripts": "node --test scripts/dev/lib/*.test.mjs scripts/dev/*.test.mjs",
-    "test:auth-local": "node scripts/dev/test-auth-local.mjs"
+    "test:auth-local": "node scripts/dev/test-auth-local.mjs",
+    "storefront:catalog": "pnpm --filter @joda/storefront catalog"
   },
   "devDependencies": {
     "turbo": "2.10.12",
