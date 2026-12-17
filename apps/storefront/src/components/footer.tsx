@@ -19,10 +19,10 @@ export function Footer() {
         <div>
           <h3>Explorá la tienda</h3>
           <nav aria-label="Navegación de pie de página">
-            <Link href="/?categoria=perfumes#coleccion">Perfumes</Link>
-            <Link href="/?categoria=decants#coleccion">Decants</Link>
-            <Link href="/?categoria=relojes#coleccion">Relojes</Link>
-            <Link href="/?categoria=favoritos#coleccion">Mis favoritos</Link>
+            <Link href="/catalogo?categoria=perfumes">Perfumes</Link>
+            <Link href="/catalogo?categoria=decants">Decants</Link>
+            <Link href="/catalogo?categoria=relojes">Relojes</Link>
+            <Link href="/catalogo?categoria=favoritos">Mis favoritos</Link>
           </nav>
         </div>
         <div>
@@ -39,7 +39,7 @@ export function Footer() {
             <br />
             puede estar acá.
           </h3>
-          <Link href="/#coleccion" className="text-link">
+          <Link href="/catalogo" className="text-link">
             Volver a la colección <ArrowRight size={16} />
           </Link>
         </div>
@@ -70,7 +70,8 @@ export function Questions() {
           <summary>¿Cómo comparo los formatos?</summary>
           <p>
             Seleccioná los mililitros en la tarjeta. Vas a ver el precio total y el precio por
-            mililitro juntos. Los formatos agotados aparecen identificados y no se pueden agregar.
+            mililitro juntos. Cada formato indica si está disponible, en últimas unidades o a
+            consultar: en ese caso lo confirmamos por WhatsApp.
           </p>
         </details>
         <details>

@@ -1,32 +1,16 @@
 "use client";
 import { useState } from "react";
-import { Heart, Plus, Check, ArrowUpRight } from "lucide-react";
-import type { Perfume, Product, Watch } from "@/lib/catalog/types";
+import Link from "next/link";
+import { Heart, Plus, Check } from "lucide-react";
+import type { Perfume, Variant, Watch } from "@/lib/catalog/types";
+import { productPath } from "@/lib/catalog/queries";
 import { formatPyg } from "@joda/ui/format/money";
+import { AvailabilityBadge } from "./availability";
+import { ProductImage } from "./product-image";
 import { useStore } from "./store-provider";
-/** Foto del producto o, sin foto real, un placeholder neutro con el nombre. */
-export function ProductImage({ product, sizes }: { product: Product; sizes: string }) {
-  if (!product.image)
-    return (
-      <div className="product-placeholder" role="img" aria-label={product.name}>
-        <span aria-hidden="true">JODA</span>
-      </div>
-    );
-  // Sin servidor no hay optimizador de Next (ADR-027): las variantes webp ya las generó
-  // el script del catálogo, y `srcSet` + `sizes` dejan elegir al navegador.
-  return (
-    <img
-      src={product.image.src}
-      srcSet={product.image.srcSet}
-      sizes={sizes}
-      alt={product.imageAlt}
-      width={product.image.width}
-      height={product.image.height}
-      loading="lazy"
-      decoding="async"
-    />
-  );
-}
+
+const IMAGE_SIZES = "(max-width: 700px) 46vw, (max-width: 1000px) 30vw, 24vw";
+
 function Favorite({ id, name }: { id: string; name: string }) {
   const { favorites, toggleFavorite } = useStore();
   const active = favorites.includes(id);
@@ -41,41 +25,64 @@ function Favorite({ id, name }: { id: string; name: string }) {
     </button>
   );
 }
+
+function AddButton({
+  added,
+  name,
+  onAdd,
+}: {
+  added: boolean;
+  /** Para el lector de pantalla: «Agregar» solo no dice qué producto. */
+  name: string;
+  onAdd: () => void;
+}) {
+  return (
+    <button className={`card-add ${added ? "added" : ""}`} onClick={onAdd}>
+      {added ? <Check size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}
+      {added ? "Agregado" : "Agregar"}
+      <span className="sr-only"> {name} a la bolsa</span>
+    </button>
+  );
+}
+
+/** Texto corto del chip: el tamaño; el tester se distingue del sellado del mismo tamaño. */
+function chipLabel(variant: Variant): string {
+  return variant.format === "tester" ? `Tester ${variant.volumeMl} ml` : `${variant.volumeMl} ml`;
+}
+
 export function PerfumeCard({
   product,
-  onSelect,
-  decantsOnly,
-  selectedVariantId,
-  onVariantChange,
+  options,
+  initial,
 }: {
   product: Perfume;
-  onSelect: () => void;
-  decantsOnly?: boolean;
-  selectedVariantId?: string;
-  onVariantChange: (variantId: string) => void;
+  options: Variant[];
+  initial: Variant | null;
 }) {
-  const options = decantsOnly ? product.variants.filter((v) => v.volumeMl < 100) : product.variants;
-  const variant =
-    options.find((v) => v.id === selectedVariantId) ?? options[0] ?? product.variants[0];
-  const [addedVariantId, setAddedVariantId] = useState<string | null>(null);
-  const added = addedVariantId === variant.id;
+  const [selectedId, setSelectedId] = useState(initial?.id);
+  const [addedId, setAddedId] = useState<string | null>(null);
   const { add } = useStore();
+  // Si un filtro nuevo quita el formato elegido, vuelve al preseleccionado.
+  const variant =
+    options.find((option) => option.id === selectedId) ??
+    initial ??
+    options[0] ??
+    product.variants[0];
+  const href = productPath(product);
   return (
     <article className="product-card">
       <div className="product-media">
-        <button
-          onClick={onSelect}
-          className="product-image-button"
-          aria-label={`Ver formatos de ${product.name}`}
-        >
-          <ProductImage product={product} sizes="(max-width: 700px) 46vw, 24vw" />
-        </button>
+        <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
+          <ProductImage product={product} sizes={IMAGE_SIZES} />
+        </Link>
         <Favorite id={product.id} name={product.name} />
-        <span className="format-label">{decantsOnly ? "Decant" : "Sellado + decant"}</span>
       </div>
       <div className="product-info">
+        <p className="product-brand">{product.brand}</p>
         <h3>
-          <button onClick={onSelect}>{product.name}</button>
+          <Link href={href} prefetch={false}>
+            {product.name}
+          </Link>
         </h3>
         <p className="product-meta">{product.family}</p>
         <fieldset className="card-formats">
@@ -84,78 +91,71 @@ export function PerfumeCard({
             <label
               key={option.id}
               className={`card-format ${variant.id === option.id ? "selected" : ""}`}
-              title={
-                option.availability === "consult"
-                  ? `${option.label}: consultar disponibilidad`
-                  : option.label
-              }
             >
               <input
                 type="radio"
                 name={`card-${product.id}`}
                 checked={variant.id === option.id}
-                onChange={() => {
-                  onVariantChange(option.id);
-                  setAddedVariantId(null);
-                }}
+                onChange={() => setSelectedId(option.id)}
               />
-              <span>{option.volumeMl} ml</span>
+              <span>{chipLabel(option)}</span>
             </label>
           ))}
         </fieldset>
         <div className="card-price" aria-live="polite">
           <strong>{formatPyg(variant.pricePyg)}</strong>
-          <small>{formatPyg(variant.pricePerMlPyg)} / ml</small>
+          <small>
+            {variant.label} · {formatPyg(variant.pricePerMlPyg)} / ml
+          </small>
         </div>
-        <button
-          className={`card-add ${added ? "added" : ""}`}
-          onClick={() => {
+        <AvailabilityBadge state={variant.availability} />
+        <AddButton
+          added={addedId === variant.id}
+          name={`${product.name}, ${variant.label}`}
+          onAdd={() => {
             add({
               id: variant.id,
               name: product.name,
               label: variant.label,
               pricePyg: variant.pricePyg,
             });
-            setAddedVariantId(variant.id);
+            setAddedId(variant.id);
           }}
-        >
-          {added ? <Check size={17} /> : <Plus size={17} />} {added ? "Agregado" : "Agregar"}
-        </button>
+        />
       </div>
     </article>
   );
 }
-export function WatchCard({ product, onSelect }: { product: Watch; onSelect: () => void }) {
+
+export function WatchCard({ product }: { product: Watch }) {
   const { add } = useStore();
   const [added, setAdded] = useState(false);
+  const href = productPath(product);
   return (
     <article className="product-card">
       <div className="product-media">
-        <button
-          onClick={onSelect}
-          className="product-image-button"
-          aria-label={`Ver detalles de ${product.name}`}
-        >
-          <ProductImage product={product} sizes="(max-width: 700px) 46vw, 24vw" />
-        </button>
+        <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
+          <ProductImage product={product} sizes={IMAGE_SIZES} />
+        </Link>
         <Favorite id={product.id} name={product.name} />
-        <span className="format-label">Relojería</span>
       </div>
       <div className="product-info">
+        <p className="product-brand">{product.brand}</p>
         <h3>
-          <button onClick={onSelect}>{product.name}</button>
+          <Link href={href} prefetch={false}>
+            {product.name}
+          </Link>
         </h3>
-        <p className="product-meta">{product.brand}</p>
-        <button onClick={onSelect} className="card-details">
-          Ver especificaciones <ArrowUpRight size={15} />
-        </button>
+        <p className="product-meta">Reloj</p>
         <div className="card-price">
           <strong>{formatPyg(product.pricePyg)}</strong>
           <small>Por unidad</small>
         </div>
-        <button
-          className={`card-add ${added ? "added" : ""}`}
-          onClick={() => {
+        <AvailabilityBadge state={product.availability} />
+        <AddButton
+          added={added}
+          name={product.name}
+          onAdd={() => {
             add({
               id: product.id,
               name: product.name,
@@ -164,9 +164,7 @@ export function WatchCard({ product, onSelect }: { product: Watch; onSelect: () 
             });
             setAdded(true);
           }}
-        >
-          {added ? <Check size={17} /> : <Plus size={17} />} {added ? "Agregado" : "Agregar"}
-        </button>
+        />
       </div>
     </article>
   );

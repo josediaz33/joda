@@ -6,10 +6,10 @@ import { Menu, X, Search, ShoppingBag, Heart, ChevronRight, MapPin } from "lucid
 import { Brand } from "./brand";
 import { useStore } from "./store-provider";
 const links = [
-  { label: "Todos los productos", href: "/#coleccion" },
-  { label: "Perfumes", href: "/?categoria=perfumes#coleccion" },
-  { label: "Decants", href: "/?categoria=decants#coleccion" },
-  { label: "Relojes", href: "/?categoria=relojes#coleccion" },
+  { label: "Todos los productos", href: "/catalogo" },
+  { label: "Perfumes", href: "/catalogo?categoria=perfumes" },
+  { label: "Decants", href: "/catalogo?categoria=decants" },
+  { label: "Relojes", href: "/catalogo?categoria=relojes" },
 ];
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -41,12 +41,12 @@ export function Header() {
         <Brand />
         <form
           className="header-search"
-          action="/#coleccion"
+          action="/catalogo"
           role="search"
           onSubmit={(event) => {
             event.preventDefault();
             const q = String(new FormData(event.currentTarget).get("q") ?? "").trim();
-            router.push(`/?q=${encodeURIComponent(q)}#coleccion`);
+            router.push(q ? `/catalogo?q=${encodeURIComponent(q)}` : "/catalogo");
           }}
         >
           <label className="sr-only" htmlFor="site-search">
@@ -66,7 +66,7 @@ export function Header() {
         <div className="header-actions">
           <Link
             className="header-action"
-            href="/?categoria=favoritos#coleccion"
+            href="/catalogo?categoria=favoritos"
             aria-label={`Ver favoritos, ${favorites.length} guardados`}
           >
             <Heart size={22} strokeWidth={1.6} />
