@@ -10,7 +10,7 @@ La tienda estática ([ADR-027](../adr/027-storefront-temporada.md)) se mide y se
 
 ## `SITE_URL`
 
-Variable de entorno del build: la dirección pública (`https://joda.com.py`, sin ruta). Sin ella el build normal y el de CI usan `https://sitio-sin-configurar.invalid` (no resuelve). La publicación (`STOREFRONT_ENFORCE_BUSINESS=1`) **corta si falta, si no es `https://` o si el dominio no es real** (`.invalid`, `.test`, `.example`, localhost, IP). Con esa variable `pnpm storefront:check-export` entra en modo publicación: también falla ante cualquier URL con host de relleno y ante rastros del catálogo de muestra (`muestra-`); y `SnapshotSource` exige el catálogo real. Se completa con el dominio real en WP-S06.
+Variable de entorno del build: la dirección pública (`https://joda.com.py`, sin ruta). Sin ella el build normal y el de CI usan `https://sitio-sin-configurar.invalid` (no resuelve). La publicación (`STOREFRONT_ENFORCE_BUSINESS=1`) **corta si falta, si no es `https://` o si el dominio no es real** (`.invalid`, `.test`, `.example`, localhost, IP). Con esa variable `pnpm storefront:check-export` entra en modo publicación: también falla ante cualquier URL con host de relleno y ante rastros del catálogo de muestra (`muestra-`); y `SnapshotSource` exige el catálogo real. Se completa con el dominio real al publicar: [publicar-tienda.md](publicar-tienda.md) (WP-S06).
 
 ## Comandos
 

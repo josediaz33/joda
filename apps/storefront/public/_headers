@@ -1,0 +1,16 @@
+# Cabeceras de Cloudflare Pages (WP-S06). Next las copia a out/ junto con el resto de public/.
+# Sin Content-Security-Policy a propósito: Next inyecta scripts en línea y una política mal
+# armada rompería el sitio. HTTPS y HSTS se activan en el panel de Cloudflare (docs/runbooks/publicar-tienda.md).
+/*
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Archivos con huella en el nombre: no cambian nunca.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# Fotos del catálogo: el nombre sale del producto, no de su contenido; un día de caché.
+/catalog-img/*
+  Cache-Control: public, max-age=86400

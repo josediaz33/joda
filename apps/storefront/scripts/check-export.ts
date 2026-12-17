@@ -9,7 +9,8 @@ import { ENFORCE_FLAG } from "../src/config/enforce.ts";
 import { auditExport, formatAudit } from "./export/audit.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = resolve(root, process.argv[2] ?? "out");
+// Primer argumento que no sea una opción (`--publish`): la carpeta del export (por defecto `out`).
+const outDir = resolve(root, process.argv.slice(2).find((arg) => !arg.startsWith("--")) ?? "out");
 
 async function walk(dir: string): Promise<string[]> {
   const entries = await readdir(dir, { withFileTypes: true });

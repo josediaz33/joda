@@ -13,7 +13,9 @@
     "catalog": "tsx scripts/build-catalog.ts",
     "business-check": "tsx scripts/check-business.ts",
     "sample-catalog": "tsx scripts/build-sample-catalog.ts",
-    "check-export": "tsx scripts/check-export.ts"
+    "check-export": "tsx scripts/check-export.ts",
+    "publish-site": "tsx scripts/publish.ts",
+    "verify-live": "tsx scripts/verify-live.ts"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",

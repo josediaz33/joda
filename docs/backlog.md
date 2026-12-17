@@ -368,7 +368,7 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S03](wp/cerrados/WP-S03.md) | Carrito y WhatsApp     | S02        |
 | ☑      | [WP-S04](wp/cerrados/WP-S04.md) | Contenido y textos     | S02        |
 | ☑      | [WP-S05](wp/cerrados/WP-S05.md) | SEO, rendimiento y CI  | S02        |
-| ☐      | [WP-S06](wp/WP-S06.md)          | Publicación y runbook  | S03–S05    |
+| ☑      | [WP-S06](wp/cerrados/WP-S06.md) | Publicación y runbook  | S03–S05    |
 | ☐      | [WP-S07](wp/WP-S07.md)          | Pixel y GA4 (opcional) | S06        |
 
 ## Bloque G — Storefront
