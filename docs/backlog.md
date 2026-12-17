@@ -1,6 +1,6 @@
 # Backlog
 
-Índice de los **paquetes de trabajo** (`WP-<bloque><nn>`), una línea por WP: ☐ pendiente · ◐ en curso · ☑ hecho. El detalle vive en [`wp/`](wp/) (abiertos) y [`wp/cerrados/`](wp/cerrados/) (hechos). Cómo se toma, se crea y se cierra un WP, las metas de cada bloque y el camino crítico: [`wp/README.md`](wp/README.md).
+Índice de los **paquetes de trabajo** (`WP-<bloque><nn>`), una línea por WP: ☐ pendiente · ◐ en curso · ☑ hecho. El detalle vive en [`wp/`](wp/) (abiertos) y [`wp/cerrados/`](wp/cerrados/) (hechos). Cómo se toma y se cierra un WP: [`wp/README.md`](wp/README.md).
 
 ---
 
@@ -358,11 +358,24 @@
 
 Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 
+## Bloque S — Tienda de temporada (ADR-027)
+
+| Estado | WP                              | Título                 | Depende de |
+| ------ | ------------------------------- | ---------------------- | ---------- |
+| ☑      | [WP-S00](wp/cerrados/WP-S00.md) | Prototipo y ADR-027    | —          |
+| ☐      | [WP-S01](wp/WP-S01.md)          | Script del catálogo    | S00        |
+| ☐      | [WP-S02](wp/WP-S02.md)          | Páginas y filtros      | S01        |
+| ☐      | [WP-S03](wp/WP-S03.md)          | Carrito y WhatsApp     | S02        |
+| ☐      | [WP-S04](wp/WP-S04.md)          | Contenido y textos     | S02        |
+| ☐      | [WP-S05](wp/WP-S05.md)          | SEO, rendimiento y CI  | S02        |
+| ☐      | [WP-S06](wp/WP-S06.md)          | Publicación y runbook  | S03–S05    |
+| ☐      | [WP-S07](wp/WP-S07.md)          | Pixel y GA4 (opcional) | S06        |
+
 ## Bloque G — Storefront
 
 | Estado | WP                     | Título                                      | Depende de |
 | ------ | ---------------------- | ------------------------------------------- | ---------- |
-| ☐      | [WP-G01](wp/WP-G01.md) | Base del storefront: Next.js y tipografías… | F03, E03   |
+| ☐      | [WP-G01](wp/WP-G01.md) | Storefront de la API sobre el de temporada  | F03, E03   |
 | ☐      | [WP-G02](wp/WP-G02.md) | Presupuesto de rendimiento (Lighthouse CI)  | G01        |
 | ☐      | [WP-G03](wp/WP-G03.md) | URLs y política de facetas indexables       | G01        |
 | ☐      | [WP-G04](wp/WP-G04.md) | Catálogo y filtros por facetas              | G03        |

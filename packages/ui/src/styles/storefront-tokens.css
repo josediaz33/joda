@@ -1,0 +1,53 @@
+@import "tailwindcss";
+
+/* Source: original JODA logo. Sample positions and derivations: docs/logo-analysis.md. */
+@theme {
+  --color-ink: #19171c;
+  --color-ink-raised: #262229;
+  --color-bronze: #8e7149;
+  --color-gold: #c59d60;
+  --color-champagne: #f6c381;
+  --color-porcelain: #fbfaf7;
+  --color-stone: #f0ede7;
+  --color-pine: #153d31;
+  --color-pine-dark: #0d2b22;
+  --color-mint: #dce8dd;
+  --color-line: #d6ccc0;
+  --color-muted: #6b6058;
+  --color-on-dark: #cfc4b8;
+  --color-accent-text: #745837;
+  --color-success: #385c47;
+  --color-error: #9b3e42;
+  --font-display: "Manrope", system-ui, sans-serif;
+  --font-body: "Manrope", system-ui, sans-serif;
+  --text-caption: 0.8125rem;
+  --text-small: 0.875rem;
+  --text-body: 1rem;
+  --text-lead: 1.125rem;
+  --text-title: 1.5rem;
+  --text-section: clamp(1.5rem, 2.4vw, 2rem);
+  --text-hero: clamp(2rem, 3.6vw, 3.5rem);
+  --spacing-1: 0.25rem;
+  --spacing-2: 0.5rem;
+  --spacing-3: 0.75rem;
+  --spacing-4: 1rem;
+  --spacing-6: 1.5rem;
+  --spacing-8: 2rem;
+  --spacing-12: 3rem;
+  --spacing-16: 4rem;
+  --spacing-24: 6rem;
+  --spacing-32: 8rem;
+  --radius-control: 6px;
+  --radius-media: 12px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+:root {
+  --page-gutter: clamp(1rem, 4vw, 3rem);
+  --content-width: 1320px;
+  --section-space: clamp(2.5rem, 4vw, 3.5rem);
+  --duration-fast: 160ms;
+  --duration-panel: 360ms;
+  --focus-ring: 2px solid var(--color-accent-text);
+  --shadow-panel: -12px 0 48px #19171c26;
+}

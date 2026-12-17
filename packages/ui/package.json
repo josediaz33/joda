@@ -6,6 +6,7 @@
   "description": "Tokens y primitivas compartidos entre admin y storefront.",
   "exports": {
     "./tokens.css": "./src/styles/tokens.css",
+    "./storefront-tokens.css": "./src/styles/storefront-tokens.css",
     "./primitives/*": "./src/primitives/*.tsx",
     "./format/*": "./src/format/*.ts",
     "./lib/*": "./src/lib/*.ts"
