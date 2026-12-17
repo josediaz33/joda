@@ -49,4 +49,4 @@ Registrar la plata que sale (y los ingresos que no vienen de una venta).
 - **Preguntas abiertas:** resueltas como decisiones provisionales en `docs/decisiones/WP-T05.md` (comprobante de texto, sin pagar de más ni a una orden cancelada, varios pagos, caja cerrada rechaza).
 - **Fuera de alcance, ya abierto:** adjunto real del comprobante ([T05b](../WP-T05b.md)), cancelar una orden con pagos ([T05c](../WP-T05c.md)), pantallas (T06), asientos del gasto y del pago (H01), ETL del v2 (D07).
 
-**PRs:** pendiente (se completa con el número del PR)
+**PRs:** #172
