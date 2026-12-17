@@ -24,7 +24,7 @@ export default async function CatalogPage() {
             <div className="section-heading">
               <h1 id="collection-title">Toda la colección</h1>
             </div>
-            <ProductTileGrid products={products} />
+            <ProductTileGrid products={products} headingLevel="h2" />
           </section>
         }
       >

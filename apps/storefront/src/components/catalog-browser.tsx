@@ -266,9 +266,15 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
         <div className="product-grid">
           {entries.map(({ product, options, initial }) =>
             product.kind === "perfume" ? (
-              <PerfumeCard key={product.id} product={product} options={options} initial={initial} />
+              <PerfumeCard
+                key={product.id}
+                product={product}
+                options={options}
+                initial={initial}
+                headingLevel="h2"
+              />
             ) : (
-              <WatchCard key={product.id} product={product} />
+              <WatchCard key={product.id} product={product} headingLevel="h2" />
             ),
           )}
         </div>

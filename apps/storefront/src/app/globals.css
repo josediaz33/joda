@@ -1513,18 +1513,18 @@ ul.plain,
   letter-spacing: 0.02em;
   color: var(--color-accent-text);
 }
-.product-info h3 {
+.product-info :is(h2, h3) {
   font-size: 1rem;
   font-weight: 700;
   line-height: 1.3;
 }
-.product-info h3 a {
+.product-info :is(h2, h3) a {
   display: flex;
   align-items: center;
   min-height: 44px;
   color: inherit;
 }
-.product-info h3 a:hover {
+.product-info :is(h2, h3) a:hover {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1869,7 +1869,7 @@ ul.plain,
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1.5rem 0.75rem;
   }
-  .product-info h3 {
+  .product-info :is(h2, h3) {
     font-size: 0.9375rem;
   }
   .card-price strong {

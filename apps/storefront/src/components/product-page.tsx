@@ -20,11 +20,15 @@ export function ProductPage({ product, all }: { product: Product; all: Product[]
       <nav className="breadcrumb" aria-label="Ruta de navegación">
         <ol>
           <li>
-            <Link href="/">Inicio</Link>
+            <Link prefetch={false} href="/">
+              Inicio
+            </Link>
           </li>
           <li>
             <ChevronRight size={14} aria-hidden="true" />
-            <Link href={section.href}>{section.label}</Link>
+            <Link prefetch={false} href={section.href}>
+              {section.label}
+            </Link>
           </li>
           <li aria-current="page">
             <ChevronRight size={14} aria-hidden="true" />

@@ -19,18 +19,32 @@ export function Footer() {
         <div>
           <h3>Explorá la tienda</h3>
           <nav aria-label="Navegación de pie de página">
-            <Link href="/catalogo?categoria=perfumes">Perfumes</Link>
-            <Link href="/catalogo?categoria=decants">Decants</Link>
-            <Link href="/catalogo?categoria=relojes">Relojes</Link>
-            <Link href="/catalogo?categoria=favoritos">Mis favoritos</Link>
+            <Link prefetch={false} href="/catalogo?categoria=perfumes">
+              Perfumes
+            </Link>
+            <Link prefetch={false} href="/catalogo?categoria=decants">
+              Decants
+            </Link>
+            <Link prefetch={false} href="/catalogo?categoria=relojes">
+              Relojes
+            </Link>
+            <Link prefetch={false} href="/catalogo?categoria=favoritos">
+              Mis favoritos
+            </Link>
           </nav>
         </div>
         <div>
           <h3>Antes de elegir</h3>
           <nav aria-label="Guías">
-            <Link href="/#decants">¿Qué es un decant?</Link>
-            <Link href="/#decants">Elegir mi formato</Link>
-            <Link href="/#preguntas">Preguntas frecuentes</Link>
+            <Link prefetch={false} href="/#decants">
+              ¿Qué es un decant?
+            </Link>
+            <Link prefetch={false} href="/#decants">
+              Elegir mi formato
+            </Link>
+            <Link prefetch={false} href="/#preguntas">
+              Preguntas frecuentes
+            </Link>
           </nav>
         </div>
         <div className="footer-invitation">
@@ -39,7 +53,7 @@ export function Footer() {
             <br />
             puede estar acá.
           </h3>
-          <Link href="/catalogo" className="text-link">
+          <Link prefetch={false} href="/catalogo" className="text-link">
             Volver a la colección <ArrowRight size={16} />
           </Link>
         </div>

@@ -50,15 +50,19 @@ function chipLabel(variant: Variant): string {
   return variant.format === "tester" ? `Tester ${variant.volumeMl} ml` : `${variant.volumeMl} ml`;
 }
 
+type CardProps = { headingLevel?: "h2" | "h3" };
+
 export function PerfumeCard({
+  headingLevel = "h3",
   product,
   options,
   initial,
-}: {
+}: CardProps & {
   product: Perfume;
   options: Variant[];
   initial: Variant | null;
 }) {
+  const Heading = headingLevel;
   const [selectedId, setSelectedId] = useState(initial?.id);
   const [addedId, setAddedId] = useState<string | null>(null);
   const { add } = useStore();
@@ -79,11 +83,11 @@ export function PerfumeCard({
       </div>
       <div className="product-info">
         <p className="product-brand">{product.brand}</p>
-        <h3>
+        <Heading>
           <Link href={href} prefetch={false}>
             {product.name}
           </Link>
-        </h3>
+        </Heading>
         <p className="product-meta">{product.family}</p>
         <fieldset className="card-formats">
           <legend className="sr-only">Formato de {product.name}</legend>
@@ -127,7 +131,8 @@ export function PerfumeCard({
   );
 }
 
-export function WatchCard({ product }: { product: Watch }) {
+export function WatchCard({ product, headingLevel = "h3" }: CardProps & { product: Watch }) {
+  const Heading = headingLevel;
   const { add } = useStore();
   const [added, setAdded] = useState(false);
   const href = productPath(product);
@@ -141,11 +146,11 @@ export function WatchCard({ product }: { product: Watch }) {
       </div>
       <div className="product-info">
         <p className="product-brand">{product.brand}</p>
-        <h3>
+        <Heading>
           <Link href={href} prefetch={false}>
             {product.name}
           </Link>
-        </h3>
+        </Heading>
         <p className="product-meta">Reloj</p>
         <div className="card-price">
           <strong>{formatPyg(product.pricePyg)}</strong>

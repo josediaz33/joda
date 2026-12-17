@@ -9,7 +9,14 @@ import { ProductImage } from "./product-image";
  * Tarjeta de solo lectura (componente de servidor): inicio, relacionados y el
  * catálogo antes de hidratar. Lleva a la ficha, donde se elige el formato.
  */
-export function ProductTile({ product }: { product: Product }) {
+export function ProductTile({
+  product,
+  headingLevel = "h3",
+}: {
+  product: Product;
+  headingLevel?: "h2" | "h3";
+}) {
+  const Heading = headingLevel;
   const href = productPath(product);
   const isPerfume = product.kind === "perfume";
   return (
@@ -24,11 +31,11 @@ export function ProductTile({ product }: { product: Product }) {
       </div>
       <div className="product-info">
         <p className="product-brand">{product.brand}</p>
-        <h3>
+        <Heading>
           <Link href={href} prefetch={false}>
             {product.name}
           </Link>
-        </h3>
+        </Heading>
         <p className="product-meta">{isPerfume ? product.family : "Reloj"}</p>
         <p className="card-price">
           <small>Desde</small>
@@ -40,11 +47,17 @@ export function ProductTile({ product }: { product: Product }) {
   );
 }
 
-export function ProductTileGrid({ products }: { products: Product[] }) {
+export function ProductTileGrid({
+  products,
+  headingLevel,
+}: {
+  products: Product[];
+  headingLevel?: "h2" | "h3";
+}) {
   return (
     <div className="product-grid">
       {products.map((product) => (
-        <ProductTile key={product.id} product={product} />
+        <ProductTile key={product.id} product={product} headingLevel={headingLevel} />
       ))}
     </div>
   );

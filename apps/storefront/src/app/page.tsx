@@ -23,7 +23,7 @@ function Featured({
     <section className="featured section" aria-labelledby={id}>
       <div className="section-heading">
         <h2 id={id}>{title}</h2>
-        <Link href={href} className="text-link">
+        <Link prefetch={false} href={href} className="text-link">
           Ver todos <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </div>

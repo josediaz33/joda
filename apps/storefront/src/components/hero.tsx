@@ -14,17 +14,29 @@ export function Hero() {
             Descubrí una fragancia en decant o elegí el frasco completo. Vos decidís cómo empezar.
           </p>
           <div className="campaign-actions">
-            <Link className="button button-gold" href="/catalogo?categoria=decants">
+            <Link
+              prefetch={false}
+              className="button button-gold"
+              href="/catalogo?categoria=decants"
+            >
               Encontrar mi decant <ArrowRight size={18} />
             </Link>
-            <Link href="/catalogo?categoria=perfumes" className="campaign-secondary">
+            <Link
+              prefetch={false}
+              href="/catalogo?categoria=perfumes"
+              className="campaign-secondary"
+            >
               Ver perfumes
             </Link>
           </div>
           <div className="campaign-formats" aria-label="Formatos de decant">
             <span>Explorá por tamaño</span>
             {[5, 10, 30].map((size) => (
-              <Link key={size} href={`/catalogo?categoria=decants&volumen=${size}`}>
+              <Link
+                prefetch={false}
+                key={size}
+                href={`/catalogo?categoria=decants&volumen=${size}`}
+              >
                 {size} ml
               </Link>
             ))}
@@ -36,21 +48,21 @@ export function Hero() {
         </div>
       </div>
       <div className="shopping-guide">
-        <Link href="/catalogo?categoria=perfumes">
+        <Link prefetch={false} href="/catalogo?categoria=perfumes">
           <PackageCheck size={23} />
           <span>
             <strong>El frasco completo</strong>
             <small>Explorá perfumes sellados</small>
           </span>
         </Link>
-        <Link href="/#decants">
+        <Link prefetch={false} href="/#decants">
           <Droplets size={23} />
           <span>
             <strong>Probá en pequeño</strong>
             <small>Conocé los formatos decant</small>
           </span>
         </Link>
-        <Link href="/catalogo?categoria=relojes">
+        <Link prefetch={false} href="/catalogo?categoria=relojes">
           <Watch size={23} />
           <span>
             <strong>Completá tu estilo</strong>
@@ -92,13 +104,13 @@ export function CategoryGallery() {
     <section className="category-section section" aria-labelledby="category-title">
       <div className="section-heading">
         <h2 id="category-title">¿Qué estás buscando?</h2>
-        <Link href="/catalogo" className="text-link">
+        <Link prefetch={false} href="/catalogo" className="text-link">
           Explorar todo <ArrowRight size={16} />
         </Link>
       </div>
       <div className="category-gallery">
         {categories.map(({ Icon, ...category }) => (
-          <Link key={category.name} href={category.href}>
+          <Link prefetch={false} key={category.name} href={category.href}>
             <div className="category-photo" aria-hidden="true">
               <Icon size={44} strokeWidth={1.25} />
             </div>
