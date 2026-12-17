@@ -2,12 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { business, instagramHref, whatsappDigits } from "@/config/business";
 import { ContentPage, ContentSection, DataRow } from "@/components/content-page";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Contacto | JODA Parfums",
   description:
     "Escribinos por WhatsApp o Instagram para consultar por un producto o confirmar tu pedido.",
-};
+  path: "/contacto",
+});
 
 // Los enlaces se arman solo con valores válidos de `config/business.ts`; con un
 // marcador se muestra el texto pendiente, nunca un enlace roto (WP-S04).

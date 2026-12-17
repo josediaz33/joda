@@ -8,6 +8,7 @@ import {
   whatsappDigits,
   type BusinessConfig,
 } from "./business";
+import { SITE_URL_VARIABLE, parseSiteUrl } from "../lib/seo/site";
 
 /** Variable que activa el corte. `pnpm storefront:publish` (WP-S06) la pone en `1`. */
 export const ENFORCE_FLAG = "STOREFRONT_ENFORCE_BUSINESS";
@@ -117,6 +118,28 @@ export function businessProblems(config: BusinessConfig = business): BusinessPro
   return problems;
 }
 
+/**
+ * La publicación exige la dirección pública del sitio (`SITE_URL`): sin ella las URL canónicas,
+ * las de Open Graph, el sitemap y robots.txt apuntarían a la dirección de relleno (WP-S05). Tiene que
+ * ser `https://` y un origen sin ruta.
+ */
+export function siteUrlProblems(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): BusinessProblem[] {
+  const url = parseSiteUrl(env[SITE_URL_VARIABLE]);
+  if (url?.startsWith("https://")) return [];
+  const raw = (env[SITE_URL_VARIABLE] ?? "").trim();
+  return [
+    {
+      path: SITE_URL_VARIABLE,
+      kind: raw ? "invalid" : "pending",
+      detail: raw
+        ? "tiene que ser un origen https:// sin ruta (p. ej. https://joda.com.py)"
+        : "la dirección pública del sitio, https:// sin ruta (variable de entorno del build)",
+    },
+  ];
+}
+
 export function formatBusinessReport(problems: readonly BusinessProblem[]): string {
   const lines = problems.map(
     (problem) =>
@@ -160,6 +183,6 @@ export function assertBusinessComplete(
     );
   }
   if (!isEnforced(env)) return;
-  const problems = businessProblems(config);
+  const problems = [...businessProblems(config), ...siteUrlProblems(env)];
   if (problems.length > 0) throw new Error(formatBusinessReport(problems));
 }

@@ -37,6 +37,16 @@ describe("WP-S01 · SnapshotSource implementa CatalogSource con lo generado", ()
     await expect(source.listProducts()).rejects.toThrow(/storefront:catalog/);
   });
 
+  it("con CATALOG_REQUIRED, un catálogo de muestra (CI) no se publica", async () => {
+    const file = join(dir, "catalog.json");
+    await writeFile(
+      file,
+      JSON.stringify({ categories: [], products: [{ id: "muestra-perfume-01" }] }),
+    );
+    await expect(new SnapshotSource(file, true).listProducts()).rejects.toThrow(/muestra/);
+    expect(await new SnapshotSource(file, false).listProducts()).toHaveLength(1);
+  });
+
   it("un JSON corrupto nunca se toma por «catálogo vacío»", async () => {
     const file = join(dir, "catalog.json");
     await writeFile(file, "{no es json");

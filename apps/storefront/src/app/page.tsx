@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Hero, CategoryGallery } from "@/components/hero";
@@ -6,6 +7,13 @@ import { Questions } from "@/components/questions";
 import { ProductTileGrid } from "@/components/product-tile";
 import { featuredProducts } from "@/lib/catalog/queries";
 import { getCatalogSource } from "@/lib/catalog/source";
+import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata } from "@/lib/seo/metadata";
+
+export const metadata: Metadata = pageMetadata({
+  title: HOME_TITLE,
+  description: HOME_DESCRIPTION,
+  path: "/",
+});
 
 function Featured({
   id,

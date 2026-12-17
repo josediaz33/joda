@@ -3,12 +3,14 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { business } from "@/config/business";
 import { BusinessText, ContentPage, ContentSection } from "@/components/content-page";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Cómo funcionan los decants | JODA Parfums",
   description:
     "Qué es un decant, cómo se fracciona un perfume, cómo comparar formatos y qué esperar de higiene, origen y duración.",
-};
+  path: "/como-funcionan-los-decants",
+});
 
 // Contenido estático (ADR-027). Solo se afirma lo que el producto y las reglas
 // del dominio establecen (PRODUCT.md, docs/domain-rules.md); higiene, origen,

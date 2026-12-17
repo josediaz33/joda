@@ -8,6 +8,7 @@ import {
   businessProblems,
   formatBusinessReport,
   isEnforced,
+  siteUrlProblems,
 } from "./enforce";
 
 /** Copia de la configuración con todos los textos reales (sin marcadores). */
@@ -29,7 +30,11 @@ function completeConfig(): BusinessConfig {
   };
 }
 
-const PRODUCTION = { NODE_ENV: "production", [ENFORCE_FLAG]: "1" };
+const PRODUCTION = {
+  NODE_ENV: "production",
+  [ENFORCE_FLAG]: "1",
+  SITE_URL: "https://joda.example",
+};
 
 describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)", () => {
   it("con la variable activa en producción, lanza un error que lista cada campo pendiente", () => {
@@ -184,5 +189,29 @@ describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)
     expect(report).toContain("Faltan 2 dato(s)");
     expect(report).toContain("hours: completar días y horarios");
     expect(report).toContain("whatsappNumber: corregir no es un número");
+  });
+});
+
+describe("WP-S05 · la publicación exige la dirección pública del sitio (SITE_URL)", () => {
+  it("sin SITE_URL corta el build de producción y lo nombra", () => {
+    const env = { NODE_ENV: "production", [ENFORCE_FLAG]: "1" };
+    expect(() => assertBusinessComplete(env, completeConfig())).toThrowError(/SITE_URL/);
+  });
+
+  it("acepta un origen https y rechaza http, rutas y basura", () => {
+    expect(siteUrlProblems({ SITE_URL: "https://joda.com.py" })).toEqual([]);
+    expect(siteUrlProblems({ SITE_URL: "https://joda.com.py/" })).toEqual([]);
+    expect(siteUrlProblems({ SITE_URL: "http://joda.com.py" }).map((p) => p.kind)).toEqual([
+      "invalid",
+    ]);
+    expect(siteUrlProblems({ SITE_URL: "https://joda.com.py/tienda" }).map((p) => p.kind)).toEqual([
+      "invalid",
+    ]);
+    expect(siteUrlProblems({ SITE_URL: "no es una url" }).map((p) => p.kind)).toEqual(["invalid"]);
+    expect(siteUrlProblems({}).map((p) => p.kind)).toEqual(["pending"]);
+  });
+
+  it("el build normal y el de CI no exigen SITE_URL", () => {
+    expect(() => assertBusinessComplete({ NODE_ENV: "production" })).not.toThrow();
   });
 });

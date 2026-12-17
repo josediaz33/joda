@@ -11,7 +11,9 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "catalog": "tsx scripts/build-catalog.ts",
-    "business-check": "tsx scripts/check-business.ts"
+    "business-check": "tsx scripts/check-business.ts",
+    "sample-catalog": "tsx scripts/build-sample-catalog.ts",
+    "check-export": "tsx scripts/check-export.ts"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",
@@ -36,7 +38,6 @@
     "next": "16.3.5",
     "radix-ui": "1.6.7",
     "react": "19.3.0",
-    "react-dom": "19.3.0",
-    "zod": "4.6.5"
+    "react-dom": "19.3.0"
   }
 }

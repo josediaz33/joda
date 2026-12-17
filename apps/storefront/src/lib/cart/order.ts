@@ -2,10 +2,8 @@
 // mensaje y del enlace `wa.me`. Nada de esto sale del navegador hacia un
 // servidor: el pedido es el texto que la clienta envía ella misma por WhatsApp.
 //
-// El esquema es LOCAL y mínimo a propósito: los esquemas de `@joda/contracts`
-// son los de la API (Fase 2, bloque G) y la tienda de temporada no tiene API.
-// Cuando el checkout sea real (G), este esquema se reemplaza por el de contracts.
-import { z } from "zod";
+// La validación es LOCAL y mínima a propósito: los esquemas de `@joda/contracts` son los de la API
+// (Fase 2, bloque G) y la tienda de temporada no tiene API.
 import { formatPyg } from "@joda/ui/format/money";
 import { cartTotal, lineTotal, type BagItem } from "./cart";
 
@@ -84,73 +82,59 @@ export const FIELD_ORDER: readonly OrderField[] = [
   "notes",
 ];
 
-function createOrderSchema() {
-  return z
-    .object({
-      name: z
-        .string()
-        .transform((value) => value.replace(/\s+/g, " ").trim())
-        .pipe(
-          z
-            .string()
-            .min(2, "Escribí tu nombre y apellido.")
-            .max(NAME_MAX, `El nombre admite hasta ${NAME_MAX} caracteres.`),
-        ),
-      phone: z.string().transform((value, context) => {
-        const phone = normalizeParaguayPhone(value);
-        if (!phone) {
-          context.addIssue({
-            code: "custom",
-            message:
-              "Escribí un teléfono de Paraguay válido, por ejemplo 0981 123 456 o +595 981 123 456.",
-          });
-          return z.NEVER;
-        }
-        return phone;
-      }),
-      fulfillment: z.enum(FULFILLMENTS, { error: "Elegí si retirás o querés delivery." }),
-      zone: z.string(),
-      payment: z.enum(PAYMENTS, { error: "Elegí cómo vas a pagar." }),
-      notes: z
-        .string()
-        .transform((value) =>
-          value
-            .replace(/\r\n?/g, "\n")
-            .replace(/[ \t]+\n/g, "\n")
-            .replace(/\n{3,}/g, "\n\n")
-            .trim(),
-        )
-        .pipe(z.string().max(NOTES_MAX, `Las notas admiten hasta ${NOTES_MAX} caracteres.`)),
-    })
-    .strict();
+/** Nombre sin espacios repetidos ni en los bordes. */
+function cleanName(value: string): string {
+  return value.replace(/\s+/g, " ").trim();
 }
+
+/** Notas con saltos de línea normalizados y sin espacios al final de cada línea. */
+function cleanNotes(value: string): string {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+const isFulfillment = (value: string): value is Fulfillment =>
+  (FULFILLMENTS as readonly string[]).includes(value);
+const isPayment = (value: string): value is Payment =>
+  (PAYMENTS as readonly string[]).includes(value);
 
 export type ParseResult =
   { ok: true; data: OrderData } | { ok: false; errors: OrderErrors; firstInvalid: OrderField };
 
+/**
+ * Validación a mano y no con Zod: el esquema es de seis campos y Zod sumaba unos 400 kB de
+ * JavaScript a /pedido (WP-S05, presupuesto de rendimiento). Cuando el checkout sea real (bloque G)
+ * este tramo se reemplaza por el esquema de `@joda/contracts`.
+ */
 export function parseOrderForm(values: OrderFormValues, zoneIds: readonly string[]): ParseResult {
-  const result = createOrderSchema().safeParse(values);
-  // La zona depende de la modalidad. Se valida acá y no con un `superRefine` del
-  // objeto: Zod no corre esos controles si otro campo ya falló, y el primer
-  // error mostrado dependería de qué otro campo quedó mal.
-  const zoneError =
-    values.fulfillment === "delivery" && !zoneIds.includes(values.zone)
-      ? "Elegí tu zona de delivery."
-      : undefined;
-  if (result.success && !zoneError) {
-    const { zone, ...rest } = result.data;
-    return { ok: true, data: rest.fulfillment === "delivery" ? { ...rest, zone } : rest };
-  }
   const errors: OrderErrors = {};
-  for (const issue of result.success ? [] : result.error.issues) {
-    const field = issue.path[0];
-    if (typeof field === "string" && field in EMPTY_ORDER_FORM && !errors[field as OrderField]) {
-      errors[field as OrderField] = issue.message;
-    }
+  const name = cleanName(values.name);
+  if (name.length < 2) errors.name = "Escribí tu nombre y apellido.";
+  else if (name.length > NAME_MAX) errors.name = `El nombre admite hasta ${NAME_MAX} caracteres.`;
+  const phone = normalizeParaguayPhone(values.phone);
+  if (!phone) {
+    errors.phone =
+      "Escribí un teléfono de Paraguay válido, por ejemplo 0981 123 456 o +595 981 123 456.";
   }
-  if (zoneError) errors.zone = zoneError;
-  const firstInvalid = FIELD_ORDER.find((field) => errors[field]) ?? "name";
-  return { ok: false, errors, firstInvalid };
+  const { fulfillment, payment } = values;
+  if (!isFulfillment(fulfillment)) errors.fulfillment = "Elegí si retirás o querés delivery.";
+  // La zona depende de la modalidad.
+  if (fulfillment === "delivery" && !zoneIds.includes(values.zone)) {
+    errors.zone = "Elegí tu zona de delivery.";
+  }
+  if (!isPayment(payment)) errors.payment = "Elegí cómo vas a pagar.";
+  const notes = cleanNotes(values.notes);
+  if (notes.length > NOTES_MAX) errors.notes = `Las notas admiten hasta ${NOTES_MAX} caracteres.`;
+
+  const firstInvalid = FIELD_ORDER.find((field) => errors[field]);
+  if (firstInvalid || !phone || !isFulfillment(fulfillment) || !isPayment(payment)) {
+    return { ok: false, errors, firstInvalid: firstInvalid ?? "name" };
+  }
+  const data: OrderData = { name, phone, fulfillment, payment, notes };
+  return { ok: true, data: fulfillment === "delivery" ? { ...data, zone: values.zone } : data };
 }
 
 export type OrderMessageInput = {

@@ -1,0 +1,128 @@
+// Catálogo de MUESTRA sintético (WP-S05), solo para el CI y las pruebas del export (Lighthouse, axe,
+// humo e2e). El CI no tiene el snapshot del v2 ni el catálogo real, y el build vacío no sirve para
+// medir: este catálogo da una tienda con el tamaño y la forma de la real. No tiene un solo dato real:
+// nombres, marcas, precios y fotos son inventados y dicen «muestra». Sus ids empiezan con
+// `muestra-`: `SnapshotSource` se niega a publicarlo con `CATALOG_REQUIRED=1`.
+import sharp from "sharp";
+import type { Catalog, Category, Perfume, Product, Watch } from "../../src/lib/catalog/types.ts";
+import { SAMPLE_ID_PREFIX } from "../../src/lib/catalog/snapshot-source.ts";
+import { writeImageVariants } from "../catalog/images.ts";
+
+export const SAMPLE_PREFIX = SAMPLE_ID_PREFIX;
+
+const CATEGORIES: Category[] = [
+  { id: "masculino", name: "Masculino", group: "gender" },
+  { id: "femenino", name: "Femenino", group: "gender" },
+  { id: "unisex", name: "Unisex", group: "gender" },
+];
+
+const FAMILIES = ["Floral", "Amaderada", "Cítrica", "Gourmand", "Oriental"];
+const BRANDS = ["Marca de muestra A", "Marca de muestra B", "Marca de muestra C"];
+const AVAILABILITY = ["available", "low", "consult", "available"] as const;
+
+/** Foto sintética: un degradé liso por producto. Nunca una foto real. */
+export async function syntheticPhoto(seed: number): Promise<Buffer> {
+  const hue = (seed * 47) % 360;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="900" height="900"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="hsl(${hue},30%,82%)"/><stop offset="1" stop-color="hsl(${(hue + 40) % 360},35%,62%)"/></linearGradient></defs><rect width="900" height="900" fill="url(#g)"/></svg>`;
+  return sharp(Buffer.from(svg)).png().toBuffer();
+}
+
+export function buildSampleCatalog(): { catalog: Catalog; withPhoto: Set<string> } {
+  const withPhoto = new Set<string>();
+  const products: Product[] = [];
+  for (let n = 1; n <= 30; n += 1) {
+    const slug = `${SAMPLE_PREFIX}perfume-${String(n).padStart(2, "0")}`;
+    const hasPhoto = n % 6 !== 0;
+    if (hasPhoto) withPhoto.add(slug);
+    const price = 20000 + n * 3000;
+    const state = (offset: number) =>
+      AVAILABILITY[(n + offset) % AVAILABILITY.length] ?? "available";
+    const perfume: Perfume = {
+      id: slug,
+      slug,
+      kind: "perfume",
+      name: `Perfume de muestra ${String(n).padStart(2, "0")}`,
+      brand: BRANDS[n % BRANDS.length] ?? "Marca de muestra A",
+      categories: [CATEGORIES[n % CATEGORIES.length]?.id ?? "unisex"],
+      family: `Eau de Parfum · ${FAMILIES[n % FAMILIES.length]}`,
+      image: null,
+      imageAlt: `Perfume de muestra ${String(n).padStart(2, "0")}`,
+      description: "Producto de muestra para pruebas automáticas. No es un producto real.",
+      variants: [
+        {
+          id: `${slug}-decant-5`,
+          format: "decant",
+          label: "Decant 5 ml",
+          volumeMl: 5,
+          pricePyg: String(price),
+          pricePerMlPyg: String(Math.trunc(price / 5)),
+          availability: state(0),
+        },
+        {
+          id: `${slug}-decant-10`,
+          format: "decant",
+          label: "Decant 10 ml",
+          volumeMl: 10,
+          pricePyg: String(price * 2 - 5000),
+          pricePerMlPyg: String(Math.trunc((price * 2 - 5000) / 10)),
+          availability: state(1),
+        },
+        {
+          id: `${slug}-sealed-100`,
+          format: "sealed",
+          label: "Sellado 100 ml",
+          volumeMl: 100,
+          pricePyg: String(price * 12),
+          pricePerMlPyg: String(Math.trunc((price * 12) / 100)),
+          availability: state(2),
+        },
+      ],
+    };
+    products.push(perfume);
+  }
+  for (let n = 1; n <= 8; n += 1) {
+    const slug = `${SAMPLE_PREFIX}reloj-${String(n).padStart(2, "0")}`;
+    if (n % 4 !== 0) withPhoto.add(slug);
+    const watch: Watch = {
+      id: slug,
+      slug,
+      kind: "watch",
+      name: `Reloj de muestra ${String(n).padStart(2, "0")}`,
+      brand: "Marca de muestra D",
+      categories: [],
+      image: null,
+      imageAlt: `Reloj de muestra ${String(n).padStart(2, "0")}`,
+      description: "Producto de muestra para pruebas automáticas. No es un producto real.",
+      pricePyg: String(250000 + n * 15000),
+      availability: AVAILABILITY[n % AVAILABILITY.length] ?? "available",
+    };
+    products.push(watch);
+  }
+  return { catalog: { categories: CATEGORIES, products }, withPhoto };
+}
+
+export async function withSyntheticImages(
+  catalog: Catalog,
+  withPhoto: Set<string>,
+  imageDir: string,
+): Promise<Catalog> {
+  const products: Product[] = [];
+  let seed = 0;
+  for (const product of catalog.products) {
+    seed += 1;
+    products.push(
+      withPhoto.has(product.slug)
+        ? {
+            ...product,
+            image: await writeImageVariants({
+              slug: product.slug,
+              bytes: await syntheticPhoto(seed),
+              outDir: imageDir,
+              publicBase: "/catalog-img",
+            }),
+          }
+        : product,
+    );
+  }
+  return { ...catalog, products };
+}

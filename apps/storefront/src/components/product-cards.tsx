@@ -50,10 +50,15 @@ function chipLabel(variant: Variant): string {
   return variant.format === "tester" ? `Tester ${variant.volumeMl} ml` : `${variant.volumeMl} ml`;
 }
 
-type CardProps = { headingLevel?: "h2" | "h3" };
+type CardProps = {
+  headingLevel?: "h2" | "h3";
+  /** Primeras tarjetas del catálogo: su foto es el LCP y no puede cargarse en diferido (WP-S05). */
+  eagerImage?: boolean;
+};
 
 export function PerfumeCard({
   headingLevel = "h3",
+  eagerImage = false,
   product,
   options,
   initial,
@@ -77,7 +82,7 @@ export function PerfumeCard({
     <article className="product-card">
       <div className="product-media">
         <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
-          <ProductImage product={product} sizes={IMAGE_SIZES} />
+          <ProductImage product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
         </Link>
         <Favorite id={product.id} name={product.name} />
       </div>
@@ -132,7 +137,11 @@ export function PerfumeCard({
   );
 }
 
-export function WatchCard({ product, headingLevel = "h3" }: CardProps & { product: Watch }) {
+export function WatchCard({
+  product,
+  headingLevel = "h3",
+  eagerImage = false,
+}: CardProps & { product: Watch }) {
   const Heading = headingLevel;
   const { add } = useStore();
   const [added, setAdded] = useState(false);
@@ -141,7 +150,7 @@ export function WatchCard({ product, headingLevel = "h3" }: CardProps & { produc
     <article className="product-card">
       <div className="product-media">
         <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
-          <ProductImage product={product} sizes={IMAGE_SIZES} />
+          <ProductImage product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
         </Link>
         <Favorite id={product.id} name={product.name} />
       </div>

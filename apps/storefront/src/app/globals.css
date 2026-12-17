@@ -736,7 +736,7 @@ legend {
   margin-top: 1.25rem;
   color: var(--color-on-dark);
 }
-.footer-main h3 {
+.footer-main h2 {
   font-size: 0.8125rem;
   font-weight: 650;
   margin: 0.75rem 0;
@@ -757,7 +757,7 @@ legend {
 .footer-main nav a:hover {
   color: var(--color-champagne);
 }
-.footer-invitation h3 {
+.footer-invitation h2 {
   font-size: 1.25rem;
   line-height: 1.5;
 }
@@ -2317,4 +2317,27 @@ textarea {
     grid-template-columns: 11rem minmax(0, 1fr);
     gap: 1rem;
   }
+}
+
+/* Catálogo por tandas (WP-S05): «Ver más productos» tras las primeras 16 tarjetas. */
+.catalog-more {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  margin-top: 2rem;
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+
+/* Pedido: el contenido arranca arriba en la bolsa vacía y en la carga, así no se mueve al leer el carrito. */
+.checkout.empty-results {
+  justify-content: flex-start;
+}
+
+.catalog-plain-list {
+  display: grid;
+  gap: 0.5rem;
+  margin: 2rem 0 0;
+  padding: 0;
+  list-style: none;
 }

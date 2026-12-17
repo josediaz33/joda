@@ -155,3 +155,45 @@ jobs:
             e2e/playwright-report
             e2e/test-results
           if-no-files-found: ignore
+
+  # WP-S05 — tienda de temporada (ADR-027): SEO, accesibilidad, humo y presupuesto de rendimiento
+  # sobre el EXPORT ESTÁTICO de apps/storefront. No usa Docker, base ni API. El CI no tiene el
+  # snapshot del v2 ni el catálogo real (nunca se versionan): primero se audita el export con el
+  # catálogo vacío (el del build normal: ruta de relleno `catalogo-vacio`, sin indexar) y después con
+  # el catálogo SINTÉTICO de muestra (`pnpm storefront:sample-catalog`, solo para CI, no se publica),
+  # que da una tienda del tamaño de la real para medir. Lighthouse (móvil) exige rendimiento >= 90 y
+  # accesibilidad >= 95 en inicio, catálogo, una ficha y /pedido (mediana de 5 corridas).
+  storefront:
+    name: Storefront (SEO, e2e, axe, Lighthouse)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - name: Caché de navegadores de Playwright
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.64.1
+      - run: pnpm --filter @joda/e2e exec playwright install --with-deps chromium
+      - name: Export con el catálogo vacío (ruta de relleno)
+        run: pnpm --filter @joda/storefront build
+      - run: pnpm storefront:check-export
+      - name: Export con el catálogo de muestra
+        run: |
+          pnpm storefront:sample-catalog
+          pnpm --filter @joda/storefront build
+      - run: pnpm storefront:check-export
+      - run: pnpm storefront:e2e
+      - name: Lighthouse (móvil)
+        run: pnpm storefront:lighthouse --serve --base http://127.0.0.1:4310 --runs 5 --json lighthouse-storefront.json
+      - name: Informes de Playwright y Lighthouse
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: storefront-informes
+          path: |
+            e2e/playwright-report-storefront
+            e2e/test-results-storefront
+            e2e/lighthouse-storefront.json
+          if-no-files-found: ignore

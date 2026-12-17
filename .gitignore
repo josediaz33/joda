@@ -40,6 +40,10 @@ packages/domain/src/__boundary-check.generated.test.ts
 # Playwright (WP-M18, e2e/): resultados, trazas e informes de cada corrida.
 e2e/test-results/
 e2e/playwright-report/
+# Humo, axe y Lighthouse de la tienda de temporada (WP-S05).
+e2e/test-results-storefront/
+e2e/playwright-report-storefront/
+e2e/lighthouse-storefront.json
 
 # Storefront de temporada (ADR-027): salida del export estático. Lo que genera
 # `pnpm storefront:catalog` (catálogo e imágenes) se ignora también (WP-S01).
