@@ -24,3 +24,4 @@ Todo el bloque S respeta [ADR-027](../../adr/027-storefront-temporada.md): sitio
 - Checklist para José (archivo, campo y dónde se ve): [storefront-textos-de-negocio.md](../../runbooks/storefront-textos-de-negocio.md). Incluye la **prueba del flujo completo de `/pedido` con el número real**, pendiente de la revisión de WP-S03 (no se puede probar con el marcador).
 - Baja de S03: test de `wa.me` con `#`, `?`, `=`, emoji y comillas en las notas.
 - Decisiones: [decisiones/WP-S04.md](../../decisiones/WP-S04.md).
+- PR: [#177](https://github.com/josediaz33/joda/pull/177).

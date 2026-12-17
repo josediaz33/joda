@@ -307,10 +307,61 @@ export function createProjectStep(env: Env): Step {
   };
 }
 
-/** Los pasos de la publicación, en orden. El último (`deploy`) no corre con `--dry-run`. */
-export function publishSteps(env: Env, options: PublishOptions): Step[] {
+/** Variable con la ruta del snapshot (la lee también `build-catalog.ts`). */
+export const SNAPSHOT_VARIABLE = "LEGACY_SNAPSHOT_PATH";
+
+/** Avisa (sin frenar) si el snapshot tiene más de tantos días: el catálogo saldría con datos viejos. */
+export const SNAPSHOT_STALE_DAYS = 7;
+
+/**
+ * Ruta del snapshot, una sola para el chequeo previo y para el paso del catálogo:
+ * `--snapshot` > `LEGACY_SNAPSHOT_PATH` > la copia local de joda-datos.
+ */
+export function resolvePublishSnapshot(
+  explicit: string | null,
+  env: Env,
+  fallback: () => string,
+): string {
+  if (explicit !== null) return explicit;
+  return (env[SNAPSHOT_VARIABLE] ?? "").trim() || fallback();
+}
+
+export type SnapshotInfo = {
+  /** Solo el nombre del archivo, no la ruta (puede llevar el usuario de Windows). */
+  fileName: string;
+  /** `exportedAt` declarado dentro del archivo, si se pudo leer. */
+  exportedAt: string | null;
+  /** Fecha de modificación del archivo, en milisegundos. */
+  modifiedMs: number;
+};
+
+/** Líneas para el log: qué snapshot se usa y, si es viejo, el aviso. Sin datos del contenido. */
+export function describeSnapshot(
+  info: SnapshotInfo,
+  nowMs: number,
+  maxDays: number = SNAPSHOT_STALE_DAYS,
+): string[] {
+  const modified = new Date(info.modifiedMs).toISOString().slice(0, 10);
+  const exported = info.exportedAt ? `, exportado ${info.exportedAt}` : "";
+  const lines = [`Snapshot: ${info.fileName} (modificado ${modified}${exported}).`];
+  const exportedMs = info.exportedAt ? Date.parse(info.exportedAt) : Number.NaN;
+  const referenceMs = Number.isNaN(exportedMs) ? info.modifiedMs : exportedMs;
+  const days = Math.floor((nowMs - referenceMs) / 86_400_000);
+  if (days > maxDays) {
+    lines.push(
+      `AVISO: el snapshot tiene ${days} días (más de ${maxDays}). Si cambiaron precios o stock, exportá uno nuevo y pasalo con --snapshot.`,
+    );
+  }
+  return lines;
+}
+
+/**
+ * Los pasos de la publicación, en orden. El último (`deploy`) no corre con `--dry-run`.
+ * El paso `catalog` recibe SIEMPRE la ruta ya resuelta (la misma que validó el chequeo previo).
+ */
+export function publishSteps(env: Env, options: PublishOptions, snapshotPath: string): Step[] {
   const base = systemEnv(env);
-  const catalogEnv = options.snapshot ? { ...base, LEGACY_SNAPSHOT_PATH: options.snapshot } : base;
+  const catalogEnv = { ...base, [SNAPSHOT_VARIABLE]: snapshotPath };
   return [
     {
       id: "catalog",

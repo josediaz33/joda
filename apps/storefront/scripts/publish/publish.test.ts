@@ -7,7 +7,10 @@ import {
   formatPreflight,
   parsePublishArgs,
   preflight,
+  describeSnapshot,
   publishSteps,
+  resolvePublishSnapshot,
+  SNAPSHOT_STALE_DAYS,
   DEPLOY_MESSAGE,
   type Env,
   type Step,
@@ -25,6 +28,9 @@ const GOOD_ENV: Env = {
   PATH: "/bin",
 };
 
+const DEFAULT_SNAPSHOT = "C:/datos/snapshot.json";
+const NOW = Date.parse("2026-12-20T12:00:00Z");
+
 function deps(overrides: Partial<PublishDeps> = {}) {
   const steps: Step[] = [];
   const out: string[] = [];
@@ -36,8 +42,10 @@ function deps(overrides: Partial<PublishDeps> = {}) {
       return 0;
     },
     pendingBusiness: () => [],
-    snapshotPath: (explicit) => explicit ?? "C:/datos/snapshot.json",
+    defaultSnapshotPath: () => DEFAULT_SNAPSHOT,
     fileExists: async () => true,
+    snapshotInfo: async () => null,
+    now: () => NOW,
     listOut: async () => [{ path: "index.html", bytes: 100 }],
     cleanOut: async () => {},
     log: (line) => out.push(line),
@@ -126,7 +134,7 @@ describe("WP-S06 · precondiciones", () => {
 });
 
 describe("WP-S06 · pasos y entorno", () => {
-  const steps = publishSteps(GOOD_ENV, parsePublishArgs([]));
+  const steps = publishSteps(GOOD_ENV, parsePublishArgs([]), DEFAULT_SNAPSHOT);
 
   it("el orden es catálogo, build, auditoría y despliegue", () => {
     expect(steps.map((step) => step.id)).toEqual(["catalog", "build", "audit", "deploy"]);
@@ -165,14 +173,117 @@ describe("WP-S06 · pasos y entorno", () => {
       "--commit-dirty=true",
       `--commit-message=${DEPLOY_MESSAGE}`,
     ]);
-    const preview = publishSteps(GOOD_ENV, parsePublishArgs(["--preview"]))[3] as Step;
+    const preview = publishSteps(
+      GOOD_ENV,
+      parsePublishArgs(["--preview"]),
+      DEFAULT_SNAPSHOT,
+    )[3] as Step;
     expect(preview.args).toContain("preview");
   });
 
-  it("--snapshot llega solo al paso del catálogo", () => {
-    const withSnapshot = publishSteps(GOOD_ENV, parsePublishArgs(["--snapshot", "z.json"]));
-    expect(withSnapshot[0]?.env.LEGACY_SNAPSHOT_PATH).toBe("z.json");
-    expect(withSnapshot[1]?.env.LEGACY_SNAPSHOT_PATH).toBeUndefined();
+  it("la ruta del snapshot llega solo al paso del catálogo", () => {
+    const steps = publishSteps(GOOD_ENV, parsePublishArgs([]), "z.json");
+    expect(steps[0]?.env.LEGACY_SNAPSHOT_PATH).toBe("z.json");
+    expect(steps[1]?.env.LEGACY_SNAPSHOT_PATH).toBeUndefined();
+  });
+});
+
+describe("WP-S06 · snapshot: una sola ruta para el chequeo y para el catálogo", () => {
+  async function catalogSnapshot(argv: string[], env: Env) {
+    const { value, steps } = deps({ env: { ...GOOD_ENV, ...env } });
+    expect(await runPublish(argv, value)).toBe(0);
+    return steps.find((step) => step.id === "catalog")?.env.LEGACY_SNAPSHOT_PATH;
+  }
+
+  it("solo la variable de entorno: el catálogo usa esa ruta (no la de por defecto)", async () => {
+    expect(await catalogSnapshot([], { LEGACY_SNAPSHOT_PATH: "C:/viejo/env.json" })).toBe(
+      "C:/viejo/env.json",
+    );
+  });
+
+  it("solo --snapshot", async () => {
+    expect(await catalogSnapshot(["--snapshot", "C:/nuevo/opcion.json"], {})).toBe(
+      "C:/nuevo/opcion.json",
+    );
+  });
+
+  it("ambas: gana --snapshot", async () => {
+    expect(
+      await catalogSnapshot(["--snapshot=C:/nuevo/opcion.json"], {
+        LEGACY_SNAPSHOT_PATH: "C:/viejo/env.json",
+      }),
+    ).toBe("C:/nuevo/opcion.json");
+  });
+
+  it("ninguna: la ruta por defecto, y es la misma que se validó", async () => {
+    const checked: string[] = [];
+    const { value, steps } = deps({
+      fileExists: async (path) => {
+        checked.push(path);
+        return true;
+      },
+    });
+    expect(await runPublish([], value)).toBe(0);
+    expect(checked).toEqual([DEFAULT_SNAPSHOT]);
+    expect(steps[0]?.env.LEGACY_SNAPSHOT_PATH).toBe(DEFAULT_SNAPSHOT);
+  });
+
+  it("ruta inexistente (venga de donde venga): no corre ningún paso", async () => {
+    const { value, steps, err } = deps({
+      env: { ...GOOD_ENV, LEGACY_SNAPSHOT_PATH: "C:/no/existe.json" },
+      fileExists: async () => false,
+    });
+    expect(await runPublish([], value)).toBe(1);
+    expect(steps).toEqual([]);
+    expect(err.join("\n")).toContain("C:/no/existe.json");
+  });
+
+  it("la variable en blanco cuenta como ausente", () => {
+    expect(resolvePublishSnapshot(null, { LEGACY_SNAPSHOT_PATH: "  " }, () => "d.json")).toBe(
+      "d.json",
+    );
+  });
+
+  it("imprime qué snapshot usa (nombre y fechas, sin la ruta)", async () => {
+    const { value, out } = deps({
+      snapshotInfo: async () => ({
+        fileName: "snapshot-20261217.json",
+        exportedAt: "2026-12-17T11:09:26.045Z",
+        modifiedMs: Date.parse("2026-12-17T12:00:00Z"),
+      }),
+    });
+    expect(await runPublish([], value)).toBe(0);
+    const log = out.join("\n");
+    expect(log).toContain("Snapshot: snapshot-20261217.json (modificado 2026-12-17");
+    expect(log).toContain("exportado 2026-12-17T11:09:26.045Z");
+    expect(log).not.toContain("AVISO");
+    expect(log).not.toContain("C:/datos");
+  });
+
+  it("avisa sin frenar si tiene más de 7 días", async () => {
+    const { value, out, steps } = deps({
+      now: () => Date.parse("2026-12-30T12:00:00Z"),
+      snapshotInfo: async () => ({
+        fileName: "snapshot-20261217.json",
+        exportedAt: "2026-12-17T11:09:26.045Z",
+        modifiedMs: Date.parse("2026-12-29T00:00:00Z"),
+      }),
+    });
+    expect(await runPublish([], value)).toBe(0);
+    expect(out.join("\n")).toContain("AVISO: el snapshot tiene 13 días");
+    expect(steps.map((step) => step.id)).toContain("deploy");
+  });
+
+  it("describeSnapshot: el límite es exclusivo y sin exportedAt usa la fecha del archivo", () => {
+    const base = { fileName: "s.json", exportedAt: null };
+    const day = 86_400_000;
+    const modifiedMs = Date.parse("2026-12-01T00:00:00Z");
+    expect(
+      describeSnapshot({ ...base, modifiedMs }, modifiedMs + SNAPSHOT_STALE_DAYS * day),
+    ).toHaveLength(1);
+    expect(
+      describeSnapshot({ ...base, modifiedMs }, modifiedMs + (SNAPSHOT_STALE_DAYS + 1) * day),
+    ).toHaveLength(2);
   });
 });
 
@@ -320,7 +431,10 @@ describe("WP-S06 · entorno de cada paso (lista blanca)", () => {
   };
 
   it("ningún paso recibe variables ajenas, y el sistema mínimo sí", () => {
-    for (const step of [...publishSteps(dirty, parsePublishArgs([])), createProjectStep(dirty)]) {
+    for (const step of [
+      ...publishSteps(dirty, parsePublishArgs([]), DEFAULT_SNAPSHOT),
+      createProjectStep(dirty),
+    ]) {
       expect(step.env).not.toHaveProperty("DATABASE_URL");
       expect(step.env).not.toHaveProperty("STRIPE_SECRET");
       expect(step.env.Path).toBe("C:/Windows");
@@ -329,7 +443,7 @@ describe("WP-S06 · entorno de cada paso (lista blanca)", () => {
   });
 
   it("wrangler recibe el token y la cuenta, sin telemetría", () => {
-    const deploy = publishSteps(dirty, parsePublishArgs([]))[3] as Step;
+    const deploy = publishSteps(dirty, parsePublishArgs([]), DEFAULT_SNAPSHOT)[3] as Step;
     expect(deploy.env.CLOUDFLARE_API_TOKEN).toBe(SECRET);
     expect(deploy.env.CLOUDFLARE_ACCOUNT_ID).toBe(ACCOUNT);
     expect(deploy.env.WRANGLER_SEND_METRICS).toBe("false");

@@ -155,6 +155,7 @@ Cuando cambien productos, precios o stock en el sistema viejo:
 
 1. Exportá un snapshot nuevo (como la vez anterior) y guardalo **fuera** del proyecto.
 2. `pnpm storefront:publish --snapshot "C:\ruta\snapshot-nuevo.json"` (o actualizá `LEGACY_SNAPSHOT_PATH` en el archivo del paso 5).
+3. Mirá la línea `Snapshot: …` que imprime el comando antes de generar el catálogo: dice qué archivo usa y de qué fecha es, y avisa si tiene más de 7 días. Si no es el que esperabas, cortá y pasá `--snapshot`. Orden de prioridad: `--snapshot`, luego `LEGACY_SNAPSHOT_PATH`, luego la copia de `joda-datos`.
 
 Si cambian textos de negocio, editá `business.ts` y publicá de nuevo. Cada publicación es un sitio completo nuevo; el anterior queda guardado para volver atrás.
 

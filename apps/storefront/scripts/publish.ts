@@ -3,12 +3,12 @@
 // Corre con Node (no con bash): sirve igual en Windows. Nunca imprime variables de entorno.
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
-import { access, readdir, rm, stat } from "node:fs/promises";
-import { dirname, join, relative, resolve } from "node:path";
+import { access, open, readdir, rm, stat } from "node:fs/promises";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { businessProblems } from "../src/config/enforce.ts";
-import { resolveSnapshotPath } from "./catalog/snapshot.ts";
-import { LOCAL_ENV_FILE, type Step } from "./publish/plan.ts";
+import { defaultSnapshotPath } from "./catalog/snapshot.ts";
+import { LOCAL_ENV_FILE, type SnapshotInfo, type Step } from "./publish/plan.ts";
 import { runPublish } from "./publish/run.ts";
 
 const storefrontRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,6 +33,26 @@ async function walk(dir: string): Promise<{ path: string; bytes: number }[]> {
     }),
   );
   return nested.flat();
+}
+
+/** Nombre, fecha y `exportedAt` (está al comienzo del archivo: se leen solo los primeros bytes). */
+async function snapshotInfo(path: string): Promise<SnapshotInfo | null> {
+  try {
+    const modifiedMs = (await stat(path)).mtimeMs;
+    const handle = await open(path, "r");
+    let head = "";
+    try {
+      const buffer = Buffer.alloc(4096);
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0);
+      head = buffer.subarray(0, bytesRead).toString("utf8");
+    } finally {
+      await handle.close();
+    }
+    const exportedAt = /"exportedAt"\s*:\s*"([^"]{1,40})"/.exec(head)?.[1] ?? null;
+    return { fileName: basename(path), exportedAt, modifiedMs };
+  } catch {
+    return null;
+  }
 }
 
 function runStep(step: Step): Promise<number> {
@@ -60,7 +80,9 @@ const code = await runPublish(process.argv.slice(2), {
       (problem) =>
         `${problem.path}: ${problem.kind === "pending" ? "completar" : "corregir"} ${problem.detail}`,
     ),
-  snapshotPath: (explicit) => explicit ?? resolveSnapshotPath([], process.env),
+  defaultSnapshotPath,
+  snapshotInfo,
+  now: () => Date.now(),
   fileExists: (path) =>
     access(path).then(
       () => true,
