@@ -72,6 +72,20 @@ describe("WP-S04 · textos de negocio: única fuente y marcadores (ADR-027)", ()
     }
   });
 
+  it("el marcador se detecta sin distinguir mayúsculas ni espacios", () => {
+    for (const variant of [
+      "[COMPLETAR: José]",
+      "[completar: José] horarios",
+      "[ COMPLETAR : José ]",
+      "[Completar: josé]",
+      "[\tcompletar]",
+    ]) {
+      expect(isPending(variant), variant).toBe(true);
+      expect(findPendingMarkers({ field: variant }), variant).toEqual(["field"]);
+    }
+    expect(isPending("Se completa en el local")).toBe(false);
+  });
+
   it("isPending y hasText distinguen marcador, texto real y valor vacío", () => {
     expect(isPending(`${PENDING} horarios`)).toBe(true);
     expect(isPending("Lunes a viernes de 8 a 18")).toBe(false);

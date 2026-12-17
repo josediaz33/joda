@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { business, type BusinessConfig } from "./business";
 import {
   BUSINESS_FILE,
+  OPTIONAL_EMPTY_FIELDS,
   ENFORCE_FLAG,
   assertBusinessComplete,
   businessProblems,
@@ -23,6 +24,7 @@ function completeConfig(): BusinessConfig {
   return {
     ...config,
     whatsappNumber: "+595 981 123 456",
+    instagramHandle: "@joda.parfums",
     instagramUrl: "https://www.instagram.com/joda.parfums/",
   };
 }
@@ -95,6 +97,83 @@ describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)
     expect(businessProblems(config)).toEqual([
       { path: "deliveryZones", kind: "invalid", detail: "hay zonas con id repetido" },
     ]);
+  });
+
+  it("un marcador escrito en minúsculas o con espacios también corta el build", () => {
+    const config = completeConfig();
+    config.hours = "[completar: José] horarios";
+    config.address = "[ COMPLETAR: José ]";
+    expect(businessProblems(config).map((problem) => problem.path)).toEqual(["address", "hours"]);
+  });
+
+  it("un campo vacío o en blanco corta el build, salvo los tres que pueden quedar vacíos", () => {
+    const config = completeConfig();
+    config.hours = "";
+    config.returns.deadline = "   ";
+    config.payments.cash.terms = "";
+    config.payments.transfer.alias = "  ";
+    config.payments.transfer.instructions = "";
+    expect(businessProblems(config)).toEqual([
+      { path: "hours", kind: "invalid", detail: "no puede quedar vacío" },
+      { path: "returns.deadline", kind: "invalid", detail: "no puede quedar vacío" },
+    ]);
+    expect(OPTIONAL_EMPTY_FIELDS).toEqual([
+      "payments.cash.terms",
+      "payments.transfer.alias",
+      "payments.transfer.instructions",
+    ]);
+  });
+
+  it("un WhatsApp vacío se informa una sola vez", () => {
+    const config = completeConfig();
+    config.whatsappNumber = "";
+    expect(
+      businessProblems(config).filter((problem) => problem.path === "whatsappNumber"),
+    ).toHaveLength(1);
+  });
+
+  it("sin zonas de delivery no se publica", () => {
+    const config = completeConfig();
+    config.deliveryZones = [];
+    expect(businessProblems(config)).toEqual([
+      { path: "deliveryZones", kind: "invalid", detail: "falta al menos una zona de delivery" },
+    ]);
+  });
+
+  it("el usuario de Instagram exige arroba y caracteres válidos", () => {
+    for (const handle of ["joda.parfums", "@", "@joda parfums", "@joda/parfums", " "]) {
+      const config = completeConfig();
+      config.instagramHandle = handle;
+      expect(
+        businessProblems(config).some((problem) => problem.path === "instagramHandle"),
+        handle,
+      ).toBe(true);
+    }
+    const config = completeConfig();
+    config.instagramHandle = " @joda_parfums.2 ";
+    expect(businessProblems(config)).toEqual([]);
+  });
+
+  it("la variable acepta 1 y true (con espacios y mayúsculas) y avisa si no la reconoce", () => {
+    const warnings: string[] = [];
+    const warn = (message: string) => warnings.push(message);
+    for (const value of ["1", "true", " TRUE ", " 1 "]) {
+      expect(isEnforced({ NODE_ENV: "production", [ENFORCE_FLAG]: value }), value).toBe(true);
+      expect(() =>
+        assertBusinessComplete({ NODE_ENV: "production", [ENFORCE_FLAG]: value }, business, warn),
+      ).toThrowError();
+    }
+    expect(warnings).toEqual([]);
+    for (const value of ["yes", "si", "2"]) {
+      expect(isEnforced({ NODE_ENV: "production", [ENFORCE_FLAG]: value }), value).toBe(false);
+      assertBusinessComplete({ NODE_ENV: "production", [ENFORCE_FLAG]: value }, business, warn);
+    }
+    expect(warnings).toHaveLength(3);
+    expect(warnings[0]).toContain(ENFORCE_FLAG);
+    for (const value of ["", "0", "false", undefined]) {
+      assertBusinessComplete({ NODE_ENV: "production", [ENFORCE_FLAG]: value }, business, warn);
+    }
+    expect(warnings).toHaveLength(3);
   });
 
   it("el informe cuenta los pendientes y distingue completar de corregir", () => {

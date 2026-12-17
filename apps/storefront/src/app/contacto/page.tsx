@@ -5,7 +5,8 @@ import { ContentPage, ContentSection, DataRow } from "@/components/content-page"
 
 export const metadata: Metadata = {
   title: "Contacto | JODA Parfums",
-  description: "Escribinos por WhatsApp o Instagram, o pasá por el local en Encarnación, Paraguay.",
+  description:
+    "Escribinos por WhatsApp o Instagram para consultar por un producto o confirmar tu pedido.",
 };
 
 // Los enlaces se arman solo con valores válidos de `config/business.ts`; con un

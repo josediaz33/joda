@@ -76,11 +76,11 @@ export default function ShippingAndPaymentsPage() {
           <DataRow label="Alias" value={transfer.alias} />
         </dl>
         <BusinessText text={transfer.instructions} />
-        <h3>Efectivo</h3>
-        {hasText(cash.terms) ? (
-          <BusinessText text={cash.terms} />
-        ) : (
-          <p>Podés pagar en efectivo al retirar o al recibir tu pedido.</p>
+        {hasText(cash.terms) && (
+          <>
+            <h3>Efectivo</h3>
+            <BusinessText text={cash.terms} />
+          </>
         )}
       </ContentSection>
 

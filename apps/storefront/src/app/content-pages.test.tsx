@@ -62,6 +62,24 @@ describe("WP-S04 · páginas de contenido: estructura accesible (WCAG 2.1 AA)", 
     );
   });
 
+  it("sin condiciones de efectivo no se dibuja ninguna afirmación sobre efectivo", () => {
+    const cash = business.payments.cash;
+    const original = cash.terms;
+    cash.terms = "";
+    try {
+      const html = renderToStaticMarkup(<EnviosPage />);
+      expect(html).not.toContain("<h3>Efectivo</h3>");
+      expect(html).not.toContain("al retirar o al recibir");
+    } finally {
+      cash.terms = original;
+    }
+  });
+
+  it("la descripción de contacto no menciona un local que ninguna fuente autoriza", async () => {
+    const { metadata } = await import("./contacto/page");
+    expect(String(metadata.description)).not.toMatch(/local|Encarnación/i);
+  });
+
   it("contacto no arma enlaces con valores pendientes", () => {
     const html = renderToStaticMarkup(<ContactoPage />);
     expect(html).not.toContain("wa.me");

@@ -15,6 +15,17 @@ export const ENFORCE_FLAG = "STOREFRONT_ENFORCE_BUSINESS";
 /** Archivo donde se completan los valores (ruta desde la raíz del repo). */
 export const BUSINESS_FILE = "apps/storefront/src/config/business.ts";
 
+/**
+ * Únicos campos que pueden quedar vacíos (`""`): la fila no se muestra. Todo lo
+ * demás exige texto real. `cash.terms`: sin condiciones extra el efectivo no se
+ * detalla; `alias` e `instructions`: pueden no existir.
+ */
+export const OPTIONAL_EMPTY_FIELDS: readonly string[] = [
+  "payments.cash.terms",
+  "payments.transfer.alias",
+  "payments.transfer.instructions",
+];
+
 export type BusinessProblem = {
   /** Ruta del campo dentro de `business` («payments.transfer.alias»). */
   path: string;
@@ -22,6 +33,19 @@ export type BusinessProblem = {
   /** Lo que hay que completar o por qué el valor no sirve. */
   detail: string;
 };
+
+function leafStrings(value: unknown, path = ""): { path: string; value: string }[] {
+  if (typeof value === "string") return [{ path, value }];
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) => leafStrings(item, `${path}.${index}`.replace(/^\./, "")));
+  }
+  if (value && typeof value === "object") {
+    return Object.entries(value).flatMap(([key, item]) =>
+      leafStrings(item, path ? `${path}.${key}` : key),
+    );
+  }
+  return [];
+}
 
 function valueAt(config: unknown, path: string): unknown {
   return path
@@ -40,7 +64,9 @@ export function businessProblems(config: BusinessConfig = business): BusinessPro
   const problems: BusinessProblem[] = findPendingMarkers(config).map((path) => ({
     path,
     kind: "pending",
-    detail: String(valueAt(config, path)).replace("[COMPLETAR: José]", "").trim(),
+    detail: String(valueAt(config, path))
+      .replace(/\[\s*completar[^\]]*\]/i, "")
+      .trim(),
   }));
   const pending = new Set(problems.map((problem) => problem.path));
   if (!pending.has("whatsappNumber") && whatsappDigits(config) === null) {
@@ -55,6 +81,33 @@ export function businessProblems(config: BusinessConfig = business): BusinessPro
       path: "instagramUrl",
       kind: "invalid",
       detail: "tiene que ser un enlace https:// a instagram.com",
+    });
+  }
+  if (
+    !pending.has("instagramHandle") &&
+    !/^@[A-Za-z0-9._]{1,30}$/.test(config.instagramHandle.trim())
+  ) {
+    problems.push({
+      path: "instagramHandle",
+      kind: "invalid",
+      detail: "tiene que ser el usuario con arroba (p. ej. @joda.parfums)",
+    });
+  }
+  const reported = new Set(problems.map((problem) => problem.path));
+  for (const leaf of leafStrings(config)) {
+    if (
+      leaf.value.trim() === "" &&
+      !reported.has(leaf.path) &&
+      !OPTIONAL_EMPTY_FIELDS.includes(leaf.path)
+    ) {
+      problems.push({ path: leaf.path, kind: "invalid", detail: "no puede quedar vacío" });
+    }
+  }
+  if (config.deliveryZones.length === 0) {
+    problems.push({
+      path: "deliveryZones",
+      kind: "invalid",
+      detail: "falta al menos una zona de delivery",
     });
   }
   const zoneIds = config.deliveryZones.map((zone) => zone.id);
@@ -76,20 +129,36 @@ export function formatBusinessReport(problems: readonly BusinessProblem[]): stri
   ].join("\n");
 }
 
-/** ¿El entorno pide cortar el build si hay pendientes? Solo producción con la variable en `1`. */
+/** Valores que apagan el corte a propósito; cualquier otro no vacío y no reconocido se avisa. */
+const OFF_VALUES = ["", "0", "false"];
+
+function flagValue(env: Readonly<Record<string, string | undefined>>): string {
+  return (env[ENFORCE_FLAG] ?? "").trim().toLowerCase();
+}
+
+/** ¿El entorno pide cortar el build si hay pendientes? Producción con la variable en `1` o `true`. */
 export function isEnforced(env: Readonly<Record<string, string | undefined>>): boolean {
-  return env.NODE_ENV === "production" && env[ENFORCE_FLAG] === "1";
+  const value = flagValue(env);
+  return env.NODE_ENV === "production" && (value === "1" || value === "true");
 }
 
 /**
  * Lanza un error que lista los pendientes si el entorno es de producción con
+ * `STOREFRONT_ENFORCE_BUSINESS=1` (o `true`). un error que lista los pendientes si el entorno es de producción con
  * `STOREFRONT_ENFORCE_BUSINESS=1`. En desarrollo y en el build de CI (sin la
  * variable) no hace nada: la tienda se revisa con los marcadores a la vista.
  */
 export function assertBusinessComplete(
   env: Readonly<Record<string, string | undefined>>,
   config: BusinessConfig = business,
+  warn: (message: string) => void = console.warn,
 ): void {
+  const value = flagValue(env);
+  if (!["1", "true", ...OFF_VALUES].includes(value)) {
+    warn(
+      `${ENFORCE_FLAG}="${env[ENFORCE_FLAG]}" no se reconoce: no corta el build. Usá 1 o true para exigir los datos de negocio.`,
+    );
+  }
   if (!isEnforced(env)) return;
   const problems = businessProblems(config);
   if (problems.length > 0) throw new Error(formatBusinessReport(problems));

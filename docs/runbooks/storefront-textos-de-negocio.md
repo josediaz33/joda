@@ -5,7 +5,7 @@ La tienda estática ([ADR-027](../adr/027-storefront-temporada.md)) no inventa p
 ## Cómo completar
 
 1. Abrí `apps/storefront/src/config/business.ts`.
-2. Reemplazá el texto **completo** de cada campo (el marcador incluido) por el dato real. Para varios párrafos, separalos con una línea en blanco (`\n\n`). Un campo que no aplica se deja en `""` y esa fila no se muestra.
+2. Reemplazá el texto **completo** de cada campo (el marcador incluido) por el dato real. Para varios párrafos, separalos con una línea en blanco (`\n\n`). Solo tres campos pueden quedar en `""` (la fila no se muestra): `payments.cash.terms`, `payments.transfer.alias` y `payments.transfer.instructions`. Todos los demás exigen texto real, `instagramHandle` con arroba (`@usuario`) y debe haber al menos una zona de delivery: la publicación falla con un campo vacío igual que con un marcador.
 3. Corré `pnpm storefront:business-check`: lista lo que falta (sale con error mientras quede algo). Con todo completo dice «Datos de negocio completos».
 4. La publicación (`pnpm storefront:publish`, WP-S06) construye con `STOREFRONT_ENFORCE_BUSINESS=1`: **si queda un solo marcador, el build falla y lo lista**. El build normal y el de CI siguen en verde con marcadores (para desarrollar y revisar); en ese caso las páginas los muestran con un recuadro punteado.
 

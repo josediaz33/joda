@@ -19,6 +19,9 @@
 
 export const PENDING = "[COMPLETAR: José]";
 
+/** Detecta el marcador sin distinguir mayúsculas ni espacios: `[completar: José]`, `[ COMPLETAR : José ]`. */
+const PENDING_PATTERN = /\[\s*completar/i;
+
 export type DeliveryZone = {
   /** Estable: es lo que valida el formulario. */
   id: string;
@@ -144,7 +147,7 @@ export const business: BusinessConfig = {
 
 /** Rutas («whatsappNumber», «deliveryZones.0.label») de los valores que siguen sin completar. */
 export function findPendingMarkers(value: unknown, path = ""): string[] {
-  if (typeof value === "string") return value.includes("[COMPLETAR") ? [path] : [];
+  if (typeof value === "string") return PENDING_PATTERN.test(value) ? [path] : [];
   if (Array.isArray(value)) {
     return value.flatMap((item, index) =>
       findPendingMarkers(item, `${path}.${index}`.replace(/^\./, "")),
@@ -160,7 +163,7 @@ export function findPendingMarkers(value: unknown, path = ""): string[] {
 
 /** ¿El texto todavía es un marcador? (las páginas lo resaltan para la revisión). */
 export function isPending(text: string): boolean {
-  return text.includes("[COMPLETAR");
+  return PENDING_PATTERN.test(text);
 }
 
 /**
