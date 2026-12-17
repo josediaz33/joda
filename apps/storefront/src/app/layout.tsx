@@ -1,16 +1,35 @@
-import type { ReactNode } from "react";
-import "@joda/ui/tokens.css";
-import "./fonts.css";
+import type { Metadata } from "next";
+import { StoreProvider } from "@/components/store-provider";
+import { Header } from "@/components/header";
+import "./globals.css";
 
-export const metadata = {
-  title: "JODA Parfums",
-  description: "Perfumería y relojería de nicho en Encarnación, Paraguay.",
+export const metadata: Metadata = {
+  title: "JODA Parfums — Perfumes, decants y relojes",
+  description:
+    "Perfumes, decants y relojes en Encarnación, Paraguay. Elegí tu formato y pedí por WhatsApp.",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="es">
-      <body>{children}</body>
+    <html lang="es-PY">
+      <head>
+        <link
+          rel="preload"
+          href="/fonts/manrope-latin.woff2"
+          as="font"
+          type="font/woff2"
+          crossOrigin="anonymous"
+        />
+      </head>
+      <body>
+        <StoreProvider>
+          <a href="#main" className="skip-link">
+            Saltar al contenido
+          </a>
+          <Header />
+          {children}
+        </StoreProvider>
+      </body>
     </html>
   );
 }

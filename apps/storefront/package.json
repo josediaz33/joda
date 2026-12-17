@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Storefront público — Next.js App Router, SSR/ISR. Esqueleto (WP-A01); el hola mundo llega en WP-A02.",
+  "description": "Storefront público de temporada (ADR-027): export estático de Next.js, catálogo generado y pedido por WhatsApp.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -27,7 +27,9 @@
   },
   "dependencies": {
     "@joda/ui": "workspace:*",
+    "lucide-react": "1.48.0",
     "next": "16.3.5",
+    "radix-ui": "1.6.7",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   }

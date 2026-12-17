@@ -32,6 +32,7 @@ Formato: contexto → decisión → consecuencias → alternativas descartadas.
 | [ADR-024](024-objetos-de-valor-en-shared.md) | Los objetos de valor de dinero y cantidad viven en packages/domain/src/shared/          | Estructura de packages/domain |
 | [ADR-025](025-imagenes-supabase-storage.md)  | Imágenes de catálogo en Supabase Storage, no Cloudflare R2 (reemplaza parte de ADR-004) | Infraestructura               |
 | [ADR-026](026-irreversibilidad.md)           | Irreversibilidad en la base, matriz de transiciones en el dominio (reemplaza a ADR-017) | Base de datos                 |
+| [ADR-027](027-storefront-temporada.md)       | Storefront estático de temporada: export estático, snapshot del v2, pedido por WhatsApp | Frontend                      |
 
 ---
 

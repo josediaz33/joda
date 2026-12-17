@@ -115,6 +115,8 @@ export default [
     ignores: [
       "**/dist/**",
       "**/.next/**",
+      // Salida del export estático del storefront (ADR-027).
+      "apps/storefront/out/**",
       "**/.turbo/**",
       "**/coverage/**",
       "**/node_modules/**",
