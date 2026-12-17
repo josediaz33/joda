@@ -891,6 +891,7 @@ legend {
 }
 .bag-summary .button {
   width: 100%;
+  margin-top: 1.25rem;
 }
 .bag-summary .text-link {
   margin-top: 1rem;
@@ -1915,4 +1916,257 @@ ul.plain,
 .breadcrumb a {
   min-width: 44px;
   justify-content: center;
+}
+
+/* Pedido por WhatsApp (WP-S03) */
+textarea {
+  font: inherit;
+}
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  margin-top: 1rem;
+  padding: 0.5rem 1rem;
+  border-left: 3px solid var(--color-gold);
+  background: var(--color-stone);
+  font-size: 0.875rem;
+}
+.notice p {
+  max-width: none;
+}
+.notice-warning {
+  border-left-color: var(--color-error);
+}
+.checkout {
+  max-width: 1120px;
+}
+.checkout-heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-bottom: 1.5rem;
+}
+.checkout h1:focus,
+.confirmation h1:focus {
+  outline: none;
+}
+.checkout h1,
+.confirmation h1 {
+  font-size: var(--text-section);
+}
+.checkout-layout {
+  display: grid;
+  gap: 2rem;
+  margin-top: 1.5rem;
+}
+.order-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 1.25rem;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-media);
+  background: var(--color-stone);
+  align-self: start;
+}
+.order-summary h2 {
+  font-size: 1.25rem;
+}
+.order-summary ul {
+  list-style: none;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+.order-summary li {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--color-line);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.order-summary li > div {
+  display: flex;
+  flex-direction: column;
+}
+.order-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+.order-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  max-width: 640px;
+}
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.field > label,
+.order-form legend {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.field input,
+.field select,
+.field textarea {
+  width: 100%;
+  min-height: 48px;
+  padding: 0.75rem;
+  border: 1px solid var(--color-bronze);
+  border-radius: var(--radius-control);
+  background: #fff;
+  color: var(--color-ink);
+  font-size: 1rem;
+}
+.field textarea {
+  resize: vertical;
+}
+.field [aria-invalid="true"] {
+  border-color: var(--color-error);
+  box-shadow: 0 0 0 1px var(--color-error);
+}
+.field-hint {
+  max-width: none;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+.field-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.375rem;
+  max-width: none;
+  color: var(--color-error);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.field-error svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+.form-alert {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  max-width: none;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-error);
+  border-radius: var(--radius-control);
+  color: var(--color-error);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+.form-alert svg {
+  flex: none;
+  margin-top: 0.125rem;
+}
+.order-form fieldset .field-hint,
+.order-form fieldset .field-error {
+  margin-top: 0.5rem;
+}
+.choices {
+  display: grid;
+  gap: 0.5rem;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-height: 52px;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-bronze);
+  border-radius: var(--radius-control);
+  background: #fff;
+  font-size: 0.9375rem;
+  cursor: pointer;
+}
+.choice input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--color-pine);
+}
+.choice:has(input:checked) {
+  border-color: var(--color-pine);
+  background: var(--color-mint);
+  box-shadow: 0 0 0 1px var(--color-pine);
+}
+.choice:has(:focus-visible) {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+.choice:has([aria-invalid="true"]) {
+  border-color: var(--color-error);
+}
+.button-whatsapp {
+  gap: 0.5rem;
+  width: 100%;
+}
+.confirmation {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+  max-width: 720px;
+}
+.confirmation .lead {
+  font-size: 1.0625rem;
+}
+.next-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  margin: 0;
+  padding-left: 1.5rem;
+}
+.next-steps li {
+  padding-left: 0.5rem;
+}
+.next-steps strong {
+  display: block;
+}
+.confirmation-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 420px;
+}
+@media (min-width: 640px) {
+  .choices {
+    grid-template-columns: 1fr 1fr;
+  }
+  .button-whatsapp {
+    width: auto;
+    align-self: flex-start;
+  }
+}
+@media (min-width: 960px) {
+  .checkout-layout {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    align-items: start;
+  }
+  .order-summary {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 1.5rem;
+  }
+  .order-form {
+    grid-column: 1;
+    grid-row: 1;
+  }
 }

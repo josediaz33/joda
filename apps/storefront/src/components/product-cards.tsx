@@ -122,6 +122,7 @@ export function PerfumeCard({
               name: product.name,
               label: variant.label,
               pricePyg: variant.pricePyg,
+              availability: variant.availability,
             });
             setAddedId(variant.id);
           }}
@@ -166,6 +167,7 @@ export function WatchCard({ product, headingLevel = "h3" }: CardProps & { produc
               name: product.name,
               label: "Unidad",
               pricePyg: product.pricePyg,
+              availability: product.availability,
             });
             setAdded(true);
           }}

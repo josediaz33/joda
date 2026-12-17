@@ -365,7 +365,7 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S00](wp/cerrados/WP-S00.md) | Prototipo y ADR-027    | —          |
 | ☑      | [WP-S01](wp/cerrados/WP-S01.md) | Script del catálogo    | S00        |
 | ☑      | [WP-S02](wp/cerrados/WP-S02.md) | Páginas y filtros      | S01        |
-| ☐      | [WP-S03](wp/WP-S03.md)          | Carrito y WhatsApp     | S02        |
+| ☑      | [WP-S03](wp/cerrados/WP-S03.md) | Carrito y WhatsApp     | S02        |
 | ☐      | [WP-S04](wp/WP-S04.md)          | Contenido y textos     | S02        |
 | ☐      | [WP-S05](wp/WP-S05.md)          | SEO, rendimiento y CI  | S02        |
 | ☐      | [WP-S06](wp/WP-S06.md)          | Publicación y runbook  | S03–S05    |
