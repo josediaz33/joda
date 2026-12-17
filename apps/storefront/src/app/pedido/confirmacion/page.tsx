@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { OrderConfirmation } from "@/components/order-confirmation";
+import { noIndexMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
-  title: "Pedido enviado | JODA Parfums",
-  description: "Próximos pasos de tu pedido por WhatsApp.",
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = noIndexMetadata(
+  "Pedido enviado | JODA Parfums",
+  "Próximos pasos de tu pedido por WhatsApp.",
+);
 
 export default function OrderConfirmationPage() {
   return (

@@ -3,12 +3,14 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { business, hasText, isPending } from "@/config/business";
 import { BusinessText, ContentPage, ContentSection, DataRow } from "@/components/content-page";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Envíos y pagos | JODA Parfums",
   description:
     "Retiro y delivery, zonas y costos de envío, y formas de pago: transferencia bancaria o efectivo.",
-};
+  path: "/envios-y-pagos",
+});
 
 // Todo dato de negocio sale de `config/business.ts` (única fuente, WP-S04).
 export default function ShippingAndPaymentsPage() {

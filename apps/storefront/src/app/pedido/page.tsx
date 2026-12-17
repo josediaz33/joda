@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
 import { Checkout } from "@/components/checkout";
+import { noIndexMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
-  title: "Finalizar pedido | JODA Parfums",
-  description: "Completá tus datos y enviá tu pedido por WhatsApp.",
-  robots: { index: false, follow: false },
-};
+export const metadata: Metadata = noIndexMetadata(
+  "Finalizar pedido | JODA Parfums",
+  "Completá tus datos y enviá tu pedido por WhatsApp.",
+);
 
 // Página estática: el carrito vive en el navegador (WP-S03), no se renderiza acá.
 export default function OrderPage() {

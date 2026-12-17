@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ProductPage } from "@/components/product-page";
 import { findProduct } from "@/lib/catalog/queries";
+import { productMetadata } from "@/lib/seo/metadata";
 import { getCatalogSource } from "@/lib/catalog/source";
 import { EMPTY_CATALOG_SLUG } from "@/lib/catalog/queries";
 
@@ -21,12 +22,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string }>;
 }): Promise<Metadata> {
   const { slug } = await params;
-  const product = findProduct(await getCatalogSource().listProducts(), "perfume", slug);
-  if (!product) return {};
-  return {
-    title: `${product.name} de ${product.brand} | JODA Parfums`,
-    description: product.description || `${product.name} de ${product.brand}, en JODA Parfums.`,
-  };
+  return productMetadata("perfume", slug);
 }
 
 export default async function PerfumePage({ params }: { params: Promise<{ slug: string }> }) {

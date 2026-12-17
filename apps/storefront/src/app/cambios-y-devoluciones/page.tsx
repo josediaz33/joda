@@ -3,12 +3,14 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { business } from "@/config/business";
 import { BusinessText, ContentPage, ContentSection } from "@/components/content-page";
+import { pageMetadata } from "@/lib/seo/metadata";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Cambios y devoluciones | JODA Parfums",
   description:
     "Plazos, condiciones y cómo pedir un cambio o una devolución de perfumes, decants y relojes.",
-};
+  path: "/cambios-y-devoluciones",
+});
 
 // Las políticas son decisión de José: todo sale de `config/business.ts`
 // (WP-S04) y no se inventa ninguna condición.

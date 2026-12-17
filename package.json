@@ -33,7 +33,11 @@
     "test:dev-scripts": "node --test scripts/dev/lib/*.test.mjs scripts/dev/*.test.mjs",
     "test:auth-local": "node scripts/dev/test-auth-local.mjs",
     "storefront:catalog": "pnpm --filter @joda/storefront catalog",
-    "storefront:business-check": "pnpm --filter @joda/storefront business-check"
+    "storefront:business-check": "pnpm --filter @joda/storefront business-check",
+    "storefront:sample-catalog": "pnpm --filter @joda/storefront sample-catalog",
+    "storefront:check-export": "pnpm --filter @joda/storefront check-export",
+    "storefront:e2e": "pnpm --filter @joda/e2e storefront",
+    "storefront:lighthouse": "pnpm --filter @joda/e2e storefront:lighthouse"
   },
   "devDependencies": {
     "turbo": "2.10.12",

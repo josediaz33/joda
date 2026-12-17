@@ -9,7 +9,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { BagPanel } from "./bag-panel";
+import dynamic from "next/dynamic";
 import {
   addLine,
   cartTotal,
@@ -25,6 +25,12 @@ import { CATALOG_INDEX_PATH, parseCatalogIndex } from "@/lib/cart/catalog-index"
 import { browserStorage, readLines, writeLines } from "@/lib/cart/storage";
 
 export type { BagItem };
+
+// La bolsa lateral (Radix Dialog) pesa ~16 kB comprimidos y no hace falta hasta que se abre: se carga
+// en el primer `openBag`, no en cada página (presupuesto de rendimiento, WP-S05).
+const BagPanel = dynamic(() => import("./bag-panel").then((module) => module.BagPanel), {
+  ssr: false,
+});
 
 /** `loading`: se está verificando el carrito guardado contra el catálogo vigente. */
 export type CatalogStatus = "idle" | "loading" | "ready" | "error";
@@ -75,6 +81,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [storageOk, setStorageOk] = useState(true);
   const [removedCount, setRemovedCount] = useState(0);
   const [open, setOpen] = useState(false);
+  const [bagMounted, setBagMounted] = useState(false);
   const [notice, setNotice] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
   const [lastOrderUrl, setLastOrderUrl] = useState<string | null>(null);
@@ -154,6 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     },
     openBag: () => {
       returnFocus.current = document.activeElement as HTMLElement;
+      setBagMounted(true);
       setOpen(true);
     },
     lastOrderUrl,
@@ -171,11 +179,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       <span className="sr-only" role="status">
         {notice}
       </span>
-      <BagPanel
-        open={open}
-        onOpenChange={setOpen}
-        onCloseFocus={() => returnFocus.current?.focus()}
-      />
+      {bagMounted && (
+        <BagPanel
+          open={open}
+          onOpenChange={setOpen}
+          onCloseFocus={() => returnFocus.current?.focus()}
+        />
+      )}
     </StoreContext.Provider>
   );
 }

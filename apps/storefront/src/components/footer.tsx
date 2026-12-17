@@ -20,7 +20,7 @@ export function Footer() {
           </span>
         </div>
         <div>
-          <h3>Explorá la tienda</h3>
+          <h2>Explorá la tienda</h2>
           <nav aria-label="Navegación de pie de página">
             <Link prefetch={false} href="/catalogo?categoria=perfumes">
               Perfumes
@@ -37,7 +37,7 @@ export function Footer() {
           </nav>
         </div>
         <div>
-          <h3>Información</h3>
+          <h2>Información</h2>
           <nav aria-label="Información y ayuda">
             <Link prefetch={false} href="/como-funcionan-los-decants">
               Cómo funcionan los decants
@@ -57,11 +57,11 @@ export function Footer() {
           </nav>
         </div>
         <div className="footer-invitation">
-          <h3>
+          <h2>
             Tu próxima elección
             <br />
             puede estar acá.
-          </h3>
+          </h2>
           <Link prefetch={false} href="/catalogo" className="text-link">
             Volver a la colección <ArrowRight size={16} />
           </Link>

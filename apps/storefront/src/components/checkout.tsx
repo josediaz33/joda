@@ -21,8 +21,11 @@ import {
   type OrderField,
   type OrderFormValues,
 } from "@/lib/cart/order";
-import { CartNotices } from "./bag-panel";
+import { CartNotices } from "./cart-notices";
 import { useStore } from "./store-provider";
+
+const CHECKOUT_INTRO =
+  "Completá tus datos y te armamos el mensaje. Lo enviás vos por WhatsApp y ahí confirmamos todo: no se cobra nada en el sitio ni se reserva stock hasta entonces.";
 
 const ZONE_IDS = business.deliveryZones.map((zone) => zone.id);
 
@@ -160,10 +163,15 @@ export function Checkout() {
 
   if (!hydrated || (count > 0 && items.length === 0 && unverified > 0)) {
     return (
-      <section className="section checkout" aria-labelledby="checkout-title">
-        <h1 id="checkout-title" ref={heading} tabIndex={-1}>
-          Finalizar pedido
-        </h1>
+      // Mismo contenedor que la bolsa vacía y la misma introducción que el formulario: el texto más
+      // grande ya está en el HTML estático y no cambia al leer el carrito (LCP, WP-S05).
+      <section className="section checkout empty-results" aria-labelledby="checkout-title">
+        <div className="checkout-heading">
+          <h1 id="checkout-title" ref={heading} tabIndex={-1}>
+            Finalizar pedido
+          </h1>
+          <p className="muted">{CHECKOUT_INTRO}</p>
+        </div>
         <p className="muted" role="status">
           Cargando tu bolsa…
         </p>
@@ -193,10 +201,7 @@ export function Checkout() {
         <h1 id="checkout-title" ref={heading} tabIndex={-1}>
           Finalizar pedido
         </h1>
-        <p className="muted">
-          Completá tus datos y te armamos el mensaje. Lo enviás vos por WhatsApp y ahí confirmamos
-          todo: no se cobra nada en el sitio ni se reserva stock hasta entonces.
-        </p>
+        <p className="muted">{CHECKOUT_INTRO}</p>
       </div>
       <CartNotices />
       <div className="checkout-layout">

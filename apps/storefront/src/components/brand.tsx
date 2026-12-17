@@ -5,7 +5,7 @@ export function Brand({ large = false }: { large?: boolean }) {
     <Link
       href="/"
       className={`brand ${large ? "brand-large" : ""}`}
-      aria-label="JODA Parfums, inicio"
+      aria-label="JODA PARFUMS & DECANTS, inicio"
     >
       <span className="brand-logo">
         <Image
@@ -18,7 +18,7 @@ export function Brand({ large = false }: { large?: boolean }) {
         />
       </span>
       <span className="brand-wordmark">
-        JODA<span>PARFUMS & DECANTS</span>
+        JODA <span>PARFUMS & DECANTS</span>
       </span>
     </Link>
   );

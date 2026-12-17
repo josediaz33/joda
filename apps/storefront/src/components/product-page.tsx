@@ -6,6 +6,7 @@ import { relatedProducts } from "@/lib/catalog/queries";
 import { ProductImage } from "./product-image";
 import { ProductTileGrid } from "./product-tile";
 import { PerfumePurchase, WatchPurchase } from "./purchase-panel";
+import { ProductJsonLd } from "./product-json-ld";
 
 /** Ficha de producto (componente de servidor): se genera una página por producto. */
 export function ProductPage({ product, all }: { product: Product; all: Product[] }) {
@@ -17,6 +18,7 @@ export function ProductPage({ product, all }: { product: Product; all: Product[]
   const family = isPerfume ? familyLabel(product) : null;
   return (
     <main id="main" className="product-page section">
+      <ProductJsonLd product={product} />
       <nav className="breadcrumb" aria-label="Ruta de navegación">
         <ol>
           <li>

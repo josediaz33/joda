@@ -48,20 +48,24 @@ export function Header() {
             className="header-action"
             href="/catalogo?categoria=favoritos"
             prefetch={false}
-            aria-label={`Ver favoritos, ${favorites.length} guardados`}
+            aria-label={`Favoritos ${favorites.length > 0 ? `${favorites.length} ` : ""}guardados`}
           >
             <Heart size={22} strokeWidth={1.6} />
             <span>Favoritos</span>
-            {favorites.length > 0 && <b>{favorites.length}</b>}
+            {favorites.length > 0 && (
+              <>
+                {" "}
+                <b>{favorites.length}</b>
+              </>
+            )}
           </Link>
           <button
             className="header-action"
             onClick={openBag}
-            aria-label={`Abrir bolsa, ${count} ${count === 1 ? "artículo" : "artículos"}`}
+            aria-label={`Mi bolsa ${count} ${count === 1 ? "artículo" : "artículos"}, abrir`}
           >
             <ShoppingBag size={22} strokeWidth={1.6} />
-            <span>Mi bolsa</span>
-            <b>{count}</b>
+            <span>Mi bolsa</span> <b>{count}</b>
           </button>
         </div>
       </div>

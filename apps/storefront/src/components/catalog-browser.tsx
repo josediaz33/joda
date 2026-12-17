@@ -1,9 +1,11 @@
 "use client";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { SlidersHorizontal, X, ChevronDown } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
+import { formatPyg } from "@joda/ui/format/money";
+import { productPath, startingPrice } from "@/lib/catalog/queries";
 import {
   PRICE_RANGES,
   brandFacets,
@@ -17,8 +19,14 @@ import {
   type CategoryFilter,
   type FacetOption,
 } from "@/lib/catalog/filters";
+import { LocationSearchSync, useLocationSearch } from "./location-search";
 import { PerfumeCard, WatchCard } from "./product-cards";
 import { useStore } from "./store-provider";
+
+/** Tarjetas que se dibujan por vez: hidratar las ~100 del catálogo completo bloquea el hilo en un celular (WP-S05). */
+export const PAGE_SIZE = 16;
+/** Fotos de la primera fila (cuatro columnas en escritorio): se cargan sin diferir. */
+const EAGER_IMAGES = 4;
 
 const TABS: readonly { id: CategoryFilter; label: string }[] = [
   { id: "todos", label: "Todo" },
@@ -74,19 +82,25 @@ const facetOptions = (facets: FacetOption[]) =>
   facets.map((facet) => ({ value: facet.key, label: `${facet.label} (${facet.count})` }));
 
 /**
- * Catálogo con filtros. Isla de cliente: el HTML exportado es estático, así que
- * el estado vive en la URL (`useSearchParams`, dentro de un `Suspense`) y cada
- * cambio de filtro es un `router.replace` sin recargar. Recibe el catálogo
- * serializado; en la Fase 2 (G01) pasa a componentes de servidor.
+ * Catálogo con filtros. Isla de cliente: el HTML exportado ya trae las primeras tarjetas y el estado
+ * vive en la URL (`useLocationSearch`, sin Suspense alrededor del contenido); cada cambio de filtro es
+ * un `router.replace` sin recargar. Recibe el catálogo serializado; en la Fase 2 (G01) pasa a
+ * componentes de servidor.
  */
 export function CatalogBrowser({ products }: { products: Product[] }) {
   const router = useRouter();
-  const params = useSearchParams();
+  const search = useLocationSearch();
+  const params = useMemo(() => new URLSearchParams(search), [search]);
   const { favorites } = useStore();
   const filters = useMemo(() => parseFilters((key) => params.get(key)), [params]);
   const [manualPanel, setManualPanel] = useState<boolean | null>(null);
   const activeCount = panelFilterCount(filters);
   const panelOpen = manualPanel ?? (params.get("filtros") === "1" || activeCount > 0);
+
+  // Cuántas tarjetas se muestran: vuelve a la primera tanda cuando cambia la lista (filtro, orden, categoría).
+  const listKey = serializeFilters(filters);
+  const [expanded, setExpanded] = useState({ key: listKey, size: PAGE_SIZE });
+  const shownSize = expanded.key === listKey ? expanded.size : PAGE_SIZE;
 
   const entries = useMemo(
     () => filterCatalog(products, filters, favorites),
@@ -141,6 +155,9 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
 
   return (
     <section className="catalog-section section" aria-labelledby="collection-title">
+      <Suspense fallback={null}>
+        <LocationSearchSync />
+      </Suspense>
       <div className="section-heading">
         <div>
           <h1 id="collection-title">
@@ -263,21 +280,57 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
         </div>
       )}
       {count ? (
-        <div className="product-grid">
-          {entries.map(({ product, options, initial }) =>
-            product.kind === "perfume" ? (
-              <PerfumeCard
-                key={product.id}
-                product={product}
-                options={options}
-                initial={initial}
-                headingLevel="h2"
-              />
-            ) : (
-              <WatchCard key={product.id} product={product} headingLevel="h2" />
-            ),
+        <>
+          <div className="product-grid">
+            {entries
+              .slice(0, shownSize)
+              .map(({ product, options, initial }, index) =>
+                product.kind === "perfume" ? (
+                  <PerfumeCard
+                    key={product.id}
+                    product={product}
+                    options={options}
+                    initial={initial}
+                    headingLevel="h2"
+                    eagerImage={index < EAGER_IMAGES}
+                  />
+                ) : (
+                  <WatchCard
+                    key={product.id}
+                    product={product}
+                    headingLevel="h2"
+                    eagerImage={index < EAGER_IMAGES}
+                  />
+                ),
+              )}
+          </div>
+          {count > shownSize && (
+            <div className="catalog-more">
+              <p role="status">
+                Mostrando {shownSize} de {count} productos
+              </p>
+              <button
+                className="button"
+                onClick={() => setExpanded({ key: listKey, size: shownSize + PAGE_SIZE })}
+              >
+                Ver más productos
+              </button>
+            </div>
           )}
-        </div>
+          {/* Sin JavaScript no hay «Ver más»: el resto del catálogo va como lista de enlaces en HTML. */}
+          <noscript>
+            <ul className="catalog-plain-list">
+              {products.slice(PAGE_SIZE).map((product) => (
+                <li key={product.id}>
+                  <Link href={productPath(product)} prefetch={false}>
+                    {product.brand} {product.name}
+                  </Link>{" "}
+                  · desde {formatPyg(startingPrice(product))}
+                </li>
+              ))}
+            </ul>
+          </noscript>
+        </>
       ) : (
         <div className="empty-results">
           <h2>
