@@ -81,6 +81,7 @@ export function PerfumePurchase({ product }: { product: Perfume }) {
             name: product.name,
             label: selected.label,
             pricePyg: selected.pricePyg,
+            availability: selected.availability,
           });
           setAddedId(selected.id);
         }}
@@ -112,6 +113,7 @@ export function WatchPurchase({ product }: { product: Watch }) {
             name: product.name,
             label: "Unidad",
             pricePyg: product.pricePyg,
+            availability: product.availability,
           });
           setAdded(true);
         }}

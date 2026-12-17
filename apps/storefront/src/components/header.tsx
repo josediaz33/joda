@@ -14,8 +14,7 @@ const links = [
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
-  const { items, favorites, openBag } = useStore();
-  const count = items.reduce((sum, item) => sum + item.quantity, 0);
+  const { count, favorites, openBag } = useStore();
   return (
     <header className="site-header">
       <div className="utility-bar">
