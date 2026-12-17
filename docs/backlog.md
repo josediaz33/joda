@@ -188,7 +188,7 @@
 | ☐      | [WP-C21h](wp/WP-C21h.md)          | Política por comando en serialized_units     | C21d, B11      |
 | ☐      | [WP-C21i](wp/WP-C21i.md)          | El disponible excluye lotes no vendibles     | C21d           |
 | ☑      | [WP-C22](wp/cerrados/WP-C22.md)   | Contabilidad: plan de cuentas, caja, arqueo  | C02            |
-| ☐      | [WP-C22b](wp/WP-C22b.md)          | Absorbido por T04: cobros a la caja          | C22, C19       |
+| ☑      | [WP-C22b](wp/cerrados/WP-C22b.md) | Absorbido por T04: cobros a la caja          | C22, C19       |
 | ☐      | [WP-C22c](wp/WP-C22c.md)          | Administrar el plan de cuentas               | C22            |
 | ☐      | [WP-C22d](wp/WP-C22d.md)          | Borrar `cash_movements` (contract)           | T01            |
 | ☐      | [WP-C23](wp/WP-C23.md)            | Fiscal: documentos, adaptador manual, puerto | C17            |
@@ -251,7 +251,10 @@
 | ☑      | [WP-T01](wp/cerrados/WP-T01.md) | Cuentas financieras         | C22           |
 | ☑      | [WP-T02](wp/cerrados/WP-T02.md) | Categorías de movimiento    | T01           |
 | ☑      | [WP-T03](wp/cerrados/WP-T03.md) | Transferencias              | T01           |
-| ☐      | [WP-T04](wp/WP-T04.md)          | Cobros y señas a una cuenta | T02, C19, C20 |
+| ☑      | [WP-T04](wp/cerrados/WP-T04.md) | Cobros y señas a una cuenta | T02, C19, C20 |
+| ☐      | [WP-T04b](wp/WP-T04b.md)        | Paginar movimientos de caja | T04           |
+| ☐      | [WP-T04c](wp/WP-T04c.md)        | Cobro repartido y vuelto    | T04           |
+| ☐      | [WP-T04d](wp/WP-T04d.md)        | Cobro obligatorio           | T04, T06      |
 | ☐      | [WP-T05](wp/WP-T05.md)          | Egresos y pagos a proveedor | T02, C14      |
 | ☐      | [WP-T06](wp/WP-T06.md)          | Tesorería en el admin       | T01–T05       |
 | ☐      | [WP-T07](wp/WP-T07.md)          | Conciliación del extracto   | T06           |

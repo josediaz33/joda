@@ -15,7 +15,7 @@ Piso del v2 (`src/pages/Logistica.tsx`, `LocalOrder`):
 - **Costo de envío** y quién lo paga (cliente o negocio); si lo paga el negocio, es un egreso de categoría envíos ([WP-T05](WP-T05.md)).
 - Insumos de empaque usados en el pedido (descuentan inventario y suman al costo).
 - **Pre-pedido** sin stock: se carga igual y se valida al preparar, con el detalle de lo que falta.
-- Señas visibles en la tarjeta, saldo pendiente y cobro al entregar ([WP-T04](WP-T04.md)).
+- Señas visibles en la tarjeta, saldo pendiente y cobro al entregar ([WP-T04](cerrados/WP-T04.md)).
 - Editar un pedido pendiente; volver atrás una preparación o una entrega por reversión, sin borrar.
 
 ## Preguntas abiertas

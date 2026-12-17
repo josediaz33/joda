@@ -3,9 +3,11 @@ import {
   type AccountDto,
   type AccountOptionDto,
   type AdjustAccountInput,
+  type CollectionFeeRateDto,
   type CreateAccountInput,
   type ListAccountMovementsInput,
   type ReverseAccountMovementInput,
+  type SetCollectionFeeRateInput,
   type UpdateAccountInput,
 } from "@joda/contracts";
 import {
@@ -13,6 +15,8 @@ import {
   checkArchive,
   checkTypeChange,
   checkManualChange,
+  COLLECTION_METHODS,
+  effectiveFeeRateBp,
   decreasingDirection,
   defaultChartAccountCode,
   increasingDirection,
@@ -26,6 +30,7 @@ import {
   type AccountState,
   type AccountType,
   type CashboxError,
+  type CollectionMethod,
   type Clock,
 } from "@joda/domain";
 import type { PrismaClient } from "@joda/db";
@@ -578,6 +583,77 @@ export async function reverseMovement(
       reason: input.reason,
     });
     return { result: await loadAccount(tx, ctx.tenantId, original.account_id), statusCode: 200 };
+  });
+  return result;
+}
+
+/**
+ * RN-COB-04 · la comisión vigente de cada medio: la que el dueño configuró o, sin configurar, la del
+ * v2 (tarjeta 3,3 %). La leen el dueño y el encargado (`accounting.account:read`).
+ */
+export async function listFeeRates(
+  db: PrismaClient,
+  ctx: TenantTxContext,
+): Promise<{ items: CollectionFeeRateDto[] }> {
+  return withTenantTx(db, ctx, async (tx) => {
+    const configured = new Map(
+      (await repo.listFeeRates(tx, ctx.tenantId)).map((row) => [row.method, row.rate_bp]),
+    );
+    return {
+      items: COLLECTION_METHODS.map((method: CollectionMethod) => ({
+        method,
+        rateBp: effectiveFeeRateBp(method, configured.get(method) ?? null),
+        isDefault: !configured.has(method),
+      })),
+    };
+  });
+}
+
+/** RN-COB-04 · fija la comisión de un medio. Solo el dueño (`accounting.account:write`). */
+export async function setFeeRate(
+  db: PrismaClient,
+  ctx: AccountsContext,
+  input: SetCollectionFeeRateInput,
+  deps: AccountsServiceDeps,
+  idempotency: IdempotencyRequest | null,
+): Promise<{ items: CollectionFeeRateDto[] }> {
+  const { result } = await withIdempotentTx(db, ctx, idempotency, async (tx) => {
+    const before = new Map(
+      (await repo.listFeeRates(tx, ctx.tenantId)).map((row) => [row.method, row.rate_bp]),
+    );
+    await repo.upsertFeeRate(tx, {
+      tenantId: ctx.tenantId,
+      userId: ctx.userId,
+      method: input.method,
+      rateBp: input.rateBp,
+      now: deps.clock.now(),
+    });
+    await recordAuditEntry(tx, {
+      tenantId: ctx.tenantId,
+      actorId: ctx.userId,
+      audience: ctx.audience,
+      action: "accounting.accounts.setFeeRate",
+      entity: "collection_fee_rates",
+      entityId: ctx.tenantId,
+      before: { method: input.method, rateBp: before.get(input.method) ?? null },
+      after: { method: input.method, rateBp: input.rateBp },
+      ip: ctx.auditMeta.ip,
+      userAgent: ctx.auditMeta.userAgent,
+      requestId: ctx.auditMeta.requestId,
+    });
+    const configured = new Map(
+      (await repo.listFeeRates(tx, ctx.tenantId)).map((row) => [row.method, row.rate_bp]),
+    );
+    return {
+      result: {
+        items: COLLECTION_METHODS.map((method: CollectionMethod) => ({
+          method,
+          rateBp: effectiveFeeRateBp(method, configured.get(method) ?? null),
+          isDefault: !configured.has(method),
+        })),
+      },
+      statusCode: 200,
+    };
   });
   return result;
 }

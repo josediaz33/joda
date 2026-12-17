@@ -535,6 +535,15 @@ Sin tabla nueva: `account_movements.transfer_id` (uuid, nulo fuera de una transf
 - **Expand/contract.** Solo agrega una columna nula y relaja un CHECK; la API anterior sigue registrando. `LOCK` sobre `cash_sessions` y `account_movements`: se aplica sola.
 - **Verificación.** Invariantes 337 a 347 y `transfers.integration.test.ts`.
 
+### 4.26 Cobros y señas a una cuenta (WP-T04, `0060_collections_to_accounts.sql`)
+
+`payments` gana `account_id` (cuenta destino; nulo en los cobros que no pasan por una cuenta), `fee_rate_bp` y `fee_pyg` (snapshot de la comisión); `account_movements` gana `payment_id` y `payment_component` (`collection`, `fee`, `refund`); tabla nueva `collection_fee_rates` (`tenant_id`, `method`, `rate_bp`; sin fila rige el valor del v2) y las categorías de sistema `sale_refund`, `deposit` y `deposit_refund`. `payments` deja de tener la política abierta `tenant_access`: se lee con `accounting.account:read`, inserta quien cobra (sin `RETURNING`) y `joda_api` no actualiza ni borra (funciones `payment_for_refund`, `mark_payment_refunded` y `order_unrevertable_payments` para quien devuelve). Las reglas son RN-COB-01 a 09.
+
+- **CHECK.** `payment_fee_consistent` (`fee_pyg = app.round_pyg(amount × rate / 10000)` y menor que el cobro), `payment_account_is_captured`, `payment_fee_needs_account`; `account_movement_payment_component`, `account_movement_payment_shape` (regular, guaraníes, sin transferencia; entra solo la `collection`) y `account_movement_payment_date`; índices únicos `payments_one_collection_per_order` y `account_movements_payment_once` (una entrada y a lo sumo una comisión por cobro).
+- **Invariantes.** `guard_payment` (quién escribe; un cobro a una cuenta no cambia salvo `captured → refunded` con todo devuelto), `guard_account_movement` (el movimiento es el del cobro: cuenta, fecha, importe y efectivo ⇔ caja; la devolución no pasa de lo cobrado), `set_account_movement_category` (la categoría por componente, nunca la del cliente) y tres disparadores diferidos (`trg_payment_movements_complete`, que además ata el cobro a un pedido cobrable por lo que falta o a una seña; `trg_deposit_payment_matches`, `trg_refund_matches_deposit`); `trg_deposit_payment_immutable` y el índice único `customer_deposits_one_per_payment` (el cobro de una seña no cambia y sirve a una sola).
+- **Expand/contract.** Solo agrega columnas con valor por defecto, una tabla, una categoría y políticas; la API anterior sigue registrando (sin `payment`). `LOCK` sobre `cash_sessions`, `payments` y `account_movements`: se aplica sola.
+- **Verificación.** Invariantes 348 a 365 y `collections.integration.test.ts`.
+
 ## 5. Vistas
 
 | Vista                          | Propósito                                                                    | Consumidor                   |

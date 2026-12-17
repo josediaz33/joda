@@ -1,6 +1,6 @@
 # WP-C22b — Los cobros en efectivo y las señas entran solos a la caja
 
-**Estado:** ☐ pendiente · **Bloque:** C · **Depende de:** C22, C19 · [Índice](../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** C · **Depende de:** C22, C19 · [Índice](../../../backlog.md)
 
 ## Paquete
 
@@ -16,3 +16,9 @@ Cobrar en efectivo con la caja abierta registra la entrada en su moneda; sin caj
 - **`accounting.cashbox.current` y `byId` no paginan:** devuelven la sesión con TODOS sus movimientos. Con cobros y señas entrando solos, una caja puede juntar cientos de filas por día: paginar los movimientos o resumirlos antes de enganchar los cobros.
 
 **Absorbido por [WP-T04](WP-T04.md) (Bloque T, 2026-12-10):** no se toma por separado y se cierra junto con T04. Decisión de José para el punto abierto: sin caja abierta, **el cobro en efectivo se rechaza**. Las notas de arriba valen para T04.
+
+## Resolución (resumen)
+
+Cerrado junto con [WP-T04](WP-T04.md), que lo absorbió: el cobro en efectivo y la seña en efectivo entran solos a la caja en la misma transacción, con la caja cerrada se rechazan (decisión de José), la devolución en efectivo es una salida de la caja abierta y hay pruebas de concurrencia contra el cierre. El vendedor lo hace sin leer la caja (política angosta verificada en la base). El movimiento nace solo cuando llega `payment`: sin él no se mueve dinero (WP-T04d lo vuelve obligatorio). Pendiente que sigue abierto: paginar `accounting.cashbox.current` y `byId` ([WP-T04b](../WP-T04b.md)).
+
+**PRs:** #171

@@ -8,6 +8,9 @@ import type { CashDirection } from "./cashbox.js";
 
 export const SYSTEM_CATEGORY_CODES = [
   "sale",
+  "sale_refund",
+  "deposit",
+  "deposit_refund",
   "restock",
   "supplies",
   "packaging",
@@ -25,6 +28,9 @@ export type SystemCategoryCode = (typeof SYSTEM_CATEGORY_CODES)[number];
 /** Las que escribe el sistema: se renombran, pero no se desactivan. */
 const PROTECTED_CODES: ReadonlySet<SystemCategoryCode> = new Set([
   "sale",
+  "sale_refund",
+  "deposit",
+  "deposit_refund",
   "restock",
   "shipping",
   "fees",

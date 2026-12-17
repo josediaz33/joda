@@ -22,6 +22,7 @@ import {
   adminSerializedUnitSchema,
   listReturnedSerializedUnitsOutput,
   listSerializedUnitsOutput,
+  accountOptionsOutput,
   listSalesChannelsOutput,
   listSaleOrdersOutput,
   listAvailableSerialUnitsOutput,
@@ -137,6 +138,9 @@ export const api = {
     dashboardMarginSchema.parse(await trpc.query("dashboard.margin", {})),
   dashboardInventory: async () =>
     dashboardInventorySchema.parse(await trpc.query("dashboard.inventory", {})),
+  // WP-T04. Las cuentas donde entra un cobro, sin saldos (`sales.order:write`).
+  listAccountOptions: async () =>
+    accountOptionsOutput.parse(await trpc.query("accounting.accounts.options")),
   // WP-C22/E10. Caja y arqueo (`accounting.cashbox:*`). Abrir, registrar y cerrar mueven plata: llevan
   // `Idempotency-Key` y reintentar con la MISMA clave no repite el efecto.
   currentCashSession: async () =>

@@ -1014,7 +1014,7 @@ Cerrar es contar el efectivo de cada moneda. La diferencia es **contado − espe
 
 ### RN-CAJ-05 · Qué entra a la caja
 
-Solo lo que se registra en ella. **Provisional:** los cobros en efectivo de una venta y las señas en efectivo todavía no entran solos; se cargan como entrada manual hasta WP-C22b. La caja no genera asientos: RN-CTB-01 se cumple cuando WP-H01 derive el asiento de cada movimiento.
+Solo lo que se registra en ella. Los cobros en efectivo de una venta y las señas en efectivo **entran solos a la caja** (WP-T04, RN-COB-02): con la caja cerrada se rechazan; una entrada manual de un cobro que ya entró sería un doble conteo. La caja no genera asientos: RN-CTB-01 se cumple cuando WP-H01 derive el asiento de cada movimiento.
 
 ---
 
@@ -1072,6 +1072,50 @@ Una transferencia son **dos movimientos del ledger** (`kind = transfer`), la sal
 - **Anular.** Con la transferencia inversa: dos patas `reversal` juntas, una sola vez, con motivo. Una pata no se anula sola (ni desde `accounts.reverseMovement`: 409 `CONFLICT_TRANSFER_LEG`, ni en la base). Con la caja, solo con su sesión abierta.
 - **Bloqueo.** Primero la sesión de caja, después las cuentas por `account_id` ascendente. La base solo impone lo segundo (insertar las patas en orden ascendente de cuenta, así que dos transferencias cruzadas no se interbloquean); **que la sesión de caja se tome antes que las cuentas lo hace el servicio, no la base**, y T04, T05 y el ETL tienen que respetarlo. La API no hace `SELECT … FOR UPDATE` de las cuentas: el encargado no tiene la política de UPDATE de `financial_accounts` (solo el dueño), y el guarda de la base toma `FOR SHARE` y el saldo proyectado se actualiza por disparador.
 - **Quién (provisional).** Dueño y encargado, con `accounting.transfer:write`; el vendedor no. `Idempotency-Key` y auditoría (`accounting.transfers.create` y `accounting.transfers.reverse`) en la misma transacción.
+
+---
+
+## RN-COB — Cobros y señas a una cuenta
+
+Implementado por WP-T04, que absorbe WP-C22b (`0060_collections_to_accounts.sql`, `packages/domain/src/accounting/collections.ts`, `apps/api/src/modules/collections/`). Lo que José no decidió está en `docs/decisiones/WP-T04.md`. No genera asientos: contabilizar el cobro, la comisión y la devolución es del motor de posteo (WP-H01).
+
+### RN-COB-01 · El cobro deja la plata en una cuenta
+
+Al confirmar el pago de un pedido (`sales.order.confirm` con `payment`) y al registrar una seña (`sales.deposit.create` con `payment`) se elige la **cuenta destino**, el medio y, opcionalmente, el proveedor (QR) y una fecha. El **importe lo calcula el servidor** (el total del pedido menos las señas aplicadas; la seña, su monto): quien cobra no manda importe ni comisión. Nace una fila de `payments` con su `account_id` y, **en la misma transacción**, su movimiento de entrada (`account_movements.payment_id`, `payment_component = collection`, categoría `sale`, o `deposit` si es una seña). Es siempre en guaraníes y un solo cobro por pedido. La base impide que exista un cobro a una cuenta sin su entrada (disparador diferido al `COMMIT`) y que el movimiento no sea el del cobro (cuenta, fecha e importe). **El movimiento nace solo cuando llega `payment`:** un `payment` ausente confirma como antes y no mueve dinero (un pedido pagado sin `payment` no tiene entrada en ninguna cuenta; decisión provisional, WP-T04d lo vuelve obligatorio).
+
+### RN-COB-02 · El efectivo va a la caja, y con la caja cerrada se rechaza
+
+El efectivo se cobra y se devuelve **solo en la caja** y la caja solo mueve efectivo (400 `VALIDATION_COLLECTION_ACCOUNT_METHOD`). Sin sesión abierta el cobro en efectivo se rechaza (409 `CONFLICT_CASH_SESSION_CLOSED`; **decisión de José**) y no se escribe nada; con la sesión abierta el movimiento lleva su `session_id`, entra en el arqueo y ocurre en el momento (sin otra fecha). El servicio toma la sesión `FOR UPDATE` antes que el cobro y las cuentas: un cierre concurrente espera al cobro (que el arqueo incluye) o lo rechaza.
+
+### RN-COB-03 · Dónde se cobra y cuándo
+
+Una cuenta del tenant, activa, en guaraníes y que no sea una tarjeta de crédito ni una deuda (400 `VALIDATION_ACCOUNT_NOT_FOUND` si no); el vendedor la elige de `accounting.accounts.options`, que no trae saldos. **Fecha (provisional):** puede ser anterior (como el v2), sin tope, en cuentas que no son la caja; nunca futura (400); el efectivo no admite fecha.
+
+**Qué es un cobro, verificado en la base al `COMMIT`:** de UN pedido que se cobra (ni borrador, cancelado ni devuelto) por exactamente su total menos las señas aplicadas, o de UNA seña por su monto; nunca de las dos cosas ni de ninguna, y nace cobrado. Así quien cobra no acuña plata con un cobro suelto, de un borrador o por otro monto. **Fechas:** el registro (`created_at`) es de ahora, con 5 minutos de holgura contra el reloj de la base; la fecha del cobro (`captured_at`) puede ser anterior y no pasa del registro. Un reloj de la API desfasado más de 5 minutos es un error propio (500 `INTERNAL_CLOCK_SKEW`, SQLSTATE `JT001`: reintentar no sirve), distinto de la carrera de la comisión o la cuenta (409 `CONFLICT_COLLECTION_CHANGED`). **Una seña no se aplica a un pedido que ya tiene su cobro a una cuenta** (lo dejaría cobrado de más; la guarda de la aplicación lo rechaza y, si llegan a la vez, una espera a la otra por los bloqueos del pedido).
+
+### RN-COB-04 · La comisión del medio
+
+El medio de cobro puede llevar comisión, en puntos básicos sobre el cobro: **tarjeta 330 (3,3 % = 3 % + IVA, el valor del v2)** y los demás medios 0 si nadie la configuró. Es **por medio y por tenant**, la fija solo el dueño (`accounting.account:write`; 0 a 1000, el 10 %) y la leen dueño y encargado. Se redondea sobre cada cobro, media unidad hacia arriba (`app.round_pyg`; en el dominio, aritmética de `bigint`). El cobro guarda un snapshot (`fee_rate_bp`, `fee_pyg`): la base exige que sea la tasa configurada y que `fee_pyg` sea el redondeo exacto. La comisión es un **egreso** de la misma cuenta (`payment_component = fee`, categoría `fees`): **la cuenta recibe el neto**. El QR es una tarjeta con `provider = 'qr'`: misma comisión.
+
+### RN-COB-05 · El vendedor cobra sin leer
+
+El vendedor no lee saldos, extractos ni categorías. Su único camino de escritura es el movimiento que nace de su cobro: política `account_movements_insert_payment` (sin lectura: el INSERT va sin `RETURNING`; en guaraníes y a su nombre) más el guarda, que comprueba **contra el cobro existente de su tenant** la cuenta, la fecha y el importe. La categoría la pone la base por componente (`sale`, `fees`, `sale_refund`; las de una seña, `deposit` y `deposit_refund`, porque una seña no es ingreso de venta hasta aplicarse, RN-SEN-01); una elegida por el cliente se rechaza. Tampoco lee los cobros: `payments` se lee con `accounting.account:read` (la cuenta y la comisión de todos darían el extracto), quien cobra inserta sin `RETURNING`, y quien devuelve lee el cobro de ese pedido o seña con `app.payment_for_refund()`; `joda_api` no actualiza ni borra cobros. Lo que decide sin leer (la sesión de caja abierta, la comisión) lo da `app.lock_open_cash_session()` y `app.collection_fee_rate_bp()`, que no devuelven saldos. No se agrega ningún permiso: el cobro de un **pedido** lo escribe quien tiene `sales.order:write` y el de una **seña**, quien tiene `accounting.deposit:write` (política, guarda y la entrada y la comisión del movimiento; el vendedor tiene los dos, un rol de un solo lado no escribe el cobro del otro).
+
+### RN-COB-06 · Idempotencia
+
+`Idempotency-Key` en confirmar y en la seña: la misma clave con el mismo cuerpo devuelve lo mismo y deja un solo cobro; con otro cuerpo, 409 `CONFLICT_IDEMPOTENCY_KEY_REUSE`.
+
+### RN-COB-07 · Devolver dinero es un egreso
+
+Devolver (anular una venta cobrada a una cuenta, devolver una seña) es un **egreso nuevo** (`payment_component = refund`, categoría `sale_refund`; `deposit_refund` para una seña), no el inverso del cobro: ocurre en otro momento, puede ser de otra sesión de caja y salir de otra cuenta (`accountId`, solo con `sales.order:refund`). No supera lo cobrado menos lo ya devuelto (409 `CONFLICT_REFUND_EXCEEDS_COLLECTED`). **La comisión no se devuelve** (provisional). En efectivo sale de la caja abierta (409 si está cerrada). Con todo devuelto el cobro pasa a `refunded`. **La entrada de un cobro no se anula a mano** (se devuelve). Un pedido cobrado en efectivo con la caja cerrada no se puede anular hasta abrirla (409): la pantalla lo avisa. `sales.order.refund` deja de rechazar un pedido con cobro a una cuenta (antes, 409 `CONFLICT_REFUND_HAS_ACCOUNTING_EFFECTS`); un cobro sin cuenta (anterior a WP-T04) o una seña aplicada siguen bloqueándola (WP-C21c).
+
+### RN-COB-08 · Concurrencia
+
+Orden de bloqueo: el pedido o la seña, la sesión de caja, el cobro, la cuenta y su saldo. El cobro y el cierre de la caja se serializan sobre la sesión (pruebas con compuerta en ambos órdenes).
+
+### RN-COB-09 · La seña con su cobro
+
+Una seña recibida en una cuenta lleva `customer_deposits.payment_id`; al `COMMIT` su monto es el del cobro y lo devuelto (`refunded_pyg`) es la suma de sus devoluciones. Una vez ligada, la seña no cambia de cobro ni de monto y un cobro sirve a una sola seña. Aplicarla a un pedido no mueve dinero (ya está en la cuenta). Una seña anterior, sin cobro, se devuelve como antes: solo mueve el pasivo.
 
 ---
 

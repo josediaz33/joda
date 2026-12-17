@@ -21,6 +21,7 @@ vi.mock("../api", () => ({
     saleOrderById: vi.fn(),
     transitionSaleOrder: vi.fn(),
     confirmSaleOrder: vi.fn(),
+    listAccountOptions: vi.fn(),
   },
 }));
 
@@ -164,6 +165,8 @@ const createCalls = () => vi.mocked(api.createSaleOrder).mock.calls;
 
 beforeEach(() => {
   userId += 1;
+  // Sin cuentas donde cobrar la venta sigue como antes (solo la nota); WP-T04 las pide si hay.
+  vi.mocked(api.listAccountOptions).mockRejectedValue(new Error("sin cuentas"));
   vi.mocked(api.listSalesChannels).mockResolvedValue({
     items: [
       {
@@ -1019,4 +1022,93 @@ describe("RN-VTA-14 · el medio de pago es solo una nota, con cualquier medio (W
       expect(screen.getAllByText(/no registra dinero en caja ni en cuentas/)).toHaveLength(2);
     },
   );
+});
+
+const CASHBOX = "66666666-6666-4666-a666-666666666601";
+const BANK = "66666666-6666-4666-a666-666666666602";
+const WALLET = "66666666-6666-4666-a666-666666666603";
+const USD_BANK = "66666666-6666-4666-a666-666666666604";
+
+function withAccounts() {
+  vi.mocked(api.listAccountOptions).mockResolvedValue({
+    items: [
+      { id: CASHBOX, name: "Caja guaraníes", type: "cash", currency: "PYG", isCashbox: true },
+      { id: BANK, name: "Banco Itaú", type: "bank", currency: "PYG", isCashbox: false },
+      { id: WALLET, name: "Billetera Tigo", type: "wallet", currency: "PYG", isCashbox: false },
+      { id: USD_BANK, name: "Banco en dólares", type: "bank", currency: "USD", isCashbox: false },
+    ],
+  });
+}
+
+describe("RN-COB-01 · la venta rápida pide la cuenta donde entra el cobro (WP-T04)", () => {
+  it("el efectivo entra a la caja, la tarjeta a una cuenta que no es la caja, y se manda la elegida", async () => {
+    withAccounts();
+    const user = userEvent.setup();
+    renderScreen();
+    await addProduct(user, "avent", "AVENTUS-100");
+
+    await user.click(screen.getByRole("radio", { name: "Efectivo" }));
+    const cashSelect = await screen.findByLabelText("Cuenta donde entra");
+    expect(
+      within(cashSelect)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Caja guaraníes"]);
+    await user.click(screen.getByRole("radio", { name: "Tarjeta" }));
+    const cardSelect = await screen.findByLabelText("Cuenta donde entra");
+    expect(
+      within(cardSelect)
+        .getAllByRole("option")
+        .map((option) => option.textContent),
+    ).toEqual(["Banco Itaú", "Billetera Tigo"]);
+    await user.selectOptions(cardSelect, "Billetera Tigo");
+    const charge = await screen.findByRole("button", { name: /^Cobrar/ });
+    await waitFor(() => expect(charge).toHaveProperty("disabled", false));
+    await user.click(charge);
+    const dialog = await screen.findByRole("dialog", { name: "Confirmar la venta" });
+    expect(dialog.textContent).toContain("Billetera Tigo");
+    expect(dialog.textContent).not.toContain("no registra dinero en caja ni en cuentas");
+    await user.click(within(dialog).getByRole("button", { name: "Confirmar el cobro" }));
+
+    await heading("Venta cobrada");
+    expect(confirmCalls()).toEqual([
+      [
+        {
+          id: ORDER_ID,
+          reason: "Venta rápida · medio de pago: Tarjeta",
+          payment: { accountId: WALLET, method: "card" },
+        },
+        expect.any(String),
+      ],
+    ]);
+  });
+
+  it("sin cuenta donde cobrar la venta sigue como antes: sin payment y con la nota", async () => {
+    const user = userEvent.setup();
+    renderScreen();
+
+    await sell(user, "Tarjeta");
+
+    await heading("Venta cobrada");
+    expect(confirmCalls()[0]![0]).toEqual({
+      id: ORDER_ID,
+      reason: "Venta rápida · medio de pago: Tarjeta",
+    });
+  });
+
+  it("con la caja cerrada el servidor rechaza el efectivo y la pantalla ofrece cambiar de medio", async () => {
+    withAccounts();
+    vi.mocked(api.confirmSaleOrder).mockRejectedValueOnce(
+      Object.assign(new Error("La caja está cerrada: abrila para cobrar o devolver en efectivo."), {
+        data: { appCode: "CONFLICT_CASH_SESSION_CLOSED", httpStatus: 409 },
+      }),
+    );
+    const user = userEvent.setup();
+    renderScreen();
+
+    await sell(user, "Efectivo");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("La caja está cerrada");
+    expect(screen.getByLabelText("Medio de pago")).toBeTruthy();
+  });
 });

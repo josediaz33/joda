@@ -825,10 +825,10 @@ describe("WP-T03 · transferencias entre cuentas (RN-TES-09)", { timeout: 180_00
       const session = await openCash("1000");
       const cash = await cashAccount();
 
-      await transfer(cash.id, target.id, "100");
+      const made = await transfer(cash.id, target.id, "100");
 
-      const cashLeg = (await statement(cash.id)).find((m) => m.kind === "transfer")!;
-      const bankLeg = (await statement(target.id)).find((m) => m.kind === "transfer")!;
+      const cashLeg = (await statement(cash.id)).find((m) => m.transferId === made.id)!;
+      const bankLeg = (await statement(target.id)).find((m) => m.transferId === made.id)!;
       expect(cashLeg.concept).toBe("Transferencia enviada");
       expect(bankLeg.concept).toBe(`Transferencia desde ${cash.name}`);
       await closeCash(session.id);

@@ -642,8 +642,9 @@ function OpenSession({
               Registrar un movimiento
             </h2>
             <p className="mt-1 max-w-2xl text-sm text-text-secondary">
-              Cada cobro, pago o retiro de efectivo se registra acá: el esperado se calcula con
-              estos movimientos. Un error se corrige con otro movimiento en sentido contrario.
+              Los cobros de ventas y señas en efectivo entran solos a la caja: no los cargues acá,
+              se contarían dos veces. Acá van los demás pagos y retiros de efectivo; el esperado se
+              calcula con todos. Un error se corrige con otro movimiento en sentido contrario.
             </p>
             <MovementForm session={session} onDone={onChanged} onStale={onChanged} />
           </section>

@@ -18,6 +18,7 @@ import { recordAuditEntry } from "../../db/audit.js";
 import { withIdempotentTx, type IdempotencyRequest } from "../../db/withIdempotentTx.js";
 import { withTenantTx, type TenantTx, type TenantTxContext } from "../../db/withTenantTx.js";
 import { appError, hasSqlState, toTRPCError } from "../../middleware/errorMapper.js";
+import { bigintOverflow, rejectingSqlStates } from "../../middleware/sqlRejection.js";
 import { rejectWith as rejectAccountError } from "../accounts/service.js";
 import * as accountsRepo from "../accounts/repository.js";
 import { findOpenSession, lockSession } from "../cashbox/repository.js";
@@ -82,18 +83,8 @@ function defaultConcept(
 }
 
 /** Un saldo o un snapshot que desborda un bigint (22003) es una entrada inválida, no un 500. */
-async function rejectingOverflow<T>(write: () => Promise<T>): Promise<T> {
-  try {
-    return await write();
-  } catch (error) {
-    if (!hasSqlState(error, "22003")) throw error;
-    return fail(
-      "VALIDATION_TRANSFER_AMOUNT_TOO_LARGE",
-      400,
-      "El importe pasa el máximo que admite el saldo de una cuenta.",
-    );
-  }
-}
+const rejectingOverflow = <T>(write: () => Promise<T>): Promise<T> =>
+  rejectingSqlStates(write, [bigintOverflow("VALIDATION_TRANSFER_AMOUNT_TOO_LARGE")]);
 
 /** Traduce un fallo de negocio del dominio a su error de API. */
 function rejectWith(error: TransferError): never {

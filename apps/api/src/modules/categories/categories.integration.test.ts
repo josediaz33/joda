@@ -145,25 +145,25 @@ describe("WP-T02 · categorías de movimiento (RN-TES-08)", { timeout: 180_000 }
   });
 
   describe("quién las ve", () => {
-    it("el dueño y el encargado ven las doce del sistema con su sentido; el vendedor, ninguna", async () => {
+    it("el dueño y el encargado ven las quince del sistema con su sentido; el vendedor, ninguna", async () => {
       const seen = (await all(manager)).map(
         (c) => `${c.code}:${c.direction ?? "-"}:${c.isProtected ? "P" : "-"}`,
       );
 
-      expect(seen).toHaveLength(12);
+      expect(seen).toHaveLength(15);
       expect(seen).toContain("personal_withdrawal:out:P");
       expect(seen).toContain("personal_return:in:P");
       expect(seen).toContain("services:out:-");
       expect(seen).toContain("balance:-:P");
-      expect(await all(owner)).toHaveLength(12);
+      expect(await all(owner)).toHaveLength(15);
       expect(await all(seller)).toEqual([]);
     });
 
     it("cada tenant ve las suyas, no las del vecino", async () => {
       await create("out", otherOwner);
 
-      expect(await all(otherOwner)).toHaveLength(13);
-      expect(await all(owner)).toHaveLength(12);
+      expect(await all(otherOwner)).toHaveLength(16);
+      expect(await all(owner)).toHaveLength(15);
     });
 
     it("la protección del dominio coincide con la de la base", async () => {
@@ -190,7 +190,7 @@ describe("WP-T02 · categorías de movimiento (RN-TES-08)", { timeout: 180_000 }
         [TENANT],
       );
 
-      expect(expected).toHaveLength(12);
+      expect(expected).toHaveLength(15);
       expect([...CONTRACT_CODES].sort()).toEqual(expected);
       expect(inCheck).toEqual(expected);
       expect(ensured.map((row) => row.system_code)).toEqual(expected);

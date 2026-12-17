@@ -43,8 +43,9 @@ export function paymentLabel(method: PaymentMethod): string {
 }
 
 /**
- * La API todavía no registra cobros (RN-VTA-14): el medio queda como nota de la transición a
- * «cobrada», a la vista en el historial del pedido. Los cobros a una cuenta son WP-T04.
+ * El medio también queda como nota de la transición a «cobrada», a la vista en el historial del
+ * pedido. Con una cuenta elegida (WP-T04) el cobro además entra a esa cuenta; sin cuenta (no hay
+ * ninguna donde cobrar, o la venta es anterior a WP-T04) queda solo la nota.
  */
 export function paymentNote(method: PaymentMethod): string {
   return `Venta rápida · medio de pago: ${paymentLabel(method)}`;
@@ -55,6 +56,8 @@ export type QuickSaleStep = "create" | "reserve" | "confirm";
 export interface QuickSaleState {
   readonly input: CreateSaleOrderInput;
   readonly method: PaymentMethod;
+  /** La cuenta donde entra el cobro (WP-T04); `null` si no hay una para el medio. */
+  readonly accountId: string | null;
   readonly confirmKey: string;
   readonly startedAt: string;
   readonly orderId: string | null;
@@ -165,7 +168,10 @@ function parse(raw: string): QuickSaleState | null {
     const state = JSON.parse(raw) as QuickSaleState;
     const input = createSaleOrderInput.safeParse(state.input);
     const known = PAYMENT_METHODS.some((item) => item.code === state.method);
-    return input.success && known && typeof state.confirmKey === "string" ? state : null;
+    // Una venta guardada antes de WP-T04 no tiene cuenta: se cobra como siempre.
+    return input.success && known && typeof state.confirmKey === "string"
+      ? { ...state, accountId: state.accountId ?? null }
+      : null;
   } catch {
     return null;
   }
@@ -259,6 +265,7 @@ export function startQuickSale(
   order: Omit<CreateSaleOrderInput, "notes">,
   method: PaymentMethod,
   cart?: { readonly turn: string | null; readonly customerName: string },
+  accountId: string | null = null,
 ): Promise<QuickSaleOutcome> {
   return locked(key, "work", async () => {
     if (readQuickSale(key) !== null) return "exists";
@@ -269,6 +276,7 @@ export function startQuickSale(
     writeQuickSale(key, {
       input: createSaleOrderInput.parse({ ...order, notes: `Venta rápida · ref ${reference}` }),
       method,
+      accountId,
       confirmKey,
       startedAt: new Date().toISOString(),
       orderId: null,
@@ -283,21 +291,28 @@ export function startQuickSale(
   });
 }
 
-/** Cambiar el medio cambia el cuerpo de la confirmación: lleva una clave nueva. */
+/** Cambiar el medio o la cuenta cambia el cuerpo de la confirmación: lleva una clave nueva. */
 export function changeQuickSaleMethod(
   key: string,
   method: PaymentMethod,
+  accountId: string | null = null,
 ): Promise<QuickSaleOutcome> {
   return locked(key, "edit", async () => {
     const state = readQuickSale(key);
-    if (!state || state.method === method || state.failure?.uncertain) return;
+    if (
+      !state ||
+      (state.method === method && state.accountId === accountId) ||
+      state.failure?.uncertain
+    ) {
+      return;
+    }
     const confirmKey = newIdempotencyKey();
     // La venta es la misma: su cliente y su último mensaje pasan a la clave nueva.
     for (const kept of [customers, messages]) {
       const value = kept.get(state.confirmKey);
       if (value !== undefined) kept.set(confirmKey, value);
     }
-    writeQuickSale(key, { ...state, method, confirmKey });
+    writeQuickSale(key, { ...state, method, accountId, confirmKey });
   });
 }
 
@@ -396,7 +411,13 @@ async function execute(key: string): Promise<void> {
     if (order.status === "awaiting_payment") {
       save({ step: "confirm" });
       order = await api.confirmSaleOrder(
-        confirmSaleOrderInput.parse({ id: order.id, reason: paymentNote(state.method) }),
+        confirmSaleOrderInput.parse({
+          id: order.id,
+          reason: paymentNote(state.method),
+          ...(state.accountId !== null && {
+            payment: { accountId: state.accountId, method: state.method },
+          }),
+        }),
         state.confirmKey,
       );
     }
@@ -453,4 +474,13 @@ export function abandonQuickSale(key: string): Promise<QuickSaleOutcome> {
     }
     writeQuickSale(key, null);
   });
+}
+
+/** Las cuentas donde entra un cobro con ese medio: el efectivo, a la caja; los demás medios, fuera de ella. */
+export function accountsForMethod<
+  Option extends { readonly currency: string; readonly isCashbox: boolean },
+>(options: readonly Option[], method: PaymentMethod): Option[] {
+  return options.filter(
+    (option) => option.currency === "PYG" && option.isCashbox === (method === "cash"),
+  );
 }

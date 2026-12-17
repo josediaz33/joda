@@ -8,7 +8,7 @@ Clasificar cada movimiento de una cuenta, con categorías administrables.
 
 ## Criterio de aceptación
 
-- Como mínimo las del v2: venta, reposición, insumos, packaging, envíos, servicios, retiro personal, devolución personal y otros. Más **comisiones**, que usa [WP-T04](../WP-T04.md).
+- Como mínimo las del v2: venta, reposición, insumos, packaging, envíos, servicios, retiro personal, devolución personal y otros. Más **comisiones**, que usa [WP-T04](WP-T04.md).
 - Administrables: alta, renombre y desactivación. Una categoría usada no se borra.
 - **Retiro personal y devolución personal son tipos propios**, no solo un nombre: Utilidades ([WP-E21](../WP-E21.md)) y los reportes los identifican aunque alguien renombre la categoría.
 - Las categorías que escribe el sistema (venta, comisiones, retiro, devolución) no se pueden desactivar ni cambiar de sentido.

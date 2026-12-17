@@ -19,6 +19,7 @@ import { CustomerPicker, customerLabel } from "../components/sales/CustomerPicke
 import {
   PAYMENT_METHODS,
   abandonQuickSale,
+  accountsForMethod,
   cartIsStale,
   changeQuickSaleMethod,
   clearQuickSale,
@@ -57,6 +58,10 @@ import { ErrorNotice, PageLoading } from "../components/feedback/QueryStatus";
 const MAX_RESULTS = 12;
 const ONLY_A_NOTE =
   "El medio de pago queda solo como una nota del pedido: no registra dinero en caja ni en cuentas.";
+// WP-T04: con una cuenta elegida el cobro entra a ella (y la comisión del medio la descuenta el
+// sistema); sin cuenta (no hay una para el medio) queda la nota de antes.
+const ACCOUNT_NOTE =
+  "El cobro entra a la cuenta elegida y, si el medio cobra comisión, el sistema la descuenta de esa cuenta.";
 const BUSY_ELSEWHERE = "Hay una venta en curso en otra pestaña: esperá a que termine.";
 
 const fieldClass =
@@ -121,6 +126,15 @@ function Counter({
   const [method, setMethod] = useState<PaymentMethod | "">("");
   const [lineErrors, setLineErrors] = useState<Record<number, LineErrors>>({});
   const [methodError, setMethodError] = useState("");
+  const [accountChoice, setAccountChoice] = useState("");
+  const accountsQuery = useCollectionAccounts();
+  const compatibleAccounts = method
+    ? accountsForMethod(accountsQuery.data?.items ?? [], method)
+    : [];
+  const chosenAccount =
+    compatibleAccounts.find((account) => account.id === accountChoice) ??
+    compatibleAccounts[0] ??
+    null;
   const [formError, setFormError] = useState("");
   const [confirming, setConfirming] = useState(false);
   const [notice, setNotice] = useState("");
@@ -221,6 +235,7 @@ function Counter({
     setLines([]);
     setCustomer(null);
     setMethod("");
+    setAccountChoice("");
     setSearch("");
     setLineErrors({});
     setMethodError("");
@@ -311,6 +326,7 @@ function Counter({
         },
         method,
         { turn: cartTurn.current, customerName: customer ? customerLabel(customer) : "" },
+        chosenAccount?.id ?? null,
       ),
     );
   }
@@ -502,6 +518,7 @@ function Counter({
                     checked={method === option.code}
                     onChange={() => {
                       setMethod(option.code);
+                      setAccountChoice("");
                       setMethodError("");
                     }}
                   />
@@ -514,9 +531,28 @@ function Counter({
                 {methodError}
               </p>
             )}
+            {compatibleAccounts.length > 0 && (
+              <div className="mt-3">
+                <label htmlFor="quick-account" className="mb-1 block font-semibold">
+                  Cuenta donde entra
+                </label>
+                <select
+                  id="quick-account"
+                  className={fieldClass}
+                  value={chosenAccount?.id ?? ""}
+                  onChange={(event) => setAccountChoice(event.target.value)}
+                >
+                  {compatibleAccounts.map((account) => (
+                    <option key={account.id} value={account.id}>
+                      {account.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
             <p className="mt-2 text-sm text-text-secondary">
-              {ONLY_A_NOTE}
-              {method === "cash" && (
+              {chosenAccount ? ACCOUNT_NOTE : ONLY_A_NOTE}
+              {method === "cash" && !chosenAccount && (
                 <>
                   {" "}
                   Registrá la entrada del efectivo en <CashboxLink permissions={permissions} />.
@@ -558,7 +594,9 @@ function Counter({
                 se deshace desde acá. La entrega no se registra.
               </DialogDescription>
             </DialogHeader>
-            <p className="text-sm text-text-secondary">{ONLY_A_NOTE}</p>
+            <p className="text-sm text-text-secondary">
+              {chosenAccount ? ACCOUNT_NOTE : ONLY_A_NOTE}
+            </p>
             <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1 wrap-anywhere">
               <dt className="text-text-secondary">Total</dt>
               <dd className="text-right font-semibold tabular-nums">
@@ -566,6 +604,12 @@ function Counter({
               </dd>
               <dt className="text-text-secondary">Medio de pago</dt>
               <dd className="text-right">{paymentLabel(method)}</dd>
+              {chosenAccount && (
+                <>
+                  <dt className="text-text-secondary">Cuenta</dt>
+                  <dd className="text-right">{chosenAccount.name}</dd>
+                </>
+              )}
               <dt className="text-text-secondary">Cliente</dt>
               <dd className="text-right">{customer ? customerLabel(customer) : "Sin cliente"}</dd>
             </dl>
@@ -713,6 +757,16 @@ function CashboxLink({ permissions }: { permissions: readonly PermissionCode[] }
   );
 }
 
+/** Las cuentas donde se cobra, sin saldos (WP-T04). Si no se pueden leer, se cobra como antes. */
+function useCollectionAccounts() {
+  return useQuery({
+    queryKey: ["collection-accounts"],
+    queryFn: () => api.listAccountOptions(),
+    retry: false,
+    staleTime: 60_000,
+  });
+}
+
 /** La venta en curso, a medias o hecha. Mientras hay un intento guardado no se arma otra. */
 function SaleProgress({
   userKey,
@@ -743,6 +797,9 @@ function SaleProgress({
   const [abandoning, setAbandoning] = useState(false);
   const [abandonError, setAbandonError] = useState("");
   const running = useQuickSaleRunning(userKey);
+  const accountsQuery = useCollectionAccounts();
+  const accountOptions = accountsQuery.data?.items ?? [];
+  const savedAccount = accountOptions.find((account) => account.id === sale.accountId) ?? null;
   const unsaved = useQuickSaleUnsaved(userKey);
   const paid = sale.phase === "paid";
   const nothingCreated = sale.phase === "failed" && sale.orderId === null && !sale.createSent;
@@ -863,7 +920,11 @@ function SaleProgress({
               ? paymentNote(sale.method)
               : "El pedido ya figuraba cobrado: el medio está en su historial."}
           </p>
-          <p className="text-text-secondary">{ONLY_A_NOTE}</p>
+          <p className="text-text-secondary">
+            {sale.accountId !== null
+              ? `${ACCOUNT_NOTE}${savedAccount ? ` Cuenta: ${savedAccount.name}.` : ""}`
+              : ONLY_A_NOTE}
+          </p>
           <p className="text-text-secondary">La entrega no se registra desde acá.</p>
           {items.some((item) => item.decant) && (
             <p>
@@ -875,7 +936,7 @@ function SaleProgress({
               )}
             </p>
           )}
-          {sale.paidWithMethod && sale.method === "cash" && (
+          {sale.paidWithMethod && sale.method === "cash" && sale.accountId === null && (
             <p>
               Registrá la entrada del efectivo en <CashboxLink permissions={permissions} />.
             </p>
@@ -911,9 +972,14 @@ function SaleProgress({
             id="quick-retry-method"
             className={inputClass}
             value={sale.method}
-            onChange={(event) =>
-              void changeQuickSaleMethod(userKey, event.target.value as PaymentMethod)
-            }
+            onChange={(event) => {
+              const next = event.target.value as PaymentMethod;
+              void changeQuickSaleMethod(
+                userKey,
+                next,
+                accountsForMethod(accountOptions, next)[0]?.id ?? null,
+              );
+            }}
           >
             {PAYMENT_METHODS.map((option) => (
               <option key={option.code} value={option.code}>
@@ -921,6 +987,27 @@ function SaleProgress({
               </option>
             ))}
           </select>
+          {accountsForMethod(accountOptions, sale.method).length > 0 && (
+            <>
+              <label htmlFor="quick-retry-account" className="mb-1 mt-3 block font-semibold">
+                Cuenta donde entra
+              </label>
+              <select
+                id="quick-retry-account"
+                className={inputClass}
+                value={sale.accountId ?? ""}
+                onChange={(event) =>
+                  void changeQuickSaleMethod(userKey, sale.method, event.target.value || null)
+                }
+              >
+                {accountsForMethod(accountOptions, sale.method).map((account) => (
+                  <option key={account.id} value={account.id}>
+                    {account.name}
+                  </option>
+                ))}
+              </select>
+            </>
+          )}
         </div>
       )}
 

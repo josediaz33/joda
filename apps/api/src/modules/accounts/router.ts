@@ -4,11 +4,13 @@ import {
   accountSchema,
   adjustAccountInput,
   createAccountInput,
+  listCollectionFeeRatesOutput,
   listAccountMovementsInput,
   listAccountMovementsOutput,
   listAccountsInput,
   listAccountsOutput,
   reverseAccountMovementInput,
+  setCollectionFeeRateInput,
   updateAccountInput,
 } from "@joda/contracts";
 import type { PrismaClient } from "@joda/db";
@@ -87,6 +89,24 @@ export function createAccountsRouter(
       .meta(COLLECT)
       .output(accountOptionsOutput)
       .query(({ ctx }) => service.listAccountOptions(requireDb(db), staff(ctx))),
+    // La comisión de cada medio de cobro (WP-T04): la leen dueño y encargado, la fija el dueño.
+    feeRates: staffProcedure
+      .meta(READ)
+      .output(listCollectionFeeRatesOutput)
+      .query(({ ctx }) => service.listFeeRates(requireDb(db), staff(ctx))),
+    setFeeRate: staffProcedure
+      .meta(WRITE)
+      .input(setCollectionFeeRateInput)
+      .output(listCollectionFeeRatesOutput)
+      .mutation(({ ctx, input }) =>
+        service.setFeeRate(
+          requireDb(db),
+          staff(ctx),
+          input,
+          requireDeps(deps),
+          buildIdempotencyRequest(ctx.req, input),
+        ),
+      ),
     // Toda mutación de cuentas acepta `Idempotency-Key` (api-conventions §5).
     create: staffProcedure
       .meta(WRITE)

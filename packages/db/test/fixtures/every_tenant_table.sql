@@ -194,6 +194,12 @@ VALUES ('11111111-1111-1111-1111-111111111111', 'b08b0000-0000-0000-0000-0000000
         'reversal', 'in', 'PYG', 100, 1, 100, 'Fixture T01',
         'b08b0000-0000-0000-0000-000000000712', '22222222-2222-2222-2222-222222222222');
 
+-- WP-T04 (0060): una comisión configurada, para los UPDATE de las pruebas de RLS y de FK sobre
+-- `collection_fee_rates`.
+INSERT INTO collection_fee_rates (tenant_id, method, rate_bp, updated_by)
+VALUES ('11111111-1111-1111-1111-111111111111', 'card', 330,
+        '22222222-2222-2222-2222-222222222222');
+
 -- WP-T02 (0058): una categoría del negocio, desactivada (las del sistema no se desactivan), para
 -- que las pruebas de FK sobre `movement_categories` tengan una fila que la guarda deje tocar.
 INSERT INTO movement_categories (id, tenant_id, name, direction, deactivated_at, deactivated_by,

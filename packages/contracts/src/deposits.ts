@@ -9,6 +9,7 @@
 // con el cliente, no un ingreso. El dinero viaja como string de enteros en
 // guaraníes (docs/api-conventions.md §3).
 import { z } from "zod";
+import { collectionPaymentInput } from "./collections.js";
 import { paginatedOutputSchema, paginationInputSchema, pygAmountSchema } from "./shared/index.js";
 
 const uuid = z.uuid();
@@ -74,6 +75,8 @@ export const createCustomerDepositInput = z
     saleOrderId: uuid.nullable().optional(),
     expiresAt: z.iso.date().nullable().optional(),
     notes: z.string().trim().min(1).max(MAX_DEPOSIT_NOTES_LENGTH).nullable().optional(),
+    /** A qué cuenta entra la seña (WP-T04). Sin él, la seña se registra sin mover dinero (compatibilidad). */
+    payment: collectionPaymentInput.optional(),
   })
   .strict();
 export type CreateCustomerDepositInput = z.infer<typeof createCustomerDepositInput>;
@@ -100,6 +103,8 @@ export const refundCustomerDepositInput = z
     depositId: uuid,
     amountPyg: positivePygInput,
     reason: z.string().trim().min(1).max(MAX_DEPOSIT_REASON_LENGTH),
+    /** Cuenta de donde sale el dinero devuelto; sin ella, la del cobro de la seña (WP-T04). */
+    accountId: uuid.optional(),
   })
   .strict();
 export type RefundCustomerDepositInput = z.infer<typeof refundCustomerDepositInput>;
