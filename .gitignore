@@ -44,3 +44,9 @@ e2e/playwright-report/
 # Storefront de temporada (ADR-027): salida del export estático. Lo que genera
 # `pnpm storefront:catalog` (catálogo e imágenes) se ignora también (WP-S01).
 apps/storefront/out/
+
+# Catálogo público del storefront de temporada (WP-S01, ADR-027): lo genera
+# `pnpm storefront:catalog` desde el snapshot del v2, que contiene clientes y
+# costos y nunca se versiona. Ni el JSON ni las imágenes van a git.
+apps/storefront/.generated/
+apps/storefront/public/catalog-img/

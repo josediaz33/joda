@@ -1,6 +1,5 @@
 "use client";
 import { useState } from "react";
-import Image from "next/image";
 import { Heart, Plus, Check, ArrowUpRight } from "lucide-react";
 import type { Perfume, Product, Watch } from "@/lib/catalog/types";
 import { formatPyg } from "@joda/ui/format/money";
@@ -13,8 +12,19 @@ export function ProductImage({ product, sizes }: { product: Product; sizes: stri
         <span aria-hidden="true">JODA</span>
       </div>
     );
+  // Sin servidor no hay optimizador de Next (ADR-027): las variantes webp ya las generó
+  // el script del catálogo, y `srcSet` + `sizes` dejan elegir al navegador.
   return (
-    <Image src={product.image} alt={product.imageAlt} width={1024} height={1024} sizes={sizes} />
+    <img
+      src={product.image.src}
+      srcSet={product.image.srcSet}
+      sizes={sizes}
+      alt={product.imageAlt}
+      width={product.image.width}
+      height={product.image.height}
+      loading="lazy"
+      decoding="async"
+    />
   );
 }
 function Favorite({ id, name }: { id: string; name: string }) {
@@ -74,13 +84,16 @@ export function PerfumeCard({
             <label
               key={option.id}
               className={`card-format ${variant.id === option.id ? "selected" : ""}`}
-              title={option.available ? option.label : `${option.label} agotado`}
+              title={
+                option.availability === "consult"
+                  ? `${option.label}: consultar disponibilidad`
+                  : option.label
+              }
             >
               <input
                 type="radio"
                 name={`card-${product.id}`}
                 checked={variant.id === option.id}
-                disabled={!option.available}
                 onChange={() => {
                   onVariantChange(option.id);
                   setAddedVariantId(null);
@@ -132,9 +145,7 @@ export function WatchCard({ product, onSelect }: { product: Watch; onSelect: () 
         <h3>
           <button onClick={onSelect}>{product.name}</button>
         </h3>
-        <p className="product-meta">
-          {product.movement} · {product.diameter}
-        </p>
+        <p className="product-meta">{product.brand}</p>
         <button onClick={onSelect} className="card-details">
           Ver especificaciones <ArrowUpRight size={15} />
         </button>

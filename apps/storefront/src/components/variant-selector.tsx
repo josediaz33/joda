@@ -33,13 +33,12 @@ export function VariantSelector({
           {variants.map((variant) => (
             <label
               key={variant.id}
-              className={`variant-option ${selected.id === variant.id ? "is-selected" : ""} ${!variant.available ? "is-unavailable" : ""}`}
+              className={`variant-option ${selected.id === variant.id ? "is-selected" : ""} ${variant.availability === "consult" ? "is-unavailable" : ""}`}
             >
               <input
                 type="radio"
                 name={`variant-${decantsOnly ? "feature" : "detail"}-${product.id}`}
                 checked={selected.id === variant.id}
-                disabled={!variant.available}
                 onChange={() => {
                   if (onVariantChange) onVariantChange(variant.id);
                   else setLocalVariantId(variant.id);
@@ -48,7 +47,8 @@ export function VariantSelector({
               />
               <span>{variant.label}</span>
               {selected.id === variant.id && <Check size={15} aria-hidden="true" />}
-              {!variant.available && <small>Agotado</small>}
+              {variant.availability === "low" && <small>Últimas unidades</small>}
+              {variant.availability === "consult" && <small>Consultar disponibilidad</small>}
             </label>
           ))}
         </div>
