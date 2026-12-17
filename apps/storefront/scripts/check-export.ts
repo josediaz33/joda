@@ -1,8 +1,11 @@
 // `pnpm storefront:check-export` (WP-S05): audita `apps/storefront/out/` (`scripts/export/audit.ts`).
+// Con `--publish` o `STOREFRONT_ENFORCE_BUSINESS=1` (el build de publicación, WP-S06) suma las reglas
+// de publicación: dominio real en las URL y ningún rastro del catálogo de muestra.
 // Corre después de `pnpm --filter @joda/storefront build`; sale con 1 si hay hallazgos.
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ENFORCE_FLAG } from "../src/config/enforce.ts";
 import { auditExport, formatAudit } from "./export/audit.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -28,9 +31,13 @@ if (files.size === 0) {
   process.exit(1);
 }
 
-const problems = auditExport(files);
+const flag = (process.env[ENFORCE_FLAG] ?? "").trim().toLowerCase();
+const publish = process.argv.includes("--publish") || flag === "1" || flag === "true";
+const problems = auditExport(files, { publish });
 if (problems.length > 0) {
   console.error(formatAudit(problems));
   process.exit(1);
 }
-console.log(`Export auditado: ${files.size} archivos de texto, sin hallazgos.`);
+console.log(
+  `Export auditado${publish ? " (modo publicación)" : ""}: ${files.size} archivos de texto, sin hallazgos.`,
+);

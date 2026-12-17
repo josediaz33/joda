@@ -5,8 +5,14 @@
 //   2. ningún marcador `[COMPLETAR…]` en metadata (`<head>`), JSON-LD, sitemap ni robots;
 //   3. el sitemap lista solo páginas indexables (sin /pedido ni `catalogo-vacio`) y todas existen;
 //   4. /pedido, su confirmación y la ruta de relleno `catalogo-vacio` llevan `noindex`;
-//   5. cada ficha tiene canónica, Open Graph, y JSON-LD `Product` sin claves ni valores ajenos.
-import { FORBIDDEN_KEYS } from "../catalog/privacy-rules.ts";
+//   5. cada ficha tiene canónica, Open Graph, y JSON-LD `Product` sin claves ni valores ajenos;
+//   6. `catalogo-index.json` solo tiene claves de la lista blanca del catálogo público;
+//   7. en MODO PUBLICACIÓN (`publish: true`): ninguna URL absoluta del sitemap, robots, canónicas ni
+//      Open Graph apunta a localhost, una IP o un dominio reservado (`.invalid`, `.test`, `.example`…),
+//      y no hay rastro del catálogo sintético de muestra (`muestra-`).
+import { SAMPLE_ID_PREFIX } from "../../src/lib/catalog/snapshot-source.ts";
+import { isPublicHostname } from "../../src/lib/seo/site.ts";
+import { ALLOWED_KEYS, FORBIDDEN_KEYS, collectKeys } from "../catalog/privacy-rules.ts";
 
 /** Ruta relativa a `out/` con barras (`perfumes/x.html`) → contenido de texto. */
 export type ExportFiles = ReadonlyMap<string, string>;
@@ -220,14 +226,93 @@ function auditProductPages(files: ExportFiles, out: AuditProblem[]): void {
   }
 }
 
-/** Todos los hallazgos del export; vacío si cumple todo. */
-export function auditExport(files: ExportFiles): AuditProblem[] {
+function auditIndexKeys(files: ExportFiles, out: AuditProblem[]): void {
+  const raw = files.get("catalogo-index.json");
+  if (raw === undefined) return;
+  let data: unknown;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    out.push({ file: "catalogo-index.json", rule: "lista-blanca", detail: "no es JSON válido" });
+    return;
+  }
+  for (const key of collectKeys(data)) {
+    if (!ALLOWED_KEYS.has(key)) {
+      out.push({
+        file: "catalogo-index.json",
+        rule: "lista-blanca",
+        detail: `clave fuera de la lista blanca: «${key}»`,
+      });
+    }
+  }
+}
+
+function hostOf(url: string): string | null {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return null;
+  }
+}
+
+/** URL absolutas de lo que los buscadores leen: sitemap, robots, canónicas y Open Graph. */
+function publicUrls(files: ExportFiles): { file: string; url: string }[] {
+  const urls: { file: string; url: string }[] = [];
+  for (const [file, content] of files) {
+    if (file === "sitemap.xml") {
+      for (const match of content.matchAll(/<loc>([^<]+)<\/loc>/g))
+        urls.push({ file, url: match[1] ?? "" });
+    } else if (file === "robots.txt") {
+      for (const match of content.matchAll(/^Sitemap:\s*(\S+)/gim))
+        urls.push({ file, url: match[1] ?? "" });
+    } else if (file.endsWith(".html")) {
+      const head = headOf(content);
+      for (const match of head.matchAll(/<link rel="canonical" href="([^"]+)"/g))
+        urls.push({ file, url: match[1] ?? "" });
+      for (const match of head.matchAll(/<meta property="og:(?:url|image)" content="([^"]+)"/g)) {
+        urls.push({ file, url: match[1] ?? "" });
+      }
+    }
+  }
+  return urls;
+}
+
+function auditPublication(files: ExportFiles, out: AuditProblem[]): void {
+  for (const { file, url } of publicUrls(files)) {
+    const host = hostOf(url);
+    if (host === null || !url.startsWith("https://") || !isPublicHostname(host)) {
+      out.push({
+        file,
+        rule: "site-url",
+        detail: `la URL ${url} no es una dirección pública https (¿falta SITE_URL?)`,
+      });
+    }
+  }
+  for (const [file, content] of files) {
+    if (file.startsWith("_next/static/") || !/\.(html|txt|json|xml)$/.test(file)) continue;
+    if (content.includes(SAMPLE_ID_PREFIX)) {
+      out.push({
+        file,
+        rule: "catalogo-muestra",
+        detail: `rastro del catálogo de muestra («${SAMPLE_ID_PREFIX}»): no se publica`,
+      });
+    }
+  }
+}
+
+/** Todos los hallazgos del export; vacío si cumple todo. Con `publish` suma las reglas de publicación. */
+export function auditExport(
+  files: ExportFiles,
+  options: { publish?: boolean } = {},
+): AuditProblem[] {
   const problems: AuditProblem[] = [];
   auditForbiddenKeys(files, problems);
   auditMarkers(files, problems);
   auditSitemap(files, problems);
   auditNoIndex(files, problems);
   auditProductPages(files, problems);
+  auditIndexKeys(files, problems);
+  if (options.publish) auditPublication(files, problems);
   return problems;
 }
 

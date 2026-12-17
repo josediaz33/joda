@@ -22,6 +22,29 @@ export function parseSiteUrl(value: string | undefined): string | null {
   }
 }
 
+/** Sufijos y nombres reservados (RFC 2606/6761) que nunca son un dominio real. */
+const RESERVED_HOST =
+  /(^|\.)(localhost|local|invalid|test|example|internal)$|^example\.(com|org|net)$/;
+
+/**
+ * ¿El host sirve para publicar? No: `localhost`, direcciones IP, nombres sin punto ni los dominios
+ * reservados (`.invalid`, `.test`, `.example`, `.local`…), entre ellos el de relleno
+ * `DEFAULT_SITE_URL`. Es lo que separa una dirección real de una que apunta a ninguna parte.
+ */
+export function isPublicHostname(hostname: string): boolean {
+  const host = hostname.toLowerCase().replace(/\.$/, "");
+  if (!host.includes(".") || host.startsWith("[")) return false;
+  if (/^\d+(\.\d+){3}$/.test(host)) return false;
+  return !RESERVED_HOST.test(host);
+}
+
+/** `SITE_URL` apta para publicar: `https://`, origen sin ruta y host público; si no, `null`. */
+export function publishableSiteUrl(value: string | undefined): string | null {
+  const origin = parseSiteUrl(value);
+  if (!origin?.startsWith("https://")) return null;
+  return isPublicHostname(new URL(origin).hostname) ? origin : null;
+}
+
 /** Origen del sitio para metadata, sitemap y robots. */
 export function siteUrl(env: Readonly<Record<string, string | undefined>> = process.env): string {
   return parseSiteUrl(env[SITE_URL_VARIABLE]) ?? DEFAULT_SITE_URL;

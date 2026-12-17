@@ -33,7 +33,7 @@ function completeConfig(): BusinessConfig {
 const PRODUCTION = {
   NODE_ENV: "production",
   [ENFORCE_FLAG]: "1",
-  SITE_URL: "https://joda.example",
+  SITE_URL: "https://joda.com.py",
 };
 
 describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)", () => {
@@ -209,6 +209,28 @@ describe("WP-S05 · la publicación exige la dirección pública del sitio (SITE
     ]);
     expect(siteUrlProblems({ SITE_URL: "no es una url" }).map((p) => p.kind)).toEqual(["invalid"]);
     expect(siteUrlProblems({}).map((p) => p.kind)).toEqual(["pending"]);
+  });
+
+  it.each([
+    "https://sitio-sin-configurar.invalid",
+    "https://tienda.invalid",
+    "https://joda.test",
+    "https://joda.example",
+    "https://example.com",
+    "https://localhost",
+    "https://tienda.localhost",
+    "https://127.0.0.1",
+    "https://192.168.1.10",
+    "https://[::1]",
+    "https://joda",
+    "https://joda.local",
+  ])("rechaza %s: no es un dominio real para publicar", (url) => {
+    expect(siteUrlProblems({ SITE_URL: url }).map((p) => p.kind)).toEqual(["invalid"]);
+  });
+
+  it("rechaza http aunque el dominio sea real y acepta un subdominio real", () => {
+    expect(siteUrlProblems({ SITE_URL: "http://joda.com.py" })).toHaveLength(1);
+    expect(siteUrlProblems({ SITE_URL: "https://www.joda.com.py" })).toEqual([]);
   });
 
   it("el build normal y el de CI no exigen SITE_URL", () => {

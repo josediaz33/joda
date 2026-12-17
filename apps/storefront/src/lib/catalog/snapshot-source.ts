@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { isEnforced } from "../../config/enforce";
 import type { CatalogSource } from "./source";
 import type { Catalog, Category, Product } from "./types";
 
@@ -15,14 +16,15 @@ const EMPTY: Catalog = { categories: [], products: [] };
  *
  * Sin el archivo la tienda se construye vacía («Estamos preparando la
  * colección»), para que `next build` funcione en CI. La publicación exige el
- * catálogo: con `CATALOG_REQUIRED=1` su ausencia, o que sea el de muestra, corta el build.
+ * catálogo: con `CATALOG_REQUIRED=1` o con el build de publicación (`STOREFRONT_ENFORCE_BUSINESS=1`) su ausencia, o que sea el de muestra, corta el build.
  */
 export class SnapshotSource implements CatalogSource {
   private catalog: Promise<Catalog> | undefined;
 
   constructor(
     private readonly file = join(process.cwd(), ".generated", "catalog.json"),
-    private readonly required = process.env.CATALOG_REQUIRED === "1",
+    // La publicación (STOREFRONT_ENFORCE_BUSINESS) implica el catálogo real: sin él o con el de muestra, corta.
+    private readonly required = process.env.CATALOG_REQUIRED === "1" || isEnforced(process.env),
   ) {}
 
   private load(): Promise<Catalog> {

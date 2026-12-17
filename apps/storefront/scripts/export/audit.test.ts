@@ -25,11 +25,13 @@ const JSON_LD = JSON.stringify({
   ],
 });
 
+const OG_VALUES: Record<string, string> = {
+  "og:locale": "es_PY",
+  "og:url": `${SITE}/perfumes/perfume-prueba`,
+  "og:image": `${SITE}/catalog-img/perfume-prueba-800.webp`,
+};
 const OG = ["og:title", "og:description", "og:image", "og:url", "og:locale", "og:site_name"]
-  .map(
-    (property) =>
-      `<meta property="${property}" content="${property === "og:locale" ? "es_PY" : "x"}"/>`,
-  )
+  .map((property) => `<meta property="${property}" content="${OG_VALUES[property] ?? "x"}"/>`)
   .join("");
 
 function productHtml(overrides: { head?: string; jsonLd?: string } = {}): string {
@@ -73,7 +75,11 @@ describe("WP-S05 · ningún campo prohibido del v2 llega al sitio (ADR-027, WP-S
   it("detecta el costo en el JSON del catálogo", () => {
     const files = validExport();
     files.set("catalogo-index.json", '[{"id":"x","costPYG":"1000"}]');
-    expect(rules(files)).toEqual(["campo-prohibido:catalogo-index.json"]);
+    // La clave prohibida también queda fuera de la lista blanca del índice.
+    expect(rules(files)).toEqual([
+      "campo-prohibido:catalogo-index.json",
+      "lista-blanca:catalogo-index.json",
+    ]);
   });
 
   it("detecta una clave prohibida dentro del payload RSC de una página", () => {
@@ -179,6 +185,84 @@ describe("WP-S05 · el sitemap lista solo páginas indexables (WP-S05)", () => {
     const files = validExport();
     files.delete("sitemap.xml");
     expect(rules(files)).toEqual(["sitemap:sitemap.xml"]);
+  });
+});
+
+describe("WP-S05 · el índice del carrito solo tiene claves de la lista blanca (WP-S01)", () => {
+  it("falla con una cantidad de stock en catalogo-index.json", () => {
+    const files = validExport();
+    files.set("catalogo-index.json", '[{"id":"x","name":"X","stock":4}]');
+    expect(rules(files)).toEqual(["lista-blanca:catalogo-index.json"]);
+  });
+
+  it("falla con un campo interno nuevo del v2", () => {
+    const files = validExport();
+    files.set("catalogo-index.json", '[{"id":"x","campoFuturo":"CANARIO"}]');
+    expect(rules(files)).toEqual(["lista-blanca:catalogo-index.json"]);
+  });
+});
+
+describe("WP-S05 · en modo publicación el sitio no apunta a un dominio de relleno ni al catálogo de muestra", () => {
+  const publish = { publish: true };
+  const real = (files: Map<string, string>) =>
+    new Map(
+      [...files].map(([file, content]) => [
+        file,
+        content.replaceAll("tienda.example", "joda.com.py"),
+      ]),
+    );
+
+  it("un export con dominio real pasa", () => {
+    expect(auditExport(real(validExport()), publish)).toEqual([]);
+  });
+
+  it("el modo normal acepta el dominio de relleno (el CI no tiene SITE_URL)", () => {
+    expect(auditExport(validExport())).toEqual([]);
+  });
+
+  it("falla si el sitemap, robots, la canónica o Open Graph usan el host de relleno .invalid", () => {
+    const files = real(validExport());
+    const filler = (text: string) => text.replaceAll("joda.com.py", "sitio-sin-configurar.invalid");
+    files.set("sitemap.xml", filler(files.get("sitemap.xml") ?? ""));
+    files.set("robots.txt", filler(files.get("robots.txt") ?? ""));
+    files.set(
+      "perfumes/perfume-prueba.html",
+      filler(files.get("perfumes/perfume-prueba.html") ?? ""),
+    );
+    expect(rules(new Map(files)).length).toBe(0);
+    const found = auditExport(files, publish).map((problem) => `${problem.rule}:${problem.file}`);
+    expect(found).toContain("site-url:sitemap.xml");
+    expect(found).toContain("site-url:robots.txt");
+    expect(found).toContain("site-url:perfumes/perfume-prueba.html");
+  });
+
+  it.each(["https://localhost", "https://127.0.0.1", "https://joda.test", "http://joda.com.py"])(
+    "falla con la URL %s en el sitemap",
+    (base) => {
+      const files = real(validExport());
+      files.set(
+        "sitemap.xml",
+        `<urlset><url><loc>${base}/</loc></url><url><loc>${base}/catalogo</loc></url><url><loc>${base}/perfumes/perfume-prueba</loc></url></urlset>`,
+      );
+      expect(auditExport(files, publish).some((problem) => problem.rule === "site-url")).toBe(true);
+    },
+  );
+
+  it("falla si queda un rastro del catálogo sintético de muestra (ids muestra-)", () => {
+    const files = real(validExport());
+    files.set(
+      "catalogo-index.json",
+      '[{"id":"muestra-perfume-01-decant-5","name":"Perfume de muestra 01"}]',
+    );
+    expect(auditExport(files, publish).map((problem) => `${problem.rule}:${problem.file}`)).toEqual(
+      ["catalogo-muestra:catalogo-index.json"],
+    );
+  });
+
+  it("fuera del modo publicación el catálogo de muestra es lo esperado en el CI", () => {
+    const files = validExport();
+    files.set("catalogo-index.json", '[{"id":"muestra-perfume-01-decant-5"}]');
+    expect(auditExport(files)).toEqual([]);
   });
 });
 
