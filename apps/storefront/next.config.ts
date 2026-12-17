@@ -1,4 +1,10 @@
 import type { NextConfig } from "next";
+import { assertBusinessComplete } from "./src/config/enforce";
+
+// WP-S04: el build de producción con STOREFRONT_ENFORCE_BUSINESS=1 (lo activa
+// `pnpm storefront:publish`) falla y lista los textos de negocio sin completar.
+// El build normal y el de CI siguen en verde con los marcadores.
+assertBusinessComplete(process.env);
 
 const nextConfig: NextConfig = {
   // Next.js 16 escribe AGENTS.md/CLAUDE.md propios en este directorio en

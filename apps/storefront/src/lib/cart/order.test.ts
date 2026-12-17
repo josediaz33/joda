@@ -228,4 +228,25 @@ describe("WP-S03 · enlace de WhatsApp (ADR-027)", () => {
     const text = new URL(url).searchParams.get("text");
     expect(text).toBe("Hola *JODA*\nÑandú & café 100%");
   });
+
+  it("las notas con #, ?, =, emoji y comillas no rompen la URL ni se recortan", () => {
+    const notes = 'Regalo #1 ¿para Ana? ok=sí, 🎁 entrega a las 16:30 "puerta" + timbre';
+    const message = buildOrderMessage({
+      businessName: "JODA",
+      items,
+      order: { ...pickup, notes },
+    });
+    const url = buildWhatsappUrl("595981000000", message);
+    // Un `#`, `?` o `=` sin codificar cortaría el texto o crearía otro parámetro.
+    const query = url.slice(url.indexOf("?") + 1);
+    expect(query.startsWith("text=")).toBe(true);
+    expect(query.slice("text=".length)).not.toMatch(/[#?=&+\s"]/);
+    expect(url).toContain("%23"); // #
+    expect(url).toContain("%F0%9F%8E%81"); // 🎁
+    const parsed = new URL(url);
+    expect([...parsed.searchParams.keys()]).toEqual(["text"]);
+    expect(parsed.hash).toBe("");
+    expect(parsed.searchParams.get("text")).toBe(message);
+    expect(parsed.searchParams.get("text")).toContain(notes);
+  });
 });

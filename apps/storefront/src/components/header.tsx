@@ -11,6 +11,11 @@ const links = [
   { label: "Decants", href: "/catalogo?categoria=decants" },
   { label: "Relojes", href: "/catalogo?categoria=relojes" },
 ];
+const helpLinks = [
+  { label: "Envíos y pagos", href: "/envios-y-pagos" },
+  { label: "Cambios y devoluciones", href: "/cambios-y-devoluciones" },
+  { label: "Contacto", href: "/contacto" },
+];
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
@@ -76,9 +81,16 @@ export function Header() {
             </Link>
           ))}
         </nav>
-        <Link prefetch={false} className="guide-nav" href="/#decants">
-          ¿Primera vez con decants? <ChevronRight size={15} />
-        </Link>
+        <nav className="help-nav" aria-label="Información y ayuda">
+          <Link prefetch={false} className="guide-nav" href="/como-funcionan-los-decants">
+            ¿Primera vez con decants? <ChevronRight size={15} />
+          </Link>
+          {helpLinks.map((link) => (
+            <Link prefetch={false} className="help-link" key={link.href} href={link.href}>
+              {link.label}
+            </Link>
+          ))}
+        </nav>
       </div>
       {menuOpen && (
         <nav
@@ -103,9 +115,20 @@ export function Header() {
               <ChevronRight size={16} />
             </Link>
           ))}
-          <Link prefetch={false} href="/#decants" onClick={() => setMenuOpen(false)}>
-            Guía de decants
-          </Link>
+          {[
+            { label: "Cómo funcionan los decants", href: "/como-funcionan-los-decants" },
+            ...helpLinks,
+          ].map((link) => (
+            <Link
+              prefetch={false}
+              key={link.href}
+              href={link.href}
+              onClick={() => setMenuOpen(false)}
+            >
+              {link.label}
+              <ChevronRight size={16} />
+            </Link>
+          ))}
         </nav>
       )}
     </header>

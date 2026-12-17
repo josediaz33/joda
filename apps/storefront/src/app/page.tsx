@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Hero, CategoryGallery } from "@/components/hero";
 import { DecantFeature } from "@/components/decant-feature";
-import { Questions } from "@/components/footer";
+import { Questions } from "@/components/questions";
 import { ProductTileGrid } from "@/components/product-tile";
 import { featuredProducts } from "@/lib/catalog/queries";
 import { getCatalogSource } from "@/lib/catalog/source";
