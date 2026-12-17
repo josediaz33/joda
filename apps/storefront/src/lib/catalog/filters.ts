@@ -1,0 +1,261 @@
+// Filtros, búsqueda y orden del catálogo del storefront de temporada (WP-S02).
+// Funciones puras: la URL es la única fuente del estado (`parseFilters` /
+// `serializeFilters`) y el catálogo serializado, la única fuente de datos.
+// Los importes son strings enteros y se comparan con BigInt: nunca float.
+import type { Perfume, Product, Variant } from "./types";
+
+export const CATEGORIES = ["todos", "perfumes", "decants", "relojes", "favoritos"] as const;
+export type CategoryFilter = (typeof CATEGORIES)[number];
+export const SORT_ORDERS = ["seleccion", "menor", "mayor"] as const;
+export type SortOrder = (typeof SORT_ORDERS)[number];
+
+export type CatalogFilters = {
+  category: CategoryFilter;
+  /** Texto de búsqueda tal como lo escribió la persona (se normaliza al comparar). */
+  query: string;
+  /** Clave normalizada de la familia olfativa; vacío = todas. */
+  family: string;
+  /** Clave normalizada de la marca; vacío = todas. */
+  brand: string;
+  /** Id de `PRICE_RANGES`; vacío = cualquier precio. */
+  price: string;
+  /** Tamaño en ml de un formato; `null` = todos. */
+  volume: number | null;
+  sort: SortOrder;
+};
+
+export const DEFAULT_FILTERS: CatalogFilters = {
+  category: "todos",
+  query: "",
+  family: "",
+  brand: "",
+  price: "",
+  volume: null,
+  sort: "seleccion",
+};
+
+/** Rangos de precio en guaraníes (extremos incluidos; `max: null` = sin tope). */
+export const PRICE_RANGES: readonly {
+  id: string;
+  label: string;
+  min: bigint;
+  max: bigint | null;
+}[] = [
+  { id: "hasta-50", label: "Hasta Gs. 50.000", min: 0n, max: 50_000n },
+  { id: "50-150", label: "Gs. 50.000 a 150.000", min: 50_000n, max: 150_000n },
+  { id: "150-300", label: "Gs. 150.000 a 300.000", min: 150_000n, max: 300_000n },
+  { id: "300-500", label: "Gs. 300.000 a 500.000", min: 300_000n, max: 500_000n },
+  { id: "mas-500", label: "Más de Gs. 500.000", min: 500_000n, max: null },
+];
+
+const MAX_QUERY = 80;
+
+/** Minúsculas y sin acentos: «Cítrica», «citrica» y «CITRICA» son lo mismo. */
+export function normalizeText(value: string): string {
+  return value.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim();
+}
+
+function isCategory(value: string | null): value is CategoryFilter {
+  return (CATEGORIES as readonly string[]).includes(value ?? "");
+}
+function isSort(value: string | null): value is SortOrder {
+  return (SORT_ORDERS as readonly string[]).includes(value ?? "");
+}
+
+/** Lee los filtros de la URL; todo valor inválido cae al valor por defecto. */
+export function parseFilters(get: (key: string) => string | null): CatalogFilters {
+  const category = get("categoria");
+  const sort = get("orden");
+  const price = get("precio");
+  const volume = Number(get("volumen"));
+  return {
+    category: isCategory(category) ? category : DEFAULT_FILTERS.category,
+    query: (get("q") ?? "").trim().slice(0, MAX_QUERY),
+    family: normalizeText(get("familia") ?? ""),
+    brand: normalizeText(get("marca") ?? ""),
+    price: PRICE_RANGES.some((range) => range.id === price) ? (price as string) : "",
+    volume: Number.isInteger(volume) && volume > 0 && volume <= 1000 ? volume : null,
+    sort: isSort(sort) ? sort : DEFAULT_FILTERS.sort,
+  };
+}
+
+/** Query string (sin `?`) de los filtros; los valores por defecto no se escriben. */
+export function serializeFilters(filters: CatalogFilters): string {
+  const params = new URLSearchParams();
+  if (filters.category !== "todos") params.set("categoria", filters.category);
+  if (filters.query) params.set("q", filters.query);
+  if (filters.family) params.set("familia", filters.family);
+  if (filters.brand) params.set("marca", filters.brand);
+  if (filters.price) params.set("precio", filters.price);
+  if (filters.volume !== null) params.set("volumen", String(filters.volume));
+  if (filters.sort !== "seleccion") params.set("orden", filters.sort);
+  return params.toString();
+}
+
+/** Cantidad de filtros activos en el panel (sin contar categoría, búsqueda ni orden). */
+export function panelFilterCount(filters: CatalogFilters): number {
+  return [filters.family, filters.brand, filters.price, filters.volume ?? ""].filter(Boolean)
+    .length;
+}
+
+/** Familia olfativa de un perfume: lo que sigue a «·» en `family` («Eau de Parfum · Floral»). */
+export function familyLabel(product: Perfume): string | null {
+  const [, family] = product.family.split("·");
+  return family?.trim() || null;
+}
+
+export type FacetOption = { key: string; label: string; count: number };
+
+function facet(entries: string[]): FacetOption[] {
+  const byKey = new Map<string, Map<string, number>>();
+  for (const label of entries) {
+    const key = normalizeText(label);
+    const spellings = byKey.get(key) ?? new Map<string, number>();
+    spellings.set(label, (spellings.get(label) ?? 0) + 1);
+    byKey.set(key, spellings);
+  }
+  return [...byKey.entries()]
+    .map(([key, spellings]) => {
+      // «Casio» y «CASIO» son la misma marca: se muestra la grafía más usada.
+      const label =
+        [...spellings.entries()].sort(
+          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "es"),
+        )[0]?.[0] ?? key;
+      return {
+        key,
+        label,
+        count: [...spellings.values()].reduce((sum, n) => sum + n, 0),
+      };
+    })
+    .sort((a, b) => a.label.localeCompare(b.label, "es"));
+}
+
+export function familyFacets(products: Product[]): FacetOption[] {
+  return facet(
+    products.flatMap((product) =>
+      product.kind === "perfume" ? [familyLabel(product)].filter((f) => f !== null) : [],
+    ),
+  );
+}
+
+export function brandFacets(products: Product[]): FacetOption[] {
+  return facet(products.map((product) => product.brand).filter(Boolean));
+}
+
+/** Formatos del perfume ordenados por precio ascendente (y tamaño ante un empate). */
+export function sortedVariants(product: Perfume): Variant[] {
+  return [...product.variants].sort((a, b) => {
+    const diff = BigInt(a.pricePyg) - BigInt(b.pricePyg);
+    return diff < 0n ? -1 : diff > 0n ? 1 : a.volumeMl - b.volumeMl || a.id.localeCompare(b.id);
+  });
+}
+
+function inRange(pricePyg: string, rangeId: string): boolean {
+  const range = PRICE_RANGES.find((candidate) => candidate.id === rangeId);
+  if (!range) return true;
+  const amount = BigInt(pricePyg);
+  return amount >= range.min && (range.max === null || amount <= range.max);
+}
+
+/** Formato elegido por defecto: el más barato que no sea «Consultar disponibilidad». */
+export function defaultVariant(options: Variant[]): Variant | undefined {
+  return options.find((option) => option.availability !== "consult") ?? options[0];
+}
+
+/** Un producto de la lista ya filtrada, con los formatos que cumplen los filtros. */
+export type CatalogEntry = {
+  product: Product;
+  /** Perfumes: formatos que cumplen los filtros, de menor a mayor precio. Relojes: vacío. */
+  options: Variant[];
+  /** Formato preseleccionado (perfumes) o `null` (relojes). */
+  initial: Variant | null;
+  /** Precio con el que se ordena y se muestra al cargar: el del formato preseleccionado. */
+  pricePyg: string;
+};
+
+function optionsFor(product: Perfume, filters: CatalogFilters): Variant[] {
+  return sortedVariants(product).filter((variant) => {
+    if (filters.category === "decants" && variant.format !== "decant") return false;
+    if (filters.category === "perfumes" && variant.format === "decant") return false;
+    if (filters.volume !== null && variant.volumeMl !== filters.volume) return false;
+    return !filters.price || inRange(variant.pricePyg, filters.price);
+  });
+}
+
+function searchText(product: Product): string {
+  if (product.kind === "watch") return `${product.name} ${product.brand} reloj relojes relojeria`;
+  const formats = new Set(product.variants.map((variant) => variant.format));
+  const words = [
+    "perfume perfumes fragancia fragancias",
+    formats.has("decant") ? "decant decants" : "",
+    formats.has("sealed") ? "sellado sellados frasco" : "",
+    formats.has("tester") ? "tester testers" : "",
+    ...product.variants.map((variant) => `${variant.label} ${variant.volumeMl}ml`),
+  ];
+  return `${product.name} ${product.brand} ${product.family} ${words.join(" ")}`;
+}
+
+function matchesQuery(product: Product, query: string): boolean {
+  const terms = normalizeText(query).split(" ").filter(Boolean);
+  if (!terms.length) return true;
+  const text = normalizeText(searchText(product));
+  return terms.every((term) => text.includes(term));
+}
+
+function entryFor(product: Product, filters: CatalogFilters): CatalogEntry | null {
+  if (filters.brand && normalizeText(product.brand) !== filters.brand) return null;
+  if (!matchesQuery(product, filters.query)) return null;
+  if (product.kind === "watch") {
+    if (filters.category === "perfumes" || filters.category === "decants") return null;
+    if (filters.family || filters.volume !== null) return null;
+    if (filters.price && !inRange(product.pricePyg, filters.price)) return null;
+    return { product, options: [], initial: null, pricePyg: product.pricePyg };
+  }
+  if (filters.category === "relojes") return null;
+  if (filters.family && normalizeText(familyLabel(product) ?? "") !== filters.family) return null;
+  const options = optionsFor(product, filters);
+  const initial = defaultVariant(options);
+  if (!initial) return null;
+  return { product, options, initial, pricePyg: initial.pricePyg };
+}
+
+/**
+ * Productos que cumplen los filtros, ya ordenados. «Nuestra selección» pone primero
+ * los que tienen foto y los perfumes antes que los relojes, respetando el orden del
+ * catálogo; por precio, el empate también conserva ese orden.
+ */
+export function filterCatalog(
+  products: Product[],
+  filters: CatalogFilters,
+  favorites: readonly string[] = [],
+): CatalogEntry[] {
+  const entries = products
+    .filter((product) => filters.category !== "favoritos" || favorites.includes(product.id))
+    .map((product, index) => ({ entry: entryFor(product, filters), index }))
+    .filter((item): item is { entry: CatalogEntry; index: number } => item.entry !== null);
+  const selection = (a: (typeof entries)[number], b: (typeof entries)[number]) =>
+    Number(Boolean(b.entry.product.image)) - Number(Boolean(a.entry.product.image)) ||
+    Number(a.entry.product.kind === "watch") - Number(b.entry.product.kind === "watch") ||
+    a.index - b.index;
+  entries.sort((a, b) => {
+    if (filters.sort === "seleccion") return selection(a, b);
+    const diff = BigInt(a.entry.pricePyg) - BigInt(b.entry.pricePyg);
+    const byPrice = diff < 0n ? -1 : diff > 0n ? 1 : 0;
+    return (filters.sort === "menor" ? byPrice : -byPrice) || a.index - b.index;
+  });
+  return entries.map((item) => item.entry);
+}
+
+/** Tamaños (ml) que ofrece el catálogo para la categoría elegida, de menor a mayor. */
+export function volumeFacets(products: Product[], category: CategoryFilter): number[] {
+  const volumes = new Set<number>();
+  for (const product of products) {
+    if (product.kind !== "perfume") continue;
+    for (const variant of product.variants) {
+      if (category === "decants" && variant.format !== "decant") continue;
+      if (category === "perfumes" && variant.format === "decant") continue;
+      volumes.add(variant.volumeMl);
+    }
+  }
+  return [...volumes].sort((a, b) => a - b);
+}

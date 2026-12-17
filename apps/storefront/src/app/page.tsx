@@ -1,27 +1,58 @@
-import { Suspense } from "react";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { Hero, CategoryGallery } from "@/components/hero";
-import { Catalog } from "@/components/catalog";
-import { CatalogRoute } from "@/components/catalog-route";
 import { DecantFeature } from "@/components/decant-feature";
-import { Footer, Questions } from "@/components/footer";
+import { Questions } from "@/components/footer";
+import { ProductTileGrid } from "@/components/product-tile";
+import { featuredProducts } from "@/lib/catalog/queries";
 import { getCatalogSource } from "@/lib/catalog/source";
 
-// Página 100 % estática (output: "export"): los filtros de la URL se leen en
-// el cliente, nunca con `searchParams` del servidor.
+function Featured({
+  id,
+  title,
+  href,
+  products,
+}: {
+  id: string;
+  title: string;
+  href: string;
+  products: Parameters<typeof ProductTileGrid>[0]["products"];
+}) {
+  if (!products.length) return null;
+  return (
+    <section className="featured section" aria-labelledby={id}>
+      <div className="section-heading">
+        <h2 id={id}>{title}</h2>
+        <Link prefetch={false} href={href} className="text-link">
+          Ver todos <ArrowRight size={16} aria-hidden="true" />
+        </Link>
+      </div>
+      <ProductTileGrid products={products} />
+    </section>
+  );
+}
+
+// Inicio 100 % estático: los destacados salen del catálogo generado en el build.
 export default async function Home() {
   const products = await getCatalogSource().listProducts();
   return (
-    <>
-      <main id="main">
-        <Hero />
-        <CategoryGallery />
-        <Suspense fallback={<Catalog products={products} />}>
-          <CatalogRoute products={products} />
-        </Suspense>
-        <DecantFeature />
-        <Questions />
-      </main>
-      <Footer />
-    </>
+    <main id="main">
+      <Hero />
+      <CategoryGallery />
+      <Featured
+        id="featured-perfumes"
+        title="Perfumes para empezar"
+        href="/catalogo?categoria=perfumes"
+        products={featuredProducts(products, "perfume", 8)}
+      />
+      <Featured
+        id="featured-watches"
+        title="Relojes"
+        href="/catalogo?categoria=relojes"
+        products={featuredProducts(products, "watch", 4)}
+      />
+      <DecantFeature />
+      <Questions />
+    </main>
   );
 }

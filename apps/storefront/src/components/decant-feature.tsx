@@ -15,7 +15,7 @@ export function DecantFeature() {
             Un decant es perfume trasvasado del frasco a un atomizador más pequeño. Una forma de
             descubrir cómo va con vos antes de elegir el frasco completo.
           </p>
-          <Link href="/?categoria=decants#coleccion" className="button">
+          <Link prefetch={false} href="/catalogo?categoria=decants" className="button">
             Explorar decants <ArrowRight size={18} />
           </Link>
         </div>
@@ -39,7 +39,11 @@ export function DecantFeature() {
                 copy: "Más de esa fragancia que elegís.",
               },
             ].map((item) => (
-              <Link key={item.size} href={`/?categoria=decants&volumen=${item.size}#coleccion`}>
+              <Link
+                prefetch={false}
+                key={item.size}
+                href={`/catalogo?categoria=decants&volumen=${item.size}`}
+              >
                 <strong>
                   {item.size}
                   <span>ml</span>

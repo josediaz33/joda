@@ -5,7 +5,7 @@ export default function NotFound() {
     <main id="main" className="section empty-results">
       <h1>No encontramos esa página.</h1>
       <p>Volvé a la colección para seguir explorando.</p>
-      <Link className="button" href="/#coleccion">
+      <Link prefetch={false} className="button" href="/catalogo">
         Ver todos los productos
       </Link>
     </main>

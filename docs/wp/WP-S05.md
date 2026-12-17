@@ -12,6 +12,7 @@ SEO técnico, presupuesto de rendimiento y pruebas en CI.
 - Lighthouse en CI: rendimiento de 90 o más en móvil y accesibilidad de 95 o más.
 - axe en Playwright; humo en escritorio y en celular.
 - Verifica que el build exportado no contenga ningún campo prohibido (costo, proveedor, cliente, stock exacto).
+- Con el catálogo vacío (solo CI) el export genera `/perfumes/catalogo-vacio` y `/relojes/catalogo-vacio` (el export exige una ruta, WP-S02); el sitemap y la publicación no deben incluirlas (con `CATALOG_REQUIRED=1` no existen).
 
 ## Contexto del bloque
 
