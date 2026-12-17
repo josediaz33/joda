@@ -32,7 +32,8 @@
     "test:checks": "node --test scripts/checks/lib/*.test.mjs",
     "test:dev-scripts": "node --test scripts/dev/lib/*.test.mjs scripts/dev/*.test.mjs",
     "test:auth-local": "node scripts/dev/test-auth-local.mjs",
-    "storefront:catalog": "pnpm --filter @joda/storefront catalog"
+    "storefront:catalog": "pnpm --filter @joda/storefront catalog",
+    "storefront:business-check": "pnpm --filter @joda/storefront business-check"
   },
   "devDependencies": {
     "turbo": "2.10.12",

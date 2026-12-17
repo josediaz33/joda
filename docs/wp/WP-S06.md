@@ -9,6 +9,7 @@
 ## Criterio de aceptación
 
 - `pnpm storefront:publish`: genera el catálogo, hace el build y despliega.
+- Debe construir con `NODE_ENV=production` y `STOREFRONT_ENFORCE_BUSINESS=1` (y `CATALOG_REQUIRED=1`): el build falla si queda un `[COMPLETAR: José]` en `config/business.ts` (WP-S04; checklist en `docs/runbooks/storefront-textos-de-negocio.md`).
 - `docs/runbooks/publicar-tienda.md` para Windows, con dominio propio y HTTPS; elegir Cloudflare Pages o Vercel y dejarlo justificado.
 - La cuenta de hosting y el dominio de José son la **única parada dura**: se deja todo listo y documentado.
 

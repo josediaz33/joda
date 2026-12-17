@@ -18,6 +18,9 @@ export function DecantFeature() {
           <Link prefetch={false} href="/catalogo?categoria=decants" className="button">
             Explorar decants <ArrowRight size={18} />
           </Link>
+          <Link prefetch={false} href="/como-funcionan-los-decants" className="text-link">
+            Cómo funcionan los decants
+          </Link>
         </div>
         <div className="size-guide">
           <h3>Un formato para cada plan</h3>
