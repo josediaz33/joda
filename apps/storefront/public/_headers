@@ -1,7 +1,10 @@
 # Cabeceras de Cloudflare Pages (WP-S06). Next las copia a out/ junto con el resto de public/.
-# Sin Content-Security-Policy a propósito: Next inyecta scripts en línea y una política mal
-# armada rompería el sitio. HTTPS y HSTS se activan en el panel de Cloudflare (docs/runbooks/publicar-tienda.md).
+# La política de contenido (CSP) es de bajo riesgo: Next inyecta scripts y estilos en línea, así que
+# se permite 'unsafe-inline' y no hay nonces (no hay servidor que los genere); lo demás queda cerrado
+# a este mismo sitio. Si se suma un servicio externo (p. ej. el pixel de WP-S07), hay que abrirlo acá.
+# HTTPS y HSTS se activan en el panel de Cloudflare (docs/runbooks/publicar-tienda.md).
 /*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
   X-Frame-Options: DENY

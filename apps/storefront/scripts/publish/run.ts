@@ -101,10 +101,5 @@ export async function runPublish(argv: readonly string[], deps: PublishDeps): Pr
 async function guardDeployDirectory(deps: PublishDeps): Promise<string[]> {
   const files = await deps.listOut();
   if (files === null) return ["No existe out/: el build no lo generó."];
-  return [
-    ...forbiddenDeployEntries(files.map((file) => file.path)).map(
-      (path) => `${path}: no se sube (snapshot, generado, secreto o muestra)`,
-    ),
-    ...deployLimitProblems(files),
-  ];
+  return [...forbiddenDeployEntries(files), ...deployLimitProblems(files)];
 }

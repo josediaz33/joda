@@ -45,6 +45,34 @@ function resolveFile(pathname) {
   return candidates.find((file) => existsSync(file) && statSync(file).isFile()) ?? null;
 }
 
+/**
+ * Cabeceras de `out/_headers` (el archivo que lee Cloudflare Pages): bloques de una ruta (`/*` o
+ * `/prefijo/*`) seguida de líneas `Nombre: valor` con sangría. Así las pruebas corren con la misma
+ * CSP y caché que la publicación.
+ */
+function readHeaderRules() {
+  const file = join(root, "_headers");
+  if (!existsSync(file)) return [];
+  const rules = [];
+  for (const line of readFileSync(file, "utf8").split(/\r?\n/)) {
+    if (!line.trim() || line.trimStart().startsWith("#")) continue;
+    if (!/^\s/.test(line)) rules.push({ pattern: line.trim(), headers: {} });
+    else if (rules.length) {
+      const [name, ...value] = line.trim().split(":");
+      rules[rules.length - 1].headers[name.trim().toLowerCase()] = value.join(":").trim();
+    }
+  }
+  return rules;
+}
+const headerRules = readHeaderRules();
+function rulesFor(pathname) {
+  return headerRules
+    .filter(({ pattern }) =>
+      pattern.endsWith("*") ? pathname.startsWith(pattern.slice(0, -1)) : pathname === pattern,
+    )
+    .reduce((all, rule) => ({ ...all, ...rule.headers }), {});
+}
+
 const gzipCache = new Map();
 
 const server = createServer((request, response) => {
@@ -64,6 +92,7 @@ const server = createServer((request, response) => {
   const headers = { "content-type": TYPES[ext] ?? "application/octet-stream" };
   const immutable = /^\/(_next\/static|catalog-img|fonts)\//.test(pathname);
   headers["cache-control"] = immutable ? "public, max-age=31536000, immutable" : "no-cache";
+  Object.assign(headers, rulesFor(pathname));
   let body = readFileSync(file);
   if (COMPRESSIBLE.has(ext) && /\bgzip\b/.test(String(request.headers["accept-encoding"] ?? ""))) {
     // La clave incluye la fecha de modificación: un nuevo `next build` no sirve el gzip viejo.

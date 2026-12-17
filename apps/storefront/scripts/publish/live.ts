@@ -68,6 +68,36 @@ export async function verifyLive(origin: string, get: LiveFetch): Promise<LiveCh
     ),
   );
 
+  const csp = home.headers.get("content-security-policy") ?? "";
+  checks.push(
+    check(
+      ["default-src 'self'", "frame-ancestors 'none'", "object-src 'none'"].every((part) =>
+        csp.includes(part),
+      ),
+      "Cabecera Content-Security-Policy presente",
+      csp ? "" : "falta (¿se subió public/_headers?)",
+    ),
+  );
+  checks.push(
+    check(
+      (home.headers.get("x-content-type-options") ?? "").toLowerCase() === "nosniff",
+      "Cabecera X-Content-Type-Options: nosniff",
+      "",
+    ),
+  );
+  const asset = /\/_next\/static\/[^"' )]+\.js/.exec(homeHtml)?.[0];
+  const assetResponse = asset ? await get(`${origin}${asset}`).catch(() => null) : null;
+  const assetCache = assetResponse?.headers.get("cache-control") ?? "";
+  checks.push(
+    check(
+      assetResponse?.status === 200 &&
+        /max-age=31536000/.test(assetCache) &&
+        /immutable/.test(assetCache),
+      "Los archivos de /_next/static llevan caché larga",
+      assetResponse ? assetCache || "sin Cache-Control" : "no se encontró un archivo para probar",
+    ),
+  );
+
   const robots = await get(`${origin}/robots.txt`).catch(() => null);
   const robotsText = robots?.status === 200 ? await robots.text() : "";
   checks.push(
@@ -115,6 +145,25 @@ export async function verifyLive(origin: string, get: LiveFetch): Promise<LiveCh
       /<meta[^>]+name="robots"[^>]+content="[^"]*noindex/i.test(orderHtml),
       "/pedido responde 200 y lleva noindex",
       order ? `estado ${order.status}` : "sin respuesta",
+    ),
+  );
+
+  const exposed: string[] = [];
+  for (const path of [
+    "/.env",
+    "/.git/config",
+    "/snapshot-20261217.json",
+    "/snapshot.json",
+    "/catalog.json",
+  ]) {
+    const response = await get(`${origin}${path}`).catch(() => null);
+    if (response && response.status !== 404) exposed.push(`${path} (estado ${response.status})`);
+  }
+  checks.push(
+    check(
+      exposed.length === 0,
+      "Archivos internos (.env, snapshot, catálogo crudo) no se sirven",
+      exposed.join("; "),
     ),
   );
 

@@ -32,7 +32,8 @@
     "tsx": "4.23.13",
     "typescript": "catalog:",
     "typescript-eslint": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "wrangler": "4.175.0"
   },
   "dependencies": {
     "@joda/ui": "workspace:*",

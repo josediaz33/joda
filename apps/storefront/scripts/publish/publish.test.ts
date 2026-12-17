@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   buildEnv,
+  createProjectStep,
   deployLimitProblems,
   forbiddenDeployEntries,
   formatPreflight,
   parsePublishArgs,
   preflight,
   publishSteps,
-  WRANGLER_VERSION,
+  DEPLOY_MESSAGE,
   type Env,
   type Step,
 } from "./plan.ts";
@@ -149,11 +150,11 @@ describe("WP-S06 · pasos y entorno", () => {
     }
   });
 
-  it("sube únicamente out/, con la versión fija de wrangler y a producción por defecto", () => {
+  it("sube únicamente out/, con el wrangler fijado en el lockfile, mensaje fijo y a producción por defecto", () => {
     const deploy = steps[3] as Step;
     expect(deploy.args).toEqual([
-      "dlx",
-      `wrangler@${WRANGLER_VERSION}`,
+      "exec",
+      "wrangler",
       "pages",
       "deploy",
       "out",
@@ -162,6 +163,7 @@ describe("WP-S06 · pasos y entorno", () => {
       "--branch",
       "main",
       "--commit-dirty=true",
+      `--commit-message=${DEPLOY_MESSAGE}`,
     ]);
     const preview = publishSteps(GOOD_ENV, parsePublishArgs(["--preview"]))[3] as Step;
     expect(preview.args).toContain("preview");
@@ -261,8 +263,10 @@ describe("WP-S06 · flujo completo", () => {
   });
 });
 
+const file = (path: string, bytes = 100) => ({ path, bytes });
+
 describe("WP-S06 · lo que nunca se sube", () => {
-  it("detecta snapshot, generado, secretos, git y sqlite", () => {
+  it("detecta snapshot, generado, secretos, git, sqlite, mapas y muestra", () => {
     const bad = [
       "snapshot-1.json",
       ".generated/catalog.json",
@@ -270,25 +274,65 @@ describe("WP-S06 · lo que nunca se sube", () => {
       "x/.git/config",
       "datos.sqlite",
       "clave.pem",
+      "_next/static/chunks/a.js.map",
+      "muestra-perfume.webp",
+      "catalog-img/muestra-1/x.webp",
+      "clientes.csv",
     ];
-    expect(forbiddenDeployEntries(bad)).toEqual(bad);
+    expect(forbiddenDeployEntries(bad.map((path) => file(path)))).toHaveLength(bad.length);
+  });
+
+  it("rechaza un .json desconocido, aunque parezca inocente, y el conocido si engorda", () => {
+    expect(forbiddenDeployEntries([file("datos.json"), file("a/b.json")])).toHaveLength(2);
+    expect(forbiddenDeployEntries([file("catalogo-index.json", 900 * 1024)])).toHaveLength(1);
+    expect(forbiddenDeployEntries([file("catalogo-index.json", 32_000)])).toEqual([]);
   });
 
   it("deja pasar los archivos normales del sitio", () => {
     expect(
-      forbiddenDeployEntries([
-        "index.html",
-        "catalogo-index.json",
-        "_next/static/chunks/a.js",
-        "catalog-img/perfume-x-800.webp",
-        "sitemap.xml",
-        "_headers",
-      ]),
+      forbiddenDeployEntries(
+        [
+          "index.html",
+          "catalogo-index.json",
+          "_next/static/chunks/a.js",
+          "catalog-img/perfume-x-800.webp",
+          "sitemap.xml",
+          "_headers",
+        ].map((path) => file(path)),
+      ),
     ).toEqual([]);
   });
 
   it("respeta los límites de Cloudflare Pages", () => {
     expect(deployLimitProblems([{ path: "a", bytes: 26 * 1024 * 1024 }])).toHaveLength(1);
     expect(deployLimitProblems([{ path: "a", bytes: 1 }])).toEqual([]);
+  });
+});
+
+describe("WP-S06 · entorno de cada paso (lista blanca)", () => {
+  const dirty: Env = {
+    ...GOOD_ENV,
+    Path: "C:/Windows",
+    USERPROFILE: "C:/Users/x",
+    DATABASE_URL: "postgres://usuario:clave@host/db",
+    STRIPE_SECRET: "sk_ajeno",
+    CLOUDFLARE_PAGES_PROJECT: "joda-parfums",
+  };
+
+  it("ningún paso recibe variables ajenas, y el sistema mínimo sí", () => {
+    for (const step of [...publishSteps(dirty, parsePublishArgs([])), createProjectStep(dirty)]) {
+      expect(step.env).not.toHaveProperty("DATABASE_URL");
+      expect(step.env).not.toHaveProperty("STRIPE_SECRET");
+      expect(step.env.Path).toBe("C:/Windows");
+      expect(step.env.USERPROFILE).toBe("C:/Users/x");
+    }
+  });
+
+  it("wrangler recibe el token y la cuenta, sin telemetría", () => {
+    const deploy = publishSteps(dirty, parsePublishArgs([]))[3] as Step;
+    expect(deploy.env.CLOUDFLARE_API_TOKEN).toBe(SECRET);
+    expect(deploy.env.CLOUDFLARE_ACCOUNT_ID).toBe(ACCOUNT);
+    expect(deploy.env.WRANGLER_SEND_METRICS).toBe("false");
+    expect(createProjectStep(dirty).env.CLOUDFLARE_API_TOKEN).toBe(SECRET);
   });
 });

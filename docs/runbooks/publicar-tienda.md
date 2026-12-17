@@ -74,7 +74,7 @@ Opcional: `CLOUDFLARE_PAGES_PROJECT=<nombre>` si no querés el nombre por defect
 pnpm storefront:publish --create-project
 ```
 
-La primera vez descarga la herramienta de Cloudflare (`wrangler`, versión fija); puede tardar un minuto. Si dice que el proyecto ya existe, está bien.
+Usa la herramienta de Cloudflare (`wrangler`), que viene fijada en el proyecto. Si dice que el proyecto ya existe, está bien.
 
 ## 7. Ensayo general (no sube nada)
 
@@ -107,7 +107,7 @@ Tiene que dar **rendimiento ≥ 90 y accesibilidad ≥ 95** en inicio, catálogo
 
 ## 9. Publicar
 
-Opcional pero recomendado la primera vez: un **ensayo en vivo** que sube a una dirección de prueba (`preview.<proyecto>.pages.dev`) sin tocar el sitio real:
+Opcional pero recomendado la primera vez: un **ensayo en vivo** que sube a una dirección de prueba (`preview.<proyecto>.pages.dev`) sin tocar el sitio real. **Ojo: esa dirección es pública** (cualquiera que la conozca la abre y Google podría encontrarla); no la compartas ni la dejes publicada, y no pongas nada en ella que no sea para el público. Sus páginas dicen que su dirección canónica es la del dominio real:
 
 ```powershell
 pnpm storefront:publish --preview
@@ -175,7 +175,7 @@ Cloudflare guarda cada subida. Para volver a la anterior: **Workers & Pages** �
 
 ## Seguridad: lo que nunca se hace
 
-- El token de Cloudflare y el Account ID solo viven en tu PC (`.env.publish.local` o la consola). No van al repositorio, al CI ni a ningún chat. El comando nunca los imprime.
+- El token de Cloudflare y el Account ID solo viven en tu PC (`.env.publish.local` o la consola). No van al repositorio, al CI ni a ningún chat. El script nunca los imprime y solo se los pasa a `wrangler` (el resto de los programas que corre no los ve, ni ven otras variables de tu PC). `wrangler` oculta el token, pero en un mensaje de error puede mostrar el Account ID: no pegues esos mensajes en lugares públicos.
 - El snapshot (clientes, costos, proveedores) nunca se copia al proyecto ni se sube: el sitio solo contiene lo público (nombre, marca, descripción, formatos con precio, disponibilidad e imágenes), y la auditoría corta la publicación si aparece otra cosa.
 - No se guardan datos de clientes: el pedido viaja por WhatsApp.
 

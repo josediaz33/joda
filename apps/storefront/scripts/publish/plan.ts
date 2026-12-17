@@ -6,9 +6,6 @@
 // alternativa (Vercel) y cómo revertir están en `docs/decisiones/WP-S06.md`.
 import { publishableSiteUrl, SITE_URL_VARIABLE } from "../../src/lib/seo/site.ts";
 
-/** Versión de wrangler fija: se descarga con `pnpm dlx` solo al desplegar (no es dependencia del repo). */
-export const WRANGLER_VERSION = "4.175.0";
-
 /** Nombre de proyecto de Cloudflare Pages si no se define `CLOUDFLARE_PAGES_PROJECT`. */
 export const DEFAULT_PROJECT = "joda-parfums";
 
@@ -22,6 +19,9 @@ export const LOCAL_ENV_FILE = "apps/storefront/.env.publish.local";
 /** Rama de producción de Cloudflare Pages; `--preview` sube a otra para ensayar sin tocar el sitio real. */
 export const PRODUCTION_BRANCH = "main";
 export const PREVIEW_BRANCH = "preview";
+
+/** Mensaje fijo del despliegue: wrangler no manda a Cloudflare el de un commit cualquiera. */
+export const DEPLOY_MESSAGE = "publicacion-tienda-de-temporada";
 
 export type Env = Readonly<Record<string, string | undefined>>;
 
@@ -203,19 +203,66 @@ export type Step = {
   env: Record<string, string | undefined>;
 };
 
-/** Variables de Cloudflare: solo las ve el paso que sube; ni el catálogo ni el build las reciben. */
-const CLOUDFLARE_VARIABLES = [TOKEN_VARIABLE, ACCOUNT_VARIABLE, PROJECT_VARIABLE] as const;
+/**
+ * Lista blanca del entorno de cada paso: el sistema mínimo para que Node, pnpm y wrangler corran en
+ * Windows, Linux o macOS. Nada más pasa (ni `DATABASE_URL` ni otros secretos de la consola). Los
+ * nombres se comparan sin distinguir mayúsculas (en Windows es `Path`, no `PATH`).
+ */
+const SYSTEM_VARIABLES = new Set(
+  [
+    "path",
+    "pathext",
+    "home",
+    "homedrive",
+    "homepath",
+    "userprofile",
+    "username",
+    "appdata",
+    "localappdata",
+    "programdata",
+    "programfiles",
+    "programfiles(x86)",
+    "programw6432",
+    "commonprogramfiles",
+    "commonprogramfiles(x86)",
+    "commonprogramw6432",
+    "temp",
+    "tmp",
+    "tmpdir",
+    "systemroot",
+    "systemdrive",
+    "windir",
+    "comspec",
+    "os",
+    "computername",
+    "processor_architecture",
+    "number_of_processors",
+    "lang",
+    "lc_all",
+    "term",
+    "shell",
+    "pnpm_home",
+    "xdg_config_home",
+    "xdg_cache_home",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "node_extra_ca_certs",
+  ].map((name) => name.toLowerCase()),
+);
 
-function withoutCloudflare(env: Env): Record<string, string | undefined> {
-  const copy: Record<string, string | undefined> = { ...env };
-  for (const name of CLOUDFLARE_VARIABLES) delete copy[name];
-  return copy;
+function systemEnv(env: Env): Record<string, string | undefined> {
+  const kept: Record<string, string | undefined> = {};
+  for (const [name, value] of Object.entries(env)) {
+    if (SYSTEM_VARIABLES.has(name.toLowerCase())) kept[name] = value;
+  }
+  return kept;
 }
 
 /** Entorno del build de publicación: las tres exigencias más la dirección pública normalizada. */
 export function buildEnv(env: Env): Record<string, string | undefined> {
   return {
-    ...withoutCloudflare(env),
+    ...systemEnv(env),
     NODE_ENV: "production",
     STOREFRONT_ENFORCE_BUSINESS: "1",
     CATALOG_REQUIRED: "1",
@@ -223,13 +270,23 @@ export function buildEnv(env: Env): Record<string, string | undefined> {
   };
 }
 
+/** wrangler está fijado en `apps/storefront/package.json` y en el lockfile (integridad verificada al instalar). */
 function wranglerArgs(...rest: string[]): string[] {
-  return ["dlx", `wrangler@${WRANGLER_VERSION}`, ...rest];
+  return ["exec", "wrangler", ...rest];
 }
 
-/** Credenciales y ajustes de wrangler (solo el paso que sube las recibe; sin telemetría). */
+/**
+ * Entorno de wrangler: el sistema mínimo y solo las credenciales de Cloudflare (solo el paso que
+ * sube las recibe), sin telemetría.
+ */
 function wranglerEnv(env: Env): Record<string, string | undefined> {
-  return { ...env, WRANGLER_SEND_METRICS: "false", CI: "1" };
+  return {
+    ...systemEnv(env),
+    [TOKEN_VARIABLE]: env[TOKEN_VARIABLE],
+    [ACCOUNT_VARIABLE]: env[ACCOUNT_VARIABLE],
+    WRANGLER_SEND_METRICS: "false",
+    CI: "1",
+  };
 }
 
 export function createProjectStep(env: Env): Step {
@@ -252,7 +309,7 @@ export function createProjectStep(env: Env): Step {
 
 /** Los pasos de la publicación, en orden. El último (`deploy`) no corre con `--dry-run`. */
 export function publishSteps(env: Env, options: PublishOptions): Step[] {
-  const base = withoutCloudflare(env);
+  const base = systemEnv(env);
   const catalogEnv = options.snapshot ? { ...base, LEGACY_SNAPSHOT_PATH: options.snapshot } : base;
   return [
     {
@@ -292,6 +349,7 @@ export function publishSteps(env: Env, options: PublishOptions): Step[] {
         "--branch",
         options.preview ? PREVIEW_BRANCH : PRODUCTION_BRANCH,
         "--commit-dirty=true",
+        `--commit-message=${DEPLOY_MESSAGE}`,
       ),
       cwd: "storefront",
       env: wranglerEnv(env),
@@ -300,8 +358,8 @@ export function publishSteps(env: Env, options: PublishOptions): Step[] {
 }
 
 /**
- * Entradas de `out/` que jamás se suben: el snapshot, lo generado, secretos y metadatos de git.
- * El deploy sube solo `out/`; esto cubre que alguien copie algo ahí por error.
+ * Entradas de `out/` que jamás se suben: el snapshot, lo generado, secretos, mapas de código y
+ * metadatos de git. El deploy sube solo `out/`; esto cubre que alguien copie algo ahí por error.
  */
 const NEVER_DEPLOY = [
   /(^|\/)snapshot[^/]*\.json$/i,
@@ -311,12 +369,34 @@ const NEVER_DEPLOY = [
   /(^|\/)\.tmp(\/|$)/,
   /(^|\/)\.wrangler(\/|$)/,
   /(^|\/)(catalog|catalogo)\.json$/i,
-  /(^|\/)muestra-[^/]*$/,
-  /\.(sql|sqlite|db|pem|key)$/i,
+  /(^|\/)muestra-[^/]*(\/|$)/,
+  /\.map$/i,
+  /\.(sql|sqlite|db|pem|key|csv|xlsx|zip|bak)$/i,
 ];
 
-export function forbiddenDeployEntries(relativePaths: readonly string[]): string[] {
-  return relativePaths.filter((path) => NEVER_DEPLOY.some((rule) => rule.test(path)));
+/** Los únicos `.json` que el sitio publica y el tamaño máximo de cada uno (el real pesa ~32 KB). */
+export const KNOWN_JSON: Readonly<Record<string, number>> = { "catalogo-index.json": 512 * 1024 };
+
+export type OutFile = { path: string; bytes: number };
+
+/** Motivo por el que un archivo de `out/` no se sube, o `null` si puede ir. */
+export function forbiddenReason(file: OutFile): string | null {
+  if (NEVER_DEPLOY.some((rule) => rule.test(file.path))) {
+    return "snapshot, generado, secreto, mapa de código o muestra";
+  }
+  if (/\.json$/i.test(file.path)) {
+    const limit = KNOWN_JSON[file.path];
+    if (limit === undefined) return "un .json que el sitio no publica (¿datos del v2?)";
+    if (file.bytes > limit) return `pesa ${file.bytes} bytes; el máximo esperado es ${limit}`;
+  }
+  return null;
+}
+
+export function forbiddenDeployEntries(files: readonly OutFile[]): string[] {
+  return files.flatMap((file) => {
+    const reason = forbiddenReason(file);
+    return reason ? [`${file.path}: ${reason}`] : [];
+  });
 }
 
 /** Límites de Cloudflare Pages (subida directa): 20 000 archivos por sitio y 25 MiB por archivo. */
