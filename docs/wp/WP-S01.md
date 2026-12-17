@@ -19,4 +19,9 @@ Script `pnpm storefront:catalog` que lee el snapshot del v2 y genera el catálog
 
 ## Contexto del bloque
 
-Todo el bloque S respeta [ADR-027](../adr/027-storefront-estatico-de-temporada.md): sitio 100 % estático, sin servidor, sin base de datos, sin pagos online y sin guardar datos de clientes. No toca migraciones, `apps/api`, `packages/db` ni `packages/domain`. El snapshot del v2 (clientes, costos, proveedores) **nunca** se commitea ni llega al sitio: cualquier costo, proveedor, cliente, stock exacto o campo interno en el build exportado es bloqueante.
+Todo el bloque S respeta [ADR-027](../adr/027-storefront-temporada.md): sitio 100 % estático, sin servidor, sin base de datos, sin pagos online y sin guardar datos de clientes. No toca migraciones, `apps/api`, `packages/db` ni `packages/domain`. El snapshot del v2 (clientes, costos, proveedores) **nunca** se commitea ni llega al sitio: cualquier costo, proveedor, cliente, stock exacto o campo interno en el build exportado es bloqueante.
+
+## Notas heredadas de S00
+
+- La disponibilidad pública se expone como **estado** (Disponible / Últimas unidades / Agotado), no como cantidad; el script solo emite lo que la UI necesita para ese estado, nunca el stock exacto.
+- **Deuda para G01:** `/fonts/...` absoluto y componentes de catálogo cliente (ver WP-S02).

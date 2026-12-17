@@ -4,7 +4,7 @@
 
 ## Paquete
 
-Traer el prototipo de diseño aprobado a `apps/storefront` como base del storefront estático de temporada y registrar la decisión en [ADR-027](../../adr/027-storefront-estatico-de-temporada.md).
+Traer el prototipo de diseño aprobado a `apps/storefront` como base del storefront estático de temporada y registrar la decisión en [ADR-027](../../adr/027-storefront-temporada.md).
 
 ## Resolución
 
@@ -15,5 +15,6 @@ Traer el prototipo de diseño aprobado a `apps/storefront` como base del storefr
 - Tipografía Manrope autoalojada en `public/fonts`; logo reducido a 256 px.
 - Sin fixtures: tipos mínimos y `CatalogSource` vacío (`src/lib/catalog`); la portada renderiza sin datos reales con un estado «Estamos preparando la colección».
 - Fuera del repo a propósito: las fotos conceptuales del prototipo y la página `/sistema`.
+- Pendiente de pulido (S02/S05): contraste y objetivos táctiles de 44 px o más; `DESIGN.md` no certifica accesibilidad.
 - Decisiones provisionales: [decisiones/WP-S00.md](../../decisiones/WP-S00.md).
 - PR: rama `feat/s00-prototipo-storefront`.

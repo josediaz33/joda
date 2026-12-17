@@ -10,7 +10,7 @@ Base del storefront: Next.js, tipografías autoalojadas, lectura por vistas púb
 
 No accede a ninguna tabla base; `next/font/local` provee `--font-joda-display` y `--font-joda-body` con `display: swap`, dos familias como máximo y respaldo ajustado a métricas para la condensada: Android no tiene Arial Narrow y su reemplazo ancho provoca un salto de diseño. **No se publica sin WP-M03 resuelto:** el storefront es el primer endpoint público del proyecto, y sin límite de tasa general queda expuesto a Internet sin ninguna protección
 
-## Reutiliza el storefront de temporada ([ADR-027](../adr/027-storefront-estatico-de-temporada.md))
+## Reutiliza el storefront de temporada ([ADR-027](../adr/027-storefront-temporada.md))
 
 Antes de este WP existe un storefront estático de temporada (bloque S: WP-S00 a WP-S07), con catálogo generado del snapshot del v2 y pedido por WhatsApp. G01 **parte de ahí**, no empieza de cero:
 
