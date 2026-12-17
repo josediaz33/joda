@@ -542,7 +542,7 @@ Sin tabla nueva: `account_movements.transfer_id` (uuid, nulo fuera de una transf
 - **CHECK.** `payment_fee_consistent` (`fee_pyg = app.round_pyg(amount × rate / 10000)` y menor que el cobro), `payment_account_is_captured`, `payment_fee_needs_account`; `account_movement_payment_component`, `account_movement_payment_shape` (regular, guaraníes, sin transferencia; entra solo la `collection`) y `account_movement_payment_date`; índices únicos `payments_one_collection_per_order` y `account_movements_payment_once` (una entrada y a lo sumo una comisión por cobro).
 - **Invariantes.** `guard_payment` (quién escribe; un cobro a una cuenta no cambia salvo `captured → refunded` con todo devuelto), `guard_account_movement` (el movimiento es el del cobro: cuenta, fecha, importe y efectivo ⇔ caja; la devolución no pasa de lo cobrado), `set_account_movement_category` (la categoría por componente, nunca la del cliente) y tres disparadores diferidos (`trg_payment_movements_complete`, que además ata el cobro a un pedido cobrable por lo que falta o a una seña; `trg_deposit_payment_matches`, `trg_refund_matches_deposit`); `trg_deposit_payment_immutable` y el índice único `customer_deposits_one_per_payment` (el cobro de una seña no cambia y sirve a una sola).
 - **Expand/contract.** Solo agrega columnas con valor por defecto, una tabla, una categoría y políticas; la API anterior sigue registrando (sin `payment`). `LOCK` sobre `cash_sessions`, `payments` y `account_movements`: se aplica sola.
-- **Verificación.** Invariantes 348 a 361 y `collections.integration.test.ts`.
+- **Verificación.** Invariantes 348 a 365 y `collections.integration.test.ts`.
 
 ## 5. Vistas
 

@@ -281,4 +281,106 @@ describe("dos transacciones sobre la misma cuenta (RN-TES-04, RN-TES-07, WP-T01)
     expect(await state(id)).toEqual({ balance: "40000", archived: false });
     expect((await db.client.query("SELECT * FROM app.v_account_balance_drift")).rows).toEqual([]);
   });
+
+  // WP-T04 (0060), ronda 2 de revisión. El cobro de un pedido es lo que falta cobrar (total menos
+  // señas aplicadas) y una seña no se aplica a un pedido ya cobrado. Las dos carreras entre una
+  // aplicación de seña y el cobro del mismo pedido las cierran los bloqueos del pedido: la aplicación
+  // lo toma FOR UPDATE y el INSERT del cobro toma su clave foránea (FOR KEY SHARE), así que una espera a
+  // la otra y juzga con lo que la otra dejó.
+  async function raceFixture(label: string) {
+    const id = await account(`Concurrencia cobro y seña ${label}`, 0);
+    const n = label === "A" ? 20 : 30;
+    const ids = {
+      account: id,
+      customer: `f1040000-0000-0000-0000-0000000000${n}`,
+      order: `f1040000-0000-0000-0000-0000000000${n + 1}`,
+      deposit: `f1040000-0000-0000-0000-0000000000${n + 2}`,
+      payment: `f1040000-0000-0000-0000-0000000000${n + 3}`,
+    };
+    await db.client.query(
+      `INSERT INTO app.customers (id, tenant_id, full_name, email, phone)
+       VALUES ($1, $2, $3, $4, '+595 985 000104')`,
+      [
+        ids.customer,
+        TENANT_ID,
+        `Cliente concurrencia T04 ${label}`,
+        `conc-t04-${label}@example.com`,
+      ],
+    );
+    await db.client.query(
+      `INSERT INTO app.sale_orders (id, tenant_id, channel_id, customer_id, code, status, subtotal_pyg, total_pyg)
+       VALUES ($1, $2, 'bbbbbbbb-0000-0000-0000-000000000001', $3, $4, 'paid', 100000, 100000)`,
+      [ids.order, TENANT_ID, ids.customer, `VTA-T04-CONC-${label}`],
+    );
+    await db.client.query(
+      `INSERT INTO app.customer_deposits (id, tenant_id, customer_id, amount_pyg, applied_pyg)
+       VALUES ($1, $2, $3, 100000, 0)`,
+      [ids.deposit, TENANT_ID, ids.customer],
+    );
+    return ids;
+  }
+
+  const insertPayment = (ids: Awaited<ReturnType<typeof raceFixture>>) =>
+    `INSERT INTO app.payments (id, tenant_id, sale_order_id, method, status, amount_pyg, account_id,
+                               captured_at, created_at)
+     VALUES ('${ids.payment}', '${TENANT_ID}', '${ids.order}', 'wallet', 'captured', 100000,
+             '${ids.account}', now(), now())`;
+  const insertEntry = (ids: Awaited<ReturnType<typeof raceFixture>>) =>
+    `INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency, amount_minor,
+                                        fx_rate_to_pyg, amount_pyg, concept, payment_id, payment_component,
+                                        occurred_at, created_at, created_by)
+     SELECT '${TENANT_ID}', '${ids.account}', 'regular', 'in', 'PYG', 100000, 1, 100000, 'Cobro T04',
+            '${ids.payment}', 'collection', p.captured_at, p.created_at, '${OWNER_ID}'
+       FROM app.payments p WHERE p.id = '${ids.payment}'`;
+  const applyDeposit = (ids: Awaited<ReturnType<typeof raceFixture>>) =>
+    `INSERT INTO app.customer_deposit_applications (tenant_id, deposit_id, sale_order_id, amount_pyg)
+     VALUES ('${TENANT_ID}', '${ids.deposit}', '${ids.order}', 20000)`;
+
+  it("una seña que se aplica mientras se cobra el pedido espera al cobro y se rechaza: ya está cobrado (RN-COB-03)", async () => {
+    const ids = await raceFixture("A");
+    await second.query("BEGIN");
+    await second.query(insertPayment(ids));
+    await second.query(insertEntry(ids));
+    await first.query("BEGIN");
+    const pending = outcome(first.query(applyDeposit(ids)));
+    await waitUntilBlocked(first);
+    await second.query("COMMIT");
+
+    const result = await pending;
+    expect(result.code).toBe("23514");
+    expect(result.message).toMatch(/ya tiene su cobro/);
+    await first.query("ROLLBACK");
+    expect(
+      (
+        await db.client.query(
+          "SELECT count(*)::int AS n FROM app.customer_deposit_applications WHERE sale_order_id = $1",
+          [ids.order],
+        )
+      ).rows,
+    ).toEqual([{ n: 0 }]);
+    expect(await state(ids.account)).toEqual({ balance: "100000", archived: false });
+  });
+
+  it("un cobro del pedido por el total mientras se aplica una seña espera a la aplicación y se rechaza: ya no es lo que falta (RN-COB-03)", async () => {
+    const ids = await raceFixture("B");
+    await first.query("BEGIN");
+    await first.query(applyDeposit(ids));
+    await first.query("UPDATE app.customer_deposits SET applied_pyg = 20000 WHERE id = $1", [
+      ids.deposit,
+    ]);
+    await second.query("BEGIN");
+    const insert = outcome(second.query(insertPayment(ids)));
+    await waitUntilBlocked(second);
+    await first.query("COMMIT");
+    expect((await insert).code).toBe("ACEPTADO");
+
+    await second.query(insertEntry(ids));
+    const result = await outcome(second.query("COMMIT"));
+    expect(result.code).toBe("23514");
+    expect(result.message).toMatch(/no es lo que falta cobrar del pedido/);
+    expect(
+      (await db.client.query("SELECT 1 FROM app.payments WHERE id = $1", [ids.payment])).rows,
+    ).toEqual([]);
+    expect(await state(ids.account)).toEqual({ balance: "0", archived: false });
+  });
 });

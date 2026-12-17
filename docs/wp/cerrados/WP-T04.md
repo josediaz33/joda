@@ -49,7 +49,7 @@ Que todo cobro y toda seña dejen la plata en una cuenta. **Absorbe [WP-C22b](WP
 
 ## Resolución (resumen)
 
-**Resolución (T04, 2026-12-16, `0060_collections_to_accounts.sql`; invariantes 348 a 361, `db:test` en 361/361; absorbe WP-C22b).** Reglas RN-COB-01 a 09 en `docs/domain-rules.md`.
+**Resolución (T04, 2026-12-16, `0060_collections_to_accounts.sql`; invariantes 348 a 365, `db:test` en 365/365; absorbe WP-C22b).** Reglas RN-COB-01 a 09 en `docs/domain-rules.md`.
 
 - **Base:** `payments` con cuenta destino y comisión (snapshot); `account_movements` con `payment_id` y `payment_component` (cobro, comisión, devolución); `collection_fee_rates`; categorías `sale_refund`, `deposit` y `deposit_refund` (la seña no es ingreso de venta). Al `COMMIT` la base exige que el cobro tenga su entrada y sea de un pedido cobrable por lo que falta o de una seña. `payments` ya no se lee ni se actualiza por tenant: se lee con `account:read` y `joda_api` no actualiza ni borra cobros.
 - **Vendedor:** política de INSERT angosta sin lectura; el guarda ata el movimiento al cobro de su tenant y la categoría la pone la base. Sin permisos nuevos ni más alcance para `joda_api`. **El movimiento del cobro nace solo cuando llega `payment`:** sin él se confirma o se recibe la seña como antes y no se mueve dinero (WP-T04d lo vuelve obligatorio).

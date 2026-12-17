@@ -55,7 +55,6 @@ export interface PaymentRow {
   status: string;
   amount_pyg: bigint;
   account_id: string;
-  fee_pyg: bigint;
 }
 
 /**
@@ -64,8 +63,7 @@ export interface PaymentRow {
  */
 export async function findOrderPayment(tx: TenantTx, orderId: string): Promise<PaymentRow | null> {
   const rows = await tx.$queryRaw<PaymentRow[]>`
-    SELECT id, sale_order_id, method, provider, status, collected AS amount_pyg, account_id,
-           commission AS fee_pyg
+    SELECT id, sale_order_id, method, provider, status, collected AS amount_pyg, account_id
       FROM app.payment_for_refund(${orderId}::uuid, NULL)`;
   return rows[0] ?? null;
 }
@@ -73,8 +71,7 @@ export async function findOrderPayment(tx: TenantTx, orderId: string): Promise<P
 /** El cobro de una seña, por su id (solo para quien devuelve). */
 export async function findPayment(tx: TenantTx, id: string): Promise<PaymentRow | null> {
   const rows = await tx.$queryRaw<PaymentRow[]>`
-    SELECT id, sale_order_id, method, provider, status, collected AS amount_pyg, account_id,
-           commission AS fee_pyg
+    SELECT id, sale_order_id, method, provider, status, collected AS amount_pyg, account_id
       FROM app.payment_for_refund(NULL, ${id}::uuid)`;
   return rows[0] ?? null;
 }

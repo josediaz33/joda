@@ -1057,6 +1057,27 @@ describe("WP-T04 · cobros y señas a una cuenta (RN-COB)", { timeout: 240_000 }
       expect(rejected).toEqual({ code: "CONFLICT_COLLECTION_CHANGED", httpStatus: 409 });
     });
 
+    it("un reloj de la API desfasado más de 5 minutos respecto de la base es un error propio y no un conflicto del cobro", async () => {
+      const bank = await newAccount();
+      const orderId = await awaiting();
+      const skewed: sales.SalesServiceDeps = {
+        clock: { now: () => new Date(Date.now() + 60 * 60 * 1000) },
+      };
+
+      const rejected = await rejection(
+        sales.confirmOrder(
+          db,
+          sellerCtx,
+          { id: orderId, payment: { accountId: bank.id, method: "transfer_sipap" } },
+          skewed,
+          null,
+        ),
+      );
+
+      expect(rejected).toEqual({ code: "INTERNAL_CLOCK_SKEW", httpStatus: 500 });
+      expect(await orderStatus(orderId)).toBe("awaiting_payment");
+    });
+
     it("anular un pedido cobrado en efectivo y cerrar la caja a la vez: la devolución entra al arqueo o se rechaza", async () => {
       const cash = await cashAccount();
       await openCash("200000");

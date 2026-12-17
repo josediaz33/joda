@@ -180,6 +180,16 @@ LANGUAGE sql STABLE SET search_path = app, pg_temp AS $$
 $$;
 REVOKE ALL ON FUNCTION app.payment_writer_allowed(text) FROM PUBLIC;
 
+-- Quien cobra un PEDIDO tiene `sales.order:write` y quien cobra una SEÑA, `accounting.deposit:write`: un
+-- rol de un solo lado no escribe el cobro del otro (el vendedor tiene los dos).
+CREATE FUNCTION app.payment_target_allowed(p_for_order boolean) RETURNS boolean
+LANGUAGE sql STABLE SET search_path = app, pg_temp AS $$
+  SELECT app.caller_bypasses_rls()
+      OR (CASE WHEN p_for_order THEN app.has_permission('sales.order:write')
+               ELSE app.has_permission('accounting.deposit:write') END) IS TRUE
+$$;
+REVOKE ALL ON FUNCTION app.payment_target_allowed(boolean) FROM PUBLIC;
+
 -- La tasa vigente para quien cobra. NULL si no cobra ni administra cuentas.
 CREATE FUNCTION app.collection_fee_rate_bp(p_method app.payment_method) RETURNS integer
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
@@ -259,7 +269,7 @@ BEGIN
     IF NEW.account_id IS NULL THEN
       RETURN NEW;
     END IF;
-    IF NOT app.payment_writer_allowed('collection') THEN
+    IF NOT app.payment_target_allowed(NEW.sale_order_id IS NOT NULL) THEN
       RAISE EXCEPTION 'Sin permiso para registrar cobros' USING ERRCODE = 'insufficient_privilege';
     END IF;
     IF app.current_tenant_id() IS NOT NULL AND NEW.tenant_id <> app.current_tenant_id() THEN
@@ -273,7 +283,7 @@ BEGIN
       RAISE EXCEPTION 'Un cobro a una cuenta nace cobrado' USING ERRCODE = 'check_violation';
     END IF;
     IF abs(extract(epoch FROM (NEW.created_at - clock_timestamp()))) > 300 THEN
-      RAISE EXCEPTION 'La fecha de registro del cobro no es la de ahora' USING ERRCODE = 'check_violation';
+      RAISE EXCEPTION 'La fecha de registro del cobro no es la de ahora' USING ERRCODE = 'JT001';
     END IF;
     -- La comisión es la configurada: quien cobra no la elige.
     IF NEW.fee_rate_bp <> app.collection_fee_rate_for(NEW.tenant_id, NEW.method) THEN
@@ -376,7 +386,7 @@ BEGIN
     END IF;
     IF abs(extract(epoch FROM (NEW.created_at - clock_timestamp()))) > 300 THEN
       RAISE EXCEPTION 'La fecha de registro del movimiento no es la de ahora'
-        USING ERRCODE = 'check_violation';
+        USING ERRCODE = 'JT001';
     END IF;
   ELSIF NEW.transfer_id IS NOT NULL THEN
     -- Una pata de transferencia (o de su inverso): transferir, y además la caja si toca la caja.
@@ -448,6 +458,12 @@ BEGIN
     IF NOT FOUND OR v_payment.account_id IS NULL THEN
       RAISE EXCEPTION 'El cobro % no existe en el tenant del movimiento', NEW.payment_id
         USING ERRCODE = 'check_violation';
+    END IF;
+    -- La entrada y la comisión de un pedido las escribe quien cobra pedidos; las de una seña, quien
+    -- recibe señas (como el cobro mismo).
+    IF NEW.payment_component IN ('collection', 'fee')
+       AND NOT app.payment_target_allowed(v_payment.sale_order_id IS NOT NULL) THEN
+      RAISE EXCEPTION 'Sin permiso para registrar cobros' USING ERRCODE = 'insufficient_privilege';
     END IF;
   END IF;
 
@@ -844,14 +860,14 @@ CREATE POLICY payments_insert ON app.payments
   FOR INSERT WITH CHECK (
     current_setting('app.audience', true) = 'staff'
     AND account_id IS NOT NULL AND status = 'captured'
-    AND ((SELECT app.has_permission('sales.order:write'))
-         OR (SELECT app.has_permission('accounting.deposit:write'))));
+    AND ((sale_order_id IS NOT NULL AND (SELECT app.has_permission('sales.order:write')))
+         OR (sale_order_id IS NULL AND (SELECT app.has_permission('accounting.deposit:write')))));
 REVOKE UPDATE, DELETE ON app.payments FROM joda_api;
 
 -- El cobro de un pedido o de una seña, para quien devuelve (sin pedirle leer cuentas).
 CREATE FUNCTION app.payment_for_refund(p_order uuid, p_payment uuid)
 RETURNS TABLE (id uuid, sale_order_id uuid, method text, provider text, status text,
-               collected bigint, account_id uuid, commission bigint)
+               collected bigint, account_id uuid)
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
 BEGIN
   IF app.current_audience() IS DISTINCT FROM 'staff' OR NOT app.payment_writer_allowed('refund') THEN
@@ -859,7 +875,7 @@ BEGIN
   END IF;
   RETURN QUERY
     SELECT p.id, p.sale_order_id, p.method::text, p.provider, p.status::text, p.amount_pyg::bigint,
-           p.account_id, p.fee_pyg::bigint
+           p.account_id
       FROM app.payments p
      WHERE p.tenant_id = app.current_tenant_id() AND p.account_id IS NOT NULL
        AND ((p_order IS NOT NULL AND p.sale_order_id = p_order)
@@ -912,6 +928,74 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = app, pg_temp AS $$
      AND NOT app.account_is_liability(a.account_type)
    ORDER BY a.is_cashbox DESC, a.name, a.id
 $$;
+
+-- ---------------------------------------------------------------------
+-- 8c. Una seña no se aplica a un pedido ya cobrado
+-- ---------------------------------------------------------------------
+-- El cobro a una cuenta de un pedido es lo que faltaba cobrar (total menos señas aplicadas): aplicar
+-- una seña DESPUÉS lo dejaría cobrado de más. Igual que en 0044 salvo el control del cobro. La carrera
+-- con un cobro concurrente la cierran los bloqueos del pedido: esta guarda lo toma FOR UPDATE y el
+-- INSERT del cobro toma su clave foránea (FOR KEY SHARE), así que una de las dos espera a la otra y
+-- juzga con lo que la otra dejó (pruebas en account_ledger_concurrency.test.ts).
+CREATE OR REPLACE FUNCTION app.guard_deposit_application() RETURNS trigger
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = app, pg_temp AS $$
+DECLARE
+  v_deposit_customer uuid;
+  v_order_customer   uuid;
+  v_order_total      bigint;
+  v_order_status     app.sale_order_status;
+  v_already_applied  bigint;
+BEGIN
+  IF NEW.tenant_id <> app.current_tenant_id() THEN
+    RAISE EXCEPTION 'La seña % no existe en el tenant de la aplicación', NEW.deposit_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  SELECT d.customer_id INTO v_deposit_customer
+    FROM app.customer_deposits d
+   WHERE d.id = NEW.deposit_id AND d.tenant_id = NEW.tenant_id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'La seña % no existe en el tenant de la aplicación', NEW.deposit_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  SELECT o.customer_id, o.total_pyg::bigint, o.status
+    INTO v_order_customer, v_order_total, v_order_status
+    FROM app.sale_orders o
+   WHERE o.id = NEW.sale_order_id AND o.tenant_id = NEW.tenant_id
+     FOR UPDATE;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'El pedido % no existe en el tenant de la aplicación', NEW.sale_order_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF v_order_status = 'cancelled' THEN
+    RAISE EXCEPTION 'El pedido % está cancelado y no recibe señas', NEW.sale_order_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF EXISTS (SELECT 1 FROM app.payments p
+              WHERE p.sale_order_id = NEW.sale_order_id AND p.tenant_id = NEW.tenant_id
+                AND p.account_id IS NOT NULL) THEN
+    RAISE EXCEPTION 'El pedido % ya tiene su cobro: no recibe más señas', NEW.sale_order_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  IF v_order_customer IS NULL OR v_order_customer <> v_deposit_customer THEN
+    RAISE EXCEPTION 'La seña % es de otro cliente que el pedido %', NEW.deposit_id, NEW.sale_order_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  SELECT COALESCE(sum(a.amount_pyg::bigint), 0) INTO v_already_applied
+    FROM app.customer_deposit_applications a
+   WHERE a.sale_order_id = NEW.sale_order_id AND a.tenant_id = NEW.tenant_id;
+  IF v_already_applied + NEW.amount_pyg::bigint > v_order_total THEN
+    RAISE EXCEPTION 'Las señas aplicadas al pedido % superarían su total', NEW.sale_order_id
+      USING ERRCODE = 'check_violation';
+  END IF;
+
+  RETURN NEW;
+END $$;
 
 -- ---------------------------------------------------------------------
 -- 9. Permisos y RLS

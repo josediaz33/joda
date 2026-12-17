@@ -60,6 +60,19 @@ const COLLECTION_CHANGED: SqlRejection = {
     "La comisión del medio o la cuenta cambiaron mientras se cobraba: volvé a intentar el cobro.",
 };
 
+/**
+ * La base rechaza una fecha de registro que se aleja más de 5 minutos de su reloj (SQLSTATE propio
+ * JT001): la API y la base tienen la hora desfasada. Reintentar no sirve; hay que corregir el reloj
+ * del servidor, y por eso es un error interno con su mensaje, no un conflicto del cobro.
+ */
+const CLOCK_SKEW: SqlRejection = {
+  sqlState: "JT001",
+  code: "INTERNAL_CLOCK_SKEW",
+  status: 500,
+  message:
+    "El reloj del servidor de la API y el de la base difieren en más de 5 minutos: avisá al administrador (reintentar no sirve).",
+};
+
 /** Traduce un fallo de negocio del dominio a su error de API. */
 export function rejectWith(error: CollectionError): never {
   switch (error.code) {
@@ -230,7 +243,7 @@ export async function writeCollection(
       });
     }
     return paymentId;
-  }, [OVERFLOW, COLLECTION_CHANGED]);
+  }, [OVERFLOW, COLLECTION_CHANGED, CLOCK_SKEW]);
 }
 
 export interface PreparedRefund {
@@ -304,7 +317,7 @@ export async function writeRefund(
         occurredAt: input.now,
         createdAt: input.now,
       }),
-    [OVERFLOW],
+    [OVERFLOW, CLOCK_SKEW],
   );
   if (prepared.completes) await repo.markPaymentRefunded(tx, prepared.paymentId);
 }

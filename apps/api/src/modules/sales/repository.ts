@@ -403,15 +403,16 @@ export async function markSerialUnitsReturned(
 
 /**
  * Efectos de la venta que esta anulación NO sabe revertir: asientos de la venta, aplicaciones de
- * señas, cobros (`payments` que no fallaron ni están cobrados a una cuenta, que sí se devuelven) y documentos fiscales emitidos (cola, enviado,
- * aprobado o en contingencia: un documento fiscal no se anula con un movimiento de inventario,
- * hace falta una nota de crédito, RN-FIS-01). Desde WP-C20 la API escribe aplicaciones de seña
- * (los demás todavía no: no hay motor de posteo ni módulos de pagos o fiscal); si aparece uno, la
- * anulación se rechaza en vez de dejar contabilidad, caja o fisco desfasados del inventario. Se lee
- * BAJO RLS: los asientos piden `accounting.journal:read` y las aplicaciones de seña, desde 0044,
- * `accounting.deposit:read` (`payments` y `fiscal_documents` solo piden tenant). Quien no lee una de
- * esas tablas ve cero filas y la guarda quedaría ciega: por eso `refundOrder` exige ambos permisos
- * antes de leer, y la base rechaza igual pasar a `refunded` con señas aplicadas (0044).
+ * señas, cobros que no son un cobro capturado a una cuenta (ese sí se devuelve: sale de la cuenta,
+ * WP-T04) y documentos fiscales emitidos (cola, enviado, aprobado o en contingencia: un documento
+ * fiscal no se anula con un movimiento de inventario, hace falta una nota de crédito, RN-FIS-01). Si
+ * aparece uno, la anulación se rechaza en vez de dejar contabilidad, caja o fisco desfasados del
+ * inventario. Se lee BAJO RLS: los asientos piden `accounting.journal:read` y las aplicaciones de
+ * seña, desde 0044, `accounting.deposit:read`. Los cobros ya no se leen de la tabla (desde 0060
+ * `payments` pide `accounting.account:read`): los cuenta `app.order_unrevertable_payments()`, que
+ * pide `sales.order:refund`. Quien no lee una de las tablas de arriba ve cero filas y la guarda
+ * quedaría ciega: por eso `refundOrder` exige ambos permisos antes de leer, y la base rechaza igual
+ * pasar a `refunded` con señas aplicadas (0044). `fiscal_documents` solo pide tenant.
  */
 export async function countUnrevertableEffects(
   tx: TenantTx,
