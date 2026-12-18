@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { access, open, readdir, rm, stat } from "node:fs/promises";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { businessProblems } from "../src/config/enforce.ts";
+import { publicationProblems } from "../src/config/enforce.ts";
 import { defaultSnapshotPath } from "./catalog/snapshot.ts";
 import { LOCAL_ENV_FILE, type SnapshotInfo, type Step } from "./publish/plan.ts";
 import { runPublish } from "./publish/run.ts";
@@ -76,7 +76,7 @@ const code = await runPublish(process.argv.slice(2), {
   env: process.env,
   run: runStep,
   pendingBusiness: () =>
-    businessProblems().map(
+    publicationProblems().map(
       (problem) =>
         `${problem.path}: ${problem.kind === "pending" ? "completar" : "corregir"} ${problem.detail}`,
     ),

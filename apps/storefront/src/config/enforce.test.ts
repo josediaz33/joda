@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { business, type BusinessConfig } from "./business";
+import { type BusinessConfig } from "./business";
+import { pendingBusiness } from "./business.fixture";
 import {
   BUSINESS_FILE,
   OPTIONAL_EMPTY_FIELDS,
@@ -8,10 +9,11 @@ import {
   businessProblems,
   formatBusinessReport,
   isEnforced,
+  publicationProblems,
   siteUrlProblems,
 } from "./enforce";
 
-/** Copia de la configuración con todos los textos reales (sin marcadores). */
+/** Copia de la configuración de PRUEBA con todos los textos completos (sin marcadores). */
 function completeConfig(): BusinessConfig {
   const fill = (value: unknown): unknown => {
     if (typeof value === "string") return value.includes("[COMPLETAR") ? "Dato real" : value;
@@ -21,7 +23,7 @@ function completeConfig(): BusinessConfig {
     }
     return value;
   };
-  const config = fill(business) as BusinessConfig;
+  const config = fill(pendingBusiness) as BusinessConfig;
   return {
     ...config,
     whatsappNumber: "+595 981 123 456",
@@ -38,13 +40,13 @@ const PRODUCTION = {
 
 describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)", () => {
   it("con la variable activa en producción, lanza un error que lista cada campo pendiente", () => {
-    expect(() => assertBusinessComplete(PRODUCTION)).toThrowError(
+    expect(() => assertBusinessComplete(PRODUCTION, pendingBusiness)).toThrowError(
       new RegExp(
         `${BUSINESS_FILE.replaceAll(".", "\\.")}[\\s\\S]*whatsappNumber[\\s\\S]*returns\\.deadline`,
       ),
     );
     try {
-      assertBusinessComplete(PRODUCTION);
+      assertBusinessComplete(PRODUCTION, pendingBusiness);
     } catch (error) {
       const message = (error as Error).message;
       expect(message).toContain("deliveryZones.0.shippingNote");
@@ -165,18 +167,30 @@ describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)
     for (const value of ["1", "true", " TRUE ", " 1 "]) {
       expect(isEnforced({ NODE_ENV: "production", [ENFORCE_FLAG]: value }), value).toBe(true);
       expect(() =>
-        assertBusinessComplete({ NODE_ENV: "production", [ENFORCE_FLAG]: value }, business, warn),
+        assertBusinessComplete(
+          { NODE_ENV: "production", [ENFORCE_FLAG]: value },
+          pendingBusiness,
+          warn,
+        ),
       ).toThrowError();
     }
     expect(warnings).toEqual([]);
     for (const value of ["yes", "si", "2"]) {
       expect(isEnforced({ NODE_ENV: "production", [ENFORCE_FLAG]: value }), value).toBe(false);
-      assertBusinessComplete({ NODE_ENV: "production", [ENFORCE_FLAG]: value }, business, warn);
+      assertBusinessComplete(
+        { NODE_ENV: "production", [ENFORCE_FLAG]: value },
+        pendingBusiness,
+        warn,
+      );
     }
     expect(warnings).toHaveLength(3);
     expect(warnings[0]).toContain(ENFORCE_FLAG);
     for (const value of ["", "0", "false", undefined]) {
-      assertBusinessComplete({ NODE_ENV: "production", [ENFORCE_FLAG]: value }, business, warn);
+      assertBusinessComplete(
+        { NODE_ENV: "production", [ENFORCE_FLAG]: value },
+        pendingBusiness,
+        warn,
+      );
     }
     expect(warnings).toHaveLength(3);
   });
@@ -235,5 +249,42 @@ describe("WP-S05 · la publicación exige la dirección pública del sitio (SITE
 
   it("el build normal y el de CI no exigen SITE_URL", () => {
     expect(() => assertBusinessComplete({ NODE_ENV: "production" })).not.toThrow();
+  });
+});
+
+describe("WP-S04 · chequeo de publicación (publicationProblems)", () => {
+  it("una configuración completa y con afirmaciones autorizadas no tiene problemas", () => {
+    const config = completeConfig();
+    config.decants.origin = "Frascos 100 % originales.";
+    config.returns.conditions = "Todos nuestros perfumes son originales.";
+    expect(publicationProblems(config)).toEqual([]);
+  });
+
+  it("exige el alias de la transferencia, que en businessProblems es opcional", () => {
+    const config = completeConfig();
+    config.payments.transfer.alias = "  ";
+    expect(businessProblems(config)).toEqual([]);
+    expect(publicationProblems(config).map((problem) => problem.path)).toEqual([
+      "payments.transfer.alias",
+    ]);
+  });
+
+  it("corta una afirmación que no está en la lista autorizada y nombra el campo", () => {
+    const config = completeConfig();
+    config.decants.duration = "Duran 12 meses y garantizamos su pureza.";
+    expect(publicationProblems(config)).toEqual([
+      expect.objectContaining({
+        path: "decants.duration",
+        kind: "invalid",
+        detail: expect.stringContaining("«meses», «garantizamos»"),
+      }),
+    ]);
+    expect(() => assertBusinessComplete(PRODUCTION, config)).toThrowError(/decants\.duration/);
+  });
+
+  it("también lista los marcadores y los valores inválidos", () => {
+    const paths = publicationProblems(pendingBusiness).map((problem) => problem.path);
+    expect(paths).toContain("whatsappNumber");
+    expect(paths).toContain("payments.transfer.account");
   });
 });

@@ -1,12 +1,25 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FAQS } from "@/content/faq";
 import { Questions } from "@/components/questions";
-import { business } from "@/config/business";
+import { business, unauthorizedClaims } from "@/config/business";
 import CambiosPage from "./cambios-y-devoluciones/page";
 import ContactoPage from "./contacto/page";
 import DecantsPage from "./como-funcionan-los-decants/page";
 import EnviosPage from "./envios-y-pagos/page";
+
+// Estas pruebas verifican el mecanismo de las páginas, no los datos reales de JODA: leen una
+// configuración de PRUEBA con marcadores (`business.fixture.ts`) en lugar de `business.ts`.
+vi.mock("@/config/business", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/config/business")>();
+  const { pendingBusiness } = await import("@/config/business.fixture");
+  return {
+    ...actual,
+    business: pendingBusiness,
+    whatsappDigits: (config = pendingBusiness) => actual.whatsappDigits(config),
+    instagramHref: (config = pendingBusiness) => actual.instagramHref(config),
+  };
+});
 
 const PAGES = [
   { name: "decants", Page: DecantsPage },
@@ -86,12 +99,24 @@ describe("WP-S04 · páginas de contenido: estructura accesible (WCAG 2.1 AA)", 
     expect(html).not.toContain("instagram.com");
   });
 
-  it("los decants solo afirman lo que el producto autoriza: higiene, origen, lote y duración son de la configuración", () => {
+  it("los decants solo afirman lo autorizado: higiene, origen, lote y duración son de la configuración", () => {
     const html = renderToStaticMarkup(<DecantsPage />);
     expect(html).toContain("Higiene");
     expect(html).toContain("Origen y lote");
     expect(html).toContain("Duración y conservación");
-    expect(html).not.toMatch(/meses|años|garantiz|100 ?%|original/i);
+    expect(unauthorizedClaims(html.replace(/<[^>]+>/g, " "))).toEqual([]);
+  });
+
+  it("la página de decants muestra «100 % originales» si la configuración lo dice (afirmación autorizada)", () => {
+    const original = business.decants.origin;
+    business.decants.origin = "Frascos 100 % originales.";
+    try {
+      const text = renderToStaticMarkup(<DecantsPage />).replace(/<[^>]+>/g, " ");
+      expect(text).toContain("100 % originales");
+      expect(unauthorizedClaims(text)).toEqual([]);
+    } finally {
+      business.decants.origin = original;
+    }
   });
 });
 

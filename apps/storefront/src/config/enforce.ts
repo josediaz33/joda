@@ -5,6 +5,7 @@ import {
   business,
   findPendingMarkers,
   instagramHref,
+  unauthorizedClaims,
   whatsappDigits,
   type BusinessConfig,
 } from "./business";
@@ -119,6 +120,36 @@ export function businessProblems(config: BusinessConfig = business): BusinessPro
 }
 
 /**
+ * Chequeo de publicación sobre la configuración REAL (lo usan `storefront:business-check`,
+ * `storefront:publish` y el build con `STOREFRONT_ENFORCE_BUSINESS=1`; no es un test de CI):
+ * `businessProblems` (sin marcadores, WhatsApp válido para wa.me, Instagram válido) más la
+ * transferencia completa (alias incluido) y que ningún texto afirme algo fuera de
+ * `AUTHORIZED_CLAIMS`.
+ */
+export function publicationProblems(config: BusinessConfig = business): BusinessProblem[] {
+  const problems = businessProblems(config);
+  const reported = new Set(problems.map((problem) => problem.path));
+  if (config.payments.transfer.alias.trim() === "" && !reported.has("payments.transfer.alias")) {
+    problems.push({
+      path: "payments.transfer.alias",
+      kind: "invalid",
+      detail: "la transferencia necesita el alias (o el dato con el que se identifica la cuenta)",
+    });
+  }
+  for (const leaf of leafStrings(config)) {
+    const claims = unauthorizedClaims(leaf.value);
+    if (claims.length > 0) {
+      problems.push({
+        path: leaf.path,
+        kind: "invalid",
+        detail: `afirma «${[...new Set(claims)].join("», «")}», que no está en AUTHORIZED_CLAIMS (business.ts)`,
+      });
+    }
+  }
+  return problems;
+}
+
+/**
  * La publicación exige la dirección pública del sitio (`SITE_URL`): sin ella las URL canónicas,
  * las de Open Graph, el sitemap y robots.txt apuntarían a la dirección de relleno (WP-S05). Tiene que
  * ser `https://`, un origen sin ruta y un dominio real: no `localhost`, IP, `.invalid`, `.test`,
@@ -183,6 +214,6 @@ export function assertBusinessComplete(
     );
   }
   if (!isEnforced(env)) return;
-  const problems = [...businessProblems(config), ...siteUrlProblems(env)];
+  const problems = [...publicationProblems(config), ...siteUrlProblems(env)];
   if (problems.length > 0) throw new Error(formatBusinessReport(problems));
 }
