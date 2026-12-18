@@ -2237,6 +2237,7 @@ textarea {
 .data-row dd {
   margin: 0;
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .data-row a {
   display: inline-flex;

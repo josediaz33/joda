@@ -19,6 +19,32 @@
 
 export const PENDING = "[COMPLETAR: José]";
 
+/**
+ * Afirmaciones sobre el producto que José autorizó a hacer (en minúsculas, con «100 %» separado).
+ * Cualquier otra afirmación de las que vigila `unauthorizedClaims` (originalidad, porcentajes,
+ * meses, años, «garantizamos») corta la publicación hasta que se agregue acá.
+ * Autorizadas el 2026-12-18: «originales» y «100 % originales» (perfumes y decants).
+ */
+export const AUTHORIZED_CLAIMS: readonly string[] = ["originales", "100 % originales"];
+
+const CLAIM_PATTERN = /(?:100\s*%\s*)?original(?:es)?|100\s*%|\bmeses\b|\baños\b|garantiz\w*/gi;
+
+function normalizeClaim(claim: string): string {
+  return claim
+    .toLowerCase()
+    .replace(/100\s*%/, "100 %")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Afirmaciones del texto que no están en `allowed` (por defecto `AUTHORIZED_CLAIMS`). */
+export function unauthorizedClaims(
+  text: string,
+  allowed: readonly string[] = AUTHORIZED_CLAIMS,
+): string[] {
+  return (text.match(CLAIM_PATTERN) ?? []).map(normalizeClaim).filter((c) => !allowed.includes(c));
+}
+
 /** Detecta el marcador sin distinguir mayúsculas ni espacios: `[completar: José]`, `[ COMPLETAR : José ]`. */
 const PENDING_PATTERN = /\[\s*completar/i;
 
@@ -97,51 +123,75 @@ export type BusinessConfig = {
 
 export const business: BusinessConfig = {
   name: "JODA Parfums",
-  whatsappNumber: `${PENDING} número de WhatsApp en formato internacional, solo dígitos`,
-  instagramHandle: `${PENDING} usuario de Instagram con arroba`,
-  instagramUrl: `${PENDING} enlace completo al perfil de Instagram`,
-  address: `${PENDING} dirección o punto de retiro en Encarnación`,
-  hours: `${PENDING} días y horarios de atención`,
+  whatsappNumber: "595984272863",
+  instagramHandle: "@jodaparfumspy",
+  instagramUrl: "https://www.instagram.com/jodaparfumspy/",
+  address: "14 de Mayo C/ Carlos A. López, Edificio Emily",
+  hours: "Lunes a viernes: 08:00 a 20:00 hs\nSábados: 08:00 a 17:00 hs\nDomingos: 08:00 a 12:00 hs",
   deliveryZones: [
     {
-      id: "zona-pendiente",
-      label: `${PENDING} zonas de delivery`,
-      shippingNote: `${PENDING} costo de envío`,
+      id: "encarnacion",
+      label: "Encarnación",
+      shippingNote:
+        "7.000 Gs. en el microcentro; en los alrededores varía entre 12.000 y 15.000 Gs., según la zona",
+    },
+    {
+      id: "cambyreta",
+      label: "Cambyretá",
+      shippingNote: "entre 15.000 y 20.000 Gs., según la zona",
+    },
+    {
+      id: "san-juan-del-parana",
+      label: "San Juan del Paraná",
+      shippingNote: "20.000 Gs., según la zona",
     },
   ],
   shipping: {
-    coverage: `${PENDING} qué zonas cubre el delivery y cuáles no`,
-    deliveryTimes: `${PENDING} plazos de entrega por zona`,
-    pickupInstructions: `${PENDING} cómo se coordina el retiro: cuándo, con quién y qué llevar`,
+    coverage: "Hacemos delivery en Encarnación, Cambyretá y San Juan del Paraná.",
+    deliveryTimes:
+      "Los deliverys salen a partir de las 15:00 hs. El delivery se coordina por WhatsApp y, para la entrega, te contactan directamente los repartidores. Los costos pueden variar según la zona: pueden ser menores o mayores.",
+    pickupInstructions:
+      "El retiro se coordina por WhatsApp con el número de la tienda. Después te acercás a la dirección del local para retirar tu pedido.",
   },
   payments: {
-    confirmation: `${PENDING} cuándo se paga y cuándo queda confirmado el pedido`,
+    confirmation:
+      "Si el pedido es para un envío fuera de las zonas de delivery, se paga el total antes de entregarlo a la transportadora.\n\nEn los deliveries se puede pagar en efectivo.\n\nLos perfumes que se piden sobre pedido requieren una seña.",
     transfer: {
-      bank: `${PENDING} banco o billetera`,
-      holder: `${PENDING} titular de la cuenta`,
-      account: `${PENDING} número de cuenta`,
-      holderDocument: `${PENDING} CI o RUC del titular`,
-      alias: `${PENDING} alias de la cuenta`,
-      instructions: `${PENDING} qué hace la clienta después de transferir (comprobante y plazo)`,
+      bank: "Banco Continental y Banco Familiar",
+      holder: "Brígido José Díaz Morais",
+      account:
+        "Banco Continental: 330050925409\nBanco Familiar: 81-911187 (si transferís desde Banco Familiar) u 81911187 (desde otros bancos)",
+      holderDocument: "6575721",
+      alias: "Banco Continental: 6575721\nBanco Familiar: +595985382159 (número de teléfono)",
+      instructions:
+        "Una vez hecha la transferencia, enviános el comprobante por WhatsApp el mismo día para que podamos procesar tu pedido.",
     },
     cash: {
-      terms: `${PENDING} condiciones del efectivo: cambio, monto máximo y si vale en retiro y en delivery`,
+      terms:
+        "El efectivo vale solo para retirar en el local o para delivery en Encarnación y alrededores.",
     },
   },
   returns: {
-    deadline: `${PENDING} plazo para pedir un cambio o una devolución`,
-    conditions: `${PENDING} en qué estado debe estar el producto`,
-    sealedPerfumes: `${PENDING} política para perfumes sellados`,
-    decants: `${PENDING} política para decants`,
-    watches: `${PENDING} política para relojes`,
-    warranty: `${PENDING} garantía de los relojes: quién la da, cuánto dura y qué cubre`,
-    howToRequest: `${PENDING} cómo se pide un cambio o devolución y quién paga el envío`,
+    deadline:
+      "Los plazos para pedir un cambio o una devolución son los que establece la legislación paraguaya vigente.",
+    conditions: "El producto debe estar como nuevo. Todos nuestros perfumes son originales.",
+    sealedPerfumes:
+      "Si hubo una equivocación de nuestra parte, lo resolvemos. Si abriste el frasco y simplemente no te convenció el producto, no se devuelve. Las señas de los perfumes sobre pedido no se reembolsan.",
+    decants:
+      "Los decants se preparan al momento de tu pedido, por eso no se devuelven si ya fueron preparados y simplemente no te convencieron. Si hubo una equivocación de nuestra parte, lo resolvemos.",
+    watches: "Se aplican las mismas condiciones generales: el producto debe estar como nuevo.",
+    warranty:
+      "La garantía la damos nosotros: todos los relojes tienen 1 año de garantía sobre el mecanismo y la pila.",
+    howToRequest:
+      "Escribinos por WhatsApp. Si el cambio o la devolución se debe a una equivocación de nuestra parte, el envío lo pagamos nosotros.",
   },
   decants: {
-    hygiene: `${PENDING} higiene: cómo se limpian los atomizadores y cómo se trasvasa`,
-    origin: `${PENDING} origen de los frascos que se fraccionan`,
-    lot: `${PENDING} lote y trazabilidad que se informa a la clienta`,
-    duration: `${PENDING} duración y conservación del decant una vez trasvasado`,
+    hygiene:
+      "Cada perfume tiene su propio atomizador y su propia jeringa, para que nunca se mezclen líquidos distintos.",
+    origin: "Todos los decants se cargan desde frascos 100 % originales del perfume que pediste.",
+    lot: "El batch del perfume figura siempre en su empaque. No se preparan lotes de decants: cada uno se arma en el momento de cada pedido.",
+    duration:
+      "No hay una duración específica para los decants: se preparan al instante de hacer tu pedido.",
   },
 };
 
