@@ -40,7 +40,8 @@ export const APPROVED_COVERS: readonly string[] = [
   "xerjoff-coro-edp",
   "yves-saint-laurent-myslf-l-absolut-parfum",
   "ariana-grande-moonlight",
-  // Testers con su caja (ítems 28 a 30).
+  // Testers con su caja (ítems 28 a 31).
+  "antonio-banderas-tester-blue-seduction-edt-100-ml",
   "antonio-banderas-tester-power-of-seduction-edt-100-ml",
   "carolina-herrera-tester-good-girl-edp-80-ml",
   "dior-tester-homme-sport-edt-125-ml",
