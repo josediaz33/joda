@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import { business, hasText, isPending } from "@/config/business";
+import { TRANSFER_DATA_NOTICE, business, hasText, isPending } from "@/config/business";
 import { BusinessText, ContentPage, ContentSection, DataRow } from "@/components/content-page";
 import { pageMetadata } from "@/lib/seo/metadata";
 
@@ -73,10 +73,8 @@ export default function ShippingAndPaymentsPage() {
         <dl className="data-list">
           <DataRow label="Banco" value={transfer.bank} />
           <DataRow label="Titular" value={transfer.holder} />
-          <DataRow label="Documento del titular" value={transfer.holderDocument} />
-          <DataRow label="Cuenta" value={transfer.account} />
-          <DataRow label="Alias" value={transfer.alias} />
         </dl>
+        <p>{TRANSFER_DATA_NOTICE}</p>
         <BusinessText text={transfer.instructions} />
         {hasText(cash.terms) && (
           <>

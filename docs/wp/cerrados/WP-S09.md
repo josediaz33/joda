@@ -18,3 +18,4 @@ Publicar todo el catálogo según la visibilidad del v2, con decants de 3, 5 y 1
 - El decant de 30 ml sale del generador, la muestra, los textos y los tests. Una fuente de decants sin precio de 3/5/10 no ofrece decant: no se inventa.
 - `src/config/perfume-categories.ts` cubre todos los perfumes del snapshot; reemplaza a las categorías del v2, que ya no se publican.
 - Filtros «Género» y «Tipo» (`?genero=`, `?tipo=`). Decisiones: [decisiones/WP-S09.md](../../decisiones/WP-S09.md).
+- PR: [#189](https://github.com/josediaz33/joda/pull/189).

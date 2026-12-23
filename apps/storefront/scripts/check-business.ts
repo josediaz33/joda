@@ -1,6 +1,6 @@
 // `pnpm storefront:business-check`: chequeo de publicación sobre la configuración REAL
 // (`src/config/business.ts`, WP-S04): sin marcadores pendientes, WhatsApp válido para wa.me,
-// transferencia completa (alias incluido), solo afirmaciones autorizadas y SITE_URL con https.
+// sin datos de cuenta a la vista, solo afirmaciones autorizadas y SITE_URL con https.
 // Lee `.env.publish.local` igual que `pnpm storefront:publish` (las variables de la consola ganan).
 // Sale con 1 si hay algo que corregir.
 import { existsSync } from "node:fs";

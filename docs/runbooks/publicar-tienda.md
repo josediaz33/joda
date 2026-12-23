@@ -15,7 +15,7 @@ Los pasos marcados **[JOSÉ: cuenta o credenciales]** los tiene que hacer José 
 
 - La PC tiene Node.js y pnpm, y el proyecto instalado (`pnpm install` ya corrido; si no, [entorno-local.md](entorno-local.md)).
 - Tenés el snapshot del sistema viejo, hoy en `C:\Users\<tu usuario>\Desktop\joda-datos\snapshot-20261217.json`. Si está en otro lugar, anotá la ruta. **Nunca lo subas ni lo copies al proyecto.**
-- Tenés a mano: el número real de WhatsApp del negocio, la dirección, horarios, zonas y costos de envío, datos bancarios y políticas (la lista completa está en la checklist del paso 1).
+- Tenés a mano: el número real de WhatsApp del negocio, la dirección, horarios, zonas y costos de envío, bancos y titular (nunca números de cuenta ni alias) y políticas (la lista completa está en la checklist del paso 1).
 
 ## 1. Completar los textos del negocio
 
