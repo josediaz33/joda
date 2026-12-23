@@ -1,5 +1,5 @@
-// La campaña de ofertas vigente (WP-S12): textos, imágenes, fechas y productos. Para la próxima
-// campaña se cambia este archivo, el slide de `config/home.ts` y las fotos
+// La campaña de ofertas vigente (WP-S12): textos, imágenes y productos. Para la próxima campaña se
+// cambia este archivo, el slide y la vigencia de `config/home.ts` y las fotos
 // (`pnpm --filter @joda/storefront home-images`).
 // `pnpm --filter @joda/storefront campaign-check` dice qué ofertas se aplican y por qué no las demás.
 //
@@ -48,6 +48,8 @@ export type Campaign = {
     button: string;
     image: { desktop: string; mobile: string };
   };
+  /** De qué archivos de `joda-images` salen las imágenes; solo lo lee `home-images`. */
+  sources: { banner: string; photos: string };
   offers: readonly OfferEntry[];
 };
 
@@ -330,6 +332,10 @@ export const ACTIVE_CAMPAIGN: Campaign = {
       desktop: "/images/banners/oferta-desktop.webp",
       mobile: "/images/banners/oferta-mobile.webp",
     },
+  },
+  sources: {
+    banner: "01-web/banners/navidad-oferta.webp",
+    photos: "Campaña Navidad/productos",
   },
   offers: ROWS.map(([key, name, beforePyg, offerPyg, target, photo]) => ({
     key,

@@ -40,10 +40,8 @@ export function PerfumePurchase({ product: listed }: { product: Perfume }) {
   const { offers } = useOffers();
   const product = withOffer(listed, offers) as Perfume;
   const variants = sortedVariants(product);
-  // Con oferta vigente la ficha abre en ese formato: es por lo que se llega desde la campaña.
-  const [selectedId, setSelectedId] = useState(
-    () => (variants.find((variant) => variant.offer) ?? startingVariant(product)).id,
-  );
+  // La preselección es la de siempre, con el precio de catálogo: la oferta no la cambia.
+  const [selectedId, setSelectedId] = useState(startingVariant(listed).id);
   const [addedId, setAddedId] = useState<string | null>(null);
   const { add } = useStore();
   const selected =
@@ -71,7 +69,9 @@ export function PerfumePurchase({ product: listed }: { product: Perfume }) {
               <span className="variant-amount" data-offer-price={variant.offer ? "" : undefined}>
                 <OfferBefore offer={variant.offer} /> {formatPyg(variant.pricePyg)}
               </span>
-              <span className="variant-per-ml">{formatPyg(variant.pricePerMlPyg)} / ml</span>
+              <span className="variant-per-ml" data-offer-price={variant.offer ? "" : undefined}>
+                {formatPyg(variant.pricePerMlPyg)} / ml
+              </span>
               <AvailabilityBadge state={variant.availability} />
             </label>
           ))}

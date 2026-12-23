@@ -3,8 +3,8 @@
 // genera `pnpm --filter @joda/storefront home-images`.
 //
 // Un botón con `href: null` no tiene destino y NO se dibuja: la página quita los que no tienen
-// sección a la que llevar. Las fechas de la campaña viven en `config/campaign.ts` (las ofertas);
-// el slide de la campaña, acá.
+// sección a la que llevar. La vigencia de la campaña es `CHRISTMAS_WINDOW`, definida acá: la usan
+// este slide y las ofertas de `config/campaign.ts`.
 
 export type ScheduleWindow = {
   /** ISO 8601 con zona; `null` = sin límite. */

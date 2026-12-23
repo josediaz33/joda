@@ -28,6 +28,16 @@ describe("WP-S12 · la campaña de Navidad, como la mandó José", () => {
     expect(ACTIVE_CAMPAIGN.window.endsAt).toBe("2026-12-31T23:59:59-03:00");
   });
 
+  // «Por separado» usa precios de catálogo: con un decant de un combo en oferta, el combo diría que
+  // ahorra más de lo que ahorra contra comprar suelto.
+  it("ninguna oferta baja un decant que forma parte de un combo", () => {
+    const inCombos = new Set(COMBOS.flatMap((combo) => combo.items.map((item) => item.slug)));
+    const clashes = ACTIVE_CAMPAIGN.offers.filter(
+      (offer) => offer.target?.format === "decant" && inCombos.has(offer.target.slug),
+    );
+    expect(clashes).toEqual([]);
+  });
+
   it("el banner y las fotos de producto existen con la medida declarada", async () => {
     expect(await size(ACTIVE_CAMPAIGN.banner.image.desktop)).toMatchObject(
       OFFER_BANNER_SIZE.desktop,

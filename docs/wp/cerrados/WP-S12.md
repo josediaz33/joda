@@ -16,5 +16,6 @@ Secciones 05 (oferta activa) y 06 (combos de decants) del inicio, sobre el dise�
 
 - `config/campaign.ts` y `config/combos.ts`; reglas en `lib/campaign/`; la oferta se aplica en un solo lugar (`withOffer`/`priceItem`) y la bolsa guarda el precio de catálogo.
 - `pnpm --filter @joda/storefront campaign-check` lista qué ofertas y combos se publican y por qué no los demás.
-- Pendiente de José: productos sin cargar o sin precio en el v2; sección 09 (Clientes e Instagram) cuando haya reseñas y posts reales.
+- El generador acepta `sizeML` escrito como texto entero. Al terminar la campaña hay que republicar ([runbook](../../runbooks/publicar-tienda.md)).
+- Pendiente de José: «antes» de la lista o de la tienda; productos sin cargar o sin precio en el v2; sección 09 (Clientes e Instagram) cuando haya reseñas y posts reales.
 - Decisiones: [decisiones/WP-S12.md](../../decisiones/WP-S12.md). PR: [#193](https://github.com/josediaz33/joda/pull/193).

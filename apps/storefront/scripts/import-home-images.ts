@@ -174,7 +174,7 @@ for (const name of ["masculinos", "femeninos", "nicho", "disenador", "arabe"]) {
 }
 // Banner de la campaña: la foto (vertical) entera a la derecha en escritorio y arriba en celular. El
 // resto del banner prolonga su propio borde, para que el texto vaya encima sin un recuadro aparte.
-const offerSource = join(web, "banners", "navidad-oferta.webp");
+const offerSource = join(source, ACTIVE_CAMPAIGN.sources.banner);
 const FADE = 160;
 
 /** Máscara de opacidad que se desvanece hacia la derecha (`x`) o hacia abajo (`y`). */
@@ -259,11 +259,13 @@ const offerMobile = await sharp({
   ])
   .png()
   .toBuffer();
-await writeWithin(offerDesktop, join(out, "banners", "oferta-desktop.webp"), budget.desktop);
-await writeWithin(offerMobile, join(out, "banners", "oferta-mobile.webp"), budget.mobile);
+const published = (path: string) => join(out, "..", path);
+const { desktop, mobile } = ACTIVE_CAMPAIGN.banner.image;
+await writeWithin(offerDesktop, published(desktop), budget.desktop);
+await writeWithin(offerMobile, published(mobile), budget.mobile);
 
 await mkdir(join(out, "ofertas"), { recursive: true });
-const photos = join(source, "Campaña Navidad", "productos");
+const photos = join(source, ACTIVE_CAMPAIGN.sources.photos);
 for (const offer of ACTIVE_CAMPAIGN.offers) {
   if (!offer.photo) continue;
   const input = join(photos, offer.photo);

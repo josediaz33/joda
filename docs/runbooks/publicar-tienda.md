@@ -163,6 +163,12 @@ Cuando cambien productos, precios o stock en el sistema viejo:
 
 Si cambian textos de negocio, editá `business.ts` y publicá de nuevo. Cada publicación es un sitio completo nuevo; el anterior queda guardado para volver atrás.
 
+## Ofertas de campaña
+
+`pnpm --filter @joda/storefront campaign-check` (con el catálogo ya generado) dice qué ofertas y combos se publican y por qué no los demás. Una oferta sin destino en `config/campaign.ts` (`target: null`) no se activa sola: después de cargar el producto en el v2 hay que escribirle el destino.
+
+**Al terminar la campaña, republicá** (la de Navidad vence el 31/12 a las 23:59: publicá de nuevo el 1/1 con `pnpm storefront:publish`). El navegador ya oculta lo vencido y vuelve al precio de catálogo, pero el HTML publicado durante la campaña sigue llevando las ofertas: quien entra sin JavaScript las ve hasta que se republica.
+
 ## Portadas de producto
 
 La foto de un perfume sale de `apps/storefront/src/config/covers.ts` (no del v2; los relojes sí usan la del v2). Sin portada aprobada, sale el placeholder.

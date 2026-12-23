@@ -4,6 +4,7 @@ import { formatPyg } from "@joda/ui/format/money";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ACTIVE_CAMPAIGN } from "@/config/campaign";
 import { CHRISTMAS_WINDOW } from "@/config/home";
+import { CAMPAIGN_HIDDEN_ID, hideCampaignScript } from "@/lib/home/schedule";
 import { buildCatalogIndex } from "@/lib/cart/catalog-index";
 import { CART_STORAGE_KEY } from "@/lib/cart/storage";
 import { resolveOffers } from "@/lib/campaign/offers";
@@ -14,6 +15,7 @@ import { Checkout } from "./checkout";
 import { Header } from "./header";
 import { OfferCampaign } from "./offer-campaign";
 import { OffersProvider } from "./offers-provider";
+import { OrderConfirmation } from "./order-confirmation";
 import { ProductRow } from "./product-row";
 import { ProductTile } from "./product-tile";
 import { PerfumePurchase } from "./purchase-panel";
@@ -123,6 +125,30 @@ describe("WP-S12 · el precio de oferta es el mismo en todas las superficies", (
     expect(text()).not.toContain(BEFORE);
   });
 
+  it("la ficha abre en el formato de siempre, no en el que está en oferta", () => {
+    const several = perfume(SLUG, {
+      variants: [variant(SLUG, "decant", 3, 30000), variant(SLUG, "sealed", 100, 225000)],
+    }) as Perfume;
+    render(
+      <Shop>
+        <PerfumePurchase product={several} />
+      </Shop>,
+    );
+    expect(screen.getByRole<HTMLInputElement>("radio", { name: /Decant 3 ml/ }).checked).toBe(true);
+    expect(text()).toContain(OFFER);
+  });
+
+  it("el precio por ml de la oferta también se oculta con el precio vencido", () => {
+    render(
+      <Shop>
+        <PerfumePurchase product={product} />
+      </Shop>,
+    );
+    const perMl = screen.getAllByText(new RegExp(formatPyg("1620")));
+    expect(perMl.length).toBeGreaterThan(0);
+    expect(perMl.filter((node) => !node.closest("[data-offer-price]"))).toEqual([]);
+  });
+
   it("vence sola con la pestaña abierta, sin que nadie toque nada", () => {
     vi.setSystemTime(LAST_SECOND);
     render(
@@ -178,6 +204,68 @@ const send = () =>
   fireEvent.click(screen.getByRole("button", { name: "Enviar pedido por WhatsApp" }));
 const message = () => new URL(String(opened.mock.calls[0]?.[0])).searchParams.get("text") ?? "";
 
+describe("WP-S12 · antes de hidratar, lo vencido del HTML estático no se ve", () => {
+  const run = (at: Date) => {
+    vi.setSystemTime(at);
+    // Es el script que va en el HTML estático.
+    new Function(hideCampaignScript(CHRISTMAS_WINDOW) ?? "")();
+    return document.getElementById(CAMPAIGN_HIDDEN_ID);
+  };
+
+  afterEach(() => document.getElementById(CAMPAIGN_HIDDEN_ID)?.remove());
+
+  it("en campaña no oculta nada", () => {
+    expect(run(DURING)).toBeNull();
+  });
+
+  it("vencida, oculta las secciones y los precios de oferta hasta que React repinta", () => {
+    const style = run(AFTER);
+    expect(style?.textContent).toContain("[data-campaign-only]{display:none!important}");
+    expect(style?.textContent).toContain("[data-offer-price]{visibility:hidden!important}");
+    render(
+      <Shop>
+        <PerfumePurchase product={product} />
+      </Shop>,
+    );
+    expect(document.getElementById(CAMPAIGN_HIDDEN_ID)).toBeNull();
+  });
+});
+
+describe("WP-S12 · agregado en campaña, vencido con la pestaña abierta", () => {
+  beforeEach(() => vi.setSystemTime(LAST_SECOND));
+
+  it.each([
+    ["desde la ficha", <PerfumePurchase key="p" product={product} />, "Agregar a la bolsa"],
+    [
+      "desde una tarjeta",
+      <ProductRow
+        key="r"
+        titleId="t"
+        title="Perfumes"
+        href="/catalogo"
+        linkLabel="Ver"
+        products={[product]}
+      />,
+      /Agregar.*a la bolsa/,
+    ],
+  ])("%s: la bolsa y el mensaje vuelven al precio de catálogo", async (_name, view, button) => {
+    render(
+      <Shop>
+        {view}
+        <Checkout />
+      </Shop>,
+    );
+    await settle();
+    fireEvent.click(screen.getByRole("button", { name: button }));
+    expect(text()).toContain(OFFER);
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(text()).not.toContain(OFFER);
+    fillOrder();
+    send();
+    expect(message()).toContain(`*Total: ${NORMAL}*`);
+  });
+});
+
 describe("WP-S12 · bolsa guardada y mensaje de WhatsApp", () => {
   beforeEach(() => {
     window.localStorage.setItem(
@@ -210,6 +298,24 @@ describe("WP-S12 · bolsa guardada y mensaje de WhatsApp", () => {
     fillOrder();
     send();
     expect(message()).toContain(`*Total: ${NORMAL}*`);
+  });
+
+  it("el enlace para reabrir WhatsApp deja de ofrecerse cuando vencen sus precios", async () => {
+    vi.setSystemTime(LAST_SECOND);
+    render(
+      <Shop>
+        <Checkout />
+        <OrderConfirmation />
+      </Shop>,
+    );
+    await settle();
+    fillOrder();
+    send();
+    const again = () => screen.queryByRole("link", { name: /Abrir WhatsApp de nuevo/ });
+    expect(message()).toContain(`*Total: ${OFFER}*`);
+    expect(again()).not.toBeNull();
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(again()).toBeNull();
   });
 
   it("si venció con el pedido en pantalla, no manda nada hasta que se vea el total nuevo", async () => {

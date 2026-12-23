@@ -155,6 +155,15 @@ function int(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
 }
 
+/**
+ * `sizeML` llega a veces como texto en el v2: se acepta solo si es un entero positivo exacto
+ * («100», no «100 ml», «100.5» ni « 100»). El resto de los números no admite texto.
+ */
+function sizeMl(value: unknown): number | null {
+  if (typeof value !== "string") return int(value);
+  return /^[1-9]\d*$/.test(value) ? int(Number(value)) : null;
+}
+
 function price(value: unknown): number | null {
   const n = int(value);
   return n !== null && n > 0 ? n : null;
@@ -227,7 +236,7 @@ function rowId(row: Row): number {
 function rowKey(row: Row): string {
   return JSON.stringify([
     text(row.type),
-    int(row.sizeML),
+    sizeMl(row.sizeML),
     text(row.name),
     int(row.sellingPricePYG),
     int(row.price3ML),
@@ -389,7 +398,7 @@ export function buildCatalog(
       let totalMl = 0;
       for (const row of rows) {
         if (row.type === "tester") continue;
-        const size = int(row.sizeML);
+        const size = sizeMl(row.sizeML);
         totalMl +=
           stock(row.stockOpenML) + (size !== null && size > 0 ? stock(row.stockSealed) * size : 0);
       }
@@ -411,12 +420,12 @@ export function buildCatalog(
           }
         } else if (row.type === "sealed" || row.type === "tester") {
           const pricePyg = price(row.sellingPricePYG);
-          const size = int(row.sizeML);
+          const size = sizeMl(row.sizeML);
           if (pricePyg === null || size === null || size <= 0) continue;
           const id = `${group.slug}-${row.type}-${size}`;
           if (variants.has(id)) continue;
           const units = rows
-            .filter((other) => other.type === row.type && int(other.sizeML) === size)
+            .filter((other) => other.type === row.type && sizeMl(other.sizeML) === size)
             .reduce((sum, other) => sum + stock(other.stockSealed), 0);
           variants.set(id, {
             id,
