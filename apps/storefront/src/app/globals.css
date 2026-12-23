@@ -2816,3 +2816,203 @@ textarea {
     font-size: var(--text-lead);
   }
 }
+
+/* Buscador en vivo (WP-S13): solo clases nuevas; el campo es el de siempre. */
+.search-box {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  max-width: 580px;
+}
+.search-box .header-search {
+  max-width: none;
+}
+.search-cancel {
+  display: none;
+}
+.search-panel {
+  position: absolute;
+  top: calc(100% + var(--spacing-2));
+  right: 0;
+  left: 0;
+  max-height: min(75vh, 40rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--spacing-2);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-porcelain);
+  box-shadow: 0 12px 24px #19171c1c;
+}
+.search-status {
+  margin: 0;
+  padding: var(--spacing-2);
+  color: var(--color-muted);
+  font-size: var(--text-small);
+}
+.search-group {
+  display: block;
+  padding: var(--spacing-2) var(--spacing-2) var(--spacing-1);
+  color: var(--color-muted);
+  font-size: var(--text-caption);
+  font-weight: 650;
+}
+.search-option {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--spacing-3);
+  min-height: 56px;
+  padding: var(--spacing-1) var(--spacing-2);
+  border-radius: var(--radius-control);
+  line-height: 1.3;
+  scroll-margin-block: var(--spacing-2);
+}
+.search-option:hover {
+  background: var(--color-stone);
+}
+.search-option[aria-selected="true"] {
+  background: var(--color-mint);
+  color: var(--color-pine);
+}
+.search-link {
+  display: flex;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: var(--text-small);
+  font-weight: 650;
+}
+.search-thumb {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  width: 48px;
+  height: 48px;
+  border-radius: var(--radius-control);
+  background: var(--color-stone);
+  font-size: 0.625rem;
+}
+.search-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.search-name {
+  display: grid;
+  min-width: 0;
+}
+.search-name small,
+.search-price small {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.search-name strong {
+  overflow-wrap: anywhere;
+  font-size: var(--text-small);
+  font-weight: 700;
+}
+.search-price {
+  text-align: right;
+  white-space: nowrap;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 700px) {
+  .search-box {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    max-width: none;
+    height: 44px;
+  }
+  /* A pantalla completa: el campo sigue siendo el mismo, así el teclado no se cierra. */
+  .search-box.is-open .search-surface {
+    position: fixed;
+    z-index: 20;
+    inset: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    align-items: center;
+    gap: var(--spacing-2) var(--spacing-3);
+    padding: var(--spacing-3) var(--spacing-4) 0;
+    background: var(--color-porcelain);
+  }
+  /* La regla de celular del campo lo manda a la segunda fila de la cabecera: acá va primero. */
+  .search-box.is-open .header-search {
+    grid-row: 1;
+    grid-column: 1;
+  }
+  .search-box.is-open .search-cancel {
+    grid-row: 1;
+    grid-column: 2;
+    display: inline-flex;
+    align-items: center;
+  }
+  .search-box.is-open .search-panel {
+    position: static;
+    grid-row: 2;
+    grid-column: 1 / -1;
+    align-self: stretch;
+    max-height: none;
+    padding: 0 0 var(--spacing-4);
+    border: 0;
+    box-shadow: none;
+  }
+  html:has(.search-box.is-open) {
+    overflow: hidden;
+  }
+}
+
+/* Slider con Embla (WP-S13): la fila deja de desplazarse sola y la mueve la librería. */
+.campaign-viewport.is-embla {
+  overflow: hidden;
+}
+.campaign-viewport.is-embla .campaign-rail {
+  overflow: visible;
+  scroll-snap-type: none;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Movimiento (WP-S13): nada cambia de tamaño ni de lugar al terminar. */
+@keyframes check-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  60% {
+    opacity: 1;
+    transform: scale(1.3);
+  }
+  to {
+    transform: none;
+  }
+}
+.card-add.added svg,
+.purchase-add svg {
+  animation: check-pop 320ms var(--ease-out);
+}
+.reveal-pending {
+  opacity: 0;
+}
+.reveal-in {
+  /* `backwards`: al terminar no queda ningún `transform` puesto. */
+  animation: reveal 480ms var(--ease-out) backwards;
+}
+@keyframes reveal {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+/* Tarjeta → ficha: la foto viaja hasta su lugar; el resto cambia sin animación. */
+::view-transition-group(.morph) {
+  animation-duration: 320ms;
+  animation-timing-function: var(--ease-out);
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

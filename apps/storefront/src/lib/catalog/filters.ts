@@ -207,7 +207,7 @@ function optionsFor(product: Perfume, filters: CatalogFilters): Variant[] {
   });
 }
 
-function searchText(product: Product): string {
+export function searchText(product: Product): string {
   if (product.kind === "watch") return `${product.name} ${product.brand} reloj relojes relojeria`;
   const formats = new Set(product.variants.map((variant) => variant.format));
   const words = [

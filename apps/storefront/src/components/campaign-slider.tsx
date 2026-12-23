@@ -10,9 +10,13 @@ import {
   type HeroSlide,
 } from "@/config/home";
 import { isActive } from "@/lib/home/schedule";
+import { useEmblaSlider } from "./use-embla-slider";
 import { useScheduleNow } from "./use-schedule-now";
 
-/** El slider es una fila con `scroll-snap`: con el dedo se desliza sin JavaScript de por medio. */
+/**
+ * El slider es una fila con `scroll-snap`: con el dedo se desliza sin JavaScript de por medio.
+ * Cuando el navegador puede, Embla toma el movimiento (vuelta sin rebobinar y arrastre con mouse).
+ */
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Foco de teclado: el que deja un clic no frena el avance. */
@@ -66,20 +70,28 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
   const visible = slides.filter((slide) => isActive(slide, now));
   const count = visible.length;
   const current = Math.min(index, Math.max(0, count - 1));
+  const { viewport, embla } = useEmblaSlider(count, setIndex);
 
   useEffect(() => {
     setMounted(true);
     setPaused(prefersReducedMotion());
   }, []);
 
-  const goTo = useCallback((target: number) => {
-    const element = rail.current;
-    if (!element) return;
-    element.scrollTo({
-      left: target * element.clientWidth,
-      behavior: prefersReducedMotion() ? "auto" : "smooth",
-    });
-  }, []);
+  const goTo = useCallback(
+    (target: number) => {
+      if (embla.current) {
+        embla.current.scrollTo(target, prefersReducedMotion());
+        return;
+      }
+      const element = rail.current;
+      if (!element) return;
+      element.scrollTo({
+        left: target * element.clientWidth,
+        behavior: prefersReducedMotion() ? "auto" : "smooth",
+      });
+    },
+    [embla],
+  );
 
   useEffect(() => {
     if (paused || hovered || focused || touching || count < 2) return;
@@ -133,75 +145,78 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
           </button>
         </div>
       )}
-      <div
-        className="campaign-rail"
-        ref={rail}
-        // Solo mientras el dedo está apoyado: un desplazamiento vertical no lo frena para siempre.
-        onTouchStart={() => setTouching(true)}
-        onTouchEnd={() => setTouching(false)}
-        onTouchCancel={() => setTouching(false)}
-        onScroll={(event) => {
-          const element = event.currentTarget;
-          setIndex(Math.trunc(element.scrollLeft / element.clientWidth + 0.5));
-        }}
-      >
-        {visible.map((slide, position) => (
-          <div
-            key={slide.id}
-            className={`campaign campaign-slide campaign-slide-${slide.id} campaign-tone-${slide.tone}`}
-            role="group"
-            aria-roledescription="diapositiva"
-            aria-label={`${position + 1} de ${count}`}
-            inert={mounted && position !== current}
-          >
-            <div className="campaign-copy">
-              <span className="campaign-eyebrow">{slide.eyebrow}</span>
-              <h2>
-                {slide.title}
-                {slide.accent && (
-                  <>
-                    <br />
-                    <span>{slide.accent}</span>
-                  </>
+      <div className="campaign-viewport" ref={viewport}>
+        <div
+          className="campaign-rail"
+          ref={rail}
+          // Solo mientras el dedo está apoyado: un desplazamiento vertical no lo frena para siempre.
+          onTouchStart={() => setTouching(true)}
+          onTouchEnd={() => setTouching(false)}
+          onTouchCancel={() => setTouching(false)}
+          onScroll={(event) => {
+            if (embla.current) return;
+            const element = event.currentTarget;
+            setIndex(Math.trunc(element.scrollLeft / element.clientWidth + 0.5));
+          }}
+        >
+          {visible.map((slide, position) => (
+            <div
+              key={slide.id}
+              className={`campaign campaign-slide campaign-slide-${slide.id} campaign-tone-${slide.tone}`}
+              role="group"
+              aria-roledescription="diapositiva"
+              aria-label={`${position + 1} de ${count}`}
+              inert={mounted && position !== current}
+            >
+              <div className="campaign-copy">
+                <span className="campaign-eyebrow">{slide.eyebrow}</span>
+                <h2>
+                  {slide.title}
+                  {slide.accent && (
+                    <>
+                      <br />
+                      <span>{slide.accent}</span>
+                    </>
+                  )}
+                </h2>
+                <p>{slide.copy}</p>
+                <Actions slide={slide} />
+                {slide.formats && (
+                  <div className="campaign-formats" aria-label="Formatos de decant">
+                    <span>Explorá por tamaño</span>
+                    {slide.formats.map((size) => (
+                      <Link
+                        prefetch={false}
+                        key={size}
+                        href={`/catalogo?categoria=decants&volumen=${size}`}
+                      >
+                        {size} ml
+                      </Link>
+                    ))}
+                  </div>
                 )}
-              </h2>
-              <p>{slide.copy}</p>
-              <Actions slide={slide} />
-              {slide.formats && (
-                <div className="campaign-formats" aria-label="Formatos de decant">
-                  <span>Explorá por tamaño</span>
-                  {slide.formats.map((size) => (
-                    <Link
-                      prefetch={false}
-                      key={size}
-                      href={`/catalogo?categoria=decants&volumen=${size}`}
-                    >
-                      {size} ml
-                    </Link>
-                  ))}
-                </div>
-              )}
+              </div>
+              <picture className="campaign-image">
+                <source
+                  media="(max-width: 700px)"
+                  srcSet={slide.image.mobile}
+                  width={HERO_IMAGE_SIZE.mobile.width}
+                  height={HERO_IMAGE_SIZE.mobile.height}
+                />
+                {/* La foto es decorativa: el título y el texto van en HTML. */}
+                <img
+                  src={slide.image.desktop}
+                  alt=""
+                  width={HERO_IMAGE_SIZE.desktop.width}
+                  height={HERO_IMAGE_SIZE.desktop.height}
+                  loading={position === 0 ? "eager" : "lazy"}
+                  fetchPriority={position === 0 ? "high" : "low"}
+                  decoding="async"
+                />
+              </picture>
             </div>
-            <picture className="campaign-image">
-              <source
-                media="(max-width: 700px)"
-                srcSet={slide.image.mobile}
-                width={HERO_IMAGE_SIZE.mobile.width}
-                height={HERO_IMAGE_SIZE.mobile.height}
-              />
-              {/* La foto es decorativa: el título y el texto van en HTML. */}
-              <img
-                src={slide.image.desktop}
-                alt=""
-                width={HERO_IMAGE_SIZE.desktop.width}
-                height={HERO_IMAGE_SIZE.desktop.height}
-                loading={position === 0 ? "eager" : "lazy"}
-                fetchPriority={position === 0 ? "high" : "low"}
-                decoding="async"
-              />
-            </picture>
-          </div>
-        ))}
+          ))}
+        </div>
       </div>
       {count > 1 && (
         <div className={`campaign-dots campaign-tone-${visible[current]?.tone}`}>

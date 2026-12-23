@@ -14,6 +14,7 @@ import {
 import { AvailabilityBadge } from "./availability";
 import { Rail } from "./product-row";
 import { useStore } from "./store-provider";
+import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
 
 function ComboCard({ combo }: { combo: ResolvedCombo }) {
   const [ml, setMl] = useState(combo.sizes[0]!.ml);
@@ -22,6 +23,7 @@ function ComboCard({ combo }: { combo: ResolvedCombo }) {
   const group = useId();
   const size: ComboSizeOption = combo.sizes.find((option) => option.ml === ml) ?? combo.sizes[0]!;
   const added = addedId === size.id;
+  const price = useChangeMotion<HTMLDivElement>(size.id, PRICE_SWAP);
   return (
     <article className="product-card combo-card">
       <div className="product-media">
@@ -56,7 +58,7 @@ function ComboCard({ combo }: { combo: ResolvedCombo }) {
             </label>
           ))}
         </fieldset>
-        <div className="card-price" aria-live="polite">
+        <div ref={price} className="card-price" aria-live="polite">
           <span className="offer-before">
             {COMBOS_TEXT.separate} <del>{formatPyg(size.separatePyg)}</del>
           </span>

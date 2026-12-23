@@ -269,7 +269,7 @@ Las superficies están planas en reposo. La jerarquía procede de fotografía, c
 
 **The Capas con propósito Rule.** Reservar sombras para paneles que se superponen; mantener planas las tarjetas de catálogo y los módulos informativos.
 
-Las transiciones de color, fondo y borde duran 160ms. La bolsa entra desde la derecha durante 360ms con `cubic-bezier(0.16, 1, 0.3, 1)`. No añadir animaciones de entrada a todas las tarjetas. Con `prefers-reduced-motion: reduce`, el código elimina transiciones y animaciones y mantiene desplazamiento inmediato; la página ya usa scroll automático por defecto.
+Las transiciones de color, fondo y borde duran 160ms; el resto del movimiento está en «Live search and motion». La bolsa entra desde la derecha durante 360ms con `cubic-bezier(0.16, 1, 0.3, 1)`. No añadir animaciones de entrada a todas las tarjetas. Con `prefers-reduced-motion: reduce`, el código elimina transiciones y animaciones y mantiene desplazamiento inmediato; la página ya usa scroll automático por defecto.
 
 ## Shapes
 
@@ -344,7 +344,20 @@ La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qu
 - **Secciones:** reusan franja, galería de categorías, tarjeta de producto, banner de decants y preguntas; las variantes están al final de `globals.css`.
 - **Filas de productos:** una sola línea (flechas en escritorio, deslizar en móvil), con `scroll-snap`. En móvil hay una barra fija de WhatsApp.
 
-**Librerías permitidas (decisión de José, WP-S11):** Embla para carruseles, MiniSearch para la búsqueda y Motion con `LazyMotion`. Primero CSS y View Transitions: el slider y las filas no necesitaron Embla.
+## Live search and motion (WP-S13)
+
+Decisión de José: la tienda suma un buscador en vivo y movimiento, sin cambiar tamaños, colores ni disposición.
+
+**Librerías permitidas:** Embla para carruseles, MiniSearch para la búsqueda y Motion con `LazyMotion`. Primero CSS y View Transitions. Se usan MiniSearch (diferido, al enfocar) y Embla (solo el slider, después de pintar); las filas siguen con `scroll-snap` y Motion no hizo falta.
+
+- **Buscador:** combobox accesible (flechas, Enter, Escape, Tab). Al enfocar, los más pedidos y accesos; al escribir, hasta 8 productos con foto, marca, nombre y precio vigente. Tolera tildes y errores de tipeo. Lo escrito no sale del navegador ni se guarda. Panel: porcelana, borde arena, radio de tarjeta y la sombra del menú móvil; opción activa en menta. En ≤700px es a pantalla completa, con «Cancelar».
+- **Slider:** vuelta sin rebobinar y arrastre con el mouse.
+- **Formato:** el precio entra de abajo en 220ms. Ningún producto tiene hoy más de una foto, así que la foto no cambia.
+- **Agregado y bolsa:** el check aparece con un rebote corto y el contador pulsa al sumar.
+- **Secciones del inicio:** las que todavía no se ven aparecen al llegar (480ms, una vez). Es pedido de José y es la única aparición: las tarjetas no animan entrada.
+- **Tarjeta → ficha:** la foto viaja hasta su lugar (View Transitions, 320ms); sin soporte, cambia de página como siempre.
+
+Todo se apaga con `prefers-reduced-motion`.
 
 ## Product covers
 

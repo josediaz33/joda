@@ -6,6 +6,7 @@ import { DecantFeature } from "@/components/decant-feature";
 import { Hero, ProductCovers, StyleCovers } from "@/components/hero";
 import { ProductRow } from "@/components/product-row";
 import { Questions } from "@/components/questions";
+import { RevealSections } from "@/components/reveal-sections";
 import { WhatsappClosing } from "@/components/whatsapp-closing";
 import { ACTIVE_CAMPAIGN } from "@/config/campaign";
 import { BEST_SELLERS, HERO_SLIDES, HOME_WATCHES } from "@/config/home";
@@ -61,6 +62,7 @@ export default async function Home() {
   return (
     <main id="main">
       {/* El h1 va fuera del slider: una diapositiva fuera de vista queda `inert`. */}
+      <RevealSections />
       <h1 className="sr-only">Perfumes, decants y relojes en JODA Parfums</h1>
       {/* 01 · Slider y franja de confianza */}
       <Hero slides={slides} buildTime={buildTime} />

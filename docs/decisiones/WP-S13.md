@@ -1,0 +1,11 @@
+# Decisiones provisionales de WP-S13
+
+Filas abiertas de WP-S13. Cómo se agrega, confirma o retira una fila: [índice](../decisiones-provisionales.md).
+
+| WP  | Pregunta                                                  | Opción elegida                                                                                       | Alternativa                                                        | Cómo revertir                                                     |
+| --- | --------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------- |
+| S13 | ¿Qué hace Enter sin elegir un resultado?                  | Va al catálogo como antes; si el catálogo quedaría vacío (error de tipeo), abre el primer resultado. | Que el catálogo también tolere errores de tipeo.                   | `onSubmit` en `header-search.tsx`.                                |
+| S13 | ¿Qué se sugiere al enfocar, y se recuerdan las búsquedas? | Los más pedidos (solo el orden de ventas) y accesos; no se guarda nada, tampoco en el navegador.     | Sumar búsquedas recientes guardadas en el navegador.               | `buildSearchIndex` y los grupos de `header-search.tsx`.           |
+| S13 | Ningún producto tiene más de una foto                     | La foto no cambia al elegir formato; cambia el precio.                                               | Cargar una foto por formato (decant, sellado, tester) y cambiarla. | Sumar la foto por formato en el catálogo y en la tarjeta.         |
+| S13 | ¿Dónde aparecen suavemente las secciones?                 | Solo en el inicio y solo las que no se ven al entrar.                                                | También en la ficha y las páginas de contenido, o en ningún lado.  | Quitar o mover `<RevealSections />`.                              |
+| S13 | ¿Hace falta Motion (permitida)?                           | No se suma: alcanzan CSS, Web Animations y View Transitions.                                         | Motion con `LazyMotion` para animaciones con gestos.               | Sumar la dependencia cuando aparezca un caso que CSS no resuelva. |
