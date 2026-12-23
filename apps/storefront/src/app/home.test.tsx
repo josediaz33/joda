@@ -1,23 +1,19 @@
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { renderToStaticMarkup } from "react-dom/server";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { Community } from "@/components/home/sections";
 import {
   CHRISTMAS_WINDOW,
   HERO_IMAGE_SIZE,
   HERO_SLIDES,
-  MAIN_NAV,
   PRODUCT_COVERS,
   STYLE_COVERS,
-  hasHref,
 } from "@/config/home";
 import { hasEnded, isActive } from "@/lib/home/schedule";
 
 const publicFile = (path: string) => join(__dirname, "..", "..", "public", path);
 
-describe("WP-S11 · inicio según la maqueta", () => {
+describe("WP-S11 · inicio con las secciones de la maqueta", () => {
   it("tiene como máximo tres slides: Navidad, decants y relojes, en ese orden", () => {
     expect(HERO_SLIDES.map((slide) => slide.id)).toEqual(["navidad", "decants", "relojes"]);
   });
@@ -28,14 +24,6 @@ describe("WP-S11 · inicio según la maqueta", () => {
     expect(isActive(CHRISTMAS_WINDOW, last + 1000)).toBe(false);
     expect(hasEnded(CHRISTMAS_WINDOW, last + 1000)).toBe(true);
     expect(isActive(CHRISTMAS_WINDOW, Date.parse("2026-12-20T12:00:00-03:00"))).toBe(false);
-  });
-
-  it("Combos y Navidad no se enlazan mientras no tengan destino", () => {
-    expect(MAIN_NAV.filter(hasHref).map((link) => link.label)).toEqual([
-      "Perfumes",
-      "Decants",
-      "Relojes",
-    ]);
   });
 
   it.each(HERO_SLIDES)("$id: las dos imágenes existen con el tamaño declarado", async (slide) => {
@@ -62,9 +50,5 @@ describe("WP-S11 · inicio según la maqueta", () => {
       STYLE_COVERS.widths.map((width) => `${cover.base}-${width}.webp`),
     );
     expect(files.filter((file) => !existsSync(publicFile(file)))).toEqual([]);
-  });
-
-  it("clientes e Instagram no existen sin contenido real", () => {
-    expect(renderToStaticMarkup(<Community />)).toBe("");
   });
 });

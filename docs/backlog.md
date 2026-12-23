@@ -1,6 +1,6 @@
 # Backlog
 
-**Paquetes de trabajo** (`WP-<bloque><nn>`), uno por línea: ☐ pendiente · ◐ en curso · ☑ hecho. Detalle en [`wp/`](wp/) y [`wp/cerrados/`](wp/cerrados/). Cómo tomarlos y cerrarlos: [`wp/README.md`](wp/README.md).
+**WPs** (`WP-<bloque><nn>`): ☐ pendiente · ◐ en curso · ☑ hecho. Detalle, toma y cierre: [`wp/README.md`](wp/README.md).
 
 ---
 
@@ -382,6 +382,7 @@ Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☐      | [WP-S12](wp/WP-S12.md)          | Ofertas y combos       | S11        |
 | ☐      | [WP-S13](wp/WP-S13.md)          | Buscador y movimiento  | S11        |
 | ☐      | [WP-S14](wp/WP-S14.md)          | Fichas duplicadas      | S09        |
+| ☐      | [WP-S15](wp/WP-S15.md)          | Estabilizar e2e        | S09        |
 
 ## Bloque G — Storefront
 

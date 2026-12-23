@@ -13,8 +13,9 @@ Secciones 05 (oferta activa) y 06 (combos de decants) del inicio.
 - «Hasta X % OFF»: X es el mayor descuento vigente, calculado.
 - El precio de oferta es el mismo en inicio, ficha, buscador, bolsa y WhatsApp, y vuelve al normal al vencer, también en una bolsa guardada.
 - Combos según ESTRUCTURA.md, agregables a la bolsa y detallados en WhatsApp; `visible: false` hasta que José confirme los precios.
-- Al haber destino: enlaces «Combos» y «Navidad», botones del slide de Navidad y su texto de la maqueta (`config/home.ts`).
+- Al haber destino: enlaces «Combos» y «Navidad» en el menú con su estilo actual (única excepción autorizada sobre la cabecera), botones del slide de Navidad y su texto de la maqueta (`config/home.ts`).
+- Componentes: las ofertas usan la tarjeta actual en `ProductRow` (solo suman precio anterior y ahorro); los combos, una variante de la tarjeta.
 
 ## Contexto del bloque
 
-Respeta [ADR-027](../adr/027-storefront-temporada.md) (sitio estático, repo público: sin datos personales, costos ni cantidades) y la maqueta `joda-images/03-maqueta` (estructura; colores y tipografía: `apps/storefront/DESIGN.md`).
+Respeta [ADR-027](../adr/027-storefront-temporada.md) (sitio estático, repo público: sin datos personales, costos ni cantidades). La maqueta `joda-images/03-maqueta` define secciones, orden, textos e imágenes; el diseño es el de la tienda actual (`apps/storefront/DESIGN.md`).

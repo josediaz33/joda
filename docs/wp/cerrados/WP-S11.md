@@ -4,15 +4,16 @@
 
 ## Paquete
 
-Inicio con las secciones, el orden, los títulos y la disposición de la maqueta.
+Inicio con las secciones, el orden, los textos y las imágenes de la maqueta, sobre el diseño de la tienda actual (corrección de José: no se rediseña).
 
 ## Criterio de aceptación
 
-- Slider de 3 con vigencia; «Los más vendidos» por unidades del snapshot (solo sale el orden); sin contenido inventado.
-- Una línea por fila de productos; barra fija de WhatsApp en móvil; desde 360 px.
+- Slider de 3 con vigencia; la foto ocupa todo el hero con el texto encima.
+- «Los más vendidos» por unidades del snapshot (solo sale el orden); sin contenido inventado.
+- Cabecera, pie, tarjeta, catálogo, ficha y bolsa sin cambios; desde 360 px.
 
 ## Resolución
 
-- `src/config/home.ts` (textos, imágenes, fechas, enlaces) y `components/home/`; encabezado, pie y preguntas frecuentes de la maqueta.
+- `src/config/home.ts` (textos, imágenes, fechas); `campaign-slider`, `product-row`, `best-sellers` y `whatsapp-closing`; variantes nuevas al final de `globals.css`.
 - `bestSellers` en el catálogo: listas de slugs; las cantidades no salen del generador. `pnpm --filter @joda/storefront home-images` arma las imágenes.
-- Las secciones 05 y 06 quedan para [S12](../WP-S12.md). Decisiones: [decisiones/WP-S11.md](../../decisiones/WP-S11.md). PR: [#191](https://github.com/josediaz33/joda/pull/191).
+- Secciones 05 y 06 y enlaces «Combos» y «Navidad»: [S12](../WP-S12.md). Decisiones: [decisiones/WP-S11.md](../../decisiones/WP-S11.md). PR: [#192](https://github.com/josediaz33/joda/pull/192).

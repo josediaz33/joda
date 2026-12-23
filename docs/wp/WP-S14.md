@@ -14,4 +14,4 @@ El catálogo agrupa por marca y nombre exactos: el mismo perfume escrito distint
 
 ## Contexto del bloque
 
-Respeta [ADR-027](../adr/027-storefront-temporada.md) (sitio estático, repo público: sin datos personales, costos ni cantidades) y la maqueta `joda-images/03-maqueta` (estructura; colores y tipografía: `apps/storefront/DESIGN.md`).
+Respeta [ADR-027](../adr/027-storefront-temporada.md) (sitio estático, repo público: sin datos personales, costos ni cantidades). La maqueta `joda-images/03-maqueta` define secciones, orden, textos e imágenes; el diseño es el de la tienda actual (`apps/storefront/DESIGN.md`).

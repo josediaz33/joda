@@ -1,12 +1,10 @@
-// Preguntas frecuentes del inicio (WP-S11), en el orden y con los títulos de la maqueta. Las
+// Preguntas frecuentes del inicio (WP-S11), en el orden y con los textos de la maqueta. Las
 // respuestas con políticas, plazos o costos salen de `config/business.ts`: acá no se copia ninguno.
 import { TRANSFER_DATA_NOTICE, business, type BusinessConfig } from "@/config/business";
 
 export type Faq = {
   id: string;
   question: string;
-  /** Título corto para el celular, como en la maqueta. */
-  shortQuestion?: string;
   /** Un párrafo por elemento. */
   answer: string[];
   /** Página donde está el detalle. */
@@ -29,7 +27,6 @@ export function buildFaqs(config: BusinessConfig = business): Faq[] {
     {
       id: "decant",
       question: "¿Qué es un decant y cómo se prepara?",
-      shortQuestion: "¿Qué es un decant?",
       answer: [
         "Un decant es una porción del perfume original, trasvasada del frasco a un atomizador más pequeño.",
         decants.hygiene,
@@ -40,7 +37,6 @@ export function buildFaqs(config: BusinessConfig = business): Faq[] {
     {
       id: "envios",
       question: "¿Hacen envíos? ¿Cuánto tardan?",
-      shortQuestion: "¿Hacen envíos?",
       answer: [
         shipping.coverage,
         shipping.deliveryTimes,
@@ -62,7 +58,6 @@ export function buildFaqs(config: BusinessConfig = business): Faq[] {
     {
       id: "cambios",
       question: "¿Puedo cambiar o devolver un producto?",
-      shortQuestion: "¿Puedo cambiar o devolver?",
       answer: [returns.deadline, returns.conditions, returns.sealedPerfumes, returns.decants],
       link: { href: "/cambios-y-devoluciones", label: "Cambios y devoluciones" },
     },

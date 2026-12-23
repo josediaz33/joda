@@ -1,9 +1,8 @@
-// Configuración del inicio (WP-S11), según la maqueta `joda-images/03-maqueta`: rutas de imagen,
-// títulos, orden y fechas viven acá y no en los componentes. Las imágenes las genera
-// `pnpm --filter @joda/storefront home-images`.
+// Configuración del inicio (WP-S11): qué secciones, textos, imágenes y fechas (la maqueta
+// `joda-images/03-maqueta` define eso y el orden; el diseño es el de la tienda). Las imágenes las
+// genera `pnpm --filter @joda/storefront home-images`.
 //
-// Un enlace con `href: null` todavía no tiene destino y NO se dibuja (Combos y Navidad llegan con
-// WP-S12). La fecha de fin de la campaña la manda José: 31/12/2026 23:59, hora de Paraguay.
+// Un botón con `href: null` todavía no tiene destino y NO se dibuja (llegan con WP-S12). La fecha de fin de la campaña la manda José: 31/12/2026 23:59, hora de Paraguay.
 
 export type ScheduleWindow = {
   /** ISO 8601 con zona; `null` = sin límite. */
@@ -27,10 +26,8 @@ export type HeroSlide = ScheduleWindow & {
   /** Botón que se muestra si ninguno de los anteriores tiene destino todavía. */
   fallback?: ActionLink;
   image: { desktop: string; mobile: string };
-  /** `light`: texto claro sobre foto oscura; `dark`: texto oscuro sobre foto clara. */
+  /** Color del texto sobre la foto: `light` en fotos oscuras, `dark` en la de decants. */
   tone: "light" | "dark";
-  /** Color del fondo de la foto bajo el texto: se ve mientras carga. */
-  surface: string;
   /** Solo si hay al menos un reloj en el catálogo. */
   requiresWatches?: boolean;
 };
@@ -58,12 +55,11 @@ export const HERO_SLIDES: readonly HeroSlide[] = [
     primary: { label: "Ver ofertas de Navidad", href: null },
     secondary: { label: "Armar un combo", href: null },
     fallback: { label: "Ver el catálogo", href: "/catalogo" },
+    tone: "light",
     image: {
       desktop: "/images/banners/navidad-desktop.webp",
       mobile: "/images/banners/navidad-mobile.webp",
     },
-    tone: "light",
-    surface: "#9c2f32",
   },
   {
     id: "decants",
@@ -76,12 +72,11 @@ export const HERO_SLIDES: readonly HeroSlide[] = [
     formats: [3, 5, 10],
     primary: { label: "Encontrar mi decant", href: "/catalogo?categoria=decants" },
     secondary: { label: "Ver perfumes", href: "/catalogo?categoria=perfumes" },
+    tone: "dark",
     image: {
       desktop: "/images/banners/decants-desktop.webp",
       mobile: "/images/banners/decants-mobile.webp",
     },
-    tone: "dark",
-    surface: "#c9c2b6",
   },
   {
     id: "relojes",
@@ -92,27 +87,17 @@ export const HERO_SLIDES: readonly HeroSlide[] = [
     accent: "todos los días.",
     copy: "Conocé la colección de relojes Casio.",
     primary: { label: "Ver relojes", href: "/catalogo?categoria=relojes" },
+    tone: "light",
     image: {
       desktop: "/images/banners/relojes-desktop.webp",
       mobile: "/images/banners/relojes-mobile.webp",
     },
-    tone: "light",
-    surface: "#64472a",
     requiresWatches: true,
   },
 ];
 
 /** Cada cuánto avanza solo el slider (no avanza si se pide menos movimiento). */
 export const HERO_AUTOPLAY_MS = 6000;
-
-/** Menú principal, en el orden de la maqueta. */
-export const MAIN_NAV: readonly ActionLink[] = [
-  { label: "Perfumes", href: "/catalogo?categoria=perfumes" },
-  { label: "Decants", href: "/catalogo?categoria=decants" },
-  { label: "Relojes", href: "/catalogo?categoria=relojes" },
-  { label: "Combos", href: null },
-  { label: "Navidad", href: null },
-];
 
 export const hasHref = (link: ActionLink): link is { label: string; href: string } =>
   link.href !== null;
@@ -195,22 +180,15 @@ export const DECANTS_GUIDE = {
   copy: "Un decant es una porción del perfume original, en 3, 5 o 10 ml.",
   link: { label: "Cómo funcionan", href: "/como-funcionan-los-decants" },
   steps: [
-    { title: "Elegí el perfume", detail: "Cualquiera del catálogo." },
-    { title: "Elegí el formato", mobileTitle: "Elegí 3, 5 o 10 ml", detail: "3, 5 o 10 ml." },
     {
-      title: "Recibilo",
-      mobileTitle: "Recibilo o retiralo",
-      detail: "Envío o retiro, vos elegís.",
+      title: "Elegí el perfume",
+      detail: "Cualquiera del catálogo.",
+      href: "/catalogo?categoria=decants",
     },
+    { title: "Elegí el formato", detail: "3, 5 o 10 ml.", href: "/como-funcionan-los-decants" },
+    { title: "Recibilo", detail: "Envío o retiro, vos elegís.", href: "/envios-y-pagos" },
   ],
 } as const;
-
-export type Review = { text: string; author: string; city: string };
-export type InstagramPost = { image: string; alt: string; url: string };
-
-/** SOLO contenido real y con permiso: con las dos listas vacías la sección no se muestra. */
-export const REVIEWS: readonly Review[] = [];
-export const INSTAGRAM_POSTS: readonly InstagramPost[] = [];
 
 export const CLOSING = {
   title: "¿No sabés cuál elegir?",

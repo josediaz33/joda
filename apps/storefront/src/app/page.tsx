@@ -1,23 +1,15 @@
 import type { Metadata } from "next";
-import { HeroSlider } from "@/components/home/hero-slider";
-import { BestSellers, type BestSellerTab } from "@/components/home/best-sellers";
-import {
-  Closing,
-  Community,
-  DecantsGuide,
-  ProductCovers,
-  StyleCovers,
-  TrustStrip,
-  WatchesRow,
-} from "@/components/home/sections";
+import { BestSellers, type BestSellerTab } from "@/components/best-sellers";
+import { DecantFeature } from "@/components/decant-feature";
+import { Hero, ProductCovers, StyleCovers } from "@/components/hero";
+import { ProductRow } from "@/components/product-row";
 import { Questions } from "@/components/questions";
+import { WhatsappClosing } from "@/components/whatsapp-closing";
 import { BEST_SELLERS, HERO_SLIDES, HOME_WATCHES } from "@/config/home";
 import { featuredProducts } from "@/lib/catalog/queries";
 import { getCatalogSource } from "@/lib/catalog/source";
-import type { Watch } from "@/lib/catalog/types";
 import { hasEnded } from "@/lib/home/schedule";
 import { HOME_DESCRIPTION, HOME_TITLE, pageMetadata } from "@/lib/seo/metadata";
-import "./home.css";
 
 export const metadata: Metadata = pageMetadata({
   title: HOME_TITLE,
@@ -25,7 +17,7 @@ export const metadata: Metadata = pageMetadata({
   path: "/",
 });
 
-// Inicio 100 % estático, en el orden de la maqueta (joda-images/03-maqueta, WP-S11).
+// Inicio 100 % estático, con las secciones en el orden de la maqueta (WP-S11).
 export default async function Home() {
   const source = getCatalogSource();
   const [products, bestSellers] = await Promise.all([
@@ -43,9 +35,7 @@ export default async function Home() {
     .filter((tab) => tab.products.length > 0);
 
   const chosen = resolve(HOME_WATCHES.slugs);
-  const watches = (chosen.length ? chosen : featuredProducts(products, "watch", 4)).filter(
-    (product): product is Watch => product.kind === "watch",
-  );
+  const watches = chosen.length ? chosen : featuredProducts(products, "watch", 4);
 
   const buildTime = Date.now();
   const hasWatches = products.some((product) => product.kind === "watch");
@@ -54,13 +44,9 @@ export default async function Home() {
   );
 
   return (
-    <main id="main" className="home">
-      <h1 className="sr-only">Perfumes, decants y relojes en JODA Parfums</h1>
+    <main id="main">
       {/* 01 · Slider y franja de confianza */}
-      <div className="hero-wrap">
-        <HeroSlider slides={slides} buildTime={buildTime} />
-        <TrustStrip />
-      </div>
+      <Hero slides={slides} buildTime={buildTime} />
       {/* 02 */}
       <ProductCovers />
       {/* 03 */}
@@ -69,15 +55,25 @@ export default async function Home() {
       <BestSellers tabs={tabs} />
       {/* 05 · Oferta activa y 06 · Combos de decants: van acá (WP-S12). */}
       {/* 07 */}
-      <WatchesRow watches={watches} />
+      {watches.length > 0 && (
+        <section className="featured section" aria-labelledby="home-watches-title">
+          <ProductRow
+            titleId="home-watches-title"
+            title={HOME_WATCHES.title}
+            subtitle={HOME_WATCHES.subtitle}
+            href={HOME_WATCHES.href}
+            linkLabel="Ver relojes"
+            products={watches}
+          />
+        </section>
+      )}
       {/* 08 */}
-      <DecantsGuide />
-      {/* 09 · Se muestra solo con contenido real. */}
-      <Community />
+      <DecantFeature />
+      {/* 09 · Clientes e Instagram: no se muestra hasta tener contenido real. */}
       {/* 10 */}
       <Questions />
       {/* 11 */}
-      <Closing />
+      <WhatsappClosing />
     </main>
   );
 }

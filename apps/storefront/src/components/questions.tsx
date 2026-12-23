@@ -5,22 +5,15 @@ import { buildFaqs } from "@/content/faq";
 /** Preguntas frecuentes del inicio (`#preguntas`); el contenido vive en `content/faq.ts`. */
 export function Questions() {
   return (
-    <section
-      className="home-section section questions"
-      id="preguntas"
-      aria-labelledby="questions-title"
-    >
-      <h2 id="questions-title">Preguntas frecuentes</h2>
+    <section className="questions section" id="preguntas" aria-labelledby="questions-title">
+      <div>
+        <h2 id="questions-title">Preguntas frecuentes</h2>
+        <p>Lo esencial para elegir con más información.</p>
+      </div>
       <div className="question-list">
         {buildFaqs().map((faq) => (
           <details key={faq.id}>
-            <summary>
-              <span className={faq.shortQuestion ? "question-wide" : undefined}>
-                {faq.question}
-              </span>
-              {faq.shortQuestion && <span className="question-narrow">{faq.shortQuestion}</span>}
-              <span className="question-mark" aria-hidden="true" />
-            </summary>
+            <summary>{faq.question}</summary>
             {faq.answer.map((paragraph) => (
               <BusinessText key={paragraph} text={paragraph} />
             ))}
