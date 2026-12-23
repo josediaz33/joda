@@ -377,6 +377,7 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☐      | [WP-S07](wp/WP-S07.md)          | Pixel y GA4 (opcional) | S06        |
 | ☑      | [WP-S08](wp/cerrados/WP-S08.md) | Sin datos bancarios    | S06        |
 | ☑      | [WP-S09](wp/cerrados/WP-S09.md) | Catálogo completo      | S06        |
+| ☑      | [WP-S10](wp/cerrados/WP-S10.md) | Portadas de producto   | S09        |
 
 ## Bloque G — Storefront
 

@@ -1,13 +1,18 @@
 // `pnpm storefront:catalog` (WP-S01): snapshot del v2 → catálogo público
 // (`.generated/catalog.json`) + imágenes webp (`public/catalog-img/`). Ambas
 // salidas están fuera de git. Imprime solo conteos: nunca datos del snapshot.
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { APPROVED_COVERS, COVERS, PENDING_COVERS } from "../src/config/covers.ts";
+import { PERFUME_CATEGORIES } from "../src/config/perfume-categories.ts";
 import type { Catalog } from "../src/lib/catalog/types.ts";
 import { buildCatalog } from "./catalog/build.ts";
 import { writeImageVariants } from "./catalog/images.ts";
 import { loadSnapshot, resolveSnapshotPath } from "./catalog/snapshot.ts";
+import { resolveImagesDir } from "./covers/paths.ts";
+import { resolveCover } from "./covers/resolve.ts";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const catalogFile = join(root, ".generated", "catalog.json");
@@ -16,22 +21,34 @@ const imageDir = join(root, "public", "catalog-img");
 const snapshotPath = resolveSnapshotPath(process.argv.slice(2), process.env);
 const snapshot = await loadSnapshot(snapshotPath);
 
-const { catalog, imageJobs, report } = buildCatalog({
-  products: snapshot.products,
-  imageIds: new Set(snapshot.images.keys()),
-});
+const imagesDir = resolveImagesDir(process.argv.slice(2), process.env);
+const { catalog, imageJobs, report } = buildCatalog(
+  { products: snapshot.products, imageIds: new Set(snapshot.images.keys()) },
+  PERFUME_CATEGORIES,
+  (slug, kind) =>
+    resolveCover(slug, kind, {
+      covers: COVERS,
+      pending: PENDING_COVERS,
+      approved: APPROVED_COVERS,
+      imagesDir,
+      exists: existsSync,
+    }),
+);
 
 // Se vacía solo la carpeta de imágenes generadas, para que no queden fotos de productos retirados.
 await rm(imageDir, { recursive: true, force: true });
 const images = new Map<string, NonNullable<Catalog["products"][number]["image"]>>();
 let imageFailures = 0;
-for (const [slug, imageId] of imageJobs) {
+for (const [slug, job] of imageJobs) {
   try {
     images.set(
       slug,
       await writeImageVariants({
         slug,
-        bytes: snapshot.images.get(imageId) as Buffer,
+        bytes:
+          job.from === "snapshot"
+            ? (snapshot.images.get(job.id) as Buffer)
+            : await readFile(job.path),
         outDir: imageDir,
         publicBase: "/catalog-img",
       }),
@@ -55,6 +72,7 @@ console.log(
   [
     `Catálogo generado: ${final.products.length} productos (${report.perfumes} perfumes, ${report.watches} relojes), ${report.variants} formatos de perfume.`,
     `Con foto: ${withPhoto}; sin foto: ${final.products.length - withPhoto}; fotos que no se pudieron procesar: ${imageFailures}.`,
+    `Portadas pendientes de aprobación: ${report.pendingCovers} (ver src/config/covers.ts).`,
     `Fuera del catálogo: ${report.skipped.hidden} ocultos en el v2, ${report.skipped.withoutStock} sellados o testers sin stock, ${report.skipped.perfumeWithoutFormats} perfumes sin formato con precio, ${report.skipped.watchWithoutPrice} relojes sin precio, ${report.skipped.otherKind} filas visibles de otro tipo.`,
     `Disponibilidad (formatos y relojes): ${report.availability.available} disponibles, ${report.availability.low} últimas unidades, ${report.availability.consult} a consultar.`,
     `Perfumes con decant (3, 5 o 10 ml): ${report.decantPerfumes}.`,

@@ -1,0 +1,269 @@
+// Correspondencia portada → slug (WP-S10). Rutas relativas a la carpeta `joda-images`, que es de
+// José y no se versiona. `pnpm storefront:covers` las convierte en `apps/storefront/covers/*.webp`,
+// que sí se versionan: el CI y la publicación no necesitan `joda-images`.
+//
+// - `decant`: portada con el frasco y los tres decants. Solo se usa si el producto vende decants.
+// - `sealed`: foto del sellado o tester. Solo se usa si el producto NO vende decants.
+//
+// Una versión (EDT, EDP, Elixir, Parfum) que el archivo o la etiqueta no confirman NO va acá: va a
+// `PENDING_COVERS` con la pregunta.
+
+export type CoverKind = "decant" | "sealed";
+
+export type Covers = Readonly<Record<string, Partial<Record<CoverKind, string>>>>;
+
+/** Portada compuesta o dudosa: está en `joda-images/Catalogo/_nuevas/<slug>.png`. */
+export type PendingCover = { kind: CoverKind; note: string };
+
+export type PendingCovers = Readonly<Record<string, PendingCover>>;
+
+/**
+ * APROBACIÓN DE JOSÉ: agregá acá el slug de cada portada pendiente que apruebes (una por línea) y
+ * corré `pnpm storefront:covers`. Lo que no está en esta lista sale con placeholder.
+ */
+export const APPROVED_COVERS: readonly string[] = [];
+
+export const PENDING_COVERS: PendingCovers = {
+  "antonio-banderas-tester-blue-seduction-edt-100-ml": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "antonio-banderas-tester-power-of-seduction-edt-100-ml": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "ariana-grande-cloud-edp": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
+  "armaf-shk-saoud-alkaabi-2": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet: SHK II).",
+  },
+  "azzaro-chrome-parfum": { kind: "decant", note: "Compuesta (frasco de internet)." },
+  "azzaro-the-most-wanted-edp-intense": {
+    kind: "decant",
+    note: "Compuesta. ¿«Azzaro forever wanted (2).png» es esta versión EDP Intense?",
+  },
+  "bharara-king-edp": { kind: "decant", note: "Compuesta (frasco de internet)." },
+  "carolina-herrera-good-girl-edp-80-ml": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "carolina-herrera-tester-good-girl-edp-80-ml": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "dior-addict-peachy-glow-edp-100-ml": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "dior-addict-purple-glow-edp-100-ml": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "dior-addict-rosy-glow-edp-100-ml": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "dior-sauvage-edt": {
+    kind: "decant",
+    note: "Compuesta. «DIOR SAUVAGE EDP.png» muestra el mismo frasco: ¿confirmás EDT?",
+  },
+  "dior-tester-homme-sport-edt-125-ml": { kind: "sealed", note: "Compuesta, frasco solo." },
+  "dumont-paris-nitro-red-edp-100-ml": {
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "givenchy-irresistible-edp-80-ml": {
+    kind: "decant",
+    note: "Dudosa: «Irresistible Givenchy.png» no dice EDP ni EDT.",
+  },
+  "lattafa-hayaati-black": { kind: "decant", note: "Compuesta (frasco de internet)." },
+  "lattafa-khamrah-edp": {
+    kind: "sealed",
+    note: "Compuesta con la foto de frasco y caja de «Fotos Catalogo Joda».",
+  },
+  "lorenzo-pazzaglia-tropikalys-karma": { kind: "decant", note: "Compuesta (frasco de internet)." },
+  "maison-alhambra-jean-lowe-vibe": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
+  "rasasi-hawas-black": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
+  "valentino-born-in-roma-intense": {
+    kind: "decant",
+    note: "Dudosa: «VALENTINO.png» no dice la versión (¿Uomo Born in Roma Intense?).",
+  },
+  "xerjoff-coro-edp": { kind: "decant", note: "Compuesta." },
+  "yves-saint-laurent-black-opium-red-velvet": {
+    kind: "decant",
+    note: "Dudosa: el archivo dice «Over Red» y el producto «Red Velvet».",
+  },
+  "yves-saint-laurent-myslf-l-absolut-parfum": { kind: "decant", note: "Compuesta." },
+};
+
+export const COVERS: Covers = {
+  "afnan-9am-pour-femme-coral": { decant: "Catalogo/9AM Pour Femme.png" },
+  "afnan-9pm-black": { decant: "Catalogo/9PM BLACK.png" },
+  "afnan-9pm-black-d": { decant: "Catalogo/9PM BLACK.png" },
+  "afnan-9pm-elixir": { decant: "Catalogo/9PM Elixir.png" },
+  "afnan-9pm-night-out": { decant: "Catalogo/9PM Night Out.png" },
+  "afnan-9pm-rebel": { decant: "Catalogo/9PM Rebel.png" },
+  "afnan-9pm-rebel-d": { decant: "Catalogo/9PM Rebel.png" },
+  "afnan-supremacy-collectors-edition": { decant: "Catalogo/Supremacy Collectors Edition.png" },
+  "afnan-thurati-electric-edp": { decant: "Catalogo/Turathi Electric.png" },
+  "al-haramain-amber-oud-aqua-dubai-extrait-de-parfum": {
+    decant: "Catalogo/Al Haramain Aqua Dubai.png",
+  },
+  "al-haramain-amber-oud-dubai-night": { decant: "Catalogo/Al Haramain Dubai Night.png" },
+  "al-haramain-amber-oud-gold-edition": { decant: "Catalogo/Al Haramain Gold Edition.png" },
+  "al-haramain-tester-amber-oud-gold-edition": {
+    sealed: "Catalogo/SELLADOS/amber oud gold edition tester.jpg",
+  },
+  "ariana-grande-moonlight": { decant: "Catalogo/Ariana Grande Moonlight.png" },
+  "armaf-club-de-nuit-maleka-edp": { sealed: "Catalogo/SELLADOS/Club de Nuit Maleka.jpg" },
+  "armaf-club-de-nuit-precieux": { decant: "Catalogo/PRECIEUX.png" },
+  "armaf-club-de-nuit-sillage": { decant: "Catalogo/CLUB DE NUIT SILLAGE.png" },
+  "armaf-club-de-nuit-urban-man-elixir": { decant: "Catalogo/URBAN MAN ELIXIR.png" },
+  "armaf-eter-arabian-sky": { sealed: "Catalogo/SELLADOS/Armaf Arabian Sky.png" },
+  "armaf-kit-odyssey-mandarin-sky": { sealed: "Catalogo/SELLADOS/kit-mandarin.jpg" },
+  "armaf-odyssey-aqua": { sealed: "Catalogo/SELLADOS/Odyssey aqua.webp" },
+  "armaf-odyssey-aqua-edp": { decant: "Catalogo/Odyssey Aqua.png" },
+  "armaf-odyssey-bahamas": { sealed: "Campaña Navidad/productos/Odyssey Bahamas.jpg" },
+  "armaf-odyssey-candee": { sealed: "Catalogo/SELLADOS/Odyssey Candee.png" },
+  "armaf-odyssey-homme-black": { sealed: "Catalogo/SELLADOS/Odyssey Black.jpg" },
+  "armaf-odyssey-mandarin-sky": { decant: "Catalogo/MANDARIN SKY.png" },
+  "armaf-odyssey-mega": { sealed: "Catalogo/SELLADOS/Odyssey Mega.png" },
+  "azzaro-tester-forever-wanted-elixir": { sealed: "Catalogo/SELLADOS/azzaro wanted elixir.jpg" },
+  "azzaro-the-most-wanted-parfum": { decant: "Catalogo/Azzaro tmw parfum.png" },
+  "burberry-her-edp": { decant: "Catalogo/Burberry Her EDP.png" },
+  "calvin-klein-eternity-moment-fem-100-ml": {
+    sealed: "Catalogo/SELLADOS/Eternity Moment Calvin Klein.jpg",
+  },
+  "carolina-herrera-212-nyc-men-edt": { sealed: "Campaña Navidad/productos/212 nyc man.jpeg" },
+  "carolina-herrera-212-vip-black-edp": { decant: "Catalogo/212 Vip Black.png" },
+  "carolina-herrera-good-girl-blush-elixir": { decant: "Catalogo/CH GOOD GIRL BLUSH ELIXIR.png" },
+  "carolina-herrera-la-bomba-edp-80-ml": { decant: "Catalogo/CH La Bomba.png" },
+  "carolina-herrera-tester-212-nyc-men": { sealed: "Campaña Navidad/productos/212 Nyc men tester" },
+  "carolina-herrera-tester-212-vip-black-edp": {
+    sealed: "Catalogo/SELLADOS/tester 212 vip black.jpg",
+  },
+  "chanel-bleu-de-chanel-edt": { decant: "Catalogo/Bleu de Chanel EDT.png" },
+  "creed-aventus-edp": { decant: "Catalogo/Creed Aventus Pura.png" },
+  "creed-silver-mountain-water": { decant: "Catalogo/Creed Silver Mountain Water.png" },
+  "dior-homme-intense-edp": { decant: "Catalogo/DIOR HOMME INTENSE.png" },
+  "dior-homme-sport-edt": { decant: "Catalogo/DIOR HOMME SPORT.png" },
+  "dior-miss-dior-parfum": { decant: "Catalogo/MISS DIOR PARFUM.png" },
+  "dior-sauvage-elixir": { decant: "Catalogo/DIOR SAUVAGE ELIXIR.png" },
+  "dolce-y-gabbana-light-blue-eau-intense-edp-masc": {
+    decant: "Catalogo/DyG Light Blue Eau Intense.png",
+  },
+  "dolce-y-gabbana-light-blue-edt-100-ml": { decant: "Catalogo/Light Blue Fem.png" },
+  "emporio-armani-power-of-you-90-ml": { decant: "Catalogo/Power Of You.png" },
+  "emporio-armani-stronger-with-you-intensely": { decant: "Catalogo/SWY intensely.png" },
+  "french-avenue-liquid-brun": { decant: "Catalogo/Liquid Brun.png" },
+  "french-avenue-liquid-brun-edp": { decant: "Catalogo/Liquid Brun.png" },
+  "french-avenue-vulcan-feu-edp": { decant: "Catalogo/Vulcan Feu.png" },
+  "giorgio-armani-acqua-di-gio-parfum": { decant: "Catalogo/ADG PARFUM.png" },
+  "giorgio-armani-acqua-di-gio-profondo-edp": { decant: "Catalogo/ADG PROFONDO EDP.png" },
+  "giorgio-armani-acqua-di-gio-profondo-parfum": { decant: "Catalogo/ADG PROFONDO PARFUM.png" },
+  "givenchy-gentleman-reserve-privee-edp": { decant: "Catalogo/Gentleman Reserve Privee.png" },
+  "halloween-tester-halloween-man-edt-125-ml": {
+    sealed: "Campaña Navidad/productos/halloween man edt tester.jpeg",
+  },
+  "issey-miyake-l-eau-d-issey-pour-homme-edt-125-ml": { decant: "Catalogo/Leau Dissey.png" },
+  "jean-paul-gaultier-divine-edp": { decant: "Catalogo/JPG DIVINE EDP.png" },
+  "jean-paul-gaultier-la-belle-le-parfum": { decant: "Catalogo/JPG La Belle Le parfum.png" },
+  "jean-paul-gaultier-le-beau-le-parfum-intense": { decant: "Catalogo/LE BEAU LE PARFUM.png" },
+  "jean-paul-gaultier-le-beau-le-parfum-intense-d": { decant: "Catalogo/LE BEAU LE PARFUM.png" },
+  "jean-paul-gaultier-le-beau-paradise-garden": { decant: "Catalogo/LE BEAU PARADISE GARDEN.png" },
+  "jean-paul-gaultier-le-male-elixir-absolu-parfum": {
+    decant: "Catalogo/Le Male Elixir Absolu.png",
+  },
+  "jean-paul-gaultier-le-male-elixir-parfum": { decant: "Catalogo/LE MALE ELIXIR.png" },
+  "jean-paul-gaultier-le-male-le-parfum": { decant: "Catalogo/LE MALE LE PARFUM.png" },
+  "jean-paul-gaultier-scandal-le-parfum": { decant: "Catalogo/SCANDAL LE PARFUM MAS.png" },
+  "jean-paul-gaultier-scandal-le-parfum-fem": { decant: "Catalogo/SCANDAL LE PARFUM FEM.png" },
+  "jean-paul-gaultier-tester-le-male-elixir-parfum": {
+    sealed: "Catalogo/SELLADOS/TESTER Le Male Elixir EDP.jpeg",
+  },
+  "jean-paul-gaultier-tester-scandal-le-parfum-m": {
+    sealed: "Catalogo/SELLADOS/TESTER JPG Scandal Le Parfum M.jpeg",
+  },
+  "lattafa-badee-al-oud-honor-y-glory": { decant: "Catalogo/Honor & Glory.png" },
+  "lattafa-badee-al-oud-noble-blush-edp": {
+    sealed: "Catalogo/SELLADOS/Lattafa Noble Blush EDP.webp",
+  },
+  "lattafa-eclaire-edp": { decant: "Catalogo/Eclaire Lattafa.png" },
+  "lattafa-give-me-gourmand-vanilla-freak-edp-75-ml": {
+    sealed: "Catalogo/SELLADOS/vainilla-freak-lattafa.jpg",
+  },
+  "lattafa-her-confession-edp": { decant: "Catalogo/lattafa her confession.png" },
+  "lattafa-khamrah-qahwa": { decant: "Catalogo/Khamrah Qahwa.png" },
+  "lattafa-khamrah-qahwa-edp": { decant: "Catalogo/Khamrah Qahwa.png" },
+  "lattafa-mayar-edp": { decant: "Catalogo/Mayar EDP.png" },
+  "lattafa-musaman-black-intense": { decant: "Catalogo/Musaman Black Intense.png" },
+  "lattafa-nebras-elixir-edp": { sealed: "Catalogo/SELLADOS/nebras elixir.jpg" },
+  "lattafa-pride-art-of-universe": { decant: "Catalogo/Lattafa Art Of Universe.png" },
+  "lattafa-teriaq-intense-edp-100-ml": { sealed: "Catalogo/SELLADOS/Teriaq Intense Lattafa.jpg" },
+  "lattafa-the-kingdom-woman-edp-100-ml": { sealed: "Catalogo/SELLADOS/The Kingdom Woman.jpg" },
+  "lattafa-vintage-radio": { decant: "Catalogo/Lattafa Vintage Radio.png" },
+  "lattafa-yara-candy-edp": { decant: "Catalogo/Yara Candy.png" },
+  "lattafa-yara-elixir": { sealed: "Campaña Navidad/productos/lattafa yara elixir.webp" },
+  "lattafa-yara-rosa": { decant: "Catalogo/Yara Rosa.png" },
+  "lattafa-yara-rosa-edp": { decant: "Catalogo/Yara Rosa.png" },
+  "le-babo-santal-33": { decant: "Catalogo/Santal 33.png" },
+  "lorenzo-pazzaglia-summer-hammer": { decant: "Catalogo/Summer Hammer.png" },
+  "maison-al-hambra-delilah-edp": { decant: "Catalogo/delilah maison.png" },
+  "maison-alhambra-spectre-malachite": { decant: "Catalogo/Spectre Malachite.png" },
+  "maison-margiela-replica-by-the-fireplace": { decant: "Catalogo/Replica By The Fireplace.png" },
+  "montale-arabians-tonka": { decant: "Catalogo/MONTALE ARABIANS TONKA.png" },
+  "montblanc-explorer-platinum-edp": {
+    sealed: "Catalogo/SELLADOS/Montblanc Explorer Platinum.webp",
+  },
+  "nautica-voyage-edt": { sealed: "Catalogo/SELLADOS/Nautica Voyage.webp" },
+  "paco-rabanne-invictus-parfum": { decant: "Catalogo/Invictus Parfum.png" },
+  "paco-rabanne-invictus-victory-elixir": { decant: "Catalogo/Invictus Victory elixir.png" },
+  "paco-rabanne-lady-million-edp": {
+    sealed: "Campaña Navidad/productos/Lady Million EDP 80 ML.jpeg",
+  },
+  "paco-rabanne-one-million-black-edp": { decant: "Catalogo/One MIllion Black (1).png" },
+  "paco-rabanne-tester-one-million-lucky-100-ml": {
+    sealed: "Campaña Navidad/productos/one million lucky tester.jpeg",
+  },
+  "parfums-de-marly-althair": { decant: "Catalogo/Althair.png" },
+  "parfums-de-marly-greenley-edp": { decant: "Catalogo/Greenley.png" },
+  "parfums-de-marly-layton": { decant: "Catalogo/layton.png" },
+  "prada-l-homme-intense": { decant: "Catalogo/PRADA LHOMME INTENSE.png" },
+  "rasasi-hawas-diva": { sealed: "Campaña Navidad/productos/hawas dia.png" },
+  "rasasi-hawas-fire": { decant: "Catalogo/Hawas Fire.png" },
+  "rasasi-hawas-for-him": { decant: "Catalogo/Hawas For Him.png" },
+  "rasasi-hawas-ice": { decant: "Catalogo/Hawas Ice.png" },
+  "rasasi-hawas-kobra": { decant: "Catalogo/HAWAS KOBRA.png" },
+  "rasasi-hawas-tropical": { decant: "Catalogo/Hawas Tropical.png" },
+  "rasasi-hawas-verde": { sealed: "Campaña Navidad/productos/Hawas Verde.jpeg" },
+  "rayhaan-aquatica": { decant: "Catalogo/Rayhaan Aquatica.png" },
+  "rayhaan-elixir-edp": { sealed: "Catalogo/SELLADOS/Rayhaan Elixir.jpg" },
+  "rayhaan-italia-edp": { sealed: "Catalogo/SELLADOS/rayhaan italia.jpg" },
+  "rayhaan-tropical-vibe": { decant: "Catalogo/Rayhaan Tropical Vibe.png" },
+  "sabrina-carpenter-sweeth-tooth-75-ml": { decant: "Catalogo/sweeth tooth.png" },
+  "sabrina-carpenter-sweeth-tooth-edp-75-ml": { decant: "Catalogo/sweeth tooth.png" },
+  "tom-ford-ombre-leather-edp-100-ml": { decant: "Catalogo/Tom Ford Ombré Leather.png" },
+  "valentino-born-in-roma-extradose": {
+    sealed: "Catalogo/SELLADOS/Valentino Born in Roma Extradose.png",
+  },
+  "valentino-coral-fantasy": { decant: "Catalogo/Valentino BIR Coral Fantasy.png" },
+  "valentino-donna-born-in-roma-edp": {
+    decant: "Fotos Catalogo Joda/Valentino Donna Born in Roma.png",
+  },
+  "versace-bright-crystal-edt-90-ml": { decant: "Catalogo/Versace Bright Crystal.png" },
+  "versace-dylan-blue-edt-masculino": { decant: "Catalogo/Versace Dylan Blue.png" },
+  "versace-eros-energy": { decant: "Catalogo/Versace Eros Energy.png" },
+  "versace-eros-flame": { decant: "Catalogo/Versace Eros Flame.png" },
+  "versace-eros-najim-parfum": { decant: "Catalogo/Versace Eros Najim.png" },
+  "viktor-y-rolf-spicebomb-extreme": { decant: "Catalogo/Spicebomb Extreme.png" },
+  "xerjoff-erba-pura-50-ml": { decant: "Catalogo/Erba Pura.png" },
+  "xerjoff-naxos": { decant: "Catalogo/Xerjoff Naxos.png" },
+  "xerjoff-tester-erba-pura": { decant: "Catalogo/Erba Pura.png" },
+  "xerjoff-torino-21-edp": { decant: "Catalogo/Torino 21.png" },
+  "yves-saint-laurent-libre-edp": { decant: "Catalogo/YSL LIBRE EDP.png" },
+  "yves-saint-laurent-libre-edp-90-ml": { decant: "Catalogo/YSL LIBRE EDP.png" },
+  "yves-saint-laurent-myslf-edp": { decant: "Catalogo/YSL Myslf.png" },
+  "yves-saint-laurent-myslf-le-parfum": { decant: "Catalogo/YSL Myslf Le Parfum.png" },
+  "yves-saint-laurent-tester-y-edp": { sealed: "Catalogo/SELLADOS/TESTER YSL Y EDP.jpeg" },
+  "yves-saint-laurent-y-edp": { decant: "Catalogo/YSL Y EDP.png" },
+};

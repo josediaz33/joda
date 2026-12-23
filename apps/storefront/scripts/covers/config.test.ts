@@ -1,0 +1,39 @@
+import { readdirSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { APPROVED_COVERS, COVERS, PENDING_COVERS } from "../../src/config/covers.ts";
+import { PERFUME_CATEGORIES } from "../../src/config/perfume-categories.ts";
+import { COVERS_DIR, masterName } from "./paths.ts";
+
+const slugs = [...Object.keys(COVERS), ...Object.keys(PENDING_COVERS)];
+const confirmed = Object.entries(COVERS).flatMap(([slug, cover]) =>
+  Object.keys(cover).map((kind) => masterName(slug, kind as "decant" | "sealed")),
+);
+const approved = APPROVED_COVERS.map((slug) =>
+  masterName(slug, PENDING_COVERS[slug]?.kind ?? "decant"),
+);
+const files = Object.values(COVERS).flatMap((cover) => Object.values(cover));
+
+describe("WP-S10 · configuración de portadas", () => {
+  it("cada slug existe en el catálogo de perfumes", () => {
+    expect(slugs.filter((slug) => !(slug in PERFUME_CATEGORIES))).toEqual([]);
+  });
+
+  it("ninguna portada está a la vez confirmada y pendiente", () => {
+    const both = Object.entries(PENDING_COVERS).filter(([slug, p]) => COVERS[slug]?.[p.kind]);
+    expect(both).toEqual([]);
+  });
+
+  it("solo se aprueba lo que está pendiente", () => {
+    expect(APPROVED_COVERS.filter((slug) => !(slug in PENDING_COVERS))).toEqual([]);
+  });
+
+  it("las rutas son relativas a joda-images", () => {
+    expect(files.filter((file) => /^([A-Za-z]:|\/|\\)|\.\./.test(file))).toEqual([]);
+  });
+
+  it("hay una WebP versionada por portada confirmada, y ninguna de una pendiente sin aprobar", () => {
+    const versioned = readdirSync(COVERS_DIR);
+    expect(confirmed.filter((name) => !versioned.includes(name))).toEqual([]);
+    expect(versioned.filter((name) => ![...confirmed, ...approved].includes(name))).toEqual([]);
+  });
+});

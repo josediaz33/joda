@@ -163,6 +163,14 @@ Cuando cambien productos, precios o stock en el sistema viejo:
 
 Si cambian textos de negocio, editá `business.ts` y publicá de nuevo. Cada publicación es un sitio completo nuevo; el anterior queda guardado para volver atrás.
 
+## Portadas de producto
+
+La foto de un perfume sale de `apps/storefront/src/config/covers.ts` (no del v2; los relojes sí usan la del v2). Sin portada aprobada, sale el placeholder.
+
+- **Aprobar una pendiente:** mirá `joda-images\Catalogo\_nuevas\_hoja-de-contacto.jpg`, agregá el slug a `APPROVED_COVERS` (una línea), corré `pnpm storefront:covers` y guardá en git las WebP nuevas de `apps/storefront/covers/`.
+- **Portada nueva o cambiada:** agregala o corregila en `COVERS` y corré `pnpm storefront:covers`. Si `joda-images` no está en el Escritorio, pasá `--images <ruta>` o definí `JODA_IMAGES_DIR`.
+- **Componer una que falta** (mismo molde, con la foto real del frasco): sumala a `PENDING_COVERS` y corré `pnpm storefront:compose-cover --jobs trabajos.json`, con `[{ "slug": "…", "bottle": "Fotos Catalogo Joda/x.png" }]`.
+
 ## Revertir una publicación
 
 Cloudflare guarda cada subida. Para volver a la anterior: **Workers & Pages** → tu proyecto → **Deployments** → la versión buena → **⋯** → **Rollback to this deployment**. Es inmediato. Si el problema es un dato (un precio mal), corregí el origen y volvé a publicar.

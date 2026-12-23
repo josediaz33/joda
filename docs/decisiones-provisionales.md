@@ -57,6 +57,7 @@ Este archivo es el **índice**: dice qué WP tiene decisiones abiertas y en qué
 | S06  | [decisiones/WP-S06.md](decisiones/WP-S06.md)   | 5     |
 | S08  | [decisiones/WP-S08.md](decisiones/WP-S08.md)   | 1     |
 | S09  | [decisiones/WP-S09.md](decisiones/WP-S09.md)   | 5     |
+| S10  | [decisiones/WP-S10.md](decisiones/WP-S10.md)   | 5     |
 | T01  | [decisiones/WP-T01.md](decisiones/WP-T01.md)   | 13    |
 | T02  | [decisiones/WP-T02.md](decisiones/WP-T02.md)   | 14    |
 | T03  | [decisiones/WP-T03.md](decisiones/WP-T03.md)   | 11    |
