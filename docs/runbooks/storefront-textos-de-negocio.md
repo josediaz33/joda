@@ -36,7 +36,7 @@ El sitio **solo afirma** sobre decants lo que el producto ya establece: qué es,
 
 ## Datos para transferir
 
-El repositorio y la web son públicos: **los números de cuenta, el documento del titular y los alias no van en `business.ts` ni en ningún archivo del repo**. La página y el mensaje del pedido dicen que se envían por WhatsApp al confirmar; se los mandás a la clienta en ese chat. El chequeo de publicación corta si un texto (salvo `whatsappNumber`) trae 6 o más dígitos que parezcan cuenta, documento o teléfono; los importes se escriben con «Gs.».
+El repositorio y la web son públicos: **los números de cuenta, el documento del titular y los alias no van en `business.ts` ni en ningún archivo del repo**. La página y el mensaje del pedido dicen que se envían por WhatsApp al confirmar; se los mandás a la clienta en ese chat. El chequeo de publicación corta si un texto (salvo `whatsappNumber`) trae 6 o más dígitos que parezcan cuenta, documento o teléfono, aunque estén separados por espacios, saltos de línea o signos. Pasan las fechas, los horarios y los importes redondos con «Gs.», «₲» o «guaraníes»; en un texto que hable de cuenta, CI, RUC o alias los importes no se exceptúan. **El chequeo solo detecta números**: un alias de texto (nombre o correo) no lo ve.
 
 ## Prueba del flujo de pedido con el número real
 

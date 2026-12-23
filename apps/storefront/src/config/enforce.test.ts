@@ -297,6 +297,23 @@ describe("WP-S08 · ningún dato de cuenta vuelve a la configuración (ADR-027)"
     "Alias: +595900000000 (número de teléfono)",
     "Alias: 0900 000 000",
     "Te esperamos.\n\nCuenta 123.456.789",
+    "12  34  56",
+    "12 - 34 - 56",
+    "12/34/56",
+    "12, 34, 56",
+    "12_34_56",
+    "12\n34\n56",
+    "12\t34\t56",
+    "12\u200934\u200956",
+    "12\u221234\u221256",
+    "12·34·56",
+    "Cuenta en Gs. 123.456.789",
+    "Gs. 123.456.789",
+    "123 456 700 Gs.",
+    "Alias 1.500.000 Gs.",
+    "CI: 4.000.000 guaraníes",
+    "C.I. 4.000.000 Gs.",
+    "RUC Gs. 5000000",
   ])("corta la publicación con «%s» y nombra el campo sin repetir el valor", (text) => {
     const config = completeConfig();
     config.payments.transfer.instructions = text;
@@ -330,6 +347,19 @@ describe("WP-S08 · ningún dato de cuenta vuelve a la configuración (ADR-027)"
     "Lunes a viernes: 08:00 a 20:00 hs",
     "Frascos 100 % originales, 1 año de garantía",
     "Ruta 14, km 2,5, casa 1234",
+    "entre 100.000 y 150.000 Gs.",
+    "150.000-200.000 Gs.",
+    "Gs. 150.000 o 200.000",
+    "Gs. 150.000 - Gs. 200.000",
+    "12.000, 15.000 y 20.000 Gs.",
+    "150.000 guaraníes",
+    "Desde 150000 Gs.",
+    "Zona 3, 150.000 Gs.",
+    "Tené en cuenta que el mínimo es 150.000 Gs.",
+    "Válido hasta el 31.12.2026",
+    "Válido desde el 2026-12-31",
+    "Del 01/12/2026 al 31/12/2026",
+    "Abierto 08.00-20.00 hs",
   ])("no confunde «%s» con una cuenta", (text) => {
     const config = completeConfig();
     config.payments.transfer.instructions = text;

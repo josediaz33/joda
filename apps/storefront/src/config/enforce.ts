@@ -120,21 +120,45 @@ export function businessProblems(config: BusinessConfig = business): BusinessPro
 
 /** Dígitos a partir de los cuales una secuencia se trata como cuenta, documento o teléfono. */
 const SENSITIVE_DIGITS = 6;
-/** Dígitos seguidos, o separados de a un espacio, punto o guion. */
-const DIGIT_RUN = /\d(?:[ \u00a0\u202f.\u2010-\u2015-]?\d)*/g;
-/** Importe con separador de miles («1.500.000»): solo se admite junto a «Gs.» o «₲». */
-const GROUPED_AMOUNT = /^\d{1,3}(?:\.\d{3})+$/;
+/** Lo que puede ir entre dos dígitos de un mismo número, repetido las veces que sea. */
+const SEPARATOR = String.raw`[\s\u200b.,_/\u00b7\u2022\u2219\u2212\u2010-\u2015-]`;
+const DIGIT_RUN = new RegExp(String.raw`\d(?:${SEPARATOR}*\d)*`, "g");
+/** Signo que, sin espacios, une dos dígitos en una misma cifra. */
+const GLUE = String.raw`[.,_/\u00b7-]`;
 
+/** Fechas («31.12.2026», «2026-12-31») y horarios («08.00-20.00»): no son cuentas. */
+const DATE = String.raw`(?:(?:0?[1-9]|[12]\d|3[01])([./-])(?:0?[1-9]|1[0-2])\1(?:19|20)\d{2}|(?:19|20)\d{2}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))`;
+const TIME = String.raw`(?:[01]?\d|2[0-4])\.[0-5]\d`;
+const DATES_AND_SCHEDULES = new RegExp(
+  String.raw`(?<!\d${GLUE}?)(?:${DATE}|${TIME}\s*[-\u2010-\u2015]\s*${TIME})(?!${GLUE}?\d)`,
+  "g",
+);
+
+/** Importe redondo: «150.000», «1.500.000» o «150000» (termina en dos ceros). */
+const AMOUNT = String.raw`(?:[1-9]\d{0,2}(?:\.\d{3})*\.\d00|[1-9]\d{0,7}00)`;
+const CURRENCY_BEFORE = String.raw`(?:\bGs\.?|₲)\s*`;
+const CURRENCY_AFTER = String.raw`\s*(?:Gs\b|₲|guaraníes\b)`;
+const JOINER = String.raw`(?:\s*[-\u2010-\u2015]\s*|,\s+|\s+(?:y|o|a|hasta)\s+)`;
+const AMOUNT_LIST = String.raw`${AMOUNT}(?:${JOINER}(?:${CURRENCY_BEFORE})?${AMOUNT})*`;
+/** Uno o varios importes con la moneda delante o detrás («entre 100.000 y 150.000 Gs.»). */
+const AMOUNTS = new RegExp(
+  String.raw`${CURRENCY_BEFORE}${AMOUNT_LIST}(?!\s*\d|${GLUE}\d)|(?<!\d\s*|\d${GLUE})${AMOUNT_LIST}${CURRENCY_AFTER}`,
+  "gi",
+);
+/** Si el texto habla de una cuenta o un documento, ningún número pasa por importe. */
+const ACCOUNT_WORDS =
+  /(?<!\p{L})(?:(?<!\ben )cuentas?|cta|c\.?\s?i|r\.?\s?u\.?\s?c|alias|c[eé]dula|documento)(?!\p{L})/iu;
+
+/**
+ * Heurística que SOLO detecta números escritos en cifras: un alias de texto (un nombre, un
+ * correo) o un número escrito con letras no se ven y siguen dependiendo de la revisión.
+ */
 function looksLikeAccountData(text: string): boolean {
-  return [...text.matchAll(DIGIT_RUN)].some((match) => {
-    const run = match[0];
-    if (run.replace(/\D/g, "").length < SENSITIVE_DIGITS) return false;
-    const isAmount =
-      GROUPED_AMOUNT.test(run) &&
-      (/(?:\bGs\.?|₲)\s*$/i.test(text.slice(0, match.index)) ||
-        /^\s*(?:Gs\b|₲)/i.test(text.slice(match.index + run.length)));
-    return !isAmount;
-  });
+  let rest = text.replace(DATES_AND_SCHEDULES, "x");
+  if (!ACCOUNT_WORDS.test(rest)) rest = rest.replace(AMOUNTS, "x");
+  return (rest.match(DIGIT_RUN) ?? []).some(
+    (run) => run.replace(/\D/g, "").length >= SENSITIVE_DIGITS,
+  );
 }
 
 /**
@@ -149,7 +173,7 @@ export function accountDataProblems(config: BusinessConfig = business): Business
       path: leaf.path,
       kind: "invalid",
       detail:
-        "parece un número de cuenta, documento o teléfono: esos datos se envían por WhatsApp, no van en la web ni en el repo (los importes se escriben con «Gs.»)",
+        "parece un número de cuenta, documento o teléfono: esos datos se envían por WhatsApp, no van en la web ni en el repo. Si es un importe, escribilo redondo y con «Gs.» o «guaraníes», en un texto que no hable de cuenta, CI, RUC ni alias",
     }));
 }
 
