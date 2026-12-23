@@ -9,6 +9,11 @@ export const DECANT_STRIP = { left: 560, top: 180, width: 400, height: 730 } as 
 /** Caja del frasco: centrado en `centerX`, apoyado en `baseline`. */
 export const WITH_DECANTS = { centerX: 323, baseline: 898, maxWidth: 440, maxHeight: 785 } as const;
 export const BOTTLE_ONLY = { centerX: 540, baseline: 898, maxWidth: 700, maxHeight: 785 } as const;
+/** Frasco junto a su caja (testers): la misma línea base, con más ancho. */
+export const WITH_BOX = { centerX: 540, baseline: 898, maxWidth: 920, maxHeight: 785 } as const;
+
+/** Contorno de un objeto en píxeles de la foto original: `[[x, y], …]`. */
+export type Outline = readonly (readonly [number, number])[];
 
 /** Canal mínimo desde el que un píxel pegado al borde se toma como fondo blanco. */
 const NEAR_WHITE = 243;
@@ -86,8 +91,12 @@ async function fittedBottle(bottle: Buffer, maxWidth: number, maxHeight: number)
  * Compone la portada. Con `decantSource` (una portada existente) suma los tres decants; sin él deja
  * el frasco solo, centrado, para un sellado o tester.
  */
-export async function composeCover(bottle: Buffer, decantSource?: Buffer): Promise<Buffer> {
-  const box = decantSource ? WITH_DECANTS : BOTTLE_ONLY;
+export async function composeCover(
+  bottle: Buffer,
+  decantSource?: Buffer,
+  layout?: typeof WITH_BOX,
+): Promise<Buffer> {
+  const box = layout ?? (decantSource ? WITH_DECANTS : BOTTLE_ONLY);
   const { data, info } = await fittedBottle(bottle, box.maxWidth, box.maxHeight);
   const layers: OverlayOptions[] = [
     {
@@ -109,4 +118,22 @@ export async function composeCover(bottle: Buffer, decantSource?: Buffer): Promi
     .composite(layers)
     .png()
     .toBuffer();
+}
+
+/**
+ * Deja en blanco todo lo que queda fuera de los contornos: recorta frasco y caja de una foto con
+ * fondo de color o con carteles encima, sin retocar el producto.
+ */
+export async function cutOut(photo: Buffer, outlines: readonly Outline[]): Promise<Buffer> {
+  const { data, info } = await sharp(photo).rotate().png().toBuffer({ resolveWithObject: true });
+  const shapes = outlines
+    .map((outline) => `<polygon points="${outline.map(([x, y]) => `${x},${y}`).join(" ")}"/>`)
+    .join("");
+  const mask = `<svg xmlns="http://www.w3.org/2000/svg" width="${info.width}" height="${info.height}">${shapes}</svg>`;
+  const kept = await sharp(data)
+    .ensureAlpha()
+    .composite([{ input: Buffer.from(mask), blend: "dest-in" }])
+    .png()
+    .toBuffer();
+  return sharp(kept).flatten({ background: "#ffffff" }).png().toBuffer();
 }

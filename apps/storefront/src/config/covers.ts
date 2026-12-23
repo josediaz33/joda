@@ -22,19 +22,27 @@ export type PendingCovers = Readonly<Record<string, PendingCover>>;
  * APROBACIÓN DE JOSÉ: agregá acá el slug de cada portada pendiente que apruebes (una por línea) y
  * corré `pnpm storefront:covers`. Lo que no está en esta lista sale con placeholder.
  */
-export const APPROVED_COVERS: readonly string[] = [];
+export const APPROVED_COVERS: readonly string[] = [
+  "ariana-grande-cloud-edp",
+  "armaf-shk-saoud-alkaabi-2",
+  "azzaro-chrome-parfum",
+  "bharara-king-edp",
+  "carolina-herrera-good-girl-edp-80-ml",
+  "dior-addict-peachy-glow-edp-100-ml",
+  "dior-addict-purple-glow-edp-100-ml",
+  "dior-addict-rosy-glow-edp-100-ml",
+  "dumont-paris-nitro-red-edp-100-ml",
+  "lattafa-hayaati-black",
+  "lattafa-khamrah-edp",
+  "lorenzo-pazzaglia-tropikalys-karma",
+  "maison-alhambra-jean-lowe-vibe",
+  "rasasi-hawas-black",
+  "xerjoff-coro-edp",
+  "yves-saint-laurent-myslf-l-absolut-parfum",
+  "ariana-grande-moonlight",
+];
 
 export const PENDING_COVERS: PendingCovers = {
-  "antonio-banderas-tester-blue-seduction-edt-100-ml": {
-    item: 1,
-    kind: "sealed",
-    note: "Compuesta, frasco solo (internet).",
-  },
-  "antonio-banderas-tester-power-of-seduction-edt-100-ml": {
-    item: 2,
-    kind: "sealed",
-    note: "Compuesta, frasco solo (internet).",
-  },
   "ariana-grande-cloud-edp": {
     item: 3,
     kind: "sealed",
@@ -52,11 +60,6 @@ export const PENDING_COVERS: PendingCovers = {
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
-  "carolina-herrera-tester-good-girl-edp-80-ml": {
-    item: 9,
-    kind: "sealed",
-    note: "Compuesta, frasco solo (internet).",
-  },
   "dior-addict-peachy-glow-edp-100-ml": {
     item: 10,
     kind: "sealed",
@@ -71,11 +74,6 @@ export const PENDING_COVERS: PendingCovers = {
     item: 12,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
-  },
-  "dior-tester-homme-sport-edt-125-ml": {
-    item: 14,
-    kind: "sealed",
-    note: "Compuesta, frasco solo.",
   },
   "dumont-paris-nitro-red-edp-100-ml": {
     item: 15,
@@ -106,10 +104,33 @@ export const PENDING_COVERS: PendingCovers = {
     kind: "decant",
     note: "Compuesta: «Ariana Grande Moonlight.png» de Catalogo sale con el pompón cortado.",
   },
+  "antonio-banderas-tester-blue-seduction-edt-100-ml": {
+    item: 27,
+    kind: "sealed",
+    note: "Frasco y caja tester juntos (internet).",
+  },
+  "antonio-banderas-tester-power-of-seduction-edt-100-ml": {
+    item: 28,
+    kind: "sealed",
+    note: "Frasco y caja tester juntos (internet). La foto es chica.",
+  },
+  "carolina-herrera-tester-good-girl-edp-80-ml": {
+    item: 29,
+    kind: "sealed",
+    note: "Frasco y caja tester juntos (internet).",
+  },
+  "dior-tester-homme-sport-edt-125-ml": {
+    item: 30,
+    kind: "sealed",
+    note: "Frasco y caja tester juntos (internet). La caja tester de Dior es blanca y lisa.",
+  },
 };
 
-/** Ítems de la hoja de contacto que ya se resolvieron sin aprobación: conservan su número. */
-export const RESOLVED_SHEET_ITEMS: readonly { item: number; slug: string; note: string }[] = [
+/** `replacedBy`: la portada se rehízo y ahora es ese ítem. */
+export type ResolvedSheetItem = { item: number; slug: string; note: string; replacedBy?: number };
+
+/** Ítems de la hoja de contacto que ya se cerraron sin aprobación: conservan su número. */
+export const RESOLVED_SHEET_ITEMS: readonly ResolvedSheetItem[] = [
   {
     item: 6,
     slug: "azzaro-the-most-wanted-edp-intense",
@@ -134,6 +155,30 @@ export const RESOLVED_SHEET_ITEMS: readonly { item: number; slug: string; note: 
     item: 24,
     slug: "yves-saint-laurent-black-opium-red-velvet",
     note: "Publicada la foto «Over Red»: es ese perfume.",
+  },
+  {
+    item: 1,
+    slug: "antonio-banderas-tester-blue-seduction-edt-100-ml",
+    note: "Sin caja: se rehízo con la caja tester. Ver el ítem 27.",
+    replacedBy: 27,
+  },
+  {
+    item: 2,
+    slug: "antonio-banderas-tester-power-of-seduction-edt-100-ml",
+    note: "Sin caja: se rehízo con la caja tester. Ver el ítem 28.",
+    replacedBy: 28,
+  },
+  {
+    item: 9,
+    slug: "carolina-herrera-tester-good-girl-edp-80-ml",
+    note: "Sin caja: se rehízo con la caja tester. Ver el ítem 29.",
+    replacedBy: 29,
+  },
+  {
+    item: 14,
+    slug: "dior-tester-homme-sport-edt-125-ml",
+    note: "Sin caja: se rehízo con la caja tester. Ver el ítem 30.",
+    replacedBy: 30,
   },
 ];
 
