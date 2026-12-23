@@ -1,11 +1,16 @@
 import type { Metadata } from "next";
 import { BestSellers, type BestSellerTab } from "@/components/best-sellers";
+import { ComboRow } from "@/components/combo-row";
+import { OfferCampaign, type OfferCardData } from "@/components/offer-campaign";
 import { DecantFeature } from "@/components/decant-feature";
 import { Hero, ProductCovers, StyleCovers } from "@/components/hero";
 import { ProductRow } from "@/components/product-row";
 import { Questions } from "@/components/questions";
 import { WhatsappClosing } from "@/components/whatsapp-closing";
+import { ACTIVE_CAMPAIGN } from "@/config/campaign";
 import { BEST_SELLERS, HERO_SLIDES, HOME_WATCHES } from "@/config/home";
+import { loadCampaign } from "@/lib/campaign/load";
+import { offerImage, withDestinations } from "@/lib/campaign/sections";
 import { featuredProducts } from "@/lib/catalog/queries";
 import { getCatalogSource } from "@/lib/catalog/source";
 import { hasEnded } from "@/lib/home/schedule";
@@ -20,8 +25,8 @@ export const metadata: Metadata = pageMetadata({
 // Inicio 100 % estático, con las secciones en el orden de la maqueta (WP-S11).
 export default async function Home() {
   const source = getCatalogSource();
-  const [products, bestSellers] = await Promise.all([
-    source.listProducts(),
+  const [{ products, offers, combos }, bestSellers] = await Promise.all([
+    loadCampaign(source),
     source.listBestSellers(),
   ]);
   const bySlug = new Map(products.map((product) => [product.slug, product]));
@@ -37,10 +42,20 @@ export default async function Home() {
   const chosen = resolve(HOME_WATCHES.slugs);
   const watches = chosen.length ? chosen : featuredProducts(products, "watch", 4);
 
+  const offerCards: OfferCardData[] = offers.flatMap((offer) => {
+    const product = bySlug.get(offer.slug);
+    const entry = ACTIVE_CAMPAIGN.offers.find((candidate) => candidate.key === offer.key);
+    if (!product) return [];
+    return [{ id: offer.id, product: { ...product, image: offerImage(entry) ?? product.image } }];
+  });
+
   const buildTime = Date.now();
   const hasWatches = products.some((product) => product.kind === "watch");
+  // Un botón sin sección a la que llevar (sin ofertas o sin combos) no se dibuja.
   const slides = HERO_SLIDES.filter(
     (slide) => !hasEnded(slide, buildTime) && (!slide.requiresWatches || hasWatches),
+  ).map((slide) =>
+    withDestinations(slide, { offers: offerCards.length > 0, combos: combos.length > 0 }),
   );
 
   return (
@@ -55,7 +70,12 @@ export default async function Home() {
       <StyleCovers />
       {/* 04 */}
       <BestSellers tabs={tabs} />
-      {/* 05 · Oferta activa y 06 · Combos de decants: van acá (WP-S12). */}
+      {/* 05 · Oferta activa (se va sola al vencer) */}
+      {!hasEnded(ACTIVE_CAMPAIGN.window, buildTime) && (
+        <OfferCampaign banner={ACTIVE_CAMPAIGN.banner} cards={offerCards} />
+      )}
+      {/* 06 · Combos de decants */}
+      <ComboRow combos={combos} />
       {/* 07 */}
       {watches.length > 0 && (
         <section className="featured section" aria-labelledby="home-watches-title">

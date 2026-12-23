@@ -4,6 +4,7 @@
 // (`...row`) una fila del snapshot, así que un campo nuevo del v2 (costos,
 // proveedores, stock, notas) no puede llegar al sitio por descuido.
 import type { CoverKind } from "../../src/config/covers.ts";
+import { pricePerMl } from "../../src/lib/catalog/price-per-ml.ts";
 import type { CoverResolution, NoCoverReason } from "../covers/resolve.ts";
 import { NAME_OVERRIDES } from "../../src/config/name-overrides.ts";
 import { PERFUME_CATEGORIES, type PerfumeCategories } from "../../src/config/perfume-categories.ts";
@@ -180,6 +181,8 @@ function normalize(value: string): string {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+export { pricePerMl };
+
 export function slugify(value: string): string {
   return normalize(value)
     .replace(/&/g, " y ")
@@ -187,18 +190,6 @@ export function slugify(value: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 80)
     .replace(/-+$/g, "");
-}
-
-/**
- * Guaraníes por ml: entero, mitad hacia arriba, sin flotantes ni `Math.round`.
- * Es un valor de comparación para mostrar («Gs. X / ml»), no un importe contable:
- * no se suma ni se factura, por eso el redondeo vive acá y no en `money.ts`
- * (que gobierna importes del ledger). BigInt evita flotantes.
- */
-export function pricePerMl(pricePyg: number, volumeMl: number): bigint {
-  const p = BigInt(pricePyg);
-  const v = BigInt(volumeMl);
-  return (p * 2n + v) / (v * 2n);
 }
 
 function sealedAvailability(units: number): Availability {

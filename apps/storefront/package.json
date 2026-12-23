@@ -14,6 +14,7 @@
     "covers": "tsx scripts/import-covers.ts",
     "compose-cover": "tsx scripts/compose-covers.ts",
     "home-images": "tsx scripts/import-home-images.ts",
+    "campaign-check": "tsx scripts/check-campaign.ts",
     "business-check": "tsx scripts/check-business.ts",
     "sample-catalog": "tsx scripts/build-sample-catalog.ts",
     "check-export": "tsx scripts/check-export.ts",

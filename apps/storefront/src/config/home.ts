@@ -2,7 +2,9 @@
 // `joda-images/03-maqueta` define eso y el orden; el diseño es el de la tienda). Las imágenes las
 // genera `pnpm --filter @joda/storefront home-images`.
 //
-// Un botón con `href: null` todavía no tiene destino y NO se dibuja (llegan con WP-S12). La fecha de fin de la campaña la manda José: 31/12/2026 23:59, hora de Paraguay.
+// Un botón con `href: null` no tiene destino y NO se dibuja: la página quita los que no tienen
+// sección a la que llevar. Las fechas de la campaña viven en `config/campaign.ts` (las ofertas);
+// el slide de la campaña, acá.
 
 export type ScheduleWindow = {
   /** ISO 8601 con zona; `null` = sin límite. */
@@ -37,7 +39,7 @@ export const HERO_IMAGE_SIZE = {
   mobile: { width: 896, height: 1120 },
 } as const;
 
-/** Fin de la campaña de Navidad (manda José, no la maqueta, que decía 24/12). */
+/** Fin de la campaña de Navidad (manda José, no la maqueta, que decía 24/12): hora de Paraguay. */
 export const CHRISTMAS_WINDOW: ScheduleWindow = {
   startsAt: "2026-12-21T00:00:00-03:00",
   endsAt: "2026-12-31T23:59:59-03:00",
@@ -50,10 +52,9 @@ export const HERO_SLIDES: readonly HeroSlide[] = [
     eyebrow: "Navidad",
     title: "Regalá perfume",
     accent: "esta Navidad.",
-    // Combos y ofertas todavía no existen en la tienda: WP-S12 vuelve al texto de la maqueta.
-    copy: "Perfumes, decants y relojes para regalar.",
-    primary: { label: "Ver ofertas de Navidad", href: null },
-    secondary: { label: "Armar un combo", href: null },
+    copy: "Combos y ofertas en perfumes, decants y relojes.",
+    primary: { label: "Ver ofertas de Navidad", href: "/#ofertas" },
+    secondary: { label: "Armar un combo", href: "/#combos" },
     fallback: { label: "Ver el catálogo", href: "/catalogo" },
     tone: "light",
     image: {

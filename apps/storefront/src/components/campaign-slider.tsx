@@ -10,6 +10,7 @@ import {
   type HeroSlide,
 } from "@/config/home";
 import { isActive } from "@/lib/home/schedule";
+import { useScheduleNow } from "./use-schedule-now";
 
 /** El slider es una fila con `scroll-snap`: con el dedo se desliza sin JavaScript de por medio. */
 const prefersReducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -51,8 +52,9 @@ function Actions({ slide }: { slide: HeroSlide }) {
 }
 
 export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; buildTime: number }) {
-  // El HTML estático se arma con la hora del build; al hidratar se vuelve a filtrar con la real.
-  const [now, setNow] = useState(buildTime);
+  // El HTML estático se arma con la hora del build; al hidratar se filtra con la real y se vuelve a
+  // filtrar cuando algo vence con la pestaña abierta.
+  const { now } = useScheduleNow(slides, buildTime);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   // Motivos para no avanzar, cada uno por separado: que termine uno no borra los demás.
@@ -66,7 +68,6 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
   const current = Math.min(index, Math.max(0, count - 1));
 
   useEffect(() => {
-    setNow(Date.now());
     setMounted(true);
     setPaused(prefersReducedMotion());
   }, []);

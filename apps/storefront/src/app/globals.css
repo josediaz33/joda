@@ -2711,3 +2711,108 @@ textarea {
     font-size: 1.75rem;
   }
 }
+
+/* Ofertas y combos (WP-S12): solo clases nuevas, con los tokens de la tienda. */
+.offer-before {
+  display: block;
+  font-weight: 400;
+  font-size: 0.75rem;
+  color: var(--color-muted);
+}
+.offer-saving {
+  align-self: flex-start;
+  margin-top: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-control);
+  background: var(--color-champagne);
+  color: var(--color-ink);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.variant-price > .offer-saving {
+  align-self: center;
+  color: var(--color-ink);
+  font-size: 0.75rem;
+}
+.variant-price > .offer-before {
+  font-size: 0.875rem;
+}
+/* Banner de la campaña: `.campaign` con la foto a todo el ancho y el texto encima. */
+.offer-banner {
+  position: relative;
+  min-height: clamp(23rem, 41.6vw - 2rem, 32rem);
+  margin-bottom: var(--spacing-8);
+}
+.countdown {
+  margin-top: var(--spacing-4);
+  font-size: 0.75rem;
+}
+.countdown > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spacing-2);
+  margin-top: var(--spacing-2);
+}
+.countdown span {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 4rem;
+  padding: var(--spacing-2);
+  border-radius: var(--radius-control);
+  background: var(--color-porcelain);
+  color: var(--color-ink);
+}
+.countdown strong {
+  font-size: var(--text-title);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+/* Combos: la tarjeta del catálogo con el nombre sobre la foto. */
+.combo-card .product-media img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+}
+.combo-title {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: var(--spacing-3) var(--spacing-2) var(--spacing-8);
+  background: linear-gradient(180deg, #19171cb3, #19171c00);
+  color: var(--color-porcelain);
+  font-size: var(--text-small);
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+.combo-title span {
+  display: block;
+  color: var(--color-champagne);
+  font-size: var(--text-title);
+  line-height: 1.1;
+}
+.combo-card .product-meta {
+  margin-top: var(--spacing-1);
+}
+@media (max-width: 700px) {
+  /* La foto entera arriba y el texto debajo, sobre su mismo verde. */
+  .offer-banner {
+    min-height: 0;
+    padding-top: 112%;
+    background: var(--color-pine-dark);
+  }
+  .offer-banner .campaign-image img {
+    bottom: auto;
+    height: auto;
+  }
+  /* El menú suma «Combos» y la campaña: entran sin desplazarse desde 360 px. */
+  .nav-row .desktop-nav {
+    gap: 0.75rem;
+  }
+  .countdown span {
+    min-width: 3.5rem;
+  }
+  .combo-title span {
+    font-size: var(--text-lead);
+  }
+}

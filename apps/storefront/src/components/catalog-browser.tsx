@@ -19,6 +19,7 @@ import {
   type FacetOption,
 } from "@/lib/catalog/filters";
 import { LocationSearchSync, replaceLocationSearch, useLocationSearch } from "./location-search";
+import { useOfferedProducts } from "./offers-provider";
 import { PerfumeCard, WatchCard } from "./product-cards";
 import { useStore } from "./store-provider";
 
@@ -118,7 +119,9 @@ const facetOptions = (facets: FacetOption[]) =>
  * un `history.replaceState` sin recargar ni pedir nada a la red. Recibe el catálogo serializado; en la Fase 2 (G01) pasa a
  * componentes de servidor.
  */
-export function CatalogBrowser({ products }: { products: Product[] }) {
+export function CatalogBrowser({ products: listed }: { products: Product[] }) {
+  // Filtro y orden por precio usan el precio vigente (con oferta, si la hay).
+  const products = useOfferedProducts(listed);
   const search = useLocationSearch();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const { favorites } = useStore();
@@ -375,7 +378,8 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
           {/* Sin JavaScript no hay «Ver más»: el resto del catálogo va como lista de enlaces en HTML. */}
           <noscript>
             <ul className="catalog-plain-list">
-              {products.slice(PAGE_SIZE).map((product) => (
+              {/* Sin JavaScript no hay vencimiento posible: precio de catálogo. */}
+              {listed.slice(PAGE_SIZE).map((product) => (
                 <li key={product.id}>
                   <Link href={productPath(product)} prefetch={false}>
                     {product.brand} {product.name}

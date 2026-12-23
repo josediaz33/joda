@@ -1,11 +1,16 @@
 // `pnpm --filter @joda/storefront home-images` (WP-S11): arma las imágenes del inicio desde
 // `joda-images` (carpeta de José, solo lectura) y las deja versionadas en `public/images/`, para que
 // el build no dependa de esa carpeta. El banner de relojes se compone con fotos reales de Casio
-// (recorte propio del archivo): nada de imágenes generadas.
+// (recorte propio del archivo): nada de imágenes generadas. También arma el banner, las fotos de
+// producto de la campaña (`Campaña Navidad/productos`, nunca las piezas de redes) y los combos (WP-S12).
 import { copyFile, mkdir, stat } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp, { type OverlayOptions } from "sharp";
+import { ACTIVE_CAMPAIGN, OFFER_BANNER_SIZE } from "../src/config/campaign.ts";
+import { COMBOS } from "../src/config/combos.ts";
+import { COMBO_IMAGE_SIZE } from "../src/lib/campaign/combos.ts";
+import { OFFER_PHOTO_SIZE } from "../src/lib/campaign/sections.ts";
 import { resolveImagesDir } from "./covers/paths.ts";
 
 const source = resolveImagesDir(process.argv.slice(2), process.env);
@@ -166,5 +171,126 @@ for (const name of ["masculinos", "femeninos", "nicho", "disenador", "arabe"]) {
     const file = `${name}-${width}.webp`;
     await copyFile(join(web, "categorias", file), join(out, "categorias", file));
   }
+}
+// Banner de la campaña: la foto (vertical) entera a la derecha en escritorio y arriba en celular. El
+// resto del banner prolonga su propio borde, para que el texto vaya encima sin un recuadro aparte.
+const offerSource = join(web, "banners", "navidad-oferta.webp");
+const FADE = 160;
+
+/** Máscara de opacidad que se desvanece hacia la derecha (`x`) o hacia abajo (`y`). */
+function mask(width: number, height: number, axis: "x" | "y", from: number, to: number): Buffer {
+  const [x2, y2] = axis === "x" ? [1, 0] : [0, 1];
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><defs><linearGradient id="g" x1="0" y1="0" x2="${x2}" y2="${y2}"><stop offset="0" stop-color="#000" stop-opacity="${from}"/><stop offset="1" stop-color="#000" stop-opacity="${to}"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/></svg>`,
+  );
+}
+
+/** El borde de la foto estirado, que entra sobre ella fundiéndose. */
+async function edgeLayer(
+  photo: Buffer,
+  region: { left: number; top: number; width: number; height: number },
+  size: { width: number; height: number },
+): Promise<Buffer> {
+  return sharp(photo)
+    .extract(region)
+    .resize(size.width, size.height, { fit: "fill" })
+    .png()
+    .toBuffer();
+}
+
+async function blended(layer: Buffer, alpha: Buffer): Promise<Buffer> {
+  return sharp(layer)
+    .ensureAlpha()
+    .composite([{ input: alpha, blend: "dest-in" }])
+    .png()
+    .toBuffer();
+}
+
+const desktopPhoto = await sharp(offerSource).resize({ height: DESKTOP.height }).png().toBuffer();
+const photoWidth = (await sharp(desktopPhoto).metadata()).width;
+const photoLeft = OFFER_BANNER_SIZE.desktop.width - photoWidth - 140;
+const rightWidth = 140;
+const leftEdge = await edgeLayer(
+  desktopPhoto,
+  { left: 0, top: 0, width: 4, height: DESKTOP.height },
+  { width: photoLeft, height: DESKTOP.height },
+);
+const rightEdge = await edgeLayer(
+  desktopPhoto,
+  { left: photoWidth - 4, top: 0, width: 4, height: DESKTOP.height },
+  { width: rightWidth, height: DESKTOP.height },
+);
+const leftSeam = await blended(
+  await edgeLayer(
+    desktopPhoto,
+    { left: 0, top: 0, width: 4, height: DESKTOP.height },
+    { width: FADE, height: DESKTOP.height },
+  ),
+  mask(FADE, DESKTOP.height, "x", 1, 0),
+);
+const offerDesktop = await sharp({
+  create: { ...OFFER_BANNER_SIZE.desktop, channels: 3, background: "#0b3324" },
+})
+  .composite([
+    { input: leftEdge, left: 0, top: 0 },
+    { input: desktopPhoto, left: photoLeft, top: 0 },
+    { input: rightEdge, left: photoLeft + photoWidth, top: 0 },
+    { input: leftSeam, left: photoLeft, top: 0 },
+  ])
+  .png()
+  .toBuffer();
+
+const mobilePhoto = await sharp(offerSource).resize({ width: MOBILE.width }).png().toBuffer();
+const photoHeight = (await sharp(mobilePhoto).metadata()).height;
+// Debajo de la foto, el mismo verde que pinta `.offer-banner` en celular (`--color-pine-dark`).
+const floor = "#0d2b22";
+const floorSeam = await sharp({
+  create: { width: MOBILE.width, height: FADE, channels: 4, background: floor },
+})
+  .composite([{ input: mask(MOBILE.width, FADE, "y", 0, 1), blend: "dest-in" }])
+  .png()
+  .toBuffer();
+const offerMobile = await sharp({
+  create: { ...OFFER_BANNER_SIZE.mobile, channels: 3, background: floor },
+})
+  .composite([
+    { input: mobilePhoto, left: 0, top: 0 },
+    { input: floorSeam, left: 0, top: photoHeight - FADE },
+  ])
+  .png()
+  .toBuffer();
+await writeWithin(offerDesktop, join(out, "banners", "oferta-desktop.webp"), budget.desktop);
+await writeWithin(offerMobile, join(out, "banners", "oferta-mobile.webp"), budget.mobile);
+
+await mkdir(join(out, "ofertas"), { recursive: true });
+const photos = join(source, "Campaña Navidad", "productos");
+for (const offer of ACTIVE_CAMPAIGN.offers) {
+  if (!offer.photo) continue;
+  const input = join(photos, offer.photo);
+  // El marco se rellena con el color de la esquina de la foto: la mayoría son blancas. Se leen sus
+  // píxeles porque `stats()` mide la imagen de entrada, no el recorte.
+  const corner = await sharp(input)
+    .flatten({ background: "#ffffff" })
+    .toColourspace("srgb")
+    .extract({ left: 0, top: 0, width: 1, height: 1 })
+    .raw()
+    .toBuffer();
+  const background = { r: corner[0]!, g: corner[1]!, b: corner[2]! };
+  const square = await sharp(input)
+    .flatten({ background })
+    .resize(OFFER_PHOTO_SIZE, OFFER_PHOTO_SIZE, { fit: "contain", background })
+    .png()
+    .toBuffer();
+  await writeWithin(square, join(out, "ofertas", `${offer.key}.webp`), 40 * 1024);
+}
+
+await mkdir(join(out, "combos"), { recursive: true });
+for (const combo of COMBOS) {
+  const input = join(web, "combos", `combo-${combo.id}.webp`);
+  const resizedCombo = await sharp(input)
+    .resize(COMBO_IMAGE_SIZE, COMBO_IMAGE_SIZE, { fit: "cover" })
+    .png()
+    .toBuffer();
+  await writeWithin(resizedCombo, join(out, "combos", `${combo.id}.webp`), 60 * 1024);
 }
 console.log(`Imágenes del inicio en ${out}.`);

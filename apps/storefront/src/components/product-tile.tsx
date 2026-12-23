@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { Product } from "@/lib/catalog/types";
-import { formatPyg } from "@joda/ui/format/money";
-import { productAvailability, productPath, startingPrice } from "@/lib/catalog/queries";
+import { productAvailability, productPath } from "@/lib/catalog/queries";
 import { AvailabilityBadge } from "./availability";
 import { ProductImage } from "./product-image";
+import { TilePrice } from "./tile-price";
 
 /**
  * Tarjeta de solo lectura (componente de servidor): inicio, relacionados y el
@@ -37,10 +37,7 @@ export function ProductTile({
           </Link>
         </Heading>
         <p className="product-meta">{isPerfume ? product.family : "Reloj"}</p>
-        <p className="card-price">
-          <small>Desde</small>
-          <strong>{formatPyg(startingPrice(product))}</strong>
-        </p>
+        <TilePrice product={product} />
         <AvailabilityBadge state={productAvailability(product)} />
       </div>
     </article>

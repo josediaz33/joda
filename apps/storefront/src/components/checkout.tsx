@@ -23,6 +23,7 @@ import {
   type OrderFormValues,
 } from "@/lib/cart/order";
 import { CartNotices } from "./cart-notices";
+import { useOffers } from "./offers-provider";
 import { useStore } from "./store-provider";
 
 const CHECKOUT_INTRO =
@@ -113,7 +114,10 @@ function Choice({
 
 export function Checkout() {
   const router = useRouter();
-  const { hydrated, items, total, count, unverified, openBag, setLastOrderUrl } = useStore();
+  const { hydrated, items, total, count, unverified, openBag, setLastOrderUrl, priceNow } =
+    useStore();
+  const { offers, endsAt } = useOffers();
+  const [repriced, setRepriced] = useState(false);
   const [values, setValues] = useState<OrderFormValues>(EMPTY_ORDER_FORM);
   const [errors, setErrors] = useState<OrderErrors>({});
   const [submitted, setSubmitted] = useState(false);
@@ -145,15 +149,24 @@ export function Checkout() {
     }
     setErrors({});
     if (!whatsapp || items.length === 0 || unverified > 0) return;
+    // La bolsa se recalcula con la hora de este instante: si algún precio ya no es el que se ve, no
+    // se manda nada hasta que la clienta revise el total nuevo.
+    const current = priceNow();
+    if (current.some((item, index) => item.pricePyg !== items[index]?.pricePyg)) {
+      setRepriced(true);
+      return;
+    }
+    setRepriced(false);
     const zoneLabel = business.deliveryZones.find((zone) => zone.id === result.data.zone)?.label;
     const message = buildOrderMessage({
       businessName: business.name,
-      items,
+      items: current,
       order: result.data,
       zoneLabel,
     });
     const url = buildWhatsappUrl(whatsapp, message);
-    setLastOrderUrl(url);
+    const offered = current.some((item) => offers.get(item.id)?.offerPyg === item.pricePyg);
+    setLastOrderUrl(url, offered ? endsAt : null);
     window.open(url, "_blank", "noopener,noreferrer");
     router.push("/pedido/confirmacion");
   }
@@ -213,6 +226,7 @@ export function Checkout() {
               <li key={item.id}>
                 <div>
                   <strong>{item.name}</strong>
+                  {item.detail && <span className="small muted">{item.detail.join(", ")}</span>}
                   <span className="small muted">
                     {item.label}
                     {item.availability === "consult" && " · a confirmar"} · {item.quantity} ×{" "}
@@ -227,6 +241,12 @@ export function Checkout() {
             <span>Total</span>
             <strong>{formatPyg(total.toString())}</strong>
           </p>
+          {repriced && (
+            <p className="form-alert" role="alert">
+              <AlertCircle size={18} aria-hidden="true" />
+              Los precios de tu pedido cambiaron. Revisá el total y volvé a enviarlo.
+            </p>
+          )}
           {values.fulfillment === "delivery" && (
             <p className="small muted">El total no incluye el costo de envío.</p>
           )}
