@@ -27,13 +27,13 @@ Las pantallas de tesorería que viven dentro de ventas y compras. La API ya exis
 - Ocultar sin `accounting.entry:write`. **Anular es solo del dueño** (`accounting.account:write`). Anular un pago en efectivo pide caja abierta y `accounting.cashbox:write` (409 `CONFLICT_CASH_SESSION_CLOSED`); una cuenta archivada se reactiva antes (409 `CONFLICT_ACCOUNT_ARCHIVED`).
 - Cada mutación manda `Idempotency-Key`.
 
+**Del movimiento a su origen** (paridad con el v2: «desde el pedido se llega al movimiento de la seña»):
+
+- Desde la seña y el cobro de un pedido se llega a su movimiento en el extracto, y desde el movimiento se salta al pedido o a la orden de compra. El extracto ya trae `paymentId` y `supplierPaymentId`, pero no el pedido ni la orden: hay que sumar esos identificadores al DTO del extracto (hoy solo dice «se corrige desde la venta» o «desde la orden de compra»). El DTO de la caja (`cashMovementSchema`) no trae ninguno.
+
 **Comunes:** formularios con los esquemas de `packages/contracts`, montos y fechas de `packages/ui/format`, celular y escritorio sin scroll horizontal, humo de Playwright.
 
 Si falta un procedimiento, permiso o migración, el WP pasa a CRÍTICO.
-
-## De qué cobro o pago viene (opcional)
-
-El extracto ya trae `paymentId` y `supplierPaymentId`, pero no el pedido ni la orden, así que solo dice «se corrige desde la venta» o «desde la orden de compra». Para saltar desde ahí (v2: «desde el pedido se llega al movimiento de la seña») hay que sumar esos identificadores al DTO; el DTO de la caja (`cashMovementSchema`) no trae ninguno.
 
 ## Fuera de alcance
 

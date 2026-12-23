@@ -37,6 +37,11 @@ test("el dueño administra cuentas, registra un gasto, transfiere y anula (RN-TE
   await goToSection(page, "Cuentas");
   await expect(page.getByRole("heading", { name: "Cuentas", level: 1 })).toBeVisible();
 
+  await page.getByRole("link", { name: "Administrar categorías" }).click();
+  await expect(page.getByRole("table", { name: "Categorías de movimiento" })).toBeVisible();
+  await expectResponsive(page, { cardTables: true });
+  await goToSection(page, "Cuentas");
+
   await newAccount(page, bank, "500.000");
   await newAccount(page, wallet, "0");
   await expect(card(page, bank)).toContainText("Gs. 500.000");

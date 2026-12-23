@@ -95,6 +95,15 @@ export default function AccountMovements() {
   const rows = filterMovements(movements.data ?? [], { accountId, type, categoryId });
   const totals = movementTotals(rows, allAccounts);
   const money = (minor: string) => formatMoneyMinor(minor, currency);
+  const negativeTotal = totals.income.startsWith("-") || totals.expense.startsWith("-");
+
+  /** Cambiar un filtro vuelve a la primera página de la lista. */
+  function filtering<T>(apply: (value: T) => void) {
+    return (value: T) => {
+      setVisible(PAGE);
+      apply(value);
+    };
+  }
 
   function actionCell(movement: AccountMovementDto, description: string) {
     const action = rowAction(movement, { reverse: canReverse, transfer: canTransfer });
@@ -159,10 +168,9 @@ export default function AccountMovements() {
           id="filter-account"
           label="Cuenta"
           value={accountId}
-          onChange={(value) => {
-            setVisible(PAGE);
-            setParams(value === "" ? {} : { cuenta: value }, { replace: true });
-          }}
+          onChange={filtering((value: string) =>
+            setParams(value === "" ? {} : { cuenta: value }, { replace: true }),
+          )}
           options={[
             { value: "", label: "Todas las cuentas" },
             ...all.map((candidate) => ({
@@ -171,13 +179,25 @@ export default function AccountMovements() {
             })),
           ]}
         />
-        <TextField id="filter-from" label="Desde" type="date" value={from} onChange={setFrom} />
-        <TextField id="filter-to" label="Hasta" type="date" value={to} onChange={setTo} />
+        <TextField
+          id="filter-from"
+          label="Desde"
+          type="date"
+          value={from}
+          onChange={filtering(setFrom)}
+        />
+        <TextField
+          id="filter-to"
+          label="Hasta"
+          type="date"
+          value={to}
+          onChange={filtering(setTo)}
+        />
         <SelectField
           id="filter-type"
           label="Tipo"
           value={type}
-          onChange={(value) => setType(value as TypeFilter)}
+          onChange={filtering((value: string) => setType(value as TypeFilter))}
           options={[
             { value: "all", label: "Todos" },
             { value: "in", label: "Ingresos" },
@@ -188,7 +208,7 @@ export default function AccountMovements() {
           id="filter-category"
           label="Categoría"
           value={categoryId}
-          onChange={setCategoryId}
+          onChange={filtering(setCategoryId)}
           options={[
             { value: "", label: "Todas" },
             ...(categories.data ?? []).map((category) => ({
@@ -236,6 +256,13 @@ export default function AccountMovements() {
             <p className="mt-2 text-sm text-text-secondary">
               En guaraníes, al cambio de cada movimiento. No suman las transferencias entre cuentas
               propias ni los saldos iniciales y ajustes.
+            </p>
+          )}
+
+          {negativeTotal && (
+            <p className="mt-2 text-sm text-text-secondary">
+              Un total queda en negativo porque hay anulaciones de movimientos anteriores al
+              período.
             </p>
           )}
 

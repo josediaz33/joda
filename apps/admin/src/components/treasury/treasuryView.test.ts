@@ -170,6 +170,53 @@ describe("RN-TES-09 · el extracto y el diario: filtros, totales y transferencia
     expect(movementTotals([out, reversal], true)).toEqual({ income: "0", expense: "0", net: "0" });
   });
 
+  it("con el filtro de tipo, el inverso entra por el lado que corrige", () => {
+    const reversal = movement({
+      id: "e",
+      kind: "reversal",
+      direction: "in",
+      reversesMovementId: "a",
+    });
+    for (const accountId of ["", out.accountId]) {
+      const expenses = filterMovements([out, reversal], {
+        accountId,
+        type: "out",
+        categoryId: "",
+      });
+      expect(expenses.map((m) => m.id)).toEqual(["e", "a"]);
+      expect(movementTotals(expenses, accountId === "").expense).toBe("0");
+      expect(filterMovements([out, reversal], { accountId, type: "in", categoryId: "" })).toEqual(
+        [],
+      );
+    }
+  });
+
+  it("anular una transferencia: en la cuenta, cada inverso queda del lado de su pata", () => {
+    const backOut = movement({
+      id: "r1",
+      kind: "reversal",
+      direction: "in",
+      transferId: "u",
+      reversesMovementId: "c",
+      amountMinor: "700",
+    });
+    const rows = filterMovements([legOut, backOut], {
+      accountId: out.accountId,
+      type: "out",
+      categoryId: "",
+    });
+    expect(movementTotals(rows, false)).toEqual({ income: "0", expense: "0", net: "0" });
+  });
+
+  it("un inverso de algo anterior al período deja su total en negativo", () => {
+    const reversal = movement({ direction: "in", reversesMovementId: "fuera" });
+    expect(movementTotals([reversal], true)).toEqual({
+      income: "0",
+      expense: "-1000",
+      net: "1000",
+    });
+  });
+
   it("una cuenta en dólares suma en dólares y el diario en guaraníes al cambio de cada movimiento", () => {
     const usd = movement({ currency: "USD", amountMinor: "1000", amountPyg: "73000" });
     expect(movementTotals([usd], false).expense).toBe("1000");
@@ -221,6 +268,10 @@ describe("api-conventions §3 y WP-T06 · fechas, comprobante y errores", () => 
     expect(rangeInstants("", "")).toEqual({});
   });
 
+  it("un año fuera de rango, como 9999-12-31, deja ese extremo abierto sin romper", () => {
+    expect(rangeInstants("0002-01-01", "9999-12-31")).toEqual({});
+  });
+
   it("hoy no manda fecha y un día anterior queda al mediodía de Asunción", () => {
     expect(occurredAtFor("2026-12-23", "2026-12-23")).toBeUndefined();
     expect(occurredAtFor("2026-12-20", "2026-12-23")).toBe("2026-12-20T15:00:00.000Z");
@@ -240,6 +291,9 @@ describe("api-conventions §3 y WP-T06 · fechas, comprobante y errores", () => 
     expect(treasuryErrorMessage(conflict, "No se pudo.")).toContain("La caja está cerrada.");
     expect(treasuryErrorMessage(new TypeError("Failed to fetch"), "No se pudo.")).toContain(
       "reintentá",
+    );
+    expect(treasuryErrorMessage(new TypeError("Failed to fetch"), "No se pudo.")).toContain(
+      "revisá antes el extracto",
     );
   });
 });

@@ -35,20 +35,20 @@ El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es marge
 | Corrección de saldo con motivo                   | cubierto | T01, T06 |
 | Recalcular saldo desde movimientos               | cubierto | T01      |
 | Historial por cuenta y mes con totales           | cubierto | T06      |
-| Transferencia entre cuentas y edición de su dato | cubierto | T03, T06 |
+| Transferencia y su edición (anular y recargar)   | cubierto | T03, T06 |
 | Caja en efectivo (solo existe la caja de C22)    | cubierto | T01      |
 
 ### Contabilidad (`Contabilidad.tsx`, diario de movimientos)
 
 El diario es «Movimientos» (`/cuentas/movimientos`, WP-T06); `/contabilidad` sigue siendo un marcador para los asientos.
 
-| Función del v2                                    | Estado   | WP       |
-| ------------------------------------------------- | -------- | -------- |
-| Ingresos, egresos y balance neto del período      | cubierto | T06      |
-| Filtros por mes, tipo y cuenta                    | cubierto | T06      |
-| Ingreso o egreso manual con categoría             | cubierto | T06      |
-| Editar o borrar un movimiento (aquí: se revierte) | cubierto | T01, T06 |
-| Salto desde la seña de un pedido a su movimiento  | falta    | T04, C31 |
+| Función del v2                                    | Estado   | WP        |
+| ------------------------------------------------- | -------- | --------- |
+| Ingresos, egresos y balance neto del período      | cubierto | T06       |
+| Filtros por mes, tipo y cuenta                    | cubierto | T06       |
+| Ingreso o egreso manual con categoría             | cubierto | T06       |
+| Editar o borrar un movimiento (aquí: se revierte) | cubierto | T01, T06  |
+| Salto desde la seña de un pedido a su movimiento  | falta    | T06b, C31 |
 
 ### Inventario (`Inventario.tsx`)
 

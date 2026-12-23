@@ -20,6 +20,7 @@ vi.mock("../api", () => ({
     createEntry: vi.fn(),
     adjustAccount: vi.fn(),
     reverseTransfer: vi.fn(),
+    reverseAccountMovement: vi.fn(),
   },
 }));
 
@@ -87,14 +88,16 @@ function renderScreen(
   screenElement: React.ReactElement,
   permissions: readonly string[],
   movements: AccountMovementDto[] = [],
+  accounts: AccountDto[] = [
+    account(BANK, "Banco Itaú", "1000000"),
+    account(WALLET, "Billetera", "200000"),
+  ],
 ) {
   vi.mocked(api.current).mockResolvedValue({
     profile: { fullName: "Prueba", mfaStatus: "satisfied" },
     permissions: [...permissions],
   } as Awaited<ReturnType<typeof api.current>>);
-  vi.mocked(api.listAccounts).mockResolvedValue({
-    items: [account(BANK, "Banco Itaú", "1000000"), account(WALLET, "Billetera", "200000")],
-  });
+  vi.mocked(api.listAccounts).mockResolvedValue({ items: accounts });
   vi.mocked(api.listMovementCategories).mockResolvedValue({ items: CATEGORIES });
   vi.mocked(api.listAccountMovements).mockImplementation(async ({ accountId }) => ({
     items: movements.filter((m) => m.accountId === accountId),
@@ -195,6 +198,66 @@ describe("RN-TES-01 · las cuentas con su saldo (WP-T06)", () => {
     );
   });
 
+  it("api-conventions §5 · reintentar tras un corte usa la MISMA clave; cambiar el importe, otra", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createTransfer).mockRejectedValue(new TypeError("Failed to fetch"));
+    renderScreen(<Accounts />, MANAGER);
+
+    await user.click(await screen.findByRole("button", { name: "Transferir" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Desde"), BANK);
+    await user.selectOptions(within(dialog).getByLabelText("Hacia"), WALLET);
+    await user.type(within(dialog).getByLabelText("Importe (Gs.)"), "150.000");
+    const submit = within(dialog).getByRole("button", { name: "Transferir" });
+    await user.click(submit);
+    await within(dialog).findByRole("alert");
+    await user.click(submit);
+    await waitFor(() => expect(api.createTransfer).toHaveBeenCalledTimes(2));
+    await user.clear(within(dialog).getByLabelText("Importe (Gs.)"));
+    await user.type(within(dialog).getByLabelText("Importe (Gs.)"), "160.000");
+    await user.click(submit);
+    await waitFor(() => expect(api.createTransfer).toHaveBeenCalledTimes(3));
+
+    const [first, retry, changed] = vi.mocked(api.createTransfer).mock.calls.map((call) => call[1]);
+    expect(retry).toBe(first);
+    expect(changed).not.toBe(first);
+  });
+
+  it("RN-TES-10 · en una cuenta en dólares manda el importe en centavos y el tipo de cambio", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.createEntry).mockResolvedValue(movement({}));
+    renderScreen(
+      <Accounts />,
+      MANAGER,
+      [],
+      [{ ...account(BANK, "Ahorro", "150000"), currency: "USD" }],
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Registrar egreso o ingreso" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.selectOptions(within(dialog).getByLabelText("Cuenta"), BANK);
+    await within(dialog).findByRole("option", { name: "Servicios" });
+    await user.selectOptions(within(dialog).getByLabelText("Categoría"), CATEGORY);
+    await user.type(within(dialog).getByLabelText("Importe (USD)"), "150,50");
+    await user.type(within(dialog).getByLabelText("Tipo de cambio (Gs. por dólar)"), "7.310,5");
+    await user.type(within(dialog).getByLabelText("Descripción"), "Hosting");
+    await user.click(within(dialog).getByRole("button", { name: "Registrar" }));
+
+    await waitFor(() =>
+      expect(api.createEntry).toHaveBeenCalledWith(
+        {
+          accountId: BANK,
+          direction: "out",
+          categoryId: CATEGORY,
+          amountMinor: "15050",
+          fxRateToPyg: "7310.5",
+          concept: "Hosting",
+        },
+        expect.any(String),
+      ),
+    );
+  });
+
   it("RN-TES-10 · registra un gasto con su categoría y comprobante", async () => {
     const user = userEvent.setup();
     vi.mocked(api.createEntry).mockResolvedValue(movement({}));
@@ -261,6 +324,25 @@ describe("RN-TES-09 · el extracto y el diario (WP-T06)", () => {
     expect(within(table).queryByRole("link")).toBeNull();
     const totals = screen.getByText("Egresos", { selector: "dt" }).closest("dl")!;
     expect(totals.textContent).toContain("EgresosGs. 30.000");
+  });
+
+  it("RN-TES-02 · el dueño anula un movimiento con su motivo", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.reverseAccountMovement).mockResolvedValue({} as never);
+    renderScreen(<AccountMovements />, OWNER, MOVEMENTS);
+
+    const table = await screen.findByRole("table", { name: "Movimientos" });
+    await user.click(await within(table).findByRole("button", { name: "Anular Luz del local" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Motivo"), "Cargado dos veces");
+    await user.click(within(dialog).getByRole("button", { name: "Anular movimiento" }));
+
+    await waitFor(() =>
+      expect(api.reverseAccountMovement).toHaveBeenCalledWith(
+        { movementId: "44444444-4444-4444-a444-444444444444", reason: "Cargado dos veces" },
+        expect.any(String),
+      ),
+    );
   });
 
   it("anular una transferencia pide el motivo y manda el vínculo; el encargado no anula un gasto", async () => {

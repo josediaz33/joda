@@ -129,7 +129,8 @@ function nextDay(day: string): string {
   return date.toISOString().slice(0, 10);
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
+// Años 1900 a 2999: fuera de eso el día siguiente puede no existir como fecha (9999-12-31).
+const DAY = /^(19|2\d)\d{2}-\d{2}-\d{2}$/;
 
 /**
  * Los instantes de un rango de días («desde» y «hasta» incluidos) para la API, que incluye `from` y
@@ -172,6 +173,15 @@ function isNotOperating(movement: AccountMovementDto): boolean {
 }
 
 /**
+ * El lado del que cuenta un movimiento. Un inverso cuenta en el lado que corrige: anular un gasto
+ * pertenece a los egresos (y los resta), no a los ingresos.
+ */
+function countedAs(movement: AccountMovementDto): "in" | "out" {
+  if (movement.reversesMovementId === null) return movement.direction;
+  return movement.direction === "in" ? "out" : "in";
+}
+
+/**
  * Lo que se ve con los filtros, lo más reciente primero. Con todas las cuentas, el tipo (ingreso o
  * egreso) deja afuera lo que no es operación del negocio.
  */
@@ -185,7 +195,7 @@ export function filterMovements(
         (filters.accountId === "" || movement.accountId === filters.accountId) &&
         (filters.categoryId === "" || movement.category?.id === filters.categoryId) &&
         (filters.type === "all" ||
-          (movement.direction === filters.type &&
+          (countedAs(movement) === filters.type &&
             (filters.accountId !== "" || !isNotOperating(movement)))),
     )
     .sort((a, b) =>
@@ -217,13 +227,9 @@ export function movementTotals(
   for (const movement of movements) {
     if (allAccounts && isNotOperating(movement)) continue;
     const amount = BigInt(allAccounts ? movement.amountPyg : movement.amountMinor);
-    const reversal = movement.reversesMovementId !== null;
-    // El inverso de un egreso entra (direction «in»): resta de los egresos.
-    if (movement.direction === "in") {
-      if (reversal) expense -= amount;
-      else income += amount;
-    } else if (reversal) income -= amount;
-    else expense += amount;
+    const signed = movement.reversesMovementId === null ? amount : -amount;
+    if (countedAs(movement) === "in") income += signed;
+    else expense += signed;
   }
   return {
     income: income.toString(),
@@ -312,7 +318,7 @@ export function treasuryErrorMessage(cause: unknown, fallback: string): string {
       : cause.message;
   }
   if (isUncertainOutcome(cause)) {
-    return `${fallback} No sabemos si llegó: reintentá desde acá, que es seguro y no se duplica.`;
+    return `${fallback} No sabemos si llegó: reintentá desde acá, que es seguro y no se duplica. Si cerrás este diálogo, revisá antes el extracto.`;
   }
   return fallback;
 }
