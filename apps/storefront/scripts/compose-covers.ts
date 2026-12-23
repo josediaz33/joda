@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
-import { APPROVED_COVERS, PENDING_COVERS } from "../src/config/covers.ts";
+import { APPROVED_COVERS, PENDING_COVERS, RESOLVED_SHEET_ITEMS } from "../src/config/covers.ts";
 import { composeCover } from "./covers/compose.ts";
 import { pendingSource, resolveImagesDir } from "./covers/paths.ts";
 
@@ -48,13 +48,22 @@ const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&l
 const wrap = (value: string, size: number) =>
   value.match(new RegExp(`.{1,${size}}(\\s|$)|.{1,${size}}`, "g")) ?? [];
 
-const entries = Object.entries(PENDING_COVERS)
-  .filter(([slug]) => !APPROVED_COVERS.includes(slug))
-  .filter(([slug]) => existsSync(pendingSource(imagesDir, slug)));
+// Cada ítem conserva su número y su lugar: lo aprobado o resuelto queda marcado, no desaparece.
+const entries = [
+  ...Object.entries(PENDING_COVERS).map(([slug, pending]) => ({
+    slug,
+    ...pending,
+    mark: APPROVED_COVERS.includes(slug) ? "APROBADA" : "",
+  })),
+  ...RESOLVED_SHEET_ITEMS.map((resolved) => ({ ...resolved, mark: "RESUELTA" })),
+].sort((a, b) => a.item - b.item);
 const layers: OverlayOptions[] = [];
-for (const [index, [slug, pending]] of entries.entries()) {
+for (const [index, { slug, item, note, mark }] of entries.entries()) {
   const left = (index % COLUMNS) * CELL;
   const top = Math.floor(index / COLUMNS) * (CELL + LABEL);
+  if (!existsSync(pendingSource(imagesDir, slug))) {
+    throw new Error(`Falta ${pendingSource(imagesDir, slug)}: componela con --jobs.`);
+  }
   layers.push({
     input: await sharp(pendingSource(imagesDir, slug))
       .resize(CELL - 4, CELL - 4, { fit: "contain", background: "#ffffff" })
@@ -63,7 +72,16 @@ for (const [index, [slug, pending]] of entries.entries()) {
     left: left + 2,
     top: top + 2,
   });
-  const lines = [...wrap(`${index + 1}. ${slug}`, 50), ...wrap(pending.note, 56)].slice(0, 4);
+  if (mark) {
+    layers.push({
+      input: Buffer.from(
+        `<svg width="${CELL}" height="44"><rect width="100%" height="100%" fill="#123b30"/><text x="${CELL / 2}" y="29" text-anchor="middle" font-family="Arial" font-size="20" font-weight="bold" fill="#ffffff">${mark}</text></svg>`,
+      ),
+      left,
+      top: top + CELL / 2 - 22,
+    });
+  }
+  const lines = [...wrap(`${item}. ${slug}`, 50), ...wrap(note, 56)].slice(0, 4);
   const text = lines
     .map(
       (line, n) =>
@@ -91,5 +109,6 @@ if (entries.length > 0) {
     .composite(layers)
     .jpeg({ quality: 86 })
     .toFile(sheet);
-  console.log(`Hoja de contacto (${entries.length} pendientes): ${sheet}`);
+  const open = entries.filter((entry) => !entry.mark).length;
+  console.log(`Hoja de contacto (${entries.length} ítems, ${open} pendientes): ${sheet}`);
 }

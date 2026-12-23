@@ -1,6 +1,11 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { APPROVED_COVERS, COVERS, PENDING_COVERS } from "../../src/config/covers.ts";
+import {
+  APPROVED_COVERS,
+  COVERS,
+  PENDING_COVERS,
+  RESOLVED_SHEET_ITEMS,
+} from "../../src/config/covers.ts";
 import { PERFUME_CATEGORIES } from "../../src/config/perfume-categories.ts";
 import { COVERS_DIR, masterName } from "./paths.ts";
 
@@ -21,6 +26,11 @@ describe("WP-S10 · configuración de portadas", () => {
   it("ninguna portada está a la vez confirmada y pendiente", () => {
     const both = Object.entries(PENDING_COVERS).filter(([slug, p]) => COVERS[slug]?.[p.kind]);
     expect(both).toEqual([]);
+  });
+
+  it("los números de la hoja de contacto no se repiten ni dejan huecos", () => {
+    const items = [...Object.values(PENDING_COVERS), ...RESOLVED_SHEET_ITEMS].map((p) => p.item);
+    expect(items.sort((a, b) => a - b)).toEqual(Array.from(items, (_, index) => index + 1));
   });
 
   it("solo se aprueba lo que está pendiente", () => {

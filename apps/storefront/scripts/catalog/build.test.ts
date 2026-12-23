@@ -341,3 +341,25 @@ describe("WP-S10 · la foto de un perfume es su portada, según venda decants o 
     expect(report).toMatchObject({ pendingCovers: 1, withImage: 1, withoutImage: 1 });
   });
 });
+
+describe("WP-S10 · aviso de perfumes sin portada que les sirva", () => {
+  it("los cuenta y nombra con el motivo; una pendiente o una lista no figuran", () => {
+    const reason = "la portada configurada es para otro tipo de venta";
+    const { report } = buildCatalog(
+      {
+        products: [
+          perfumeRow({ id: 1, name: "Sin portada" }),
+          perfumeRow({ id: 2, name: "Lista" }),
+          watchRow({ id: 3 }),
+        ],
+        imageIds: new Set<string>(),
+      },
+      undefined,
+      (slug) =>
+        slug === "creed-lista"
+          ? { status: "ready", file: "lista.webp" }
+          : { status: "none", reason },
+    );
+    expect(report.withoutCover).toEqual([{ brand: "Creed", name: "Sin portada", reason }]);
+  });
+});

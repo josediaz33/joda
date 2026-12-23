@@ -88,6 +88,14 @@ if (report.excludedDecants.length > 0) {
     ].join("\n"),
   );
 }
+if (report.withoutCover.length > 0) {
+  console.warn(
+    [
+      `AVISO: ${report.withoutCover.length} perfumes salen con placeholder porque no hay portada que les sirva:`,
+      ...report.withoutCover.map((item) => `  - ${item.brand} ${item.name}: ${item.reason}`),
+    ].join("\n"),
+  );
+}
 if (report.unclassified.length > 0) {
   console.warn(
     [

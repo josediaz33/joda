@@ -167,7 +167,7 @@ Si cambian textos de negocio, editá `business.ts` y publicá de nuevo. Cada pub
 
 La foto de un perfume sale de `apps/storefront/src/config/covers.ts` (no del v2; los relojes sí usan la del v2). Sin portada aprobada, sale el placeholder.
 
-- **Aprobar una pendiente:** mirá `joda-images\Catalogo\_nuevas\_hoja-de-contacto.jpg`, agregá el slug a `APPROVED_COVERS` (una línea), corré `pnpm storefront:covers` y guardá en git las WebP nuevas de `apps/storefront/covers/`.
+- **Aprobar una pendiente:** mirá `joda-images\Catalogo\_nuevas\_hoja-de-contacto.jpg`, agregá el slug a `APPROVED_COVERS` (una línea), corré `pnpm storefront:covers` y guardá en git las WebP nuevas de `apps/storefront/covers/`. El número de cada ítem de la hoja no cambia: lo aprobado o resuelto queda marcado y lo nuevo se suma al final (`item` en la configuración).
 - **Portada nueva o cambiada:** agregala o corregila en `COVERS` y corré `pnpm storefront:covers`. Si `joda-images` no está en el Escritorio, pasá `--images <ruta>` o definí `JODA_IMAGES_DIR`.
 - **Componer una que falta** (mismo molde, con la foto real del frasco): sumala a `PENDING_COVERS` y corré `pnpm storefront:compose-cover --jobs trabajos.json`, con `[{ "slug": "…", "bottle": "Fotos Catalogo Joda/x.png" }]`.
 

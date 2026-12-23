@@ -4,7 +4,7 @@
 // (`...row`) una fila del snapshot, así que un campo nuevo del v2 (costos,
 // proveedores, stock, notas) no puede llegar al sitio por descuido.
 import type { CoverKind } from "../../src/config/covers.ts";
-import type { CoverResolution } from "../covers/resolve.ts";
+import type { CoverResolution, NoCoverReason } from "../covers/resolve.ts";
 import { PERFUME_CATEGORIES, type PerfumeCategories } from "../../src/config/perfume-categories.ts";
 import type {
   Availability,
@@ -35,6 +35,8 @@ export type CatalogReport = {
   excludedDecants: { brand: string; name: string; reason: string }[];
   /** Perfumes sin foto porque su portada espera la aprobación de José. */
   pendingCovers: number;
+  /** Perfumes emitidos con placeholder porque ninguna portada les sirve, con el motivo. */
+  withoutCover: { brand: string; name: string; reason: NoCoverReason }[];
   /** Slugs de perfumes emitidos que faltan en la configuración de categorías. */
   unclassified: string[];
   /** Productos del snapshot que quedaron fuera, por motivo. */
@@ -220,7 +222,7 @@ function noteExcludedDecant(group: Group, report: CatalogReport): void {
 export function buildCatalog(
   input: SnapshotTables,
   classification: PerfumeCategories = PERFUME_CATEGORIES,
-  coverFor: CoverFor = () => ({ status: "none" }),
+  coverFor: CoverFor = () => ({ status: "none", reason: "sin portada configurada" }),
 ): BuildResult {
   const report: CatalogReport = {
     emitted: 0,
@@ -232,6 +234,7 @@ export function buildCatalog(
     decantPerfumes: 0,
     excludedDecants: [],
     pendingCovers: 0,
+    withoutCover: [],
     unclassified: [],
     skipped: {
       hidden: 0,
@@ -402,6 +405,7 @@ export function buildCatalog(
       const cover = coverFor(group.slug, sellsDecants ? "decant" : "sealed");
       if (cover.status === "ready") job = { from: "file", path: cover.file };
       if (cover.status === "pending") report.pendingCovers += 1;
+      if (cover.status === "none") report.withoutCover.push({ brand, name, reason: cover.reason });
       const concentration = CONCENTRATION_LABEL[text(first.concentration)];
       const family = FAMILY_LABEL[text(first.olfactiveFamily)];
       const perfume: Perfume = {
@@ -444,6 +448,9 @@ export function buildCatalog(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
   report.unclassified.sort();
+  report.withoutCover.sort(
+    (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
+  );
 
   return { catalog: { products }, imageJobs, report };
 }

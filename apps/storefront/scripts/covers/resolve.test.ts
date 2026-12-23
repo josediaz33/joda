@@ -8,7 +8,7 @@ const pendingFile = join("imagenes", "Catalogo", "_nuevas", "compuesta.png");
 function sources(existing: string[], approved: string[] = []): CoverSources {
   return {
     covers: { lista: { decant: "Catalogo/Lista.png" } },
-    pending: { compuesta: { kind: "decant", note: "Compuesta." } },
+    pending: { compuesta: { item: 1, kind: "decant", note: "Compuesta." } },
     approved,
     imagesDir: "imagenes",
     coversDir: "covers",
@@ -27,9 +27,18 @@ describe("WP-S10 · qué portada se publica", () => {
   it("no pone la portada con decants en un producto sin decants", () => {
     expect(resolveCover("lista", "sealed", sources([master("lista.webp")]))).toEqual({
       status: "none",
+      reason: "la portada configurada es para otro tipo de venta",
     });
     expect(resolveCover("compuesta", "sealed", sources([pendingFile], ["compuesta"]))).toEqual({
       status: "none",
+      reason: "la portada configurada es para otro tipo de venta",
+    });
+  });
+
+  it("distingue un perfume sin ninguna portada configurada", () => {
+    expect(resolveCover("otro", "decant", sources([]))).toEqual({
+      status: "none",
+      reason: "sin portada configurada",
     });
   });
 

@@ -13,7 +13,8 @@ export type CoverKind = "decant" | "sealed";
 export type Covers = Readonly<Record<string, Partial<Record<CoverKind, string>>>>;
 
 /** Portada compuesta o dudosa: está en `joda-images/Catalogo/_nuevas/<slug>.png`. */
-export type PendingCover = { kind: CoverKind; note: string };
+/** `item` es su número en la hoja de contacto: no se reutiliza ni se renumera. */
+export type PendingCover = { item: number; kind: CoverKind; note: string };
 
 export type PendingCovers = Readonly<Record<string, PendingCover>>;
 
@@ -25,76 +26,116 @@ export const APPROVED_COVERS: readonly string[] = [];
 
 export const PENDING_COVERS: PendingCovers = {
   "antonio-banderas-tester-blue-seduction-edt-100-ml": {
+    item: 1,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "antonio-banderas-tester-power-of-seduction-edt-100-ml": {
+    item: 2,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
-  "ariana-grande-cloud-edp": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
+  "ariana-grande-cloud-edp": {
+    item: 3,
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
   "armaf-shk-saoud-alkaabi-2": {
+    item: 4,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet: SHK II).",
   },
-  "azzaro-chrome-parfum": { kind: "decant", note: "Compuesta (frasco de internet)." },
-  "azzaro-the-most-wanted-edp-intense": {
-    kind: "decant",
-    note: "Compuesta. ¿«Azzaro forever wanted (2).png» es esta versión EDP Intense?",
-  },
-  "bharara-king-edp": { kind: "decant", note: "Compuesta (frasco de internet)." },
+  "azzaro-chrome-parfum": { item: 5, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "bharara-king-edp": { item: 7, kind: "decant", note: "Compuesta (frasco de internet)." },
   "carolina-herrera-good-girl-edp-80-ml": {
+    item: 8,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "carolina-herrera-tester-good-girl-edp-80-ml": {
+    item: 9,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "dior-addict-peachy-glow-edp-100-ml": {
+    item: 10,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "dior-addict-purple-glow-edp-100-ml": {
+    item: 11,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "dior-addict-rosy-glow-edp-100-ml": {
+    item: 12,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "dior-sauvage-edt": {
+    item: 13,
     kind: "decant",
     note: "Compuesta. «DIOR SAUVAGE EDP.png» muestra el mismo frasco: ¿confirmás EDT?",
   },
-  "dior-tester-homme-sport-edt-125-ml": { kind: "sealed", note: "Compuesta, frasco solo." },
+  "dior-tester-homme-sport-edt-125-ml": {
+    item: 14,
+    kind: "sealed",
+    note: "Compuesta, frasco solo.",
+  },
   "dumont-paris-nitro-red-edp-100-ml": {
+    item: 15,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "givenchy-irresistible-edp-80-ml": {
+    item: 16,
     kind: "decant",
     note: "Dudosa: «Irresistible Givenchy.png» no dice EDP ni EDT.",
   },
-  "lattafa-hayaati-black": { kind: "decant", note: "Compuesta (frasco de internet)." },
+  "lattafa-hayaati-black": { item: 17, kind: "decant", note: "Compuesta (frasco de internet)." },
   "lattafa-khamrah-edp": {
+    item: 18,
     kind: "sealed",
     note: "Compuesta con la foto de frasco y caja de «Fotos Catalogo Joda».",
   },
-  "lorenzo-pazzaglia-tropikalys-karma": { kind: "decant", note: "Compuesta (frasco de internet)." },
-  "maison-alhambra-jean-lowe-vibe": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
-  "rasasi-hawas-black": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
+  "lorenzo-pazzaglia-tropikalys-karma": {
+    item: 19,
+    kind: "decant",
+    note: "Compuesta (frasco de internet).",
+  },
+  "maison-alhambra-jean-lowe-vibe": {
+    item: 20,
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "rasasi-hawas-black": { item: 21, kind: "sealed", note: "Compuesta, frasco solo (internet)." },
   "valentino-born-in-roma-intense": {
+    item: 22,
     kind: "decant",
     note: "Dudosa: «VALENTINO.png» no dice la versión (¿Uomo Born in Roma Intense?).",
   },
-  "xerjoff-coro-edp": { kind: "decant", note: "Compuesta." },
+  "xerjoff-coro-edp": { item: 23, kind: "decant", note: "Compuesta." },
   "yves-saint-laurent-black-opium-red-velvet": {
+    item: 24,
     kind: "decant",
     note: "Dudosa: el archivo dice «Over Red» y el producto «Red Velvet».",
   },
-  "yves-saint-laurent-myslf-l-absolut-parfum": { kind: "decant", note: "Compuesta." },
+  "yves-saint-laurent-myslf-l-absolut-parfum": { item: 25, kind: "decant", note: "Compuesta." },
+  "ariana-grande-moonlight": {
+    item: 26,
+    kind: "decant",
+    note: "Compuesta: «Ariana Grande Moonlight.png» de Catalogo sale con el pompón cortado.",
+  },
 };
+
+/** Ítems de la hoja de contacto que ya se resolvieron sin aprobación: conservan su número. */
+export const RESOLVED_SHEET_ITEMS: readonly { item: number; slug: string; note: string }[] = [
+  {
+    item: 6,
+    slug: "azzaro-the-most-wanted-edp-intense",
+    note: "Publicada «Azzaro forever wanted (2).png»: es el frasco Eau de Parfum Intense.",
+  },
+];
 
 export const COVERS: Covers = {
   "afnan-9am-pour-femme-coral": { decant: "Catalogo/9AM Pour Femme.png" },
@@ -114,7 +155,6 @@ export const COVERS: Covers = {
   "al-haramain-tester-amber-oud-gold-edition": {
     sealed: "Catalogo/SELLADOS/amber oud gold edition tester.jpg",
   },
-  "ariana-grande-moonlight": { decant: "Catalogo/Ariana Grande Moonlight.png" },
   "armaf-club-de-nuit-maleka-edp": { sealed: "Catalogo/SELLADOS/Club de Nuit Maleka.jpg" },
   "armaf-club-de-nuit-precieux": { decant: "Catalogo/PRECIEUX.png" },
   "armaf-club-de-nuit-sillage": { decant: "Catalogo/CLUB DE NUIT SILLAGE.png" },
@@ -129,6 +169,7 @@ export const COVERS: Covers = {
   "armaf-odyssey-mandarin-sky": { decant: "Catalogo/MANDARIN SKY.png" },
   "armaf-odyssey-mega": { sealed: "Catalogo/SELLADOS/Odyssey Mega.png" },
   "azzaro-tester-forever-wanted-elixir": { sealed: "Catalogo/SELLADOS/azzaro wanted elixir.jpg" },
+  "azzaro-the-most-wanted-edp-intense": { decant: "Catalogo/Azzaro forever wanted (2).png" },
   "azzaro-the-most-wanted-parfum": { decant: "Catalogo/Azzaro tmw parfum.png" },
   "burberry-her-edp": { decant: "Catalogo/Burberry Her EDP.png" },
   "calvin-klein-eternity-moment-fem-100-ml": {
