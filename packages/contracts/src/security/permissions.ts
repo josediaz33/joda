@@ -34,6 +34,7 @@ export const permissionCode = z.enum([
   "accounting.cashbox:read",
   "accounting.cashbox:write",
   "accounting.transfer:write",
+  "accounting.entry:write",
   "accounting.deposit:read",
   "accounting.deposit:write",
   "accounting.journal:read",

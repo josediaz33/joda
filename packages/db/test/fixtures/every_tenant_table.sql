@@ -194,6 +194,21 @@ VALUES ('11111111-1111-1111-1111-111111111111', 'b08b0000-0000-0000-0000-0000000
         'reversal', 'in', 'PYG', 100, 1, 100, 'Fixture T01',
         'b08b0000-0000-0000-0000-000000000712', '22222222-2222-2222-2222-222222222222');
 
+-- WP-T05 (0061): un pago a la orden de compra del smoke (en dólares) y su movimiento en la cuenta en
+-- guaraníes, para los UPDATE de las pruebas de RLS y de FK sobre `supplier_payments` y
+-- `account_movements.supplier_payment_id`. Van en la misma transacción: el disparador diferido exige
+-- que cada pago tenga su movimiento.
+INSERT INTO supplier_payments (id, tenant_id, purchase_order_id, currency, amount_minor,
+                               fx_rate_to_pyg, amount_pyg, created_by)
+VALUES ('b08b0000-0000-0000-0000-000000000901', '11111111-1111-1111-1111-111111111111',
+        '77777777-7777-7777-7777-777777777777', 'USD', 100, 7300, 7300,
+        '22222222-2222-2222-2222-222222222222');
+INSERT INTO account_movements (tenant_id, account_id, kind, direction, currency, amount_minor,
+                               fx_rate_to_pyg, amount_pyg, concept, supplier_payment_id, created_by)
+VALUES ('11111111-1111-1111-1111-111111111111', 'b08b0000-0000-0000-0000-000000000701',
+        'regular', 'out', 'PYG', 7300, 1, 7300, 'Fixture T05',
+        'b08b0000-0000-0000-0000-000000000901', '22222222-2222-2222-2222-222222222222');
+
 -- WP-T04 (0060): una comisión configurada, para los UPDATE de las pruebas de RLS y de FK sobre
 -- `collection_fee_rates`.
 INSERT INTO collection_fee_rates (tenant_id, method, rate_bp, updated_by)

@@ -46,7 +46,7 @@ El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es marge
 | ------------------------------------------------- | ------- | -------- |
 | Ingresos, egresos y balance neto del período      | falta   | T06      |
 | Filtros por mes, tipo y cuenta                    | falta   | T06      |
-| Ingreso o egreso manual con categoría             | parcial | T02, T05 |
+| Ingreso o egreso manual con categoría             | parcial | T06      |
 | Editar o borrar un movimiento (aquí: se revierte) | falta   | T01      |
 | Salto desde la seña de un pedido a su movimiento  | falta   | T04, C31 |
 
@@ -64,7 +64,7 @@ El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es marge
 | Listado con stock, costo promedio, filtros y resumen | parcial  | E22            |
 | Lotes de un producto con costo y disponible          | parcial  | C27, E06b      |
 | Ingresar stock comprado, con proveedor y flete       | parcial  | E09b           |
-| Pagar el lote desde una cuenta                       | falta    | T05            |
+| Pagar el lote desde una cuenta                       | parcial  | T06            |
 | Lote de envío (varios productos, flete prorrateado)  | parcial  | E09b           |
 | Vista previa del costo del lote antes de guardar     | cubierto | E09, C15       |
 | Corregir stock a mano                                | cubierto | E06            |
@@ -86,7 +86,7 @@ El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es marge
 | Alta y edición de insumos (variantes de insumo) | cubierto | C08, E05  |
 | Lista de insumos por decant (BOM)               | parcial  | E23       |
 | Stock y alerta de insumos                       | parcial  | E22, E23  |
-| Compra de insumos que debita una cuenta         | parcial  | E09b, T05 |
+| Compra de insumos que debita una cuenta         | parcial  | E09b, T06 |
 
 ### Ventas (`Ventas.tsx`)
 
@@ -129,7 +129,7 @@ El IVA incluido de cada pedido sí se calcula y se ve (C17, E08).
 | Seña a una cuenta, con comisión                     | falta    | T04       |
 | Revertir una seña ya aplicada                       | falta    | C20c      |
 | Cobro del saldo, comisión y vuelto                  | parcial  | T04       |
-| Envío pagado por el negocio como egreso             | falta    | C31, T05  |
+| Envío pagado por el negocio como egreso             | parcial  | C31, T06  |
 
 ### Presupuestos (`Presupuestos.tsx`)
 
@@ -163,7 +163,7 @@ El IVA incluido de cada pedido sí se calcula y se ve (C17, E08).
 | Avanzar estados y recibir                       | cubierto | E09, C15 |
 | Editar o borrar un pedido pendiente             | parcial  | E09b     |
 | Editar precios de un pedido recibido o borrarlo | falta    | F02      |
-| Pago anticipado y pago al recibir               | falta    | T05      |
+| Pago anticipado y pago al recibir               | parcial  | T06      |
 
 Una recepción contabilizada es inmutable por diseño: C15d solo corrige borradores. Es una pregunta abierta de [WP-F02](wp/WP-F02.md).
 
@@ -179,11 +179,11 @@ Una recepción contabilizada es inmutable por diseño: C15d solo corrige borrado
 
 ### Utilidades (`Utilidades.tsx`)
 
-| Función del v2                           | Estado | WP       |
-| ---------------------------------------- | ------ | -------- |
-| Indicadores, evolución mensual y detalle | falta  | E21, E11 |
-| Balance personal, retirar y devolver     | falta  | T05, E21 |
-| Calculadora y registro de distribuciones | falta  | E21      |
+| Función del v2                           | Estado  | WP       |
+| ---------------------------------------- | ------- | -------- |
+| Indicadores, evolución mensual y detalle | falta   | E21, E11 |
+| Balance personal, retirar y devolver     | parcial | T06, E21 |
+| Calculadora y registro de distribuciones | falta   | E21      |
 
 ### Catálogo (`Catalogo.tsx`)
 
@@ -225,7 +225,7 @@ Una recepción contabilizada es inmutable por diseño: C15d solo corrige borrado
 | `Customer`                 | parcial  | `customers`; solo búsqueda                   | E08e, E19 | D09      |
 | `Supplier`                 | parcial  | `suppliers`; sin sitio web, sin pantalla     | E09b      | D04      |
 | `SupplierPrice`            | falta    | el v2 no la usa en ninguna pantalla          | pregunta  | pregunta |
-| `Order`, `OrderItem`       | parcial  | `purchase_orders`; sin pagos                 | E09b, T05 | D04      |
+| `Order`, `OrderItem`       | parcial  | `purchase_orders` y `supplier_payments`      | E09b, T05 | D04      |
 | `LocalOrder` y sus insumos | parcial  | `sale_orders`; sin entrega ni empaque        | C31       | D09      |
 | `AdvancePayment`           | parcial  | `customer_deposits`; sin cuenta ni comisión  | T04       | D07, D09 |
 | `Budget`, `BudgetItem`     | falta    | —                                            | C30       | D09      |

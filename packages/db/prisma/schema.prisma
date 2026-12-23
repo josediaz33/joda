@@ -930,6 +930,7 @@ model purchase_orders {
   suppliers                                                      suppliers                    @relation(fields: [supplier_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "purchase_orders_supplier_id_fkey")
   tenants                                                        tenants                      @relation(fields: [tenant_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   sourcing_scenarios                                             sourcing_scenarios[]
+  supplier_payments                                              supplier_payments[]
 
   @@unique([tenant_id, code])
   @@unique([id, tenant_id], map: "purchase_orders_id_tenant_key")
@@ -1263,6 +1264,7 @@ model staff_users {
   staff_user_roles_staff_user_roles_staff_user_id_tenant_idTostaff_users        staff_user_roles[]              @relation("staff_user_roles_staff_user_id_tenant_idTostaff_users")
   tenants                                                                       tenants                         @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
   stock_reservations                                                            stock_reservations[]
+  supplier_payments                                                             supplier_payments[]
 
   @@unique([tenant_id, email])
   @@unique([id, tenant_id], map: "staff_users_id_tenant_key")
@@ -1423,6 +1425,7 @@ model tenants {
   staff_users                   staff_users[]
   stock_reservations            stock_reservations[]
   supplier_contacts             supplier_contacts[]
+  supplier_payments             supplier_payments[]
   suppliers                     suppliers[]
   tags                          tags[]
   unposted_events               unposted_events[]
@@ -1624,6 +1627,8 @@ model account_movements {
   transfer_id             String?              @db.Uuid
   payment_id              String?              @db.Uuid
   payment_component       String?
+  supplier_payment_id     String?              @db.Uuid
+  reference               String?
   financial_accounts      financial_accounts   @relation(fields: [account_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_account_id_fkey")
   movement_categories     movement_categories? @relation(fields: [category_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_category_id_fkey")
   staff_users             staff_users          @relation(fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_created_by_fkey")
@@ -1631,6 +1636,7 @@ model account_movements {
   account_movements       account_movements?   @relation("account_movementsToaccount_movements", fields: [reverses_movement_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_reverses_movement_id_fkey")
   other_account_movements account_movements[]  @relation("account_movementsToaccount_movements")
   cash_sessions           cash_sessions?       @relation(fields: [session_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_session_id_fkey")
+  supplier_payments       supplier_payments?   @relation(fields: [supplier_payment_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "account_movements_supplier_payment_fkey")
   tenants                 tenants              @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
 
   @@unique([id, tenant_id], map: "account_movements_id_tenant_key")
@@ -1703,6 +1709,36 @@ model collection_fee_rates {
   staff_users staff_users    @relation(fields: [updated_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "collection_fee_rates_updated_by_fkey")
 
   @@id([tenant_id, method])
+  @@schema("app")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
+model supplier_payments {
+  id                      String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  tenant_id               String              @db.Uuid
+  purchase_order_id       String              @db.Uuid
+  kind                    String              @default("payment")
+  reverses_payment_id     String?             @db.Uuid
+  currency                String              @db.Char(3)
+  amount_minor            BigInt
+  fx_rate_to_pyg          Decimal             @db.Decimal(18, 8)
+  amount_pyg              BigInt
+  reference               String?
+  reason                  String?
+  occurred_at             DateTime            @default(now()) @db.Timestamptz(6)
+  created_at              DateTime            @default(now()) @db.Timestamptz(6)
+  created_by              String              @default(dbgenerated("current_user_id()")) @db.Uuid
+  account_movements       account_movements[]
+  staff_users             staff_users         @relation(fields: [created_by, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "supplier_payments_created_by_fkey")
+  purchase_orders         purchase_orders     @relation(fields: [purchase_order_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "supplier_payments_order_fkey")
+  supplier_payments       supplier_payments?  @relation("supplier_paymentsTosupplier_payments", fields: [reverses_payment_id, tenant_id], references: [id, tenant_id], onUpdate: NoAction, map: "supplier_payments_reverses_fkey")
+  other_supplier_payments supplier_payments[] @relation("supplier_paymentsTosupplier_payments")
+  tenants                 tenants             @relation(fields: [tenant_id], references: [id], onUpdate: NoAction)
+
+  @@unique([id, tenant_id], map: "supplier_payments_id_tenant_key")
+  @@index([purchase_order_id, created_at, id], map: "supplier_payments_order")
   @@schema("app")
 }
 

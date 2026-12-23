@@ -140,6 +140,13 @@ export async function insertMovement(
 export const findMovement = (tx: TenantTx, tenantId: string, id: string) =>
   tx.account_movements.findFirst({ where: { id, tenant_id: tenantId } });
 
+/** Un movimiento con su categoría, tal como lo ve el extracto. */
+export const findMovementWithCategory = (tx: TenantTx, tenantId: string, id: string) =>
+  tx.account_movements.findFirst({
+    where: { id, tenant_id: tenantId },
+    include: MOVEMENT_CATEGORY,
+  });
+
 export const findReversals = (tx: TenantTx, tenantId: string, movementIds: readonly string[]) =>
   tx.account_movements.findMany({
     where: { tenant_id: tenantId, reverses_movement_id: { in: [...movementIds] } },

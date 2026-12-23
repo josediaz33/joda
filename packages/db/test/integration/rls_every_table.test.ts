@@ -96,6 +96,7 @@ const TENANT_TABLES = [
   "staff_users",
   "stock_reservations",
   "supplier_contacts",
+  "supplier_payments",
   "suppliers",
   "tags",
   "unposted_events",
@@ -183,6 +184,12 @@ const TRIGGER_COVERAGE: Record<string, string> = {
   "movement_cost_allocations.trg_cost_alloc_immutable":
     "este archivo: REVOKE de 0010 frena antes (42501)",
   "movement_cost_allocations.trg_cost_allocation_matches": "rls_isolation.test.ts (WP-B09)",
+  "supplier_payments.trg_supplier_payment_guard":
+    "invariantes 373, 375 y 376 (WP-T05) y apps/api entries.integration.test.ts (pagar y anular como joda_api)",
+  "supplier_payments.trg_supplier_payment_movement_complete":
+    "invariante 374 (WP-T05) y apps/api entries.integration.test.ts (el pago y su movimiento como joda_api)",
+  "supplier_payments.trg_supplier_payments_immutable":
+    "invariante 378 (WP-T05); este archivo: el REVOKE de 0061 frena antes (42501)",
   "payments.trg_payment_guard":
     "invariantes 352 y 354 (WP-T04) y apps/api collections.integration.test.ts (cobrar como joda_api)",
   "payments.trg_payment_movements_complete":

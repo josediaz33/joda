@@ -91,6 +91,10 @@ export const accountMovementSchema = z
     category: movementCategoryRefSchema.nullable(),
     /** El vínculo de la transferencia de la que es una pata (o de su inverso); `null` si no lo es. */
     transferId: uuid.nullable(),
+    /** El pago a proveedor del que nace (o su inverso); `null` si no es de uno (WP-T05). */
+    supplierPaymentId: uuid.nullable(),
+    /** El comprobante de un gasto o ingreso manual (número o enlace), si se anotó (WP-T05). */
+    reference: z.string().nullable(),
     cashSessionId: uuid.nullable(),
     reversesMovementId: uuid.nullable(),
     reversedByMovementId: uuid.nullable(),
