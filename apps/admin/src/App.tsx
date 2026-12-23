@@ -14,6 +14,9 @@ const CatalogPreview = lazy(() => import("./routes/CatalogPreview"));
 const Categories = lazy(() => import("./routes/Categories"));
 const Accounting = lazy(() => import("./routes/Accounting"));
 const CashBox = lazy(() => import("./routes/CashBox"));
+const Accounts = lazy(() => import("./routes/Accounts"));
+const AccountMovements = lazy(() => import("./routes/AccountMovements"));
+const MovementCategories = lazy(() => import("./routes/MovementCategories"));
 const Sourcing = lazy(() => import("./routes/Sourcing"));
 const Decants = lazy(() => import("./routes/Decants"));
 const Inventory = lazy(() => import("./routes/Inventory"));
@@ -184,6 +187,30 @@ function SessionBoundary() {
             element={
               <Guard perform="accounting.cashbox:read">
                 <CashBox />
+              </Guard>
+            }
+          />
+          <Route
+            path="/cuentas"
+            element={
+              <Guard perform="accounting.account:read">
+                <Accounts />
+              </Guard>
+            }
+          />
+          <Route
+            path="/cuentas/movimientos"
+            element={
+              <Guard perform="accounting.account:read">
+                <AccountMovements />
+              </Guard>
+            }
+          />
+          <Route
+            path="/cuentas/categorias"
+            element={
+              <Guard perform="accounting.account:write" also={["accounting.account:read"]}>
+                <MovementCategories />
               </Guard>
             }
           />

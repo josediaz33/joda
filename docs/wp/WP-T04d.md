@@ -1,10 +1,10 @@
 # WP-T04d — Cobro obligatorio al confirmar el pago y al recibir una seña
 
-**Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T04, T06 (T06 no espera a este WP: sus pantallas mandan `payment` siempre antes de que se vuelva obligatorio) · **Nivel:** CRÍTICO · [Índice](../backlog.md)
+**Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T04, T06b (T06b no espera a este WP: sus pantallas mandan `payment` siempre antes de que se vuelva obligatorio) · **Nivel:** CRÍTICO · [Índice](../backlog.md)
 
 ## Paquete
 
-WP-T04 dejó `payment` **opcional** en `sales.order.confirm` y `sales.deposit.create` por compatibilidad (el humo e2e, un admin anterior): sin él se confirma el pago y no se mueve dinero. Cuando las pantallas de T06 lo manden siempre, volverlo obligatorio.
+WP-T04 dejó `payment` **opcional** en `sales.order.confirm` y `sales.deposit.create` por compatibilidad (el humo e2e, un admin anterior): sin él se confirma el pago y no se mueve dinero. Cuando las pantallas de [WP-T06b](WP-T06b.md) lo manden siempre, volverlo obligatorio.
 
 ## Criterio de aceptación
 

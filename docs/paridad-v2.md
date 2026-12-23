@@ -28,27 +28,27 @@ El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es marge
 
 ### Cuentas (`Cuentas.tsx`)
 
-| Función del v2                                   | Estado  | WP       |
-| ------------------------------------------------ | ------- | -------- |
-| Alta de cuenta con saldo inicial; editar; borrar | falta   | T01, T06 |
-| Capital total disponible                         | falta   | T06      |
-| Corrección de saldo con motivo                   | falta   | T01, T06 |
-| Recalcular saldo desde movimientos               | falta   | T01      |
-| Historial por cuenta y mes con totales           | falta   | T06      |
-| Transferencia entre cuentas y edición de su dato | falta   | T03, T06 |
-| Caja en efectivo (solo existe la caja de C22)    | parcial | T01      |
+| Función del v2                                   | Estado   | WP       |
+| ------------------------------------------------ | -------- | -------- |
+| Alta de cuenta con saldo inicial; editar; borrar | cubierto | T01, T06 |
+| Capital total disponible                         | cubierto | T06      |
+| Corrección de saldo con motivo                   | cubierto | T01, T06 |
+| Recalcular saldo desde movimientos               | cubierto | T01      |
+| Historial por cuenta y mes con totales           | cubierto | T06      |
+| Transferencia entre cuentas y edición de su dato | cubierto | T03, T06 |
+| Caja en efectivo (solo existe la caja de C22)    | cubierto | T01      |
 
 ### Contabilidad (`Contabilidad.tsx`, diario de movimientos)
 
-`/contabilidad` es un marcador sin contenido; `/caja` cubre solo el efectivo.
+El diario es «Movimientos» (`/cuentas/movimientos`, WP-T06); `/contabilidad` sigue siendo un marcador para los asientos.
 
-| Función del v2                                    | Estado  | WP       |
-| ------------------------------------------------- | ------- | -------- |
-| Ingresos, egresos y balance neto del período      | falta   | T06      |
-| Filtros por mes, tipo y cuenta                    | falta   | T06      |
-| Ingreso o egreso manual con categoría             | parcial | T06      |
-| Editar o borrar un movimiento (aquí: se revierte) | falta   | T01      |
-| Salto desde la seña de un pedido a su movimiento  | falta   | T04, C31 |
+| Función del v2                                    | Estado   | WP       |
+| ------------------------------------------------- | -------- | -------- |
+| Ingresos, egresos y balance neto del período      | cubierto | T06      |
+| Filtros por mes, tipo y cuenta                    | cubierto | T06      |
+| Ingreso o egreso manual con categoría             | cubierto | T06      |
+| Editar o borrar un movimiento (aquí: se revierte) | cubierto | T01, T06 |
+| Salto desde la seña de un pedido a su movimiento  | falta    | T04, C31 |
 
 ### Inventario (`Inventario.tsx`)
 
@@ -64,7 +64,7 @@ El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es marge
 | Listado con stock, costo promedio, filtros y resumen | parcial  | E22            |
 | Lotes de un producto con costo y disponible          | parcial  | C27, E06b      |
 | Ingresar stock comprado, con proveedor y flete       | parcial  | E09b           |
-| Pagar el lote desde una cuenta                       | parcial  | T06            |
+| Pagar el lote desde una cuenta                       | parcial  | T06b           |
 | Lote de envío (varios productos, flete prorrateado)  | parcial  | E09b           |
 | Vista previa del costo del lote antes de guardar     | cubierto | E09, C15       |
 | Corregir stock a mano                                | cubierto | E06            |
@@ -76,17 +76,17 @@ El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es marge
 
 ### Decants (`Decants.tsx`)
 
-| Función del v2                                  | Estado   | WP        |
-| ----------------------------------------------- | -------- | --------- |
-| Decant para una venta, con merma y costo        | cubierto | C13, E07  |
-| Cancelar o deshacer una producción              | parcial  | E07b      |
-| Producir un lote para stock                     | falta    | C13b      |
-| Calculadora de costo y ganancia por tamaño      | falta    | E23       |
-| Historial de producción con filtros             | parcial  | E23       |
-| Alta y edición de insumos (variantes de insumo) | cubierto | C08, E05  |
-| Lista de insumos por decant (BOM)               | parcial  | E23       |
-| Stock y alerta de insumos                       | parcial  | E22, E23  |
-| Compra de insumos que debita una cuenta         | parcial  | E09b, T06 |
+| Función del v2                                  | Estado   | WP       |
+| ----------------------------------------------- | -------- | -------- |
+| Decant para una venta, con merma y costo        | cubierto | C13, E07 |
+| Cancelar o deshacer una producción              | parcial  | E07b     |
+| Producir un lote para stock                     | falta    | C13b     |
+| Calculadora de costo y ganancia por tamaño      | falta    | E23      |
+| Historial de producción con filtros             | parcial  | E23      |
+| Alta y edición de insumos (variantes de insumo) | cubierto | C08, E05 |
+| Lista de insumos por decant (BOM)               | parcial  | E23      |
+| Stock y alerta de insumos                       | parcial  | E22, E23 |
+| Compra de insumos que debita una cuenta         | parcial  | E09b     |
 
 ### Ventas (`Ventas.tsx`)
 
@@ -116,20 +116,20 @@ El IVA incluido de cada pedido sí se calcula y se ve (C17, E08).
 
 ### Logística (`Logistica.tsx`)
 
-| Función del v2                                      | Estado   | WP        |
-| --------------------------------------------------- | -------- | --------- |
-| Tablero pendiente, preparando, listo, entregado     | falta    | C31, C13l |
-| Dirección, fecha estimada, costo de envío y pagador | falta    | C31       |
-| Insumos de empaque del pedido                       | falta    | C31       |
-| Pre-pedido sin stock y validación al preparar       | falta    | C31       |
-| Editar un pedido pendiente                          | falta    | C31       |
-| Borrar o cancelar un pedido                         | cubierto | C17, E08  |
-| Revertir preparación o entrega                      | falta    | C31, E07b |
-| Registrar, aplicar y devolver una seña              | cubierto | C20, E08  |
-| Seña a una cuenta, con comisión                     | falta    | T04       |
-| Revertir una seña ya aplicada                       | falta    | C20c      |
-| Cobro del saldo, comisión y vuelto                  | parcial  | T04       |
-| Envío pagado por el negocio como egreso             | parcial  | C31, T06  |
+| Función del v2                                      | Estado   | WP         |
+| --------------------------------------------------- | -------- | ---------- |
+| Tablero pendiente, preparando, listo, entregado     | falta    | C31, C13l  |
+| Dirección, fecha estimada, costo de envío y pagador | falta    | C31        |
+| Insumos de empaque del pedido                       | falta    | C31        |
+| Pre-pedido sin stock y validación al preparar       | falta    | C31        |
+| Editar un pedido pendiente                          | falta    | C31        |
+| Borrar o cancelar un pedido                         | cubierto | C17, E08   |
+| Revertir preparación o entrega                      | falta    | C31, E07b  |
+| Registrar, aplicar y devolver una seña              | cubierto | C20, E08   |
+| Seña a una cuenta, con comisión                     | parcial  | T06b       |
+| Revertir una seña ya aplicada                       | falta    | C20c       |
+| Cobro del saldo, comisión y vuelto                  | parcial  | T04c, T06b |
+| Envío pagado por el negocio como egreso             | parcial  | C31, T06   |
 
 ### Presupuestos (`Presupuestos.tsx`)
 
@@ -163,7 +163,7 @@ El IVA incluido de cada pedido sí se calcula y se ve (C17, E08).
 | Avanzar estados y recibir                       | cubierto | E09, C15 |
 | Editar o borrar un pedido pendiente             | parcial  | E09b     |
 | Editar precios de un pedido recibido o borrarlo | falta    | F02      |
-| Pago anticipado y pago al recibir               | parcial  | T06      |
+| Pago anticipado y pago al recibir               | parcial  | T06b     |
 
 Una recepción contabilizada es inmutable por diseño: C15d solo corrige borradores. Es una pregunta abierta de [WP-F02](wp/WP-F02.md).
 
@@ -182,7 +182,7 @@ Una recepción contabilizada es inmutable por diseño: C15d solo corrige borrado
 | Función del v2                           | Estado  | WP       |
 | ---------------------------------------- | ------- | -------- |
 | Indicadores, evolución mensual y detalle | falta   | E21, E11 |
-| Balance personal, retirar y devolver     | parcial | T06, E21 |
+| Balance personal, retirar y devolver     | parcial | E21      |
 | Calculadora y registro de distribuciones | falta   | E21      |
 
 ### Catálogo (`Catalogo.tsx`)
@@ -239,4 +239,4 @@ Una recepción contabilizada es inmutable por diseño: C15d solo corrige borrado
 
 ## Compuerta del corte
 
-T01–T06, C13b, C20c, C21b, C23, C30–C33, E06b, E07b, E08e, E09b, E09c, E11, E15b, E19–E25 y D09 (con sus dependencias). WP-T07 no está en el v2 y no es compuerta.
+T01–T06, T06b, C13b, C20c, C21b, C23, C30–C33, E06b, E07b, E08e, E09b, E09c, E11, E15b, E19–E25 y D09 (con sus dependencias). WP-T07 no está en el v2 y no es compuerta.

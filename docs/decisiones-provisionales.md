@@ -60,3 +60,4 @@ Este archivo es el **índice**: dice qué WP tiene decisiones abiertas y en qué
 | T03  | [decisiones/WP-T03.md](decisiones/WP-T03.md)   | 11    |
 | T04  | [decisiones/WP-T04.md](decisiones/WP-T04.md)   | 24    |
 | T05  | [decisiones/WP-T05.md](decisiones/WP-T05.md)   | 18    |
+| T06  | [decisiones/WP-T06.md](decisiones/WP-T06.md)   | 5     |

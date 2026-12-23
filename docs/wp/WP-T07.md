@@ -17,4 +17,4 @@ Conciliar los movimientos de una cuenta contra el extracto del banco, la billete
 
 - ¿Marcado a mano o importación del extracto (qué bancos y en qué formato)?
 - ¿Se puede reabrir una conciliación cerrada?
-- ¿La diferencia se ajusta desde la conciliación o con el ajuste común de [WP-T06](WP-T06.md)?
+- ¿La diferencia se ajusta desde la conciliación o con el ajuste común de [WP-T06](cerrados/WP-T06.md)?

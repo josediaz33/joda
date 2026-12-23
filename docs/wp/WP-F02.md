@@ -22,7 +22,7 @@ Ensayado en staging con datos reales anonimizados; configurar y comprobar el ree
 
 **El corte no pierde ninguna función del v2.** Todo lo que la [matriz de paridad](../paridad-v2.md) marca «parcial» o «falta» es compuerta de este WP:
 
-- Tesorería: T01 a T06 (T07 no está en el v2: no es compuerta).
+- Tesorería: T01 a T06 y T06b (T07 no está en el v2: no es compuerta).
 - Ventas y clientes: C30, C31, C33, E08e, E19, C21b, C20c.
 - Fiscal y reportes: C23, E20, E11, E21, WP-E15 (Dashboard por rol, Bloque UX) y E15b.
 - Catálogo, inventario, compras y fraccionamiento: C32, E22, E24, E06b, E09b, E09c, C13b, E07b, E23.

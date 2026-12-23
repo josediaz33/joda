@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { formatCalendarDate, formatInstantDate, formatInstantDateTime } from "./date";
+import {
+  asuncionDay,
+  asuncionInstant,
+  formatCalendarDate,
+  formatInstantDate,
+  formatInstantDateTime,
+} from "./date";
 
 describe("frontend-spec.md §4 · fechas en America/Asuncion", () => {
   it("conserva una fecha calendario del DTO de inventario", () => {
@@ -40,5 +46,25 @@ describe("frontend-spec.md §4 · fecha y hora de un instante en America/Asuncio
 
   it("rechaza un instante sin zona", () => {
     expect(() => formatInstantDateTime("2025-01-01T03:30:00")).toThrow(RangeError);
+  });
+});
+
+describe("frontend-spec.md §4 · el día calendario de Asunción para filtrar y fechar (WP-T06)", () => {
+  it("el comienzo de un día es las 03:00 UTC desde que Paraguay quedó en UTC-3", () => {
+    expect(asuncionInstant("2026-12-01")).toBe("2026-12-01T03:00:00.000Z");
+    expect(asuncionInstant("2026-12-01", 12)).toBe("2026-12-01T15:00:00.000Z");
+  });
+
+  it("antes de 2024, en invierno, el desfase era UTC-4", () => {
+    expect(asuncionInstant("2023-07-01")).toBe("2023-07-01T04:00:00.000Z");
+  });
+
+  it("el día de un instante es el de Asunción, no el de UTC", () => {
+    expect(asuncionDay("2026-12-02T02:30:00.000Z")).toBe("2026-12-01");
+    expect(asuncionDay("2026-12-02T03:00:00.000Z")).toBe("2026-12-02");
+  });
+
+  it("un día que no existe se rechaza", () => {
+    expect(() => asuncionInstant("2026-02-30")).toThrow(RangeError);
   });
 });
