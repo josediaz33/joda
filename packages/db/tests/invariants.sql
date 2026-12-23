@@ -12604,6 +12604,7 @@ SELECT pg_temp.expect_fail_like(381, 'Un pago de la caja se anula en la sesión 
       v_plain uuid;
       v_before bigint;
       v_rev uuid;
+      v_layer int;
     BEGIN
       v_pay := pg_temp.t05_pay(v_order, v_cash, 100000, p_session => v_s1);
       PERFORM pg_temp.c22_movement(v_s1, 'out', 'PYG', 1000);
@@ -12625,6 +12626,32 @@ SELECT pg_temp.expect_fail_like(381, 'Un pago de la caja se anula en la sesión 
          VALUES (''11111111-1111-1111-1111-111111111111'', ''' || v_cash || ''', ''' || v_s2 || ''', ''reversal'', ''in'', ''PYG'', 1000, 1, 1000,
                  ''A mano'', ''' || v_plain || ''', ''22222222-2222-2222-2222-222222222222'')',
         '%solo dentro de su sesión abierta%');
+      -- Anular en la sesión abierta mueve la caja: quien administra cuentas (anula) pero NO escribe en la
+      -- caja no puede, en cada capa (las dos juntas, la política sola con la guarda apagada, y la guarda sola
+      -- con la política abierta). Con el permiso de caja, sí (control positivo; el bloque se deshace).
+      PERFORM pg_temp.t01_role(38101, 't05-anula-sin-caja', ARRAY['accounting.account:read', 'accounting.account:write', 'market.purchase_order:read']);
+      PERFORM pg_temp.t01_role(38102, 't05-anula-con-caja', ARRAY['accounting.account:read', 'accounting.account:write', 'market.purchase_order:read', 'accounting.cashbox:write', 'accounting.cashbox:read']);
+      FOR v_layer IN 0..2 LOOP
+        BEGIN
+          IF v_layer = 1 THEN SET LOCAL session_replication_role = replica; END IF;
+          IF v_layer = 2 THEN
+            ALTER POLICY account_movements_insert_supplier_payment ON app.account_movements WITH CHECK (true);
+          END IF;
+          PERFORM pg_temp.t05_expect_as(38101, pg_temp.t05_move_sql(v_rev, v_cash, 'PYG', 100000, 1, 'reversal', pg_temp.t05_movement_of(v_pay),
+            p_session => v_s2, p_by => pg_temp.t04_user(38101)), 'error 42501', 'anular en la caja sin permiso de caja');
+          RAISE EXCEPTION 'pasada';
+        EXCEPTION WHEN others THEN
+          IF SQLERRM <> 'pasada' THEN RAISE; END IF;
+        END;
+      END LOOP;
+      BEGIN
+        PERFORM pg_temp.t05_expect_as(38102, pg_temp.t05_pay_sql(gen_random_uuid(), v_order, 'PYG', 1000, p_by => pg_temp.t04_user(38102)), 'error 42501', 'quien anula pero no paga registra un pago');
+        PERFORM pg_temp.t05_expect_as(38102, pg_temp.t05_move_sql(v_rev, v_cash, 'PYG', 100000, 1, 'reversal', pg_temp.t05_movement_of(v_pay),
+          p_session => v_s2, p_by => pg_temp.t04_user(38102)), 'ok 1', 'anular en la caja con permiso de caja');
+        RAISE EXCEPTION 'pasada';
+      EXCEPTION WHEN others THEN
+        IF SQLERRM <> 'pasada' THEN RAISE; END IF;
+      END;
       -- Control positivo: en la sesión abierta de ahora.
       EXECUTE pg_temp.t05_move_sql(v_rev, v_cash, 'PYG', 100000, 1, 'reversal', pg_temp.t05_movement_of(v_pay), p_session => v_s2);
       PERFORM pg_temp.t05_flush();

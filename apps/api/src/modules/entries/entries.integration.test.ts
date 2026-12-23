@@ -1019,6 +1019,10 @@ describe(
 
         const second = await openCash("95000");
         const before = BigInt(await balanceOf(cash.id));
+        const closedBefore = await q(
+          "SELECT status, expected_pyg, counted_pyg, difference_pyg, expected_usd_minor, counted_usd_minor FROM app.cash_sessions WHERE id = $1",
+          [first.id],
+        );
         // Anular mueve la caja: sin su permiso (403) no se escribe nada.
         expect(await code(unpay(paymentId, ctxOf(TREASURER)))).toBe(
           "FORBIDDEN_INSUFFICIENT_PERMISSION",
@@ -1033,7 +1037,15 @@ describe(
           [reversalId],
         );
         expect(moved.rows).toEqual([{ session_id: second.id, kind: "reversal", direction: "in" }]);
-        // El arqueo de la sesión cerrada no se tocó.
+        // El arqueo de la sesión abierta cuenta el efectivo que volvió (fondo 95.000 + 5.000)...
+        const { session: current } = await cashbox.getCurrentSession(db, ownerCtx);
+        expect(current).toMatchObject({ id: second.id, expectedPyg: "100000" });
+        // ...y el de la cerrada (esperado, contado y diferencia) quedó como estaba.
+        const closedAfter = await q(
+          "SELECT status, expected_pyg, counted_pyg, difference_pyg, expected_usd_minor, counted_usd_minor FROM app.cash_sessions WHERE id = $1",
+          [first.id],
+        );
+        expect(closedAfter.rows).toEqual(closedBefore.rows);
         const closedRow = await q<{ n: string }>(
           `SELECT count(*)::text AS n FROM app.account_movements WHERE session_id = $1 AND kind = 'reversal'`,
           [first.id],
@@ -1041,6 +1053,73 @@ describe(
         expect(closedRow.rows[0]!.n).toBe("0");
         await closeCash(second.id);
         expect(await drift()).toEqual([]);
+      });
+
+      describe("anular un pago de la caja y el cierre de la caja a la vez (la sesión se toma antes que la orden)", () => {
+        const hold = (sessionId: string) =>
+          q("SELECT id FROM app.cash_sessions WHERE id = $1 FOR UPDATE", [sessionId]);
+
+        it("si la anulación llega primero, el arqueo la incluye", async () => {
+          const cash = await cashAccount();
+          const po = await order();
+          const session = await openCash("100000");
+          const paid = await pay(po.id, cash.id, "5000");
+
+          await q("BEGIN");
+          let gateOpen = true;
+          try {
+            await hold(session.id);
+            const reversing = unpay(paid.payments[0]!.id);
+            await waitForBlockedBackends(testDb.superuserClient);
+            const closing = closeCash(session.id);
+            await waitForBlockedBackends(testDb.superuserClient, { count: 2 });
+            await q("COMMIT");
+            gateOpen = false;
+            const [reversed, closed] = await Promise.allSettled([reversing, closing]);
+
+            expect(reversed.status).toBe("fulfilled");
+            expect(closed.status).toBe("fulfilled");
+          } finally {
+            if (gateOpen) await q("ROLLBACK");
+          }
+          expect((await summary(po.id)).paidMinor).toBe("0");
+          const row = await q<{ expected_pyg: string }>(
+            "SELECT expected_pyg FROM app.cash_sessions WHERE id = $1",
+            [session.id],
+          );
+          expect(row.rows[0]!.expected_pyg).toBe("100000");
+          expect(await drift()).toEqual([]);
+        });
+
+        it("si el cierre llega primero, la anulación se rechaza y el pago sigue pagado", async () => {
+          const cash = await cashAccount();
+          const po = await order();
+          const session = await openCash("100000");
+          const paid = await pay(po.id, cash.id, "5000");
+
+          await q("BEGIN");
+          let gateOpen = true;
+          try {
+            await hold(session.id);
+            const closing = closeCash(session.id);
+            await waitForBlockedBackends(testDb.superuserClient);
+            const reversing = unpay(paid.payments[0]!.id);
+            await waitForBlockedBackends(testDb.superuserClient, { count: 2 });
+            await q("COMMIT");
+            gateOpen = false;
+            const [closed, reversed] = await Promise.allSettled([closing, reversing]);
+
+            expect(closed.status).toBe("fulfilled");
+            expect(reversed.status).toBe("rejected");
+            expect(await code(Promise.reject((reversed as PromiseRejectedResult).reason))).toBe(
+              "CONFLICT_CASH_SESSION_CLOSED",
+            );
+          } finally {
+            if (gateOpen) await q("ROLLBACK");
+          }
+          expect((await summary(po.id)).paidMinor).toBe("5000");
+          expect(await drift()).toEqual([]);
+        });
       });
 
       it("el pago hecho en efectivo se anula en la misma sesión si sigue abierta", async () => {
