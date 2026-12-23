@@ -8,8 +8,9 @@ import { HeaderSearch } from "./header-search";
 import { OffersProvider } from "./offers-provider";
 
 const push = vi.fn();
+const replace = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ push }),
+  useRouter: () => ({ push, replace }),
   useSearchParams: () => new URLSearchParams(),
 }));
 
@@ -36,10 +37,15 @@ beforeEach(() => {
   vi.setSystemTime(DURING);
   vi.stubGlobal("fetch", async () => new Response(JSON.stringify(INDEX)));
   push.mockClear();
+  replace.mockClear();
+  window.history.replaceState(null, "", "/");
 });
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  // El «atrás» que dispara el desmontaje llega después: que no caiga en la prueba siguiente.
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  vi.restoreAllMocks();
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -148,5 +154,84 @@ describe("WP-S13 · el precio del buscador es el de la tienda y la oferta vence 
     type("khamrah");
     expect(names()[0]).not.toContain("30.000");
     expect(names()[0]).toContain("Gs. 40.000");
+  });
+});
+
+/** La entrada de historial que suma el buscador a pantalla completa. */
+const searchEntry = () => Boolean(window.history.state?.jodaSearch);
+const expanded = () => input().getAttribute("aria-expanded");
+const cancel = () => screen.getByRole("button", { name: "Cancelar" });
+
+async function openOnPhone() {
+  vi.stubGlobal("matchMedia", () => ({ matches: true }));
+  await open();
+}
+
+describe("WP-S13 · en celular el buscador es un diálogo a pantalla completa", () => {
+  it("«atrás» lo cierra sin salir de la página", async () => {
+    await openOnPhone();
+    expect(searchEntry()).toBe(true);
+    window.history.back();
+    await vi.waitFor(() => expect(expanded()).toBe("false"));
+    expect([window.location.pathname, searchEntry()]).toEqual(["/", false]);
+  });
+
+  it("«Cancelar» lo cierra y quita su entrada del historial", async () => {
+    await openOnPhone();
+    fireEvent.click(cancel());
+    expect(expanded()).toBe("false");
+    await vi.waitFor(() => expect(searchEntry()).toBe(false));
+  });
+
+  it("perder el foco no lo cierra; en escritorio sí", async () => {
+    await openOnPhone();
+    act(() => input().blur());
+    expect(expanded()).toBe("true");
+    cleanup();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    await open();
+    act(() => input().blur());
+    expect(expanded()).toBe("false");
+  });
+
+  it("Tab no lo cierra y Escape desde «Cancelar» sí", async () => {
+    await openOnPhone();
+    press("Tab");
+    expect(expanded()).toBe("true");
+    act(() => cancel().focus());
+    fireEvent.keyDown(cancel(), { key: "Escape" });
+    expect(expanded()).toBe("false");
+  });
+
+  it("es un diálogo modal y el resto de la página queda inerte mientras está abierto", async () => {
+    const outside = document.body.appendChild(document.createElement("main"));
+    await openOnPhone();
+    expect(screen.getByRole("dialog", { name: "Buscador" }).getAttribute("aria-modal")).toBe(
+      "true",
+    );
+    expect(outside.hasAttribute("inert")).toBe(true);
+    fireEvent.click(cancel());
+    expect(outside.hasAttribute("inert")).toBe(false);
+    outside.remove();
+  });
+
+  it("al elegir un resultado, el destino reemplaza la entrada en vez de volver atrás", async () => {
+    await openOnPhone();
+    const back = vi.spyOn(window.history, "back");
+    type("khamrah");
+    press("ArrowDown");
+    press("Enter");
+    expect(replace).toHaveBeenCalledWith("/perfumes/lattafa-khamrah");
+    expect(push).not.toHaveBeenCalled();
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it("enviar va al catálogo también reemplazando la entrada", async () => {
+    await openOnPhone();
+    type("casio");
+    const submit = screen.getByRole("button", { name: "Buscar productos" });
+    expect(fireEvent.mouseDown(submit)).toBe(false);
+    fireEvent.submit(screen.getByRole("search"));
+    expect(replace).toHaveBeenCalledWith("/catalogo?q=casio");
   });
 });

@@ -18,4 +18,5 @@ Buscador en vivo y movimiento de la tienda.
 - Buscador: `/buscador-index.json` estático (lista blanca auditada), MiniSearch diferido al enfocar, combobox ARIA, pantalla completa en celular; precio y vencimiento de oferta iguales al resto.
 - Movimiento: Embla solo en el slider (mejora progresiva); CSS, Web Animations y View Transitions para lo demás; Motion no hizo falta. Todo se apaga con «menos movimiento».
 - Ningún producto tiene más de una foto: la foto no cambia al elegir formato. La skill «impeccable» no está instalada; se usó ui-ux-pro-max (su referencia rápida: el buscador en Python no corre en esta máquina).
+- Pendiente, sin fila propia (el índice está en su tope): foto por formato. Cumple si el catálogo publica una foto real por formato y la tarjeta y la ficha la cambian al elegir; nunca imágenes generadas.
 - Decisiones: [decisiones/WP-S13.md](../../decisiones/WP-S13.md). PR: [#194](https://github.com/josediaz33/joda/pull/194).

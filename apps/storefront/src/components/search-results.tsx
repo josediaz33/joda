@@ -44,13 +44,16 @@ export function SearchResults({
   listId,
   groups,
   active,
+  replace,
   onChoose,
 }: {
   listId: string;
   groups: SearchGroup[];
   /** Posición de la opción activa contando todos los grupos; -1 ninguna. */
   active: number;
-  onChoose: (event: React.MouseEvent) => void;
+  /** El destino reemplaza la entrada de historial del buscador a pantalla completa. */
+  replace: boolean;
+  onChoose: (event: React.MouseEvent<HTMLAnchorElement>) => void;
 }) {
   let position = 0;
   return (
@@ -68,6 +71,7 @@ export function SearchResults({
                 id={`${listId}-${index}`}
                 href={option.href}
                 prefetch={false}
+                replace={replace}
                 role="option"
                 aria-selected={index === active}
                 tabIndex={-1}

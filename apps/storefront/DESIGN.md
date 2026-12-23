@@ -350,7 +350,7 @@ Decisión de José: la tienda suma un buscador en vivo y movimiento, sin cambiar
 
 **Librerías permitidas:** Embla para carruseles, MiniSearch para la búsqueda y Motion con `LazyMotion`. Primero CSS y View Transitions. Se usan MiniSearch (diferido, al enfocar) y Embla (solo el slider, después de pintar); las filas siguen con `scroll-snap` y Motion no hizo falta.
 
-- **Buscador:** combobox accesible (flechas, Enter, Escape, Tab). Al enfocar, los más pedidos y accesos; al escribir, hasta 8 productos con foto, marca, nombre y precio vigente. Tolera tildes y errores de tipeo. Lo escrito no sale del navegador ni se guarda. Panel: porcelana, borde arena, radio de tarjeta y la sombra del menú móvil; opción activa en menta. En ≤700px es a pantalla completa, con «Cancelar».
+- **Buscador:** combobox accesible (flechas, Enter, Escape, Tab). Al enfocar, los más pedidos y accesos; al escribir, hasta 8 productos con foto, marca, nombre y precio vigente. Tolera tildes y errores de tipeo. Lo escrito no sale del navegador ni se guarda. Panel: porcelana, borde arena, radio de tarjeta y la sombra del menú móvil; opción activa en menta. En ≤700px es a pantalla completa, un diálogo que solo se cierra con «Cancelar», Escape, «atrás» (sin salir de la página) o al elegir un resultado.
 - **Slider:** vuelta sin rebobinar y arrastre con el mouse.
 - **Formato:** el precio entra de abajo en 220ms. Ningún producto tiene hoy más de una foto, así que la foto no cambia.
 - **Agregado y bolsa:** el check aparece con un rebote corto y el contador pulsa al sumar.

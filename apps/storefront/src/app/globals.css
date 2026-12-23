@@ -2954,7 +2954,8 @@ textarea {
     grid-column: 1 / -1;
     align-self: stretch;
     max-height: none;
-    padding: 0 0 var(--spacing-4);
+    /* El teclado tapa la parte de abajo: los últimos resultados tienen que poder subir. */
+    padding: 0 0 calc(45vh + env(safe-area-inset-bottom));
     border: 0;
     box-shadow: none;
   }
@@ -3008,6 +3009,11 @@ textarea {
 ::view-transition-group(.morph) {
   animation-duration: 320ms;
   animation-timing-function: var(--ease-out);
+}
+@media print {
+  .reveal-pending {
+    opacity: 1;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   ::view-transition-group(*),

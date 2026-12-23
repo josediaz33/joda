@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useEffect, useId, useMemo, useState } from "react";
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronRight, Search } from "lucide-react";
 import { DEFAULT_FILTERS, filterCatalog } from "@/lib/catalog/filters";
@@ -7,6 +7,7 @@ import { productPath } from "@/lib/catalog/queries";
 import { withOffer } from "@/lib/campaign/offers";
 import { loadSearch, type SearchData } from "@/lib/search/load";
 import { useOffers } from "./offers-provider";
+import { useModalSearch, useSmallScreen } from "./use-modal-search";
 import { SearchResults, type SearchGroup, type SearchOption } from "./search-results";
 
 const MAX_RESULTS = 8;
@@ -27,6 +28,10 @@ function SearchForm({ initial }: { initial: string }) {
   const [failed, setFailed] = useState(false);
   const { offers, active: campaign, hasCombos, navLabel } = useOffers();
   const listId = `${useId()}search`;
+  const box = useRef<HTMLDivElement>(null);
+  const small = useSmallScreen();
+  const modal = open && small;
+  const takeEntry = useModalSearch(modal, box);
 
   const query = value.trim();
   const found = useMemo(() => (data && query ? data.search(query) : []), [data, query]);
@@ -90,9 +95,21 @@ function SearchForm({ initial }: { initial: string }) {
     close();
     (document.activeElement as HTMLElement | null)?.blur();
   }
+  const isHere = (href: string) =>
+    href === window.location.pathname + window.location.search + window.location.hash;
   function go(href: string) {
+    // Ya se está ahí: alcanza con cerrar (y deshacer la entrada del buscador).
+    if (modal && isHere(href)) return leave();
+    const replace = takeEntry();
     leave();
-    router.push(href);
+    if (replace) router.replace(href);
+    else router.push(href);
+  }
+  function choose(event: React.MouseEvent<HTMLAnchorElement>) {
+    if (isModified(event)) return;
+    if (modal && isHere(event.currentTarget.getAttribute("href") ?? "")) event.preventDefault();
+    else takeEntry();
+    leave();
   }
 
   // Atrás/adelante con el panel abierto: la página cambió por debajo.
@@ -127,11 +144,12 @@ function SearchForm({ initial }: { initial: string }) {
       event.preventDefault();
       if (open) close();
       else setValue("");
-    } else if (event.key === "Tab") {
+    } else if (event.key === "Tab" && !modal) {
       close();
     }
   }
 
+  const count = found.length === 1 ? "1 resultado" : `${found.length} resultados`;
   const status = !open
     ? ""
     : failed
@@ -144,12 +162,23 @@ function SearchForm({ initial }: { initial: string }) {
 
   return (
     <div
+      ref={box}
       className={`search-box ${open ? "is-open" : ""}`}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) close();
+        // A pantalla completa no: «Listo» en iOS o un toque en un hueco quitan el foco.
+        if (!small && !event.currentTarget.contains(event.relatedTarget)) close();
+      }}
+      onKeyDown={(event) => {
+        // Escape desde «Cancelar» o el botón de buscar; en el campo ya lo atendió `onKeyDown`.
+        if (modal && event.key === "Escape" && !event.defaultPrevented) leave();
       }}
     >
-      <div className="search-surface">
+      <div
+        className="search-surface"
+        role={modal ? "dialog" : undefined}
+        aria-modal={modal || undefined}
+        aria-label={modal ? "Buscador" : undefined}
+      >
         <form
           className="header-search"
           action="/catalogo"
@@ -192,34 +221,39 @@ function SearchForm({ initial }: { initial: string }) {
             onKeyDown={onKeyDown}
             placeholder="Buscá un perfume, un aroma, un reloj…"
           />
-          <button aria-label="Buscar productos" type="submit">
+          {/* En iOS tocar un botón no le da el foco: sin esto el campo lo pierde antes del envío. */}
+          <button
+            aria-label="Buscar productos"
+            type="submit"
+            onMouseDown={(event) => event.preventDefault()}
+          >
             <ChevronRight size={20} aria-hidden="true" />
           </button>
         </form>
         <button type="button" className="text-link search-cancel" onClick={leave}>
           Cancelar
         </button>
+        {/* Fuera del panel: una región viva que nace oculta no siempre se anuncia. */}
+        <span className="sr-only" role="status">
+          {status || (open && query ? count : "")}
+        </span>
         {/* Sin `preventDefault` en mousedown, tocar un resultado desenfoca el campo y lo cierra antes. */}
         <div
           className="search-panel"
           hidden={!open}
           onMouseDown={(event) => event.preventDefault()}
         >
-          <p className={status ? "search-status" : "sr-only"} role="status">
-            {status}
-            {open && !status && query && (
-              <span className="sr-only">
-                {found.length === 1 ? "1 resultado" : `${found.length} resultados`}
-              </span>
-            )}
-          </p>
+          {status && (
+            <p className="search-status" aria-hidden="true">
+              {status}
+            </p>
+          )}
           <SearchResults
             listId={listId}
             groups={open ? groups : []}
             active={active}
-            onChoose={(event) => {
-              if (!isModified(event)) leave();
-            }}
+            replace={modal}
+            onChoose={choose}
           />
         </div>
       </div>

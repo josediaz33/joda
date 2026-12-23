@@ -70,7 +70,7 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
   const visible = slides.filter((slide) => isActive(slide, now));
   const count = visible.length;
   const current = Math.min(index, Math.max(0, count - 1));
-  const { viewport, embla } = useEmblaSlider(count, setIndex);
+  const { viewport, embla } = useEmblaSlider(count, current, setIndex);
 
   useEffect(() => {
     setMounted(true);

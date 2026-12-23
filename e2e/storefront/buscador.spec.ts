@@ -65,3 +65,39 @@ test.describe("el buscador en vivo lleva a una ficha (WP-S13)", () => {
     ).toEqual([]);
   });
 });
+
+test.describe("en celular «atrás» cierra el buscador sin salir de la página (WP-S13)", () => {
+  test("atrás, «Cancelar», perder el foco y elegir un resultado", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "La pantalla completa es solo de celular.");
+    const name = await firstProductName(page);
+    await page.goto("/");
+    await page.goto("/catalogo");
+    await page.waitForLoadState("networkidle");
+    const dialog = page.getByRole("dialog", { name: "Buscador" });
+
+    await searchBox(page).focus();
+    await expect(dialog).toBeVisible();
+    await searchBox(page).blur();
+    await expect(dialog).toBeVisible();
+    await page.goBack();
+    await expect(dialog).toBeHidden();
+    await expect(page).toHaveURL(/\/catalogo$/);
+
+    await searchBox(page).focus();
+    await page.getByRole("button", { name: "Cancelar" }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(() => page.evaluate(() => Boolean(history.state?.jodaSearch))).toBe(false);
+
+    // Elegir un resultado: desde él, un solo «atrás» devuelve a donde se buscó.
+    await searchBox(page).focus();
+    await searchBox(page).fill(name);
+    await page.getByRole("group", { name: "Productos" }).getByRole("option").first().click();
+    await expect(page).toHaveURL(/\/(perfumes|relojes)\//);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/catalogo$/);
+    await expect(dialog).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/:\d+\/$/);
+  });
+});

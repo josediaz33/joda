@@ -4,9 +4,14 @@
 import { useEffect, useRef } from "react";
 import type { EmblaCarouselType } from "embla-carousel";
 
-export function useEmblaSlider(count: number, onSelect: (index: number) => void) {
+export function useEmblaSlider(count: number, current: number, onSelect: (index: number) => void) {
   const viewport = useRef<HTMLDivElement>(null);
   const embla = useRef<EmblaCarouselType | null>(null);
+  const shown = useRef(current);
+
+  useEffect(() => {
+    shown.current = current;
+  }, [current]);
 
   useEffect(() => {
     if (
@@ -22,13 +27,13 @@ export function useEmblaSlider(count: number, onSelect: (index: number) => void)
         const node = viewport.current;
         const rail = node?.firstElementChild as HTMLElement | null | undefined;
         if (cancelled || !node || !rail) return;
-        // La diapositiva que se estaba viendo se conserva al pasar de un modo al otro.
-        const startIndex = rail.clientWidth ? Math.round(rail.scrollLeft / rail.clientWidth) : 0;
         rail.scrollLeft = 0;
         node.classList.add("is-embla");
-        const api = EmblaCarousel(node, { loop: true, duration: 30, startIndex });
+        // Se rearma en la diapositiva que se estaba viendo (también si venció alguna).
+        const api = EmblaCarousel(node, { loop: true, duration: 30, startIndex: shown.current });
         api.on("select", () => onSelect(api.selectedScrollSnap()));
         embla.current = api;
+        onSelect(api.selectedScrollSnap());
       },
       () => undefined,
     );
