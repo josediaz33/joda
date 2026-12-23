@@ -72,11 +72,6 @@ export const PENDING_COVERS: PendingCovers = {
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
-  "dior-sauvage-edt": {
-    item: 13,
-    kind: "decant",
-    note: "Compuesta. «DIOR SAUVAGE EDP.png» muestra el mismo frasco: ¿confirmás EDT?",
-  },
   "dior-tester-homme-sport-edt-125-ml": {
     item: 14,
     kind: "sealed",
@@ -86,11 +81,6 @@ export const PENDING_COVERS: PendingCovers = {
     item: 15,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
-  },
-  "givenchy-irresistible-edp-80-ml": {
-    item: 16,
-    kind: "decant",
-    note: "Dudosa: «Irresistible Givenchy.png» no dice EDP ni EDT.",
   },
   "lattafa-hayaati-black": { item: 17, kind: "decant", note: "Compuesta (frasco de internet)." },
   "lattafa-khamrah-edp": {
@@ -109,17 +99,7 @@ export const PENDING_COVERS: PendingCovers = {
     note: "Compuesta, frasco solo (internet).",
   },
   "rasasi-hawas-black": { item: 21, kind: "sealed", note: "Compuesta, frasco solo (internet)." },
-  "valentino-born-in-roma-intense": {
-    item: 22,
-    kind: "decant",
-    note: "Dudosa: «VALENTINO.png» no dice la versión (¿Uomo Born in Roma Intense?).",
-  },
   "xerjoff-coro-edp": { item: 23, kind: "decant", note: "Compuesta." },
-  "yves-saint-laurent-black-opium-red-velvet": {
-    item: 24,
-    kind: "decant",
-    note: "Dudosa: el archivo dice «Over Red» y el producto «Red Velvet».",
-  },
   "yves-saint-laurent-myslf-l-absolut-parfum": { item: 25, kind: "decant", note: "Compuesta." },
   "ariana-grande-moonlight": {
     item: 26,
@@ -133,7 +113,27 @@ export const RESOLVED_SHEET_ITEMS: readonly { item: number; slug: string; note: 
   {
     item: 6,
     slug: "azzaro-the-most-wanted-edp-intense",
-    note: "Publicada «Azzaro forever wanted (2).png»: es el frasco Eau de Parfum Intense.",
+    note: "Publicada «Azzaro The Most Wanted EDP Intense.png».",
+  },
+  {
+    item: 13,
+    slug: "dior-sauvage-edt",
+    note: "Publicada «DIOR SAUVAGE EDT.png»: el archivo decía EDP por error.",
+  },
+  {
+    item: 16,
+    slug: "givenchy-irresistible-edp-80-ml",
+    note: "Publicada «Irresistible Givenchy.png»: es el EDP.",
+  },
+  {
+    item: 22,
+    slug: "valentino-born-in-roma-intense",
+    note: "Publicada «VALENTINO.png»: es Uomo Born in Roma Intense.",
+  },
+  {
+    item: 24,
+    slug: "yves-saint-laurent-black-opium-red-velvet",
+    note: "Publicada la foto «Over Red»: es ese perfume.",
   },
 ];
 
@@ -169,7 +169,9 @@ export const COVERS: Covers = {
   "armaf-odyssey-mandarin-sky": { decant: "Catalogo/MANDARIN SKY.png" },
   "armaf-odyssey-mega": { sealed: "Catalogo/SELLADOS/Odyssey Mega.png" },
   "azzaro-tester-forever-wanted-elixir": { sealed: "Catalogo/SELLADOS/azzaro wanted elixir.jpg" },
-  "azzaro-the-most-wanted-edp-intense": { decant: "Catalogo/Azzaro forever wanted (2).png" },
+  "azzaro-the-most-wanted-edp-intense": {
+    decant: "Catalogo/Azzaro The Most Wanted EDP Intense.png",
+  },
   "azzaro-the-most-wanted-parfum": { decant: "Catalogo/Azzaro tmw parfum.png" },
   "burberry-her-edp": { decant: "Catalogo/Burberry Her EDP.png" },
   "calvin-klein-eternity-moment-fem-100-ml": {
@@ -189,6 +191,7 @@ export const COVERS: Covers = {
   "dior-homme-intense-edp": { decant: "Catalogo/DIOR HOMME INTENSE.png" },
   "dior-homme-sport-edt": { decant: "Catalogo/DIOR HOMME SPORT.png" },
   "dior-miss-dior-parfum": { decant: "Catalogo/MISS DIOR PARFUM.png" },
+  "dior-sauvage-edt": { decant: "Catalogo/DIOR SAUVAGE EDT.png" },
   "dior-sauvage-elixir": { decant: "Catalogo/DIOR SAUVAGE ELIXIR.png" },
   "dolce-y-gabbana-light-blue-eau-intense-edp-masc": {
     decant: "Catalogo/DyG Light Blue Eau Intense.png",
@@ -203,6 +206,7 @@ export const COVERS: Covers = {
   "giorgio-armani-acqua-di-gio-profondo-edp": { decant: "Catalogo/ADG PROFONDO EDP.png" },
   "giorgio-armani-acqua-di-gio-profondo-parfum": { decant: "Catalogo/ADG PROFONDO PARFUM.png" },
   "givenchy-gentleman-reserve-privee-edp": { decant: "Catalogo/Gentleman Reserve Privee.png" },
+  "givenchy-irresistible-edp-80-ml": { decant: "Catalogo/Irresistible Givenchy.png" },
   "halloween-tester-halloween-man-edt-125-ml": {
     sealed: "Campaña Navidad/productos/halloween man edt tester.jpeg",
   },
@@ -287,6 +291,7 @@ export const COVERS: Covers = {
   "valentino-born-in-roma-extradose": {
     sealed: "Catalogo/SELLADOS/Valentino Born in Roma Extradose.png",
   },
+  "valentino-born-in-roma-intense": { decant: "Catalogo/VALENTINO.png" },
   "valentino-coral-fantasy": { decant: "Catalogo/Valentino BIR Coral Fantasy.png" },
   "valentino-donna-born-in-roma-edp": {
     decant: "Fotos Catalogo Joda/Valentino Donna Born in Roma.png",
@@ -301,6 +306,7 @@ export const COVERS: Covers = {
   "xerjoff-naxos": { decant: "Catalogo/Xerjoff Naxos.png" },
   "xerjoff-tester-erba-pura": { decant: "Catalogo/Erba Pura.png" },
   "xerjoff-torino-21-edp": { decant: "Catalogo/Torino 21.png" },
+  "yves-saint-laurent-black-opium-red-velvet": { decant: "Catalogo/YSL BLACK OPIUM OVER RED.png" },
   "yves-saint-laurent-libre-edp": { decant: "Catalogo/YSL LIBRE EDP.png" },
   "yves-saint-laurent-libre-edp-90-ml": { decant: "Catalogo/YSL LIBRE EDP.png" },
   "yves-saint-laurent-myslf-edp": { decant: "Catalogo/YSL Myslf.png" },

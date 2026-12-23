@@ -5,6 +5,7 @@
 // proveedores, stock, notas) no puede llegar al sitio por descuido.
 import type { CoverKind } from "../../src/config/covers.ts";
 import type { CoverResolution, NoCoverReason } from "../covers/resolve.ts";
+import { NAME_OVERRIDES } from "../../src/config/name-overrides.ts";
 import { PERFUME_CATEGORIES, type PerfumeCategories } from "../../src/config/perfume-categories.ts";
 import type {
   Availability,
@@ -223,6 +224,7 @@ export function buildCatalog(
   input: SnapshotTables,
   classification: PerfumeCategories = PERFUME_CATEGORIES,
   coverFor: CoverFor = () => ({ status: "none", reason: "sin portada configurada" }),
+  nameOverrides: Readonly<Record<string, string>> = NAME_OVERRIDES,
 ): BuildResult {
   const report: CatalogReport = {
     emitted: 0,
@@ -305,7 +307,7 @@ export function buildCatalog(
       continue;
     }
     const first = rows[0] as Row;
-    const name = text(first.name);
+    const name = nameOverrides[group.slug] ?? text(first.name);
     const brand = text(first.brand);
 
     const base = {

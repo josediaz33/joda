@@ -6,6 +6,7 @@ import {
   PENDING_COVERS,
   RESOLVED_SHEET_ITEMS,
 } from "../../src/config/covers.ts";
+import { NAME_OVERRIDES } from "../../src/config/name-overrides.ts";
 import { PERFUME_CATEGORIES } from "../../src/config/perfume-categories.ts";
 import { COVERS_DIR, masterName } from "./paths.ts";
 
@@ -19,6 +20,11 @@ const approved = APPROVED_COVERS.map((slug) =>
 const files = Object.values(COVERS).flatMap((cover) => Object.values(cover));
 
 describe("WP-S10 · configuración de portadas", () => {
+  it("cada corrección de nombre apunta a un slug existente", () => {
+    const unknown = Object.keys(NAME_OVERRIDES).filter((slug) => !(slug in PERFUME_CATEGORIES));
+    expect(unknown).toEqual([]);
+  });
+
   it("cada slug existe en el catálogo de perfumes", () => {
     expect(slugs.filter((slug) => !(slug in PERFUME_CATEGORIES))).toEqual([]);
   });

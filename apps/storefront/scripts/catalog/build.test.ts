@@ -363,3 +363,19 @@ describe("WP-S10 · aviso de perfumes sin portada que les sirva", () => {
     expect(report.withoutCover).toEqual([{ brand: "Creed", name: "Sin portada", reason }]);
   });
 });
+
+describe("WP-S10 · corrección de nombre por configuración", () => {
+  it("cambia el nombre que se muestra y conserva el slug del v2", () => {
+    const { catalog } = buildCatalog(
+      { products: [perfumeRow({ id: 1, name: "Red Velvet" })], imageIds: new Set<string>() },
+      undefined,
+      undefined,
+      { "creed-red-velvet": "Over Red" },
+    );
+    expect(catalog.products[0]).toMatchObject({
+      slug: "creed-red-velvet",
+      name: "Over Red",
+      imageAlt: "Over Red de Creed",
+    });
+  });
+});
