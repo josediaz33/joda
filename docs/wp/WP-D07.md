@@ -12,12 +12,90 @@ Caja coincide con tolerancia cero
 
 **Órdenes de fraccionamiento (WP-C13c, `0045`):** las órdenes de las ventas históricas se cargan con su línea y su pedido coherentes (la FK `(línea, pedido, tenant)` y el CHECK de `0045` aplican a los INSERT del ETL) y ya en su estado final: `done` y `cancelled` no cambian después (`trg_decant_wo_status_guard`). Una orden histórica `done` se carga junto con sus movimientos.
 
-**Categorías del v2 (WP-T02, `0058`).** `MovementCategory` se mapea por código: `sale`, `restock`, `supplies`, `packaging`, `shipping`, `services`, `personal_withdrawal` y `personal_return` a su categoría de sistema; `other` a `other_income` o `other_expense` según el tipo del movimiento. Los saldos iniciales y ajustes del v2 (categoría `other`) se cargan como `opening_balance` y `adjustment`: la base les pone «Saldos y ajustes» sola. **No se reconocen por la descripción:** en un ajuste de saldo el v2 reemplaza «Ajuste de saldo» por la nota que escribió el usuario, así que un ajuste no se distingue de un `other` común por el texto; el ETL tiene que decidirlo con el dato que el v2 sí guarda y, si no alcanza, cargarlo como `other_income` u `other_expense` (más restrictivo) y listarlo para el contador. **Con `session_replication_role = replica` no corren los disparadores `BEFORE`** (ni `set_account_movement_category` ni `guard_account_movement`): el ETL tiene que escribir `category_id` en cada fila, del sentido del movimiento, o la carga falla en `account_movement_has_category`; y comprobar después que ningún movimiento de tipo saldo o ajuste lleve una categoría común. Las comisiones del v2 están en `services` y se cargan así (decisión provisional); `transfer` es de WP-T03. Cada movimiento cargado a mano con `category_id` tiene que ser del sentido de su `type` o la base lo rechaza.
+## Tesorería: qué migrar y cómo
 
-**Cuentas y movimientos del v2 (WP-T01, `0057`).** `Account` va a `financial_accounts` (`digital_wallet` pasa a `wallet`; en guaraníes salvo que el dato diga otra cosa; con su cuenta contable por defecto) y `Movement` a `account_movements`, con `date` como `occurred_at`; las categorías y las transferencias dependen de T02 y T03. El efectivo del v2 va a la cuenta de caja en guaraníes, que solo se mueve con una sesión: se carga con una sesión de apertura (con nota y, si hay dólares, tipo de cambio). Solo la caja no admite negativos: las demás cuentas sí, así que su historial y su saldo de corte se cargan como están (un `opening_balance` puede ser una salida). Si el historial de la caja del v2 pasa por negativo, se carga el saldo a la fecha de corte. No cargar con `session_replication_role = replica` sin comprobar después `app.v_account_balance_drift` (cero filas) y que cada saldo coincida con el v2, tolerancia cero.
+Verificado contra `0057`–`0061` y el v2 (`src/db/types.ts` y las páginas que escriben `db.movements`). Reemplaza las notas sueltas de WP-T01 a T05.
 
-**Transferencias del v2 (WP-T03, `0059`).** Una transferencia del v2 se carga como un par de movimientos con el mismo `transfer_id` (`kind = transfer`, sin categoría), insertados en orden ascendente de `account_id`, con `occurred_at` la fecha del v2 (puede ser anterior; nunca futura) y `created_at` la de la carga. El disparador diferido `trg_account_transfer_complete` rechaza una pata sola al `COMMIT`: el ETL carga cada par en su transacción. **Si el ETL carga con `session_replication_role = replica`, ese disparador (y el guarda) NO corren:** el ETL tiene que verificar por su cuenta, por cada `transfer_id`, dos patas (una de entrada y otra de salida) con la misma fecha y el mismo `amount_pyg`, y los cuatro campos. **La cuenta de la caja no admite movimientos sin sesión** (`guard_account_movement`): un par del v2 que toque la caja no puede cargarse como transferencia sin sesión; D07 decide cómo (una sesión histórica cerrada, o saldo inicial de la cuenta). Quien escriba patas por otro camino toma la sesión de caja antes que las cuentas, como la API. Fecha y descripción editadas en el v2 se cargan con su valor final.
+### Qué hay en el v2
 
-**Cobros y señas del v2 (WP-T04, `0060`).** Una venta o una seña histórica cargada por el ETL con su plata en una cuenta lleva un `payments` con `account_id`, `fee_rate_bp` y `fee_pyg` y sus movimientos `account_movements` (`payment_id`, `payment_component` = `collection`, y `fee` si hubo comisión; `refund` si se devolvió). La base lo exige al `COMMIT` (el cobro no existe sin su entrada; la comisión cuadra con `app.round_pyg(importe × tasa / 10000)`); un cobro histórico que no pase por una cuenta se carga con `account_id` nulo (como hasta ahora). Un movimiento de un cobro nunca es futuro ni, en la caja, de otra fecha que la de su sesión; la comisión del v2 era 3,3 % para tarjeta y QR (QR = `card` con `provider = 'qr'`). Insertar `payments` antes que sus movimientos y las señas después de su cobro.
+- `Account` (`cash`, `bank`, `digital_wallet`, `other`; solo PYG; `isActive`; `balance` guardado aparte) y `Movement` (`income`, `expense`, `transfer`; una fila por transferencia, con `toAccountId`). No hay tarjetas, deudas, dólares, sesiones de caja ni comprobantes.
+- `LocalOrder.advancePayments` (señas, con `movementId` y `commission`), `PurchaseOrder.prepaidAmount` y los pagos al recibir (egresos `restock`).
+- `balance` **puede no ser** la suma de sus movimientos: borrar un pedido con señas revierte la seña y no la comisión cuyo movimiento borra (`Logistica.tsx`), editar o borrar una venta mueve `totalAmount` y no el importe del movimiento (`Ventas.tsx`), y un saldo inicial negativo no crea movimiento (`Cuentas.tsx`).
 
-**Nota de WP-T05 (`0061`):** los egresos del v2 (`Transaction` de gasto, retiro y devolución personal, otro ingreso) entran como `account_movements` `regular` con `category_id` (por `system_code`), `occurred_at` la fecha histórica y `reference` el comprobante si lo había; sin `transfer_id`, `payment_id` ni `supplier_payment_id`. El pago de una orden (`prepaidAmount` y el pago al recibir) es **una fila de `supplier_payments` en la moneda de la orden con los cuatro campos y su movimiento** (`supplier_payment_id`), insertando el pago primero; la base exige al `COMMIT` que cada pago tenga su movimiento y, al insertar, que la orden exista, esté aprobada o más y que lo pagado no pase de `app.po_due_minor` (cargar las recepciones antes que los pagos, o el tope usa solo el flete de la orden). **La fecha de registro (`created_at`) de un egreso o pago tiene que estar a 5 minutos de `clock_timestamp()` (SQLSTATE `JT001`, también para el ETL):** poner `created_at` = el momento de la carga y `occurred_at` = la fecha histórica (`occurred_at <= created_at`). Un pago histórico a una orden ya cancelada o con más pagado que su total no entra tal cual: registrar la diferencia como un gasto de categoría reposición y dejarlo en el reporte de la corrida.
+### Mapeo
+
+| v2                                  | Destino                                                                                 |
+| ----------------------------------- | --------------------------------------------------------------------------------------- |
+| `Account` `cash` (la del mostrador) | la caja en guaraníes del sistema (`is_cashbox`, ya creada por el seed)                  |
+| otras `cash`                        | `financial_accounts` `cash` sin sesión, plan `1.1.01.001`                               |
+| `bank` / `digital_wallet` / `other` | `bank` (`1.1.01.010`) / `wallet` (`1.1.01.030`) / `other` (`1.1.01.040`), en PYG        |
+| `isActive = false`                  | se carga activa y se archiva al final (solo con saldo cero; archivada no admite filas)  |
+| `income` / `expense`                | `account_movements` `regular`, `direction` `in` / `out`, con `category_id` por código   |
+| saldo inicial                       | `opening_balance` (uno por cuenta)                                                      |
+| ajuste de saldo                     | `adjustment`                                                                            |
+| `transfer`                          | dos filas `transfer` con el mismo `transfer_id`, sin categoría                          |
+| `date`, `description`               | `occurred_at`; `concept` (1 a 200 caracteres: recortar, y completar si está vacío)      |
+| `amount`                            | `amount_minor` = `amount_pyg` (entero positivo), `fx_rate_to_pyg` = 1, `currency` `PYG` |
+
+- **Categorías:** `sale`, `restock`, `supplies`, `packaging`, `shipping`, `services`, `personal_withdrawal` y `personal_return` a su categoría de sistema; `other` a `other_income` u `other_expense` según el tipo. La categoría es del sentido del movimiento. Las comisiones del v2 están en `services` y quedan así (decisión provisional T02). `deposit`, `deposit_refund` y `sale_refund` solo las escribe la base a partir de un cobro: en un movimiento suelto se rechazan.
+- **Saldo inicial:** se reconoce con certeza (`income`, `other`, `createdAt` igual al de su cuenta, descripción «Saldo inicial: …»).
+- **Ajustes:** con el texto por defecto «Ajuste de saldo — …» van a `adjustment`; si el usuario escribió una nota no se distinguen de un `other`, se cargan como `other_income`/`other_expense` y se listan para el contador. «Saldos y ajustes» la pone la base.
+- **Fecha:** `date` es un día sin hora (D07 fija la hora en America/Asuncion). Un ingreso, egreso o transferencia no puede ser futuro. Lo editado en el v2 entra con su valor final.
+
+### Condiciones de la carga
+
+- Conexión con `BYPASSRLS` o superusuario. `created_by` es obligatorio en `account_movements` y `supplier_payments`: fijar `app.user_id` o escribirlo, con un usuario del tenant.
+- **No usar `session_replication_role = replica` en tesorería.** No solo apaga los guardas: tampoco corren la proyección de saldos, la fila de saldo de una cuenta nueva, la categoría, los ajustes de la caja, los controles diferidos ni las claves foráneas.
+- **Reloj (`JT001`, también para el ETL):** `created_at` a menos de 5 minutos de `clock_timestamp()` en los egresos e ingresos `regular` fuera de la caja, en `payments` con cuenta y sus movimientos, y en `supplier_payments` y el suyo. Ahí `created_at` es el momento de la carga y `occurred_at` la fecha histórica. Escribir `clock_timestamp()` explícito: el `now()` por defecto es el inicio de la transacción. No aplica a `opening_balance`, `adjustment`, transferencias ni movimientos de caja sueltos con sesión.
+- El ledger y las cuentas no admiten `DELETE`: ensayar en una base descartable y usar `legacy_map` (D02) para no cargar dos veces.
+- No se crean asientos (WP-H01).
+
+### Caja
+
+La caja solo se mueve con sesión, y `opening_balance` y `adjustment` no admiten sesión. Procedimiento, sin ninguna sesión real abierta:
+
+1. Insertar una sesión histórica **abierta** (`opened_at` anterior al primer movimiento, `opened_by`, `opening_usd_minor` = 0). `opening_pyg` es el saldo inicial de la cuenta (o 0); si no es 0 exige `opening_note` y la base escribe el `cash_opening`.
+2. Insertar sus movimientos `regular` en orden cronológico (ante empate, entradas primero), con `session_id` y `created_at` = `occurred_at` = la fecha histórica. Los ajustes de la caja van como `other_income`/`other_expense`.
+3. Cerrarla: `closed_at`, `closed_by`, `expected_pyg` = `opening_pyg` + entradas − salidas, `counted_pyg` igual, y en dólares 0. La primera sesión real abre después con ese saldo.
+
+La base rechaza la fila que deje la caja en negativo, aunque el saldo final sea positivo.
+
+### Transferencias
+
+Las dos patas en una transacción (`trg_account_transfer_complete` rechaza una sola al `COMMIT`), insertadas en orden ascendente de `account_id`, con igual `occurred_at`, `created_at`, `created_by` e importe. Fuera de la caja, `created_at` es la carga. Si una pata es de la caja, va dentro de la sesión histórica y **las dos** llevan `created_at` = `occurred_at` = la fecha del v2.
+
+### Cobros, señas y pagos a proveedor
+
+El dinero entra **una sola vez**: un movimiento ligado a un cobro o a un pago reemplaza al suelto del v2, no se le suma.
+
+- **Cobro sin cuenta:** `payments` con `account_id` nulo, `captured`, comisión 0, y la plata como movimientos sueltos. Entra sin excepciones; la anulación de ese pedido queda bloqueada.
+- **Cobro enlazado a la cuenta:** `payments` (antes que sus movimientos) con `account_id`, `fee_rate_bp` igual a la tasa configurada y `fee_pyg` = `app.round_pyg(importe × tasa / 10000)`; movimientos `collection` y `fee` con `payment_id`, sin categoría. Al `COMMIT` el importe es el total del pedido menos las señas aplicadas, uno por pedido (o el monto de su seña, con `customer_deposits` después del cobro). Las aplicaciones de señas se cargan antes del cobro del saldo. El efectivo no conserva su fecha (`JT001`). Tarjeta y QR, 3,3 % (QR = `card` con `provider = 'qr'`); `transfer` = `transfer_sipap`.
+- **Señas de pedidos abiertos:** `customer_deposits` admite `payment_id` nulo: se carga el pasivo sin mover plata, que ya está en el historial (coordinar con WP-D09).
+- **Pagos de órdenes de compra:** `supplier_payments` en la moneda de la orden con los cuatro campos, primero, y su movimiento con `supplier_payment_id` (la base pone `restock`); mismo `occurred_at`, `created_at`, `created_by` y `amount_pyg`. La orden está `approved`, `sent`, `partially_received` o `received`, y lo pagado no pasa de `app.po_due_minor` (cargar las recepciones antes). Sin esta fila la orden figura impaga y se podría pagar de nuevo. Una compra sin orden es un egreso `restock` suelto.
+
+### Orden de carga
+
+1. Tenant sembrado (plan de cuentas, categorías, caja), usuario autor, y los clientes, pedidos, órdenes de compra y recepciones que las filas de dinero referencian.
+2. Cuentas.
+3. Sesión histórica abierta.
+4. Saldos iniciales, movimientos, transferencias, pagos a proveedor, señas y cobros, por fecha; lo de la caja, con la sesión abierta.
+5. Cerrar la sesión y archivar las cuentas inactivas.
+6. Reconciliar.
+
+### Reconciliación (tolerancia cero)
+
+- **Antes de cargar,** por cuenta del v2: `balance` contra la suma de sus movimientos (ingresos − egresos − transferencias salientes + entrantes). Toda diferencia va al informe (P1).
+- **Después:** `app.account_balances.balance_minor` = `balance` del v2 en cada cuenta, y `app.v_account_balance_drift` sin filas (con un rol que ignora RLS).
+- Cantidad de movimientos (las transferencias cuentan dos) y totales por cuenta, mes y categoría iguales a los del v2; cada `transfer_id` con sus dos patas; ningún movimiento del v2 sin destino o sin motivo en el informe.
+
+### Preguntas abiertas (no decididas)
+
+- **P1.** `balance` distinto de la suma de movimientos: ¿manda el saldo (con un movimiento de ajuste de migración) o el historial? Sin respuesta, la cuenta no reconcilia.
+- **P2.** La caja pasa por negativo o termina en negativo: la base no lo admite. Para lo primero, propuesta de WP-T01: cargar solo el saldo de corte como fondo de apertura (se pierde el historial de la caja). Un saldo final negativo no tiene forma de cargarse en la caja.
+- **P3.** ¿Cobros históricos enlazados o sin cuenta? Enlazar no conserva la fecha del efectivo; manda la comisión a `fees` (no a `services`, decisión T02); y rechaza una comisión distinta de la configurada (cobros con tarjeta sin comisión, redondeo), un vuelto desde otra cuenta o un importe que no sea el saldo del pedido.
+- **P4.** Pagos a proveedor que la base rechaza: en efectivo con su fecha (solo entran con la fecha de la carga), a órdenes canceladas o por encima de lo que se debe (WP-T05 propuso cargar la diferencia como gasto `restock`). En órdenes en dólares, ¿qué cambio se guarda si `round_pyg(dólares × cambio)` no da los guaraníes del v2?
+- **P5.** Seña de un pedido sin `customerId`: `customer_deposits` exige cliente. Y en el extracto, las señas del v2 figuran como «Venta», no como «Seña recibida».
+- **P6.** Cuenta inactiva con saldo distinto de cero: no se puede archivar.
+- **P7.** Importes con decimales (¿redondear cada uno y explicar el residuo?), cero o negativos: el ledger exige enteros positivos.
+- **P8.** Filas anómalas: fecha futura; categoría contraria al tipo; `category = transfer` con `type` distinto (editar una transferencia en Contabilidad la puede dejar así); transferencia sin destino o a la misma cuenta.
+- **P9.** ¿Cuál `cash` es la caja si hay varias? ¿Alguna `other` es en realidad una tarjeta o una deuda (en el nuevo, el signo se invierte)?
