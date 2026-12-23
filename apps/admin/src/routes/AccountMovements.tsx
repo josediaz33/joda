@@ -14,7 +14,12 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_LINK } from "../components/layout/touch";
-import { useAccounts, useCategories, useMovements } from "../components/treasury/data";
+import {
+  useAccounts,
+  useCategories,
+  useMovements,
+  type MovementOrigin,
+} from "../components/treasury/data";
 import { SelectField, TextField } from "../components/treasury/forms";
 import {
   EntryDialog,
@@ -38,6 +43,42 @@ import {
 import { useSession } from "../session";
 
 const PAGE = 100;
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** El origen pedido por la URL (`?pedido=`, `?sena=`, `?orden=`); lo que no es un id se ignora. */
+function originOf(params: URLSearchParams): {
+  filter: MovementOrigin;
+  label: string;
+  back: { to: string; text: string; permission: string } | null;
+} | null {
+  const [order, deposit, purchase] = ["pedido", "sena", "orden"].map((name) => {
+    const value = params.get(name);
+    return value !== null && UUID.test(value) ? value : null;
+  });
+  if (order) {
+    return {
+      filter: { saleOrderId: order },
+      label: "Solo el dinero de un pedido.",
+      back: { to: `/ventas/${order}`, text: "Volver al pedido", permission: "sales.order:read" },
+    };
+  }
+  if (deposit) {
+    return { filter: { depositId: deposit }, label: "Solo el dinero de una seña.", back: null };
+  }
+  if (purchase) {
+    return {
+      filter: { purchaseOrderId: purchase },
+      label: "Solo los pagos de una orden de compra.",
+      back: {
+        to: `/compras/${purchase}`,
+        text: "Volver a la orden",
+        permission: "market.purchase_order:read",
+      },
+    };
+  }
+  return null;
+}
 
 type Dialog =
   | { kind: "transfer" }
@@ -76,8 +117,11 @@ export default function AccountMovements() {
   const [params, setParams] = useSearchParams();
   const accountId = params.get("cuenta") ?? "";
   const today = todayInAsuncion();
-  const [from, setFrom] = useState(`${today.slice(0, 8)}01`);
-  const [to, setTo] = useState(today);
+  const monthStart = `${today.slice(0, 8)}01`;
+  const origin = originOf(params);
+  // Al llegar desde un pedido, una seña o una orden se ve todo su dinero, sin acotar fechas.
+  const [from, setFrom] = useState(origin ? "" : monthStart);
+  const [to, setTo] = useState(origin ? "" : today);
   const [type, setType] = useState<TypeFilter>("all");
   const [categoryId, setCategoryId] = useState("");
   const [visible, setVisible] = useState(PAGE);
@@ -86,7 +130,7 @@ export default function AccountMovements() {
 
   const accounts = useAccounts();
   const categories = useCategories();
-  const movements = useMovements(accounts.data, rangeInstants(from, to));
+  const movements = useMovements(accounts.data, rangeInstants(from, to), origin?.filter);
   const all: AccountDto[] = accounts.data ?? [];
   const names = new Map(all.map((account) => [account.id, account.name]));
   const account = all.find((candidate) => candidate.id === accountId);
@@ -103,6 +147,38 @@ export default function AccountMovements() {
       setVisible(PAGE);
       apply(value);
     };
+  }
+
+  function chooseAccount(value: string) {
+    const next = new URLSearchParams(params);
+    if (value === "") next.delete("cuenta");
+    else next.set("cuenta", value);
+    setParams(next, { replace: true });
+  }
+
+  function seeEverything() {
+    setParams(accountId === "" ? {} : { cuenta: accountId }, { replace: true });
+    setVisible(PAGE);
+    setFrom(monthStart);
+    setTo(today);
+  }
+
+  /** Del movimiento al pedido o a la orden de compra de la que nace. */
+  function originLink(movement: AccountMovementDto) {
+    const link =
+      movement.saleOrderId !== null && can("sales.order:read")
+        ? { to: `/ventas/${movement.saleOrderId}`, text: "Ver el pedido" }
+        : movement.purchaseOrderId !== null && can("market.purchase_order:read")
+          ? { to: `/compras/${movement.purchaseOrderId}`, text: "Ver la orden de compra" }
+          : null;
+    return (
+      link && (
+        <Link className={`${TOUCH_LINK} block`} to={link.to}>
+          {link.text}
+          <span className="sr-only">: {movement.concept}</span>
+        </Link>
+      )
+    );
   }
 
   function actionCell(movement: AccountMovementDto, description: string) {
@@ -159,6 +235,22 @@ export default function AccountMovements() {
         )}
       </div>
 
+      {origin && (
+        <div className="mt-4 rounded-control border border-border-subtle bg-surface p-3">
+          <p className="font-semibold">{origin.label}</p>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {origin.back && can(origin.back.permission) && (
+              <Link className={TOUCH_LINK} to={origin.back.to}>
+                {origin.back.text}
+              </Link>
+            )}
+            <Button type="button" variant="outline" size="sm" onClick={seeEverything}>
+              Ver todos los movimientos
+            </Button>
+          </div>
+        </div>
+      )}
+
       <form
         aria-label="Filtros"
         className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-5"
@@ -168,9 +260,7 @@ export default function AccountMovements() {
           id="filter-account"
           label="Cuenta"
           value={accountId}
-          onChange={filtering((value: string) =>
-            setParams(value === "" ? {} : { cuenta: value }, { replace: true }),
-          )}
+          onChange={filtering(chooseAccount)}
           options={[
             { value: "", label: "Todas las cuentas" },
             ...all.map((candidate) => ({
@@ -296,6 +386,7 @@ export default function AccountMovements() {
                         )}
                         <CardTableCell rowHeader label="Descripción" className="font-normal!">
                           <span className="break-words">{description}</span>
+                          {originLink(movement)}
                         </CardTableCell>
                         <CardTableCell label="Categoría">
                           {movement.category?.name ?? (movement.transferId ? "Transferencia" : "—")}

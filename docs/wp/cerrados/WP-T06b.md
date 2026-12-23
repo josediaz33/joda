@@ -1,16 +1,16 @@
 # WP-T06b — Cobros, señas y pagos a proveedor en el admin
 
-**Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T06 · **Nivel:** NORMAL · [Índice](../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** T · **Depende de:** T06 · **Nivel:** NORMAL · [Índice](../../backlog.md)
 
 ## Paquete
 
-Las pantallas de tesorería que viven dentro de ventas y compras. La API ya existe (WP-T04 y WP-T05); [WP-T06](cerrados/WP-T06.md) hizo cuentas, movimientos, categorías y Caja. Se suma a lo que hay: no se rediseña el layout ni el menú.
+Las pantallas de tesorería que viven dentro de ventas y compras. La API ya existe (WP-T04 y WP-T05); [WP-T06](WP-T06.md) hizo cuentas, movimientos, categorías y Caja. Se suma a lo que hay: no se rediseña el layout ni el menú.
 
 ## Criterio de aceptación
 
 **Cobro y seña** (contratos en `packages/contracts/src/collections.ts`):
 
-- `SaleDetail` («Confirmar pago») y `DepositDialog` mandan `payment` **siempre**: cuenta (`accounting.accounts.options`, filtrada por medio; efectivo solo a la caja), medio (con QR como proveedor de tarjeta) y fecha, con el **neto de la comisión a la vista** (tarjeta y QR). No dependen de [WP-T04d](WP-T04d.md), que va después. Con las señas aplicadas cubriendo todo el pedido no se manda `payment`.
+- `SaleDetail` («Confirmar pago») y `DepositDialog` mandan `payment` **siempre**: cuenta (`accounting.accounts.options`, filtrada por medio; efectivo solo a la caja), medio (con QR como proveedor de tarjeta) y fecha, con el **neto de la comisión a la vista** (tarjeta y QR). No dependen de [WP-T04d](../WP-T04d.md), que va después. Con las señas aplicadas cubriendo todo el pedido no se manda `payment`.
 - Las dos devoluciones (anular venta cobrada y devolver seña) piden la cuenta (`accountId`).
 - Un pedido cobrado en efectivo no se anula con la caja cerrada (409 `CONFLICT_CASH_SESSION_CLOSED`): la pantalla lo dice y manda a abrir la caja.
 - Los cobros en efectivo entran solos a la caja: ninguna pantalla los pide a mano (doble conteo).
@@ -37,8 +37,19 @@ Si falta un procedimiento, permiso o migración, el WP pasa a CRÍTICO.
 
 ## Fuera de alcance
 
-Cobro repartido, dólares y vuelto ([WP-T04c](WP-T04c.md)); adjunto del comprobante ([WP-T05b](WP-T05b.md)); cancelar una orden con pagos ([WP-T05c](WP-T05c.md)); saldos en el inicio ([WP-E15b](WP-E15b.md)).
+Cobro repartido, dólares y vuelto ([WP-T04c](../WP-T04c.md)); adjunto del comprobante ([WP-T05b](../WP-T05b.md)); cancelar una orden con pagos ([WP-T05c](../WP-T05c.md)); saldos en el inicio ([WP-E15b](../WP-E15b.md)).
 
 ## Piso funcional del v2
 
 `Logistica.tsx` (`handleAddSeña`, `handleDeliveryPayment`) y `Proveedores.tsx` (pagar el total por adelantado; al recibir, el envío o el total más el envío).
+
+## Resolución (resumen)
+
+**Resolución (T06b, 2026-12-23, sin migraciones ni permisos nuevos).**
+
+- **Admin:** cobro y seña con cuenta, medio (QR) y fecha; devoluciones con cuenta; pagos en la orden de compra («Pagar», «Aprobar y pagar», anular); comisiones en «Cuentas»; del pedido, la seña y el pago al extracto y de vuelta.
+- **API/contratos:** el extracto suma `saleOrderId` y `purchaseOrderId` y filtra por pedido, seña u orden (solo lectura, `accounting.account:read`).
+- **Criterio PENDIENTE:** «neto de la comisión a la vista» no se cumple para el vendedor (no lee la tasa): [WP-T06c](../WP-T06c.md).
+- **Preguntas abiertas:** `docs/decisiones/WP-T06b.md`.
+
+**PRs:** #184

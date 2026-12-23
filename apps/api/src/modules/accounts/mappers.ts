@@ -41,6 +41,19 @@ export function toAccountOption(row: {
   };
 }
 
+/** El pedido del cobro; de una seña, al que está enganchada o el último al que se aplicó. */
+function saleOrderOf(row: AccountMovementRow): string | null {
+  const payment = row.payments;
+  if (!payment) return null;
+  const deposit = payment.customer_deposits[0];
+  return (
+    payment.sale_order_id ??
+    deposit?.sale_order_id ??
+    deposit?.customer_deposit_applications[0]?.sale_order_id ??
+    null
+  );
+}
+
 export function toAccountMovement(
   row: AccountMovementRow,
   accountType: AccountType,
@@ -67,6 +80,8 @@ export function toAccountMovement(
     transferId: row.transfer_id,
     supplierPaymentId: row.supplier_payment_id,
     paymentId: row.payment_id,
+    saleOrderId: saleOrderOf(row),
+    purchaseOrderId: row.supplier_payments?.purchase_order_id ?? null,
     reference: row.reference,
     cashSessionId: row.session_id,
     reversesMovementId: row.reverses_movement_id,

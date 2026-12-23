@@ -9,11 +9,29 @@ import type { TenantTx } from "../../db/withTenantTx.js";
 export type AccountRow = Prisma.financial_accountsGetPayload<{
   include: { account_balances: true };
 }>;
-const MOVEMENT_CATEGORY = {
+// La categoría y el origen de cada renglón (WP-T06b): el pedido del cobro o de la seña y la orden de
+// compra del pago. Se leen con la RLS de cada tabla: lo que la sesión no puede ver llega vacío.
+export const MOVEMENT_RELATIONS = {
   movement_categories: { select: { id: true, name: true, system_code: true } },
-} as const;
+  payments: {
+    select: {
+      sale_order_id: true,
+      customer_deposits: {
+        select: {
+          sale_order_id: true,
+          customer_deposit_applications: {
+            select: { sale_order_id: true },
+            orderBy: [{ applied_at: "desc" }, { id: "desc" }],
+            take: 1,
+          },
+        },
+      },
+    },
+  },
+  supplier_payments: { select: { purchase_order_id: true } },
+} satisfies Prisma.account_movementsInclude;
 export type AccountMovementRow = Prisma.account_movementsGetPayload<{
-  include: typeof MOVEMENT_CATEGORY;
+  include: typeof MOVEMENT_RELATIONS;
 }>;
 
 export const listAccounts = (
@@ -144,7 +162,7 @@ export const findMovement = (tx: TenantTx, tenantId: string, id: string) =>
 export const findMovementWithCategory = (tx: TenantTx, tenantId: string, id: string) =>
   tx.account_movements.findFirst({
     where: { id, tenant_id: tenantId },
-    include: MOVEMENT_CATEGORY,
+    include: MOVEMENT_RELATIONS,
   });
 
 export const findReversals = (tx: TenantTx, tenantId: string, movementIds: readonly string[]) =>
@@ -152,6 +170,27 @@ export const findReversals = (tx: TenantTx, tenantId: string, movementIds: reado
     where: { tenant_id: tenantId, reverses_movement_id: { in: [...movementIds] } },
     select: { id: true, reverses_movement_id: true },
   });
+
+/** El dinero de un pedido: su cobro y devoluciones, y las señas enganchadas o aplicadas a él. */
+const ofSaleOrder = (saleOrderId: string): Prisma.account_movementsWhereInput => ({
+  payments: {
+    is: {
+      OR: [
+        { sale_order_id: saleOrderId },
+        {
+          customer_deposits: {
+            some: {
+              OR: [
+                { sale_order_id: saleOrderId },
+                { customer_deposit_applications: { some: { sale_order_id: saleOrderId } } },
+              ],
+            },
+          },
+        },
+      ],
+    },
+  },
+});
 
 export const listMovements = (
   tx: TenantTx,
@@ -161,6 +200,9 @@ export const listMovements = (
     from?: Date;
     to?: Date;
     categoryId?: string;
+    saleOrderId?: string;
+    depositId?: string;
+    purchaseOrderId?: string;
     cursor?: string;
     limit: number;
   },
@@ -170,6 +212,16 @@ export const listMovements = (
       tenant_id: input.tenantId,
       account_id: input.accountId,
       ...(input.categoryId && { category_id: input.categoryId }),
+      // Cada filtro de origen va en su propio `AND`: dos a la vez se cumplen los dos.
+      AND: [
+        ...(input.saleOrderId ? [ofSaleOrder(input.saleOrderId)] : []),
+        ...(input.depositId
+          ? [{ payments: { is: { customer_deposits: { some: { id: input.depositId } } } } }]
+          : []),
+        ...(input.purchaseOrderId
+          ? [{ supplier_payments: { is: { purchase_order_id: input.purchaseOrderId } } }]
+          : []),
+      ],
       occurred_at: {
         ...(input.from && { gte: input.from }),
         ...(input.to && { lt: input.to }),
@@ -178,7 +230,7 @@ export const listMovements = (
     orderBy: [{ occurred_at: "desc" }, { id: "desc" }],
     ...(input.cursor && { cursor: { id: input.cursor }, skip: 1 }),
     take: input.limit + 1,
-    include: MOVEMENT_CATEGORY,
+    include: MOVEMENT_RELATIONS,
   });
 
 /** Las cuentas donde se puede cobrar, sin saldos: la única lectura de cuentas del vendedor. */

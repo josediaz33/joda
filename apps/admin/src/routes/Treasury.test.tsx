@@ -21,6 +21,8 @@ vi.mock("../api", () => ({
     adjustAccount: vi.fn(),
     reverseTransfer: vi.fn(),
     reverseAccountMovement: vi.fn(),
+    collectionFeeRates: vi.fn(async () => ({ items: [] })),
+    setCollectionFeeRate: vi.fn(),
   },
 }));
 
@@ -63,6 +65,8 @@ const movement = (over: Partial<AccountMovementDto>): AccountMovementDto => ({
   transferId: null,
   supplierPaymentId: null,
   paymentId: null,
+  saleOrderId: null,
+  purchaseOrderId: null,
   reference: null,
   cashSessionId: null,
   reversesMovementId: null,
@@ -92,6 +96,7 @@ function renderScreen(
     account(BANK, "Banco Itaú", "1000000"),
     account(WALLET, "Billetera", "200000"),
   ],
+  url = "/",
 ) {
   vi.mocked(api.current).mockResolvedValue({
     profile: { fullName: "Prueba", mfaStatus: "satisfied" },
@@ -107,7 +112,7 @@ function renderScreen(
     <QueryClientProvider
       client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
     >
-      <MemoryRouter>{screenElement}</MemoryRouter>
+      <MemoryRouter initialEntries={[url]}>{screenElement}</MemoryRouter>
     </QueryClientProvider>,
   );
 }
@@ -363,5 +368,89 @@ describe("RN-TES-09 · el extracto y el diario (WP-T06)", () => {
         expect.any(String),
       ),
     );
+  });
+});
+
+describe("WP-T06b · del movimiento a su origen y las comisiones por medio (RN-COB-04)", () => {
+  const ORDER = "77777777-7777-4777-a777-777777777777";
+  const PURCHASE = "88888888-8888-4888-a888-888888888888";
+
+  it("cada renglón lleva al pedido o a la orden de compra, según el permiso", async () => {
+    renderScreen(
+      <AccountMovements />,
+      [...OWNER, "sales.order:read"],
+      [
+        movement({ saleOrderId: ORDER, concept: "Cobro VTA-1" }),
+        movement({
+          id: "99999999-9999-4999-a999-999999999999",
+          purchaseOrderId: PURCHASE,
+          concept: "Pago OC-1",
+        }),
+      ],
+    );
+
+    expect(
+      (await screen.findByRole("link", { name: /^Ver el pedido.*Cobro VTA-1$/ })).getAttribute(
+        "href",
+      ),
+    ).toBe(`/ventas/${ORDER}`);
+    expect(screen.queryByRole("link", { name: /orden de compra/ })).toBeNull();
+  });
+
+  it("al llegar desde un pedido pide solo su dinero, sin acotar fechas, y se puede ver todo", async () => {
+    const user = userEvent.setup();
+    renderScreen(
+      <AccountMovements />,
+      OWNER,
+      [],
+      undefined,
+      `/cuentas/movimientos?pedido=${ORDER}`,
+    );
+
+    expect(await screen.findByText("Solo el dinero de un pedido.")).toBeTruthy();
+    await waitFor(() => expect(api.listAccountMovements).toHaveBeenCalled());
+    const first = vi.mocked(api.listAccountMovements).mock.calls[0]![0];
+    expect(first.saleOrderId).toBe(ORDER);
+    expect(first.from).toBeUndefined();
+    expect(first.to).toBeUndefined();
+
+    await user.click(screen.getByRole("button", { name: "Ver todos los movimientos" }));
+    await waitFor(() => {
+      const last = vi.mocked(api.listAccountMovements).mock.calls.at(-1)![0];
+      expect(last.saleOrderId).toBeUndefined();
+      expect(last.from).toBeDefined();
+    });
+  });
+
+  it("el dueño cambia la comisión escrita en porcentaje; el encargado solo la lee", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.collectionFeeRates).mockResolvedValue({
+      items: [{ method: "card", rateBp: 330, isDefault: true }],
+    });
+    vi.mocked(api.setCollectionFeeRate).mockResolvedValue({ items: [] });
+    renderScreen(<Accounts />, OWNER);
+
+    await user.click(
+      await screen.findByRole("button", { name: "Cambiar la comisión de Tarjeta y QR" }),
+    );
+    const dialog = await screen.findByRole("dialog", { name: "Comisión de Tarjeta y QR" });
+    const field = within(dialog).getByLabelText("Comisión (%)");
+    await user.clear(field);
+    await user.type(field, "11");
+    await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
+    expect(await within(dialog).findByText(/entre 0 y 10/)).toBeTruthy();
+    await user.clear(field);
+    await user.type(field, "2,5");
+    await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(api.setCollectionFeeRate).toHaveBeenCalledTimes(1));
+    const [input, key] = vi.mocked(api.setCollectionFeeRate).mock.calls[0]!;
+    expect(input).toEqual({ method: "card", rateBp: 250 });
+    expect(key).toBeTruthy();
+
+    cleanup();
+    renderScreen(<Accounts />, MANAGER);
+    await screen.findByText(/por defecto/);
+    expect(screen.queryByRole("button", { name: /Cambiar la comisión/ })).toBeNull();
   });
 });

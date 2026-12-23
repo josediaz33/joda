@@ -313,6 +313,7 @@ export function treasuryErrorMessage(cause: unknown, fallback: string): string {
   const isBusinessCode =
     code !== null && (code.startsWith("CONFLICT_") || code.startsWith("VALIDATION_"));
   if (isBusinessCode && cause instanceof Error && cause.message) {
+    if (code === "CONFLICT_ACCOUNT_ARCHIVED") return `${cause.message} Reactivala en «Cuentas».`;
     return code === "CONFLICT_CASH_SESSION_CLOSED"
       ? `${cause.message} La caja se abre en «Caja»; un movimiento de una sesión ya cerrada se corrige con un movimiento nuevo.`
       : cause.message;
@@ -337,4 +338,10 @@ export class TooManyMovementsError extends Error {
     super("Hay demasiados movimientos en ese período: acortá las fechas.");
     this.name = "TooManyMovementsError";
   }
+}
+
+/** «3,3» (o «3.3») en puntos básicos: 330. `null` si no es un porcentaje con hasta dos decimales. */
+export function parseFeePercent(text: string): number | null {
+  const match = /^(\d{1,3})(?:[.,](\d{1,2}))?$/.exec(text.trim());
+  return match ? Number(match[1]) * 100 + Number((match[2] ?? "").padEnd(2, "0")) : null;
 }

@@ -286,6 +286,9 @@ export async function listAccountMovements(
       ...(input.from !== undefined && { from: new Date(input.from) }),
       ...(input.to !== undefined && { to: new Date(input.to) }),
       ...(input.categoryId !== undefined && { categoryId: input.categoryId }),
+      ...(input.saleOrderId !== undefined && { saleOrderId: input.saleOrderId }),
+      ...(input.depositId !== undefined && { depositId: input.depositId }),
+      ...(input.purchaseOrderId !== undefined && { purchaseOrderId: input.purchaseOrderId }),
       ...(cursor !== undefined && { cursor }),
     });
     const selected = rows.slice(0, limit);

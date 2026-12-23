@@ -95,6 +95,13 @@ export const accountMovementSchema = z
     supplierPaymentId: uuid.nullable(),
     /** El cobro del que nace (venta o seña, WP-T04): no se anula a mano. `null` si no es de uno. */
     paymentId: uuid.nullable(),
+    /**
+     * El pedido del cobro, la devolución o la seña de la que nace (WP-T06b); `null` si no es de uno o
+     * si la seña no está ligada a ningún pedido.
+     */
+    saleOrderId: uuid.nullable(),
+    /** La orden de compra del pago a proveedor del que nace (WP-T06b); `null` si no es de uno. */
+    purchaseOrderId: uuid.nullable(),
     /** El comprobante de un gasto o ingreso manual (número o enlace), si se anotó (WP-T05). */
     reference: z.string().nullable(),
     cashSessionId: uuid.nullable(),
@@ -119,6 +126,12 @@ export const listAccountMovementsInput = paginationInputSchema
     from: z.iso.datetime().optional(),
     to: z.iso.datetime().optional(),
     categoryId: uuid.optional(),
+    /** Solo el dinero de un pedido: su cobro, sus devoluciones y sus señas (WP-T06b). */
+    saleOrderId: uuid.optional(),
+    /** Solo el dinero de una seña: lo recibido, la comisión y lo devuelto. */
+    depositId: uuid.optional(),
+    /** Solo los pagos de una orden de compra y sus anulaciones. */
+    purchaseOrderId: uuid.optional(),
   })
   .strict();
 export type ListAccountMovementsInput = z.infer<typeof listAccountMovementsInput>;

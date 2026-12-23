@@ -13,7 +13,7 @@ import {
 // ofrece cada estado según los permisos, y la vista previa del costo puesto de una recepción. La API
 // vuelve a decidir todo esto; acá solo se elige qué se muestra (`Can` es solo presentación).
 
-type PoStatus = PurchaseOrderDto["status"];
+export type PoStatus = PurchaseOrderDto["status"];
 
 export const PO_STATUS_LABEL: Readonly<Record<PoStatus, string>> = {
   draft: "Borrador",

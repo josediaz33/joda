@@ -6,6 +6,8 @@ import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
 import { useSession } from "../session";
 import { ActionDialog } from "../components/purchasing/ActionDialog";
+import { OrderPayments } from "../components/purchasing/OrderPayments";
+import { TREASURY_KEY } from "../components/treasury/data";
 import { purchasingReadErrorMessage } from "../components/purchasing/purchasingErrors";
 import {
   FREIGHT_METHOD_LABEL,
@@ -71,6 +73,8 @@ export default function PurchaseOrderDetail() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["purchase-order", id] }),
       queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }),
+      // Aprobar o cancelar cambia si la orden admite pagos.
+      queryClient.invalidateQueries({ queryKey: [...TREASURY_KEY, "order-payments", id] }),
     ]);
   }
 
@@ -99,7 +103,9 @@ export default function PurchaseOrderDetail() {
       <Link to="/compras" className={`text-sm ${TOUCH_LINK}`}>
         Compras
       </Link>
-      <h1 className="mt-2 break-words font-display text-heading-lg">Orden {data.code}</h1>
+      <h1 tabIndex={-1} className="mt-2 break-words font-display text-heading-lg outline-none">
+        Orden {data.code}
+      </h1>
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 break-words sm:gap-x-8 lg:grid-cols-4">
         <div>
           <dt className="text-sm text-text-secondary">Estado</dt>
@@ -185,6 +191,10 @@ export default function PurchaseOrderDetail() {
           </CardTable>
         </div>
       </section>
+
+      {permissions.includes("accounting.account:read" as const) && (
+        <OrderPayments orderId={data.id} status={data.status} />
+      )}
 
       <section aria-labelledby="po-receipts-title" className="mt-10">
         <h2 id="po-receipts-title" className="font-display text-heading-sm">

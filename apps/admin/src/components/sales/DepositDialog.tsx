@@ -17,7 +17,11 @@ import {
 import { api } from "../../api";
 import { newIdempotencyKey } from "../inventory/idempotency";
 import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
-import { isStaleSaleError, saleErrorMessage } from "./salesErrors";
+import { appCodeOf } from "../decants/decantErrors";
+import { useRefreshTreasury } from "../treasury/data";
+import { CashClosedLink } from "../treasury/forms";
+import { PaymentFields, RefundAccountField, usePaymentFields } from "./PaymentFields";
+import { isStaleSaleError, saleDialogErrorMessage } from "./salesErrors";
 import { parsePygText, pygOrDash } from "./salesView";
 
 // Señas del cliente de un pedido (WP-E08, WP-C20; RF-VTA-07/08, RN-SEN). Tres operaciones, un
@@ -25,6 +29,7 @@ import { parsePygText, pygOrDash } from "./salesView";
 // llevan `Idempotency-Key` (docs/api-conventions.md §5): nace al abrir y se REUTILIZA al reintentar
 // el MISMO cuerpo; cambiar el importe, el motivo o cualquier campo genera una clave nueva. La
 // validación sale de los esquemas de `packages/contracts`, nunca de una copia.
+// WP-T06b: registrar manda siempre dónde entra la plata (`payment`) y devolver, de qué cuenta sale.
 
 export type DepositDialogMode =
   | { kind: "create"; order: SaleOrderDto; canLink: boolean }
@@ -69,6 +74,10 @@ export function DepositDialog({
   const [link, setLink] = useState(false);
   const [errors, setErrors] = useState<FieldErrors>({});
   const [error, setError] = useState("");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [refundAccountId, setRefundAccountId] = useState("");
+  const payment = usePaymentFields(mode.kind === "create");
+  const refreshTreasury = useRefreshTreasury();
   const [submitting, setSubmitting] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const reasonRef = useRef<HTMLInputElement>(null);
@@ -82,12 +91,14 @@ export function DepositDialog({
     const amount = parsePygText(amountText);
     const found: FieldErrors = {};
     if (mode.kind === "create") {
+      const collected = payment.build();
       const parsed = createCustomerDepositInput.safeParse({
         customerId: mode.order.customerId,
         amountPyg: amount ?? "",
         saleOrderId: link ? mode.order.id : null,
         expiresAt: expiresAt === "" ? null : expiresAt,
         notes: notes.trim() === "" ? null : notes,
+        ...(collected && { payment: collected }),
       });
       if (!parsed.success) {
         for (const issue of parsed.error.issues) {
@@ -98,6 +109,8 @@ export function DepositDialog({
         }
         return { errors: found };
       }
+      // Sin cuenta no se registra: la seña siempre dice dónde entró la plata.
+      if (!collected) return { errors: found };
       return {
         errors: found,
         body: JSON.stringify(parsed.data),
@@ -128,6 +141,7 @@ export function DepositDialog({
       depositId: mode.deposit.id,
       amountPyg: amount ?? "",
       reason,
+      ...(refundAccountId !== "" && { accountId: refundAccountId }),
     });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -157,6 +171,7 @@ export function DepositDialog({
     event.preventDefault();
     if (submitting) return;
     setError("");
+    setErrorCode(null);
     const built = build();
     setErrors(built.errors);
     if (!built.run || built.body === undefined) {
@@ -171,10 +186,12 @@ export function DepositDialog({
     setSubmitting(true);
     try {
       await built.run(keyRef.current!.key);
+      refreshTreasury();
       onDone();
       onClose();
     } catch (cause) {
-      setError(saleErrorMessage(cause, "No se pudo registrar la operación de la seña.", true));
+      setError(saleDialogErrorMessage(cause, "No se pudo registrar la operación de la seña."));
+      setErrorCode(appCodeOf(cause));
       if (isStaleSaleError(cause)) onStale();
     } finally {
       setSubmitting(false);
@@ -235,6 +252,12 @@ export function DepositDialog({
               </p>
             )}
           </div>
+          {mode.kind === "create" && (
+            <PaymentFields fields={payment} amountPyg={parsePygText(amountText) || null} />
+          )}
+          {mode.kind === "refund" && (
+            <RefundAccountField value={refundAccountId} onChange={setRefundAccountId} />
+          )}
           {mode.kind === "refund" && (
             <div>
               <label htmlFor="deposit-reason" className="mb-1 block font-semibold">
@@ -328,6 +351,7 @@ export function DepositDialog({
               {error}
             </p>
           )}
+          <CashClosedLink code={errorCode} />
           <div className="flex justify-end gap-2 max-sm:flex-col">
             <Button type="button" variant="outline" disabled={submitting} onClick={onClose}>
               Volver

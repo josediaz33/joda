@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { Link } from "react-router-dom";
 import { Button } from "@joda/ui/primitives/button";
 import {
   Dialog,
@@ -7,7 +8,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@joda/ui/primitives/dialog";
-import { DIALOG_HEADER, TOUCH_FIELD } from "../layout/touch";
+import { Can } from "../../Can";
+import { DIALOG_HEADER, TOUCH_FIELD, TOUCH_LINK } from "../layout/touch";
 
 export const inputClass = `w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-text focus-visible:outline-2 focus-visible:outline-focus aria-invalid:border-error ${TOUCH_FIELD}`;
 
@@ -163,6 +165,23 @@ export function RadioGroup<T extends string>({
   );
 }
 
+/** Con la caja cerrada, el mensaje de la API se acompaña del camino para abrirla. */
+export function CashClosedLink({ code }: { code: string | null }) {
+  if (code !== "CONFLICT_CASH_SESSION_CLOSED") return null;
+  return (
+    <p className="text-sm">
+      <Can
+        perform="accounting.cashbox:read"
+        fallback={<span>Pedile a quien maneja la caja que la abra.</span>}
+      >
+        <Link className={TOUCH_LINK} to="/caja">
+          Ir a Caja para abrirla
+        </Link>
+      </Can>
+    </p>
+  );
+}
+
 /**
  * Un diálogo con formulario. El envío, el error y el foco al cerrar viven acá: al cerrarse, el foco
  * vuelve a lo que lo abrió (o al título de la pantalla si ya no está). Mientras envía no se cierra.
@@ -176,15 +195,21 @@ export function FormDialog({
   action,
   onSubmit,
   onClose,
+  onCloseFocus,
+  blocked = false,
   children,
 }: {
   title: string;
   description: string;
   submitLabel: string;
   pendingLabel: string;
-  action: { error: string; submitting: boolean };
+  action: { error: string; errorCode?: string | null; submitting: boolean };
   onSubmit: () => Promise<boolean>;
   onClose: () => void;
+  /** A dónde vuelve el foco al cerrar; sin él, a lo que abrió el diálogo. */
+  onCloseFocus?: () => void;
+  /** No se puede enviar todavía (falta una lectura). */
+  blocked?: boolean;
   children?: ReactNode;
 }) {
   const [opener] = useState(() => document.activeElement as HTMLElement | null);
@@ -192,7 +217,7 @@ export function FormDialog({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (action.submitting || done.current) return;
+    if (action.submitting || blocked || done.current) return;
     if (await onSubmit()) {
       done.current = true;
       onClose();
@@ -210,7 +235,8 @@ export function FormDialog({
         className="max-h-[min(88vh,44rem)] overflow-y-auto sm:max-w-lg"
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          if (opener?.isConnected) opener.focus();
+          if (onCloseFocus) onCloseFocus();
+          else if (opener?.isConnected) opener.focus();
           else document.querySelector<HTMLElement>("h1")?.focus();
         }}
       >
@@ -225,11 +251,12 @@ export function FormDialog({
               {action.error}
             </p>
           )}
+          <CashClosedLink code={action.errorCode ?? null} />
           <div className="flex justify-end gap-2 max-sm:flex-col">
             <Button type="button" variant="outline" disabled={action.submitting} onClick={onClose}>
               Volver
             </Button>
-            <Button type="submit" disabled={action.submitting}>
+            <Button type="submit" disabled={action.submitting || blocked}>
               {action.submitting ? pendingLabel : submitLabel}
             </Button>
           </div>

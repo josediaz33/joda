@@ -114,6 +114,11 @@ import {
   type CreateEntryInput,
   type CreateMovementCategoryInput,
   type RenameMovementCategoryInput,
+  listCollectionFeeRatesOutput,
+  orderPaymentsSchema,
+  type SetCollectionFeeRateInput,
+  type CreateSupplierPaymentInput,
+  type ReverseSupplierPaymentInput,
 } from "@joda/contracts";
 import { createCsrfFetch } from "./csrf";
 
@@ -159,6 +164,32 @@ export const api = {
   // WP-T04. Las cuentas donde entra un cobro, sin saldos (`sales.order:write`).
   listAccountOptions: async () =>
     accountOptionsOutput.parse(await trpc.query("accounting.accounts.options")),
+  // WP-T06b. Comisiones por medio (leer: `accounting.account:read`; fijar: el dueño) y pagos a
+  // proveedor de una orden de compra.
+  collectionFeeRates: async () =>
+    listCollectionFeeRatesOutput.parse(await trpc.query("accounting.accounts.feeRates")),
+  setCollectionFeeRate: async (input: SetCollectionFeeRateInput, idempotencyKey: string) =>
+    listCollectionFeeRatesOutput.parse(
+      await trpc.mutation("accounting.accounts.setFeeRate", input, {
+        context: { idempotencyKey },
+      }),
+    ),
+  orderPayments: async (purchaseOrderId: string) =>
+    orderPaymentsSchema.parse(
+      await trpc.query("accounting.supplierPayments.byOrder", { purchaseOrderId }),
+    ),
+  createSupplierPayment: async (input: CreateSupplierPaymentInput, idempotencyKey: string) =>
+    orderPaymentsSchema.parse(
+      await trpc.mutation("accounting.supplierPayments.create", input, {
+        context: { idempotencyKey },
+      }),
+    ),
+  reverseSupplierPayment: async (input: ReverseSupplierPaymentInput, idempotencyKey: string) =>
+    orderPaymentsSchema.parse(
+      await trpc.mutation("accounting.supplierPayments.reverse", input, {
+        context: { idempotencyKey },
+      }),
+    ),
   // WP-C22/E10. Caja y arqueo (`accounting.cashbox:*`). Abrir, registrar y cerrar mueven plata: llevan
   // `Idempotency-Key` y reintentar con la MISMA clave no repite el efecto.
   currentCashSession: async () =>

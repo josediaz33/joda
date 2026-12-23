@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { loginAs } from "../helpers/login";
+import { expectResponsive } from "../helpers/responsive";
+import { ensureSmokeBank, SMOKE_BANK } from "../helpers/sales";
 import { goToSection, openMainNav } from "../helpers/navigation";
 import {
   cancelSmokeReceiptDrafts,
@@ -32,14 +34,14 @@ function mutation(page: Page, procedure: string) {
 }
 
 async function transition(page: Page, label: string, reason?: string) {
-  await page.getByRole("button", { name: label }).click();
+  await page.getByRole("button", { name: label, exact: true }).click();
   const dialog = page.getByRole("dialog");
   if (reason) await dialog.getByLabel("Motivo").fill(reason);
   const done = mutation(
     page,
     label === "Aprobar" ? "market.purchaseOrder.approve" : "market.purchaseOrder.transition",
   );
-  await dialog.getByRole("button", { name: label }).click();
+  await dialog.getByRole("button", { name: label, exact: true }).click();
   expect((await done).ok()).toBe(true);
   await expect(dialog).toBeHidden();
 }
@@ -79,6 +81,45 @@ test.describe("el dueño mueve una orden de compra por la máquina de estados (R
     await expect(page.getByText("Cancelada", { exact: true }).first()).toBeVisible();
     await expect(page.getByText(/Humo e2e: cancelación/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Cancelar orden" })).toHaveCount(0);
+  });
+});
+
+test.describe("el dueño aprueba y paga una orden desde la compra (RN-TES-11, WP-T06b)", () => {
+  test("«Aprobar y pagar», del pago a su movimiento y anulación", async ({ page }) => {
+    const code = uniqueCode("OC");
+    const orderId = await createDraftOrder(code);
+    await ensureSmokeBank();
+    await loginAs(page, "owner");
+
+    await page.goto(`/compras/${orderId}`);
+    await transition(page, "Enviar a aprobación");
+    await page.getByRole("button", { name: "Aprobar y pagar" }).click();
+    const dialog = page.getByRole("dialog", { name: "Aprobar y pagar" });
+    const accounts = dialog.getByLabel("Desde la cuenta");
+    const bank = accounts.locator("option", { hasText: SMOKE_BANK });
+    await accounts.selectOption((await bank.getAttribute("value")) ?? "");
+    const fx = dialog.getByLabel("Tipo de cambio (Gs. por dólar)");
+    if (await fx.isVisible()) await fx.fill("7.300");
+    await expectResponsive(page);
+    const paid = mutation(page, "accounting.supplierPayments.create");
+    await dialog.getByRole("button", { name: "Aprobar y pagar" }).click();
+    expect((await paid).ok()).toBe(true);
+    await expect(dialog).toBeHidden();
+    await expect(page.getByLabel("Resumen de pagos")).toContainText("Pagada");
+    await expectResponsive(page, { cardTables: true });
+
+    await page.getByRole("link", { name: /^Ver el movimiento/ }).click();
+    await expect(page.getByText("Solo los pagos de una orden de compra.")).toBeVisible();
+    await page.getByRole("link", { name: /^Ver la orden de compra/ }).click();
+
+    // Se anula para dejar la orden y la cuenta como estaban.
+    await page.getByRole("button", { name: /^Anular el pago/ }).click();
+    const reverse = page.getByRole("dialog", { name: "Anular pago" });
+    await reverse.getByLabel("Motivo").fill("Humo e2e: anulación del pago");
+    const reversed = mutation(page, "accounting.supplierPayments.reverse");
+    await reverse.getByRole("button", { name: "Anular pago" }).click();
+    expect((await reversed).ok()).toBe(true);
+    await expect(page.getByLabel("Resumen de pagos")).toContainText("Sin pagar");
   });
 });
 

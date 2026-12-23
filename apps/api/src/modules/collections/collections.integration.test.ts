@@ -1117,4 +1117,51 @@ describe("WP-T04 · cobros y señas a una cuenta (RN-COB)", { timeout: 240_000 }
       expect(await drift()).toEqual([]);
     });
   });
+
+  describe("RN-COB-09 · el extracto dice de qué pedido es cada renglón (WP-T06b)", () => {
+    it("el cobro y la seña aplicada traen su pedido, y se filtra por pedido y por seña", async () => {
+      const bank = await newAccount();
+      const clientId = await customer();
+      const deposit = await deposits.createDeposit(
+        db,
+        ownerCtx,
+        {
+          customerId: clientId,
+          amountPyg: "30000",
+          payment: { accountId: bank.id, method: "transfer_sipap" },
+        },
+        deps,
+        null,
+      );
+      const orderId = await awaiting(1, clientId);
+      const list = async (filter: { saleOrderId?: string; depositId?: string }) =>
+        (await accounts.listAccountMovements(db, ownerCtx, { accountId: bank.id, ...filter }))
+          .items;
+
+      // Libre, la seña no es de ningún pedido.
+      expect((await list({ depositId: deposit.id })).map((m) => m.saleOrderId)).toEqual([null]);
+      expect(await list({ saleOrderId: orderId })).toEqual([]);
+
+      await deposits.applyDeposit(
+        db,
+        ownerCtx,
+        { depositId: deposit.id, saleOrderId: orderId, amountPyg: "30000" },
+        deps,
+        null,
+      );
+      await collect(orderId, { accountId: bank.id, method: "transfer_sipap" });
+      const otherOrder = await awaiting();
+      await collect(otherOrder, { accountId: bank.id, method: "transfer_sipap" });
+
+      const ofOrder = await list({ saleOrderId: orderId });
+      expect(ofOrder.map((m) => [m.amountMinor, m.saleOrderId]).sort()).toEqual([
+        ["30000", orderId],
+        ["70000", orderId],
+      ]);
+      expect((await list({ depositId: deposit.id })).map((m) => m.amountMinor)).toEqual(["30000"]);
+      expect(await list({ saleOrderId: orderId, depositId: deposit.id })).toHaveLength(1);
+      expect((await list({})).length).toBe(3);
+      expect(ofOrder.every((m) => m.purchaseOrderId === null)).toBe(true);
+    });
+  });
 });

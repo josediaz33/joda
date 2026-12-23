@@ -2,8 +2,6 @@ import { useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  confirmSaleOrderInput,
-  refundSaleOrderInput,
   transitionSaleOrderInput,
   type CustomerDepositDto,
   type SaleOrderDto,
@@ -21,6 +19,11 @@ import {
   CardTableRow,
 } from "../components/layout/CardTable";
 import { TOUCH_LINK } from "../components/layout/touch";
+import {
+  ConfirmPaymentDialog,
+  RefundSaleDialog,
+  type AmountDue,
+} from "../components/sales/CollectionDialogs";
 import { ConfirmDialog } from "../components/sales/ConfirmDialog";
 import { DepositDialog, type DepositDialogMode } from "../components/sales/DepositDialog";
 import { ReasonDialog } from "../components/sales/ReasonDialog";
@@ -168,6 +171,10 @@ export default function SaleDetail() {
   }
 
   const actions = orderActions(data.status);
+  const due = amountDue(data, canSeeDeposits, deposits);
+  const canSeeMoney = permissions.includes("accounting.account:read");
+  // Un pedido que ya se cobró (o se anuló después) puede tener dinero en el extracto.
+  const collected = !["draft", "awaiting_payment", "cancelled"].includes(data.status);
   const missing = missingRefundPermissions(permissions);
   const canRefund = missing.length === 0;
   const canWriteDeposits = permissions.includes("accounting.deposit:write");
@@ -192,6 +199,13 @@ export default function SaleDetail() {
       </p>
       <p className="mt-2">Cliente: {customerText(data)}</p>
       {data.notes && <p className="mt-2">Notas: {data.notes}</p>}
+      {canSeeMoney && collected && (
+        <p className="mt-2">
+          <Link to={`/cuentas/movimientos?pedido=${data.id}`} className={TOUCH_LINK}>
+            Ver el cobro en Tesorería
+          </Link>
+        </p>
+      )}
 
       <Can perform="sales.order:write">
         {(actions.reserve || actions.confirm || actions.cancel || actions.remove) && (
@@ -244,8 +258,8 @@ export default function SaleDetail() {
             Anular la venta
           </h2>
           <p id="sale-refund-help" className="max-w-2xl text-text-secondary">
-            Anular devuelve la mercadería al inventario por reversión y deja el pedido «Anulada».
-            Devolver el dinero al cliente es del módulo de pagos.
+            Anular devuelve la mercadería al inventario por reversión y deja el pedido «Anulada». Lo
+            cobrado a una cuenta se devuelve desde la cuenta que elijas.
           </p>
           <Button
             type="button"
@@ -381,6 +395,7 @@ export default function SaleDetail() {
                       order={data}
                       canWrite={canWriteDeposits}
                       canRefundDeposit={canRefundDeposits}
+                      canSeeMoney={canSeeMoney}
                       onDialog={(mode) => setDialog({ kind: "deposit", mode })}
                       onUnlink={async () => {
                         setActionError("");
@@ -439,29 +454,11 @@ export default function SaleDetail() {
       </section>
 
       {dialog?.kind === "confirm" && (
-        <ReasonDialog
-          title="Confirmar el pago"
-          description="Confirmar el pago descuenta el inventario del pedido. No se puede deshacer desde acá: una venta cobrada se anula, no se edita."
-          reasonLabel="Nota del cobro (opcional)"
-          confirmLabel="Confirmar el pago"
-          pendingLabel="Confirmando…"
-          errorFallback="No se pudo confirmar el pago."
-          idempotent
-          validate={(reason) =>
-            confirmSaleOrderInput.safeParse({ id, reason: reason.trim() === "" ? null : reason })
-              .success
-              ? ""
-              : "La nota no puede pasar de 500 caracteres."
-          }
-          onConfirm={async (reason, key) => {
-            await api.confirmSaleOrder(
-              confirmSaleOrderInput.parse({ id, reason: reason.trim() === "" ? null : reason }),
-              key,
-            );
-            await refresh();
-          }}
+        <ConfirmPaymentDialog
+          order={data}
+          due={due}
+          onDone={refresh}
           onClose={closeDialog}
-          onStale={() => void refresh()}
           onCloseFocus={focusHeading}
         />
       )}
@@ -499,25 +496,10 @@ export default function SaleDetail() {
         />
       )}
       {dialog?.kind === "refund" && (
-        <ReasonDialog
-          title="Anular la venta"
-          description="La mercadería vuelve al inventario por reversión y el pedido queda «Anulada». El motivo es obligatorio y queda registrado."
-          reasonLabel="Motivo de la anulación"
-          confirmLabel="Anular la venta"
-          pendingLabel="Anulando…"
-          errorFallback="No se pudo anular la venta."
-          idempotent
-          validate={(reason) =>
-            refundSaleOrderInput.safeParse({ id, reason }).success
-              ? ""
-              : "Escribí el motivo de la anulación: es obligatorio y queda registrado."
-          }
-          onConfirm={async (reason, key) => {
-            await api.refundSaleOrder(refundSaleOrderInput.parse({ id, reason }), key);
-            await refresh();
-          }}
+        <RefundSaleDialog
+          order={data}
+          onDone={refresh}
           onClose={closeDialog}
-          onStale={() => void refresh()}
           onCloseFocus={focusHeading}
         />
       )}
@@ -544,6 +526,32 @@ export default function SaleDetail() {
       )}
     </main>
   );
+}
+
+/** El total menos las señas ya aplicadas a este pedido (RN-SEN-03); el servidor calcula el mismo. */
+function amountDue(
+  order: SaleOrderDto,
+  canSeeDeposits: boolean,
+  deposits: {
+    data: { items: CustomerDepositDto[]; nextCursor?: string | null } | undefined;
+    isPending: boolean;
+  },
+): AmountDue {
+  let applied = 0n;
+  if (order.customerId !== null) {
+    if (!canSeeDeposits) return { kind: "unknown" };
+    if (deposits.isPending) return { kind: "loading" };
+    // Con más señas de las que entran en una página no se suma a medias.
+    if (!deposits.data || deposits.data.nextCursor) return { kind: "unknown" };
+    applied = deposits.data.items
+      .flatMap((deposit) => deposit.applications)
+      .filter((application) => application.saleOrderId === order.id)
+      .reduce((sum, application) => sum + BigInt(application.amountPyg), 0n);
+  }
+  const due = BigInt(order.totalPyg) - applied;
+  return due > 0n
+    ? { kind: "known", pyg: due.toString(), appliedPyg: applied.toString() }
+    : { kind: "covered" };
 }
 
 function RemoveDialog({
@@ -584,6 +592,7 @@ function DepositItem({
   order,
   canWrite,
   canRefundDeposit,
+  canSeeMoney,
   onDialog,
   onUnlink,
 }: {
@@ -591,6 +600,7 @@ function DepositItem({
   order: SaleOrderDto;
   canWrite: boolean;
   canRefundDeposit: boolean;
+  canSeeMoney: boolean;
   onDialog: (mode: DepositDialogMode) => void;
   onUnlink: () => Promise<void>;
 }) {
@@ -617,6 +627,13 @@ function DepositItem({
         disponible {pygOrDash(deposit.availablePyg)}
         {deposit.expiresAt ? ` · vence el ${calendarDateOrDash(deposit.expiresAt)}` : ""}
       </p>
+      {canSeeMoney && (
+        <p className="text-sm">
+          <Link to={`/cuentas/movimientos?sena=${deposit.id}`} className={TOUCH_LINK}>
+            Ver el dinero de la seña {ref}
+          </Link>
+        </p>
+      )}
       <div className="mt-2 flex flex-wrap gap-2">
         {canWrite && order.status === "awaiting_payment" && hasBalance(deposit) && (
           <Button
