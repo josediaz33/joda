@@ -9,6 +9,7 @@ import { NAME_OVERRIDES } from "../../src/config/name-overrides.ts";
 import { PERFUME_CATEGORIES, type PerfumeCategories } from "../../src/config/perfume-categories.ts";
 import type {
   Availability,
+  BestSellers,
   Catalog,
   Perfume,
   Product,
@@ -16,12 +17,55 @@ import type {
   Watch,
 } from "../../src/lib/catalog/types.ts";
 
-/** Tablas del snapshot que el generador lee; el resto (clientes, ventas, costos…) ni se toca. */
+/** Tablas del snapshot que el generador lee; el resto (clientes, costos…) ni se toca. */
 export type SnapshotTables = {
   products: unknown[];
   /** Solo los ids de las imágenes disponibles: los bytes los procesa `images.ts`. */
   imageIds: ReadonlySet<string>;
+  /** Líneas de venta, ya recortadas a `saleId`, `productId`, `type` y `quantity`. */
+  saleItems?: unknown[];
+  /** Ventas vigentes (solo `id`): anular una venta en el v2 la borra. */
+  sales?: unknown[];
 };
+
+/** Cuántos puestos de «Los más vendidos» se publican. */
+export const BEST_SELLERS_LIMIT = 8;
+/** Tipos de línea que son productos (los insumos, `supply`, no). */
+const SOLD_TYPES = new Set(["sealed", "tester", "decant", "partial"]);
+
+type Units = { all: Map<number, number>; decant: Map<number, number> };
+
+/**
+ * Unidades vendidas por id de producto del v2. No salen del generador: solo ordenan. Una línea sin
+ * su venta (huérfana) no cuenta.
+ */
+function unitsSold(input: SnapshotTables): Units {
+  const saleIds = new Set(
+    (input.sales ?? []).flatMap((sale) => (isRow(sale) && int(sale.id) !== null ? [sale.id] : [])),
+  );
+  const units: Units = { all: new Map(), decant: new Map() };
+  for (const line of input.saleItems ?? []) {
+    if (!isRow(line) || !saleIds.has(line.saleId)) continue;
+    const productId = int(line.productId);
+    const quantity = int(line.quantity);
+    if (productId === null || quantity === null || quantity <= 0) continue;
+    if (!SOLD_TYPES.has(text(line.type))) continue;
+    units.all.set(productId, (units.all.get(productId) ?? 0) + quantity);
+    if (line.type === "decant") {
+      units.decant.set(productId, (units.decant.get(productId) ?? 0) + quantity);
+    }
+  }
+  return units;
+}
+
+/** Slugs ordenados por unidades (empate: por slug), sin los que no vendieron nada. */
+function ranking(candidates: { slug: string; units: number }[]): string[] {
+  return candidates
+    .filter((candidate) => candidate.units > 0)
+    .sort((a, b) => b.units - a.units || (a.slug < b.slug ? -1 : 1))
+    .slice(0, BEST_SELLERS_LIMIT)
+    .map((candidate) => candidate.slug);
+}
 
 export type CatalogReport = {
   emitted: number;
@@ -296,6 +340,10 @@ export function buildCatalog(
   }
 
   // 3. Emitir.
+  const sold = unitsSold(input);
+  const unitsOf = (group: Group, table: Map<number, number>) =>
+    group.rows.reduce((sum, row) => sum + (table.get(rowId(row)) ?? 0), 0);
+  const emitted: { group: Group; product: Product }[] = [];
   const imageJobs = new Map<string, ImageJob>();
   const products: Product[] = [];
   for (const group of ordered) {
@@ -432,6 +480,7 @@ export function buildCatalog(
       report.withoutImage += 1;
     }
     products.push(product);
+    emitted.push({ group, product });
     report.emitted += 1;
   }
 
@@ -454,5 +503,22 @@ export function buildCatalog(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
 
-  return { catalog: { products }, imageJobs, report };
+  // 6. Más vendidos: el grupo entero (sellado, tester y fuente de decants) es un producto.
+  const rank = (table: Map<number, number>, accepts: (product: Product) => boolean): string[] =>
+    ranking(
+      emitted
+        .filter(({ product }) => accepts(product))
+        .map(({ group, product }) => ({ slug: product.slug, units: unitsOf(group, table) })),
+    );
+  const bestSellers: BestSellers = {
+    perfumes: rank(sold.all, (product) => product.kind === "perfume"),
+    decants: rank(
+      sold.decant,
+      (product) =>
+        product.kind === "perfume" && product.variants.some((v) => v.format === "decant"),
+    ),
+    watches: rank(sold.all, (product) => product.kind === "watch"),
+  };
+
+  return { catalog: { products, bestSellers }, imageJobs, report };
 }

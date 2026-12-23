@@ -2348,3 +2348,366 @@ textarea {
   padding: 0;
   list-style: none;
 }
+
+/* Inicio (WP-S11): solo variantes nuevas de los componentes existentes; ninguna regla anterior cambia. */
+.campaign-rail {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+.campaign-slide {
+  scroll-snap-align: start;
+}
+/* Las diapositivas titulan con h2 (el h1 de la página va aparte): mismo tamaño que `.campaign h1`. */
+.campaign h2 {
+  font-size: var(--text-hero);
+  line-height: 1.08;
+  letter-spacing: -0.04em;
+}
+.campaign h2 span {
+  color: var(--color-champagne);
+}
+.campaign-eyebrow {
+  display: block;
+  margin-bottom: 0.75rem;
+  color: var(--color-champagne);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+/* La foto ocupa todo el hero y el texto va encima; `.campaign` pone la tipografía y la columna. */
+.campaign-slider {
+  position: relative;
+}
+.campaign-slide {
+  position: relative;
+  /* La proporción de la foto (1536 × 640) como altura mínima: el texto nunca queda cortado. */
+  min-height: clamp(23rem, 41.6vw - 2rem, 32rem);
+}
+/* Lugar para los puntos y los controles. */
+.campaign-slide .campaign-copy {
+  padding-bottom: 3.25rem;
+}
+/* Color de fondo de cada foto mientras carga. */
+.campaign-slide-navidad {
+  background: #9c2f32;
+}
+.campaign-slide-decants {
+  background: #c9c2b6;
+}
+.campaign-slide-relojes {
+  background: #64472a;
+}
+.campaign-image img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 100% 50%;
+}
+/* Degradado fundido con la foto para que el texto claro contraste. */
+.campaign-tone-light .campaign-image::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #19171c80 0%, #19171c40 35%, #19171c00 60%);
+}
+.campaign-slide.campaign-tone-light .campaign-copy > p {
+  color: var(--color-porcelain);
+}
+.campaign-slide.campaign-tone-dark {
+  color: var(--color-ink);
+}
+.campaign-slide.campaign-tone-dark h2 span,
+.campaign-slide.campaign-tone-dark .campaign-eyebrow {
+  color: var(--color-pine);
+}
+.campaign-slide.campaign-tone-dark .campaign-copy > p,
+.campaign-slide.campaign-tone-dark .campaign-formats,
+.campaign-slide.campaign-tone-dark .campaign-secondary:hover {
+  color: var(--color-ink);
+}
+.campaign-slide.campaign-tone-dark .campaign-formats a {
+  border-color: var(--color-muted);
+  color: var(--color-ink);
+}
+.campaign-slide.campaign-tone-dark .campaign-formats a:hover {
+  background: var(--color-gold);
+}
+.campaign-slide.campaign-tone-dark :focus-visible {
+  outline-color: var(--color-pine);
+}
+.campaign-nav {
+  position: absolute;
+  z-index: 2;
+  right: 1rem;
+  bottom: 1rem;
+  display: flex;
+  gap: 0.5rem;
+}
+.campaign-nav .button {
+  background: var(--color-porcelain);
+  border-color: var(--color-porcelain);
+}
+.campaign-dots {
+  position: absolute;
+  z-index: 2;
+  left: 2rem;
+  bottom: 0.25rem;
+  display: flex;
+}
+.campaign-dots button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.campaign-dots button::before {
+  content: "";
+  width: 8px;
+  height: 4px;
+  border-radius: 2px;
+  background: currentcolor;
+  opacity: 0.5;
+}
+.campaign-dots button[aria-current]::before {
+  width: 22px;
+  opacity: 1;
+}
+.campaign-dots.campaign-tone-light {
+  color: var(--color-champagne);
+}
+.campaign-dots.campaign-tone-dark {
+  color: var(--color-ink);
+}
+.button-icon {
+  width: 44px;
+  min-height: 44px;
+  padding: 0;
+}
+.shopping-guide-four {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.shopping-guide-four > div {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.875rem;
+  min-height: 44px;
+  color: var(--color-pine);
+}
+.shopping-guide-four > div + div {
+  border-left: 1px solid var(--color-line);
+}
+.shopping-guide-four > div > span {
+  display: flex;
+  flex-direction: column;
+}
+.category-gallery-three {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.category-gallery-three .category-photo {
+  height: auto;
+  aspect-ratio: 3 / 2;
+}
+.category-gallery-row {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+.category-gallery-row .category-photo {
+  height: auto;
+  aspect-ratio: 4 / 5;
+}
+.category-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.category-more {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--color-accent-text);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+.section-heading-wrap,
+.row-actions {
+  flex-wrap: wrap;
+}
+.row-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+.row-arrows {
+  display: flex;
+  gap: 0.5rem;
+}
+.product-row {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 3.75rem) / 4);
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  margin: -0.25rem;
+  padding: 0.25rem;
+  scroll-padding-inline: 0.25rem;
+  list-style: none;
+}
+.product-rank {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  scroll-snap-align: start;
+}
+.product-rank > .product-card {
+  flex: 1;
+}
+.product-rank-number {
+  position: absolute;
+  z-index: 1;
+  top: 0.5rem;
+  left: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 6px;
+  background: var(--color-pine);
+  color: var(--color-porcelain);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.closing-banner {
+  align-items: center;
+}
+.closing-banner .decant-intro p {
+  margin-bottom: 0;
+}
+.closing-banner > .button {
+  justify-self: end;
+}
+.whatsapp-bar {
+  display: none;
+}
+@media (max-width: 1000px) {
+  /* En pantallas angostas quedan título y botón: el resto taparía los productos de la foto. */
+  .campaign-slide .campaign-copy > p,
+  .campaign-slide .campaign-formats,
+  .campaign-slide .campaign-secondary {
+    display: none;
+  }
+  .shopping-guide-four > div {
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 0.5rem;
+    text-align: center;
+  }
+  .campaign h2 {
+    font-size: 2.5rem;
+  }
+  .product-row {
+    grid-auto-columns: calc((100% - 2rem) / 3);
+  }
+}
+@media (max-width: 700px) {
+  .campaign h2 {
+    font-size: clamp(1.875rem, 6.6vw, 2.75rem);
+  }
+  /* En celular la foto es 4:5: el texto va abajo (en decants, arriba, donde la foto está libre). */
+  .campaign-slide {
+    aspect-ratio: 4 / 5;
+    min-height: min-content;
+    justify-content: flex-end;
+  }
+  .campaign-slide-decants {
+    justify-content: flex-start;
+  }
+  .campaign-slide .campaign-copy {
+    align-self: stretch;
+  }
+  /* En decants las tapas de los frascos empiezan alto: el texto va más junto. */
+  .campaign-slide.campaign-slide-decants .campaign-copy {
+    padding-block: 1.25rem 0;
+  }
+  .campaign-slide-decants .campaign-eyebrow {
+    margin-bottom: 0.25rem;
+  }
+  .campaign-slide-decants .campaign-actions {
+    margin-top: 0.75rem;
+  }
+  .campaign-image img {
+    object-position: 50% 50%;
+  }
+  .campaign-tone-light .campaign-image::after {
+    background: linear-gradient(0deg, #19171c99 0%, #19171c4d 30%, #19171c00 55%);
+  }
+  .campaign-nav {
+    right: 0.5rem;
+    bottom: 0.25rem;
+  }
+  .campaign-nav .campaign-arrow {
+    display: none;
+  }
+  .campaign-dots {
+    left: 0.75rem;
+  }
+  .shopping-guide-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shopping-guide-four > div + div {
+    border-left: 0;
+  }
+  .category-gallery-three {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .category-gallery-row {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 42%;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+  }
+  .category-gallery-row > a {
+    scroll-snap-align: start;
+  }
+  .product-row {
+    grid-auto-columns: 46%;
+  }
+  .row-arrows {
+    display: none;
+  }
+  .closing-banner > .button {
+    justify-self: stretch;
+  }
+  .whatsapp-bar {
+    display: block;
+    position: fixed;
+    /* Debajo de la cabecera (10): el menú desplegado queda por encima. */
+    z-index: 9;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 0.5rem 1rem;
+    border-top: 1px solid var(--color-line);
+    background: var(--color-porcelain);
+  }
+  .whatsapp-bar .button {
+    width: 100%;
+  }
+  body:has(.whatsapp-bar) {
+    padding-bottom: 4.0625rem;
+  }
+}
+@media (max-width: 380px) {
+  .campaign h2 {
+    font-size: 1.75rem;
+  }
+}
