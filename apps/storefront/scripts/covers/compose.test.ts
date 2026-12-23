@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { composeCover, contentBox, cutOut, WITH_BOX } from "./compose.ts";
+import { composeCover, contentBox, cutOut, sideBySide, WITH_BOX } from "./compose.ts";
 
 const white = "#ffffff";
 
@@ -88,5 +88,26 @@ describe("WP-S10 · tester con su caja", () => {
       .toBuffer();
     const cover = await composeCover(pair, undefined, WITH_BOX);
     expect(contentBox(await raw(cover))).toEqual({ left: 80, top: 438, width: 920, height: 460 });
+  });
+});
+
+describe("WP-S10 · frasco y caja de fotos distintas", () => {
+  it("quedan lado a lado, sobre la misma base y con su proporción", async () => {
+    const block = (width: number, height: number) =>
+      sharp({ create: { width: width + 20, height: height + 20, channels: 3, background: white } })
+        .composite([
+          {
+            input: { create: { width, height, channels: 3, background: "#202020" } },
+            left: 10,
+            top: 10,
+          },
+        ])
+        .png()
+        .toBuffer();
+    const joined = await sideBySide([
+      { photo: await block(100, 200), height: 0.5 },
+      { photo: await block(100, 100), height: 1 },
+    ]);
+    expect(contentBox(await raw(joined))).toEqual({ left: 30, top: 30, width: 1155, height: 900 });
   });
 });

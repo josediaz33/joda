@@ -15,6 +15,9 @@ export const WITH_BOX = { centerX: 540, baseline: 898, maxWidth: 920, maxHeight:
 /** Contorno de un objeto en píxeles de la foto original: `[[x, y], …]`. */
 export type Outline = readonly (readonly [number, number])[];
 
+const PART_HEIGHT = 900;
+const GAP = 30;
+
 /** Canal mínimo desde el que un píxel pegado al borde se toma como fondo blanco. */
 const NEAR_WHITE = 243;
 
@@ -136,4 +139,38 @@ export async function cutOut(photo: Buffer, outlines: readonly Outline[]): Promi
     .png()
     .toBuffer();
   return sharp(kept).flatten({ background: "#ffffff" }).png().toBuffer();
+}
+
+/**
+ * Pone lado a lado, sobre la misma base, objetos recortados de fotos distintas (un frasco y su caja).
+ * `height` es el alto de cada uno respecto del más alto (1), para respetar la proporción real.
+ */
+export async function sideBySide(
+  parts: readonly { photo: Buffer; height: number }[],
+): Promise<Buffer> {
+  const layers: OverlayOptions[] = [];
+  let left = GAP;
+  for (const part of parts) {
+    const { data, info } = await sharp(part.photo)
+      .flatten({ background: "#ffffff" })
+      .toColourspace("srgb")
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const height = Math.round(PART_HEIGHT * part.height);
+    const object = await sharp(data, {
+      raw: { width: info.width, height: info.height, channels: 3 },
+    })
+      .extract(contentBox({ data, width: info.width, height: info.height }))
+      .resize({ height })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    layers.push({ input: object.data, left, top: GAP + PART_HEIGHT - height });
+    left += object.info.width + GAP;
+  }
+  return sharp({
+    create: { width: left, height: PART_HEIGHT + 2 * GAP, channels: 3, background: "#ffffff" },
+  })
+    .composite(layers)
+    .png()
+    .toBuffer();
 }

@@ -4,13 +4,14 @@
 // Trabajos: [{ "slug": "…", "bottle": "Fotos Catalogo Joda/x.png" }]
 // `bottle` es relativo a `joda-images` (o absoluto). Opcionales: `keep: true` copia una portada ya
 // armada; `withBox: true` es una foto de frasco y caja juntos (testers); `cut` son contornos en
-// píxeles de la foto (`[[[x, y], …], …]`) para sacarle un fondo de color o carteles.
+// píxeles de la foto (`[[[x, y], …], …]`) para sacarle un fondo de color o carteles. Con `parts`
+// (`[{ "bottle", "cut", "height" }]`, en vez de `bottle`) se arman lado a lado fotos distintas.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
 import { APPROVED_COVERS, PENDING_COVERS, RESOLVED_SHEET_ITEMS } from "../src/config/covers.ts";
-import { composeCover, cutOut, WITH_BOX, type Outline } from "./covers/compose.ts";
+import { composeCover, cutOut, sideBySide, WITH_BOX, type Outline } from "./covers/compose.ts";
 import { pendingSource, resolveImagesDir } from "./covers/paths.ts";
 import { labelLines, sheetEntries } from "./covers/sheet.ts";
 
@@ -20,13 +21,17 @@ const outDir = join(imagesDir, "Catalogo", "_nuevas");
 /** Portada existente de la que se toman los tres decants. */
 const decantSourceFile = join(imagesDir, "Catalogo", "9PM BLACK.png");
 
+type Source = { bottle: string; cut?: Outline[] };
 type Job = {
   slug: string;
-  bottle: string;
   keep?: boolean;
   withBox?: boolean;
-  cut?: Outline[];
-};
+} & (Source | { parts: (Source & { height: number })[] });
+
+async function load({ bottle, cut }: Source): Promise<Buffer> {
+  const photo = await readFile(isAbsolute(bottle) ? bottle : join(imagesDir, bottle));
+  return cut ? cutOut(photo, cut) : photo;
+}
 
 await mkdir(outDir, { recursive: true });
 const jobsIndex = args.indexOf("--jobs");
@@ -35,9 +40,14 @@ if (jobsIndex >= 0) {
   for (const job of jobs) {
     const pending = PENDING_COVERS[job.slug];
     if (!pending) throw new Error(`${job.slug} no está en PENDING_COVERS.`);
-    const file = isAbsolute(job.bottle) ? job.bottle : join(imagesDir, job.bottle);
-    const photo = await readFile(file);
-    const bytes = job.cut ? await cutOut(photo, job.cut) : photo;
+    const bytes =
+      "parts" in job
+        ? await sideBySide(
+            await Promise.all(
+              job.parts.map(async (part) => ({ photo: await load(part), height: part.height })),
+            ),
+          )
+        : await load(job);
     const image = job.keep
       ? await sharp(bytes).png().toBuffer()
       : await composeCover(

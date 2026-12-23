@@ -40,6 +40,10 @@ export const APPROVED_COVERS: readonly string[] = [
   "xerjoff-coro-edp",
   "yves-saint-laurent-myslf-l-absolut-parfum",
   "ariana-grande-moonlight",
+  // Testers con su caja (ítems 28 a 30).
+  "antonio-banderas-tester-power-of-seduction-edt-100-ml",
+  "carolina-herrera-tester-good-girl-edp-80-ml",
+  "dior-tester-homme-sport-edt-125-ml",
 ];
 
 export const PENDING_COVERS: PendingCovers = {
@@ -104,11 +108,6 @@ export const PENDING_COVERS: PendingCovers = {
     kind: "decant",
     note: "Compuesta: «Ariana Grande Moonlight.png» de Catalogo sale con el pompón cortado.",
   },
-  "antonio-banderas-tester-blue-seduction-edt-100-ml": {
-    item: 27,
-    kind: "sealed",
-    note: "Frasco y caja tester juntos (internet).",
-  },
   "antonio-banderas-tester-power-of-seduction-edt-100-ml": {
     item: 28,
     kind: "sealed",
@@ -123,6 +122,11 @@ export const PENDING_COVERS: PendingCovers = {
     item: 30,
     kind: "sealed",
     note: "Frasco y caja tester juntos (internet). La caja tester de Dior es blanca y lisa.",
+  },
+  "antonio-banderas-tester-blue-seduction-edt-100-ml": {
+    item: 31,
+    kind: "sealed",
+    note: "Frasco con tapa, de frente, y la caja tester real (dos fotos de internet).",
   },
 };
 
@@ -179,6 +183,12 @@ export const RESOLVED_SHEET_ITEMS: readonly ResolvedSheetItem[] = [
     slug: "dior-tester-homme-sport-edt-125-ml",
     note: "Sin caja: se rehízo con la caja tester. Ver el ítem 30.",
     replacedBy: 30,
+  },
+  {
+    item: 27,
+    slug: "antonio-banderas-tester-blue-seduction-edt-100-ml",
+    note: "El frasco salía sin tapa y sin su frente. Ver el ítem 31.",
+    replacedBy: 31,
   },
 ];
 
