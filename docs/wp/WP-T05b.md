@@ -11,7 +11,7 @@ WP-T05 guarda el comprobante de un egreso o de un pago a proveedor como una **re
 - Un adjunto por egreso o pago (o varios), con formato, tamaño máximo y dónde se guarda **decididos antes de tomarlo** (el almacenamiento de WP-C09 es para imágenes de producto: el comprobante es un dato del negocio, no público; nunca se sirve sin sesión de personal con `accounting.account:read`).
 - Se puede adjuntar después de registrar el egreso, sin editar el movimiento (el ledger es solo de agregar: el adjunto es una fila aparte con su tenant, RLS y autor).
 - Quien no lee cuentas (el `vendedor`) no ve ni descarga adjuntos.
-- Migración nueva (tabla de adjuntos con `tenant_id` y RLS), contratos y API; la pantalla es de [WP-T06](WP-T06.md).
+- Migración nueva (tabla de adjuntos con `tenant_id` y RLS), contratos y API; la pantalla es de [WP-T06](cerrados/WP-T06.md).
 
 ## Preguntas abiertas
 

@@ -1,6 +1,6 @@
 # WP-T04 — Cobros y señas a una cuenta
 
-**Estado:** ☑ hecho · **Bloque:** T · **Depende de:** T01, T02, C19, C20 · **Nivel:** CRÍTICO · [Índice](../../../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** T · **Depende de:** T01, T02, C19, C20 · **Nivel:** CRÍTICO · [Índice](../../backlog.md)
 
 ## Paquete
 

@@ -2,7 +2,7 @@
 
 Qué hace el ERP v2 (PWA con Dexie) y qué de eso existe en el sistema nuevo. Regla de [WP-F02](wp/WP-F02.md): **el corte no pierde ninguna función del v2**. Todo lo que figura «parcial» o «falta» es compuerta del corte.
 
-Verificado el 2026-12-10 sobre `main` (`2e56b46`): routers de `apps/api`, pantallas y cliente (`api.ts`) de `apps/admin` y migraciones 0001 a 0056. El v2 se leyó de `src/pages/`, `src/components/ventas/`, `src/lib/` y `src/db/types.ts`.
+Verificado el 2026-12-10 sobre `main` (`2e56b46`): routers de `apps/api`, pantallas y cliente (`api.ts`) de `apps/admin` y migraciones 0001 a 0056. Las filas de tesorería se volvieron a verificar el 2026-12-23 sobre `main` (`6868891`, migraciones 0001 a 0061). El v2 se leyó de `src/pages/`, `src/components/ventas/`, `src/lib/` y `src/db/types.ts`.
 
 - **cubierto:** existe en la API y se puede usar desde una pantalla.
 - **parcial:** existe una parte, o está en la API o en la base sin pantalla.
@@ -14,17 +14,17 @@ Quien cierra un WP de la columna «WP» actualiza sus filas.
 
 ### Dashboard (`Dashboard.tsx`)
 
-El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es margen bruto (venta sin IVA menos costo) y la ven solo dueño y encargado. Lo que falta depende de las cuentas (Bloque T) y del tablero de entregas: [WP-E15b](wp/WP-E15b.md).
+El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es margen bruto (venta sin IVA menos costo) y la ven solo dueño y encargado. Las cuentas ya existen (Bloque T); falta llevar al inicio los saldos y los movimientos, y el tablero de entregas: [WP-E15b](wp/WP-E15b.md).
 
-| Función del v2                                  | Estado   | WP            |
-| ----------------------------------------------- | -------- | ------------- |
-| Capital total y saldos por cuenta con su %      | falta    | E15b, T06     |
-| Ventas de hoy, ingresos y utilidad del mes      | cubierto | E15           |
-| Cantidad de productos y unidades selladas       | cubierto | E15           |
-| Pedidos activos (pendientes, en preparación)    | parcial  | E15b, C31     |
-| Gráfico de ventas y utilidad de 7 días          | cubierto | E15           |
-| Alertas de stock bajo y de pedidos sin entregar | parcial  | E22, C31      |
-| Últimos movimientos                             | parcial  | E15b, T01–T06 |
+| Función del v2                                  | Estado   | WP        |
+| ----------------------------------------------- | -------- | --------- |
+| Capital total y saldos por cuenta con su %      | parcial  | E15b      |
+| Ventas de hoy, ingresos y utilidad del mes      | cubierto | E15       |
+| Cantidad de productos y unidades selladas       | cubierto | E15       |
+| Pedidos activos (pendientes, en preparación)    | parcial  | E15b, C31 |
+| Gráfico de ventas y utilidad de 7 días          | cubierto | E15       |
+| Alertas de stock bajo y de pedidos sin entregar | parcial  | E22, C31  |
+| Últimos movimientos                             | parcial  | E15b      |
 
 ### Cuentas (`Cuentas.tsx`)
 
@@ -36,19 +36,19 @@ El inicio del admin es un tablero por rol desde WP-E15. La «utilidad» es marge
 | Recalcular saldo desde movimientos               | cubierto | T01      |
 | Historial por cuenta y mes con totales           | cubierto | T06      |
 | Transferencia y su edición (anular y recargar)   | cubierto | T03, T06 |
-| Caja en efectivo (solo existe la caja de C22)    | cubierto | T01      |
+| Caja en efectivo                                 | cubierto | T01, T06 |
 
 ### Contabilidad (`Contabilidad.tsx`, diario de movimientos)
 
 El diario es «Movimientos» (`/cuentas/movimientos`, WP-T06); `/contabilidad` sigue siendo un marcador para los asientos.
 
-| Función del v2                                    | Estado   | WP        |
-| ------------------------------------------------- | -------- | --------- |
-| Ingresos, egresos y balance neto del período      | cubierto | T06       |
-| Filtros por mes, tipo y cuenta                    | cubierto | T06       |
-| Ingreso o egreso manual con categoría             | cubierto | T06       |
-| Editar o borrar un movimiento (aquí: se revierte) | cubierto | T01, T06  |
-| Salto desde la seña de un pedido a su movimiento  | falta    | T06b, C31 |
+| Función del v2                                    | Estado   | WP       |
+| ------------------------------------------------- | -------- | -------- |
+| Ingresos, egresos y balance neto del período      | cubierto | T06      |
+| Filtros por mes, tipo y cuenta                    | cubierto | T06      |
+| Ingreso o egreso manual con categoría             | cubierto | T06      |
+| Editar o borrar un movimiento (aquí: se revierte) | cubierto | T01, T06 |
+| Salto desde la seña de un pedido a su movimiento  | cubierto | T06b     |
 
 ### Inventario (`Inventario.tsx`)
 
@@ -64,7 +64,7 @@ El diario es «Movimientos» (`/cuentas/movimientos`, WP-T06); `/contabilidad` s
 | Listado con stock, costo promedio, filtros y resumen | parcial  | E22            |
 | Lotes de un producto con costo y disponible          | parcial  | C27, E06b      |
 | Ingresar stock comprado, con proveedor y flete       | parcial  | E09b           |
-| Pagar el lote desde una cuenta                       | parcial  | T06b           |
+| Pagar el lote desde una cuenta                       | parcial  | E09b           |
 | Lote de envío (varios productos, flete prorrateado)  | parcial  | E09b           |
 | Vista previa del costo del lote antes de guardar     | cubierto | E09, C15       |
 | Corregir stock a mano                                | cubierto | E06            |
@@ -99,8 +99,8 @@ El diario es «Movimientos» (`/cuentas/movimientos`, WP-T06); `/contabilidad` s
 | Totales de hoy y del mes, utilidad del mes      | parcial  | E11      |
 | Filtro por mes y búsqueda                       | falta    | E22      |
 | Detalle con costo, utilidad y margen por línea  | falta    | E11      |
-| Medio de pago y cuenta de cada venta            | falta    | T04      |
-| Editar fecha, medio o cuenta (aquí: revertir)   | falta    | T04      |
+| Medio de pago y cuenta de cada venta            | parcial  | T08      |
+| Editar fecha, medio o cuenta (aquí: revertir)   | parcial  | T08      |
 | Eliminar una venta (aquí: anular por reversión) | cubierto | C21, E08 |
 | Anular una venta con decants                    | falta    | C21b     |
 
@@ -126,10 +126,10 @@ El IVA incluido de cada pedido sí se calcula y se ve (C17, E08).
 | Borrar o cancelar un pedido                         | cubierto | C17, E08   |
 | Revertir preparación o entrega                      | falta    | C31, E07b  |
 | Registrar, aplicar y devolver una seña              | cubierto | C20, E08   |
-| Seña a una cuenta, con comisión                     | parcial  | T06b       |
+| Seña a una cuenta, con comisión                     | parcial  | T06c       |
 | Revertir una seña ya aplicada                       | falta    | C20c       |
-| Cobro del saldo, comisión y vuelto                  | parcial  | T04c, T06b |
-| Envío pagado por el negocio como egreso             | parcial  | C31, T06   |
+| Cobro del saldo, comisión y vuelto                  | parcial  | T04c, T06c |
+| Envío pagado por el negocio como egreso             | parcial  | C31        |
 
 ### Presupuestos (`Presupuestos.tsx`)
 
@@ -155,15 +155,15 @@ El IVA incluido de cada pedido sí se calcula y se ve (C17, E08).
 
 ### Proveedores (`Proveedores.tsx`)
 
-| Función del v2                                  | Estado   | WP       |
-| ----------------------------------------------- | -------- | -------- |
-| Alta y datos del proveedor                      | parcial  | E09b     |
-| Total gastado por proveedor                     | falta    | E11      |
-| Pedido de compra cargado a mano                 | parcial  | E09b     |
-| Avanzar estados y recibir                       | cubierto | E09, C15 |
-| Editar o borrar un pedido pendiente             | parcial  | E09b     |
-| Editar precios de un pedido recibido o borrarlo | falta    | F02      |
-| Pago anticipado y pago al recibir               | parcial  | T06b     |
+| Función del v2                                  | Estado   | WP        |
+| ----------------------------------------------- | -------- | --------- |
+| Alta y datos del proveedor                      | parcial  | E09b      |
+| Total gastado por proveedor                     | falta    | E11       |
+| Pedido de compra cargado a mano                 | parcial  | E09b      |
+| Avanzar estados y recibir                       | cubierto | E09, C15  |
+| Editar o borrar un pedido pendiente             | parcial  | E09b      |
+| Editar precios de un pedido recibido o borrarlo | falta    | F02       |
+| Pago anticipado y pago al recibir               | cubierto | T05, T06b |
 
 Una recepción contabilizada es inmutable por diseño: C15d solo corrige borradores. Es una pregunta abierta de [WP-F02](wp/WP-F02.md).
 
@@ -210,33 +210,33 @@ Una recepción contabilizada es inmutable por diseño: C15d solo corrige borrado
 
 «Modelo» es la base y la API; «Datos» es quién los migra.
 
-| Entidad v2                 | Estado   | En el sistema nuevo                          | Modelo    | Datos    |
-| -------------------------- | -------- | -------------------------------------------- | --------- | -------- |
-| `Account`                  | falta    | solo la caja y `chart_of_accounts`           | T01       | D07      |
-| `Movement` (y categorías)  | parcial  | `cash_movements`, solo efectivo              | T01, T02  | D07      |
-| `Category`                 | cubierto | `categories` (árbol)                         | E05b      | D03      |
-| `Product`                  | cubierto | `products`, `product_variants`, detalles     | C08       | D03      |
-| `ProductImage`             | cubierto | `media`, `product_media` (sin quitar)        | C09, C32  | D06      |
-| `StockEntry`               | cubierto | `inventory_lots`, `inventory_movements`      | C10       | D05      |
-| `ShipmentBatch`            | cubierto | `goods_receipts` con prorrateo               | C15       | D04      |
-| `Supply`                   | cubierto | variante `supply` y `bom_components`         | C08, E23  | D03      |
-| `DecantBatch`              | parcial  | `decant_work_orders`, sin producción a stock | C13b      | D05      |
-| `Sale`, `SaleItem`         | parcial  | `sale_orders`; sin cobro ni datos de factura | T04, E20  | D07      |
-| `Customer`                 | parcial  | `customers`; solo búsqueda                   | E08e, E19 | D09      |
-| `Supplier`                 | parcial  | `suppliers`; sin sitio web, sin pantalla     | E09b      | D04      |
-| `SupplierPrice`            | falta    | el v2 no la usa en ninguna pantalla          | pregunta  | pregunta |
-| `Order`, `OrderItem`       | parcial  | `purchase_orders` y `supplier_payments`      | E09b, T05 | D04      |
-| `LocalOrder` y sus insumos | parcial  | `sale_orders`; sin entrega ni empaque        | C31       | D09      |
-| `AdvancePayment`           | parcial  | `customer_deposits`; sin cuenta ni comisión  | T04       | D07, D09 |
-| `Budget`, `BudgetItem`     | falta    | —                                            | C30       | D09      |
-| `UtilityDistribution`      | falta    | —                                            | E21       | D09      |
-| `AppConfig`                | parcial  | `tenants` (nombre y RUC)                     | E25       | D09      |
-| `ExchangeRate`             | parcial  | tipo de cambio por operación, sin vigente    | E25       | D09      |
-| `SourcingRequest` y líneas | parcial  | `sourcing_scenarios` y sus líneas            | E09c      | D09      |
-| `SupplierQuote`            | parcial  | un escenario por alternativa                 | E09c      | D09      |
+| Entidad v2                 | Estado   | En el sistema nuevo                                 | Modelo    | Datos    |
+| -------------------------- | -------- | --------------------------------------------------- | --------- | -------- |
+| `Account`                  | cubierto | `financial_accounts` y su saldo proyectado          | T01       | D07      |
+| `Movement` (y categorías)  | cubierto | `account_movements` y `movement_categories`         | T01, T02  | D07      |
+| `Category`                 | cubierto | `categories` (árbol)                                | E05b      | D03      |
+| `Product`                  | cubierto | `products`, `product_variants`, detalles            | C08       | D03      |
+| `ProductImage`             | cubierto | `media`, `product_media` (sin quitar)               | C09, C32  | D06      |
+| `StockEntry`               | cubierto | `inventory_lots`, `inventory_movements`             | C10       | D05      |
+| `ShipmentBatch`            | cubierto | `goods_receipts` con prorrateo                      | C15       | D04      |
+| `Supply`                   | cubierto | variante `supply` y `bom_components`                | C08, E23  | D03      |
+| `DecantBatch`              | parcial  | `decant_work_orders`, sin producción a stock        | C13b      | D05      |
+| `Sale`, `SaleItem`         | parcial  | `sale_orders` y `payments`; sin datos de factura    | E20, T08  | D07      |
+| `Customer`                 | parcial  | `customers`; solo búsqueda                          | E08e, E19 | D09      |
+| `Supplier`                 | parcial  | `suppliers`; sin sitio web, sin pantalla            | E09b      | D04      |
+| `SupplierPrice`            | falta    | el v2 no la usa en ninguna pantalla                 | pregunta  | pregunta |
+| `Order`, `OrderItem`       | parcial  | `purchase_orders` y `supplier_payments`             | E09b, T05 | D04      |
+| `LocalOrder` y sus insumos | parcial  | `sale_orders`; sin entrega ni empaque               | C31       | D09      |
+| `AdvancePayment`           | cubierto | `customer_deposits` y `payments` (cuenta, comisión) | T04, T06b | D07, D09 |
+| `Budget`, `BudgetItem`     | falta    | —                                                   | C30       | D09      |
+| `UtilityDistribution`      | falta    | —                                                   | E21       | D09      |
+| `AppConfig`                | parcial  | `tenants` (nombre y RUC)                            | E25       | D09      |
+| `ExchangeRate`             | parcial  | tipo de cambio por operación, sin vigente           | E25       | D09      |
+| `SourcingRequest` y líneas | parcial  | `sourcing_scenarios` y sus líneas                   | E09c      | D09      |
+| `SupplierQuote`            | parcial  | un escenario por alternativa                        | E09c      | D09      |
 
 `SupplierPrice` solo aparece en el respaldo JSON: ¿tiene datos que conservar? (pregunta abierta de [WP-F02](wp/WP-F02.md)).
 
 ## Compuerta del corte
 
-T01–T06, T06b, C13b, C20c, C21b, C23, C30–C33, E06b, E07b, E08e, E09b, E09c, E11, E15b, E19–E25 y D09 (con sus dependencias). WP-T07 no está en el v2 y no es compuerta.
+T01–T06, T04c, T06b, T06c, T08, C13b, C20c, C21b, C23, C30–C33, E06b, E07b, E08e, E09b, E09c, E11, E15b, E19–E25 y D09 (con sus dependencias). WP-T07 no está en el v2 y no es compuerta.

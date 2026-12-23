@@ -107,7 +107,7 @@ reutilizables — `app.seed_chart_of_accounts(tenant)`,
 invoca: no hay un tenant todavía. Instanciarlas para un tenant es parte del
 onboarding (Bloque C), y hoy la única llamada existente vive en
 `tests/smoke_business_flow.sql`, con el tenant fijo
-`11111111-1111-1111-1111-111111111111`. Un tenant que ya existe recibe los canales de venta (`presencial` y `web`) con `SELECT app.seed_sales_channels('<tenant>')`, idempotente. Igual recibe las dos cuentas que sumó la caja (WP-C22: `5.1.02.002` y `5.3.02.001`) con `pnpm db:seed` y `SET search_path = app, public; SELECT app.seed_chart_of_accounts('<tenant>');` (la función no fija su `search_path`: sin él no encuentra la tabla), idempotente (`ON CONFLICT (tenant_id, code) DO NOTHING`): no es una migración porque el plan de cuentas es dato de seed, no esquema, y todavía no hay un tenant de producción al que llevarlas. Por eso la matriz de roles
+`11111111-1111-1111-1111-111111111111`. Un tenant que ya existe recibe los canales de venta (`presencial` y `web`) con `SELECT app.seed_sales_channels('<tenant>')`, idempotente. Igual recibe las dos cuentas que sumó la caja (WP-C22: `5.1.02.002` y `5.3.02.001`) con el seed base (`pnpm db:seed` en local; en producción solo `seed/0001_seed_base.sql`) y `SET search_path = app, public; SELECT app.seed_chart_of_accounts('<tenant>');` (la función no fija su `search_path`: sin él no encuentra la tabla), idempotente (`ON CONFLICT (tenant_id, code) DO NOTHING`): no es una migración porque el plan de cuentas es dato de seed, no esquema, y todavía no hay un tenant de producción al que llevarlas. Por eso la matriz de roles
 (`owner`/`manager`/`vendedor`/`deposito`) de `docs/security-spec.md` §2.1 se
 verifica corriendo `pnpm db:test` (que ejecuta ese smoke test), no apareciendo
 sola después de `pnpm db:reset && pnpm db:seed`.
@@ -289,25 +289,52 @@ Con una vista materializada el riesgo es de lectura, no de escritura: PostgreSQL
 
 ---
 
+## Despliegue del Bloque T (`0057` a `0061`)
+
+Guion único para llevar una base existente con la tesorería (WP-T01 a T06b). Reemplaza las notas por migración. Todo ocurre en **una ventana sin uso** de la API y del admin, en este orden. `$URL` es la conexión del dueño del esquema, **sin `?schema=app`** y con un rol no sujeto a RLS (`0057`, `0058` y `0060` fallan cerradas si no).
+
+1. **Cerrar la caja** (la sesión abierta, con la API anterior) y **abrir la ventana**: nadie usa la API ni el admin hasta el paso 7.
+2. **Migrar**, cada archivo solo y en su transacción (`pnpm db:migrate` no sirve sobre una base existente: reaplica desde `0001`).
+
+```bash
+for m in 0057_financial_accounts 0058_movement_categories 0059_account_transfers \
+         0060_collections_to_accounts 0061_expenses_supplier_payments; do
+  psql "$URL" -v ON_ERROR_STOP=1 --single-transaction -f "packages/db/migrations/$m.sql" || break
+done
+```
+
+Si hay diferencias de caja en dólares de sesiones viejas y el tenant nunca registró un movimiento en dólares, `0057` falla y pide el cambio: se antepone `PGOPTIONS="-c app.backfill_usd_fx_rate=7300"` a su `psql` (guaraníes por dólar **sin separador de miles**: `7300`, no `7.300`; rechaza un valor menor que 1.000 o desde 1.000.000) y se sigue con las otras cuatro. Al terminar, `SELECT tgenabled FROM pg_trigger WHERE tgname = 'trg_account_movements_immutable';` tiene que dar `O` (`0058` lo apaga unos instantes).
+
+3. **Desplegar la API y después el admin**, los dos antes de sembrar. Van juntos: los contratos son `.strict()` y WP-T06 y T06b cambiaron `accountMovementSchema`.
+4. **Sembrar permisos y cuentas.** Nunca antes del paso 3: `auth.session.current` valida los permisos con un enum cerrado (`packages/contracts/src/auth.ts`, `apps/api/src/modules/auth/router.ts`), así que un rol con un código nuevo y una API o un admin anteriores dejan a esa persona sin sesión. En producción **no se usa `pnpm db:seed`**: aplica también `seed/0002`, que deja en `joda_api` la clave de desarrollo. Se aplica solo el seed base, y después las dos funciones por **cada** tenant:
+
+```bash
+psql "$URL" -v ON_ERROR_STOP=1 --single-transaction -f packages/db/seed/0001_seed_base.sql
+psql "$URL" -v ON_ERROR_STOP=1 --single-transaction \
+  -c "SET search_path = app, public" \
+  -c "SELECT app.seed_roles('<tenant>')" \
+  -c "SELECT app.seed_chart_of_accounts('<tenant>')"
+```
+
+5. **Verificar los permisos por rol** en cada tenant: `accounting.account:read`, `accounting.transfer:write` y `accounting.entry:write` los tienen `owner` y `manager`; `accounting.account:write`, solo `owner`; `vendedor` y `deposito`, ninguno de los cuatro. (La caché de permisos de la API tarda hasta 60 s en reflejarlos.)
+
+```sql
+SELECT r.code, rp.permission_code
+  FROM app.role_permissions rp JOIN app.roles r ON r.id = rp.role_id
+ WHERE r.tenant_id = '<tenant>' AND rp.permission_code LIKE 'accounting.%'
+ ORDER BY 2, 1;
+```
+
+6. **Verificar la tasa de tarjeta y los saldos.** Sin fila en `app.collection_fee_rates` rige tarjeta 3,3 % y los demás medios 0: si el negocio paga otra, el dueño la fija antes del primer cobro (el snapshot del cobro no se reescribe). `app.v_account_balance_drift` y `app.v_balance_drift` tienen que dar cero filas.
+7. **Recién entonces, abrir la caja** y cerrar la ventana.
+
+La restricción `account_movement_regular_date` (`0061`) es `NOT VALID`: rige para lo nuevo; `VALIDATE CONSTRAINT` si se quiere comprobar el historial.
+
+---
+
 ## Decisiones no obvias del esquema
 
 **Despliegue de `0046` (WP-B18c): la API primero, o las dos juntas.** La política de UPDATE de `decant_work_orders` deja a `FOR UPDATE` bloquear solo lo que quien escribe puede escribir. La API anterior a #131 leía por los `id` bloqueados, así que con la `0046` aplicada y esa API cancelar una venta con órdenes abiertas como un usuario sin permiso las ignoraba (sin 403) y, para el vendedor, una orden `done` dejaba de dar 409. La API nueva funciona con las dos versiones de la base. Si hubiera una ventana entre migrar y desplegar, esas dos rutas (`sales.order.transition` a `cancelled` e `inventory.decant.cancel` sobre una orden terminal) se vuelven inconsistentes: no se migra sin la API nueva.
-
-**Despliegue de `0057` (WP-T01): con la API nueva y con la caja sin uso.** La migración copia `cash_movements` al ledger y congela la tabla: la API anterior ya no puede registrar movimientos y no manda la nota ni el tipo de cambio que la apertura y el cierre exigen cuando hay diferencia. Migrar y desplegar en la misma ventana. Si hay diferencias de caja en dólares de sesiones viejas y el tenant nunca registró un movimiento en dólares, la migración no tiene de dónde sacar el cambio y falla: se indica con `app.backfill_usd_fx_rate` (guaraníes por dólar **sin separador de miles**: `7300`, no `7.300`; la migración rechaza un valor menor que 1.000 o desde 1.000.000). `pnpm db:migrate` no sirve sobre una base existente (reaplica desde `0001` y corta en la primera que ya está): se aplica **solo `0057`, en una transacción**, con una URL sin `?schema=app` y un rol no sujeto a RLS:
-
-```bash
-PGOPTIONS="-c app.backfill_usd_fx_rate=7300" psql "$URL" -v ON_ERROR_STOP=1 --single-transaction \
-  -f packages/db/migrations/0057_financial_accounts.sql
-```
-
-Sin diferencias viejas en dólares, el mismo comando sin `PGOPTIONS`. Después, `app.v_account_balance_drift` tiene que dar cero filas.
-
-**Despliegue de `0058` (WP-T02): migrar primero, sin ventana.** La migración agrega `account_movements.category_id`, completa las filas existentes y deja a la base poner la categoría de lo que nadie elige (saldo inicial, ajustes, diferencias de caja, movimientos de caja y sus inversos), así que la API anterior sigue registrando; la API nueva necesita la columna, por eso se migra antes. Como `0057`, escribe sobre tablas con RLS forzada: necesita un rol no sujeto a RLS (falla cerrado si no) y se aplica **sola, en una transacción**: `psql "$URL" -v ON_ERROR_STOP=1 --single-transaction -f packages/db/migrations/0058_movement_categories.sql`. Apaga `trg_account_movements_immutable` unos instantes para completar la columna y lo vuelve a encender en la misma transacción; después, `select tgenabled from pg_trigger where tgname = 'trg_account_movements_immutable'` tiene que dar `O`. No hace falta volver a sembrar: crea las categorías de todos los tenants existentes. **Desplegar la API y el admin juntos, después de la migración:** la API nueva devuelve `category` en cada movimiento (el contrato de caja es `.strict()`), así que un bundle del admin anterior falla al validar la respuesta; no sirve dejar la API nueva con el admin viejo.
-
-**Despliegue de `0059` (WP-T03): migrar primero, aplicarla sola.** Agrega `account_movements.transfer_id`, el tipo `transfer`, el disparador diferido de las dos patas, el permiso `accounting.transfer:write` en la política de INSERT y el guarda del orden de bloqueo. Toma `LOCK` (`SHARE ROW EXCLUSIVE` sobre `cash_sessions` y `ACCESS EXCLUSIVE` sobre `account_movements`, en el mismo orden que la aplicación), por eso va **sola, en una transacción y con la caja sin movimientos en curso**: `psql "$URL" -v ON_ERROR_STOP=1 --single-transaction -f packages/db/migrations/0059_account_transfers.sql`. No lleva datos: es una columna nula y un CHECK más laxo; la API anterior sigue registrando. Después de migrar, correr `pnpm db:seed` y `SELECT app.seed_roles('<tenant>')` por tenant para que dueño y encargado reciban el permiso nuevo (el vendedor no); `app.v_account_balance_drift` tiene que dar cero filas. **Desplegar la API después de la migración; el admin no necesita desplegarse a la par:** la pantalla Caja parsea `cashMovementSchema` (`.strict()`), que WP-T03 no cambia; las patas de una transferencia con la caja aparecen ahí como movimientos comunes (con su concepto y sin categoría). `accountMovementSchema` (que suma `kind = transfer` y `transferId`) todavía no lo parsea ninguna pantalla: lo usarán las de WP-T06.
-**Despliegue de `0060` (WP-T04): migrar primero, aplicarla sola, y desplegar la API y el admin juntos.** Agrega las columnas del cobro (`payments.account_id`, `fee_rate_bp`, `fee_pyg`; `account_movements.payment_id`, `payment_component`), `collection_fee_rates`, las categorías de sistema `sale_refund`, `deposit` y `deposit_refund` (en todos los tenants), los disparadores y la política de INSERT del cobro. **Cierra `payments`:** reemplaza la política abierta `tenant_access` por lectura con `accounting.account:read` e inserción de quien cobra, y `joda_api` pierde UPDATE y DELETE sobre `payments` (el paso a devuelto es `app.mark_payment_refunded()`); la API anterior nunca los usó, así que sigue funcionando. Escribe tablas con RLS forzada: necesita un rol no sujeto a RLS (falla cerrado si no) y toma `LOCK` (`SHARE ROW EXCLUSIVE` sobre `cash_sessions`, `ACCESS EXCLUSIVE` sobre `payments` y `account_movements`, en el mismo orden que la aplicación), por eso va **sola, en una transacción y con la caja sin movimientos en curso**: `psql "$URL" -v ON_ERROR_STOP=1 --single-transaction -f packages/db/migrations/0060_collections_to_accounts.sql`. Después, `app.v_account_balance_drift` y `app.v_balance_drift` tienen que dar cero filas. **La API y el admin van juntos, en este orden: migración, API, admin.** Se verificó con el contrato anterior: `movementCategoryRefSchema` (12 códigos) rechaza `sale_refund`, `deposit` y `deposit_refund`, así que una API anterior sobre esta base falla en `accounting.categories.list` y un admin anterior falla al leer la lista de categorías (y la Caja, si hay una devolución en efectivo); y un admin nuevo contra una API anterior manda `payment`, que su contrato `.strict()` rechaza. Con la API nueva y el admin anterior, la venta rápida y la seña siguen cobrando (sin `payment`, sin mover dinero). Después de migrar no hace falta volver a sembrar: crea las categorías de todos los tenants existentes. También reemplaza la guarda de la aplicación de señas (`guard_deposit_application`): rechaza aplicar una seña a un pedido que ya tiene su cobro a una cuenta (lo dejaría cobrado de más).
-
-**Despliegue de `0061` (WP-T05): migrar primero, aplicarla sola; el admin tiene que conocer el permiso antes de asignarlo.** Agrega `account_movements.supplier_payment_id` y `reference`, la tabla `supplier_payments`, las funciones de la orden (`app.po_due_minor`, `app.po_paid_minor`, `app.supplier_order_balance`), el permiso `accounting.entry:write` en las políticas y los guardas, y reemplaza `guard_account_movement` y `set_account_movement_category`. Toma `LOCK` (`SHARE ROW EXCLUSIVE` sobre `cash_sessions` y `ACCESS EXCLUSIVE` sobre `account_movements`, en el mismo orden que la aplicación), por eso va **sola, en una transacción y con la caja sin movimientos en curso**: `psql "$URL" -v ON_ERROR_STOP=1 --single-transaction -f packages/db/migrations/0061_expenses_supplier_payments.sql`. No lleva datos y la API anterior sigue registrando (no usa lo nuevo). Después de migrar, correr `pnpm db:seed` y `SELECT app.seed_roles('<tenant>')` por tenant para que dueño y encargado reciban `accounting.entry:write` (el vendedor no) y verificar que `app.v_account_balance_drift` da cero filas; el guion de F02 lo hace con los tenants existentes. Como la sesión del admin parsea los permisos con un enum cerrado, **desplegar primero el admin que lo conoce y después asignar el permiso**. La restricción `account_movement_regular_date` es `NOT VALID`: rige para lo nuevo; `VALIDATE CONSTRAINT` si se quiere comprobar el historial.
 
 **El ledger es inmutable, y ni la API puede tocarlo.** `REVOKE UPDATE, DELETE ... FROM joda_api`, más triggers que rechazan la operación. La corrección de un error es un movimiento de ajuste, no una edición.
 

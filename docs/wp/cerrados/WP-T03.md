@@ -1,6 +1,6 @@
 # WP-T03 — Transferencias entre cuentas
 
-**Estado:** ☑ hecho · **Bloque:** T · **Depende de:** T01 · **Nivel:** CRÍTICO · [Índice](../../../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** T · **Depende de:** T01 · **Nivel:** CRÍTICO · [Índice](../../backlog.md)
 
 ## Paquete
 
