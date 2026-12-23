@@ -48,6 +48,17 @@ export function saleErrorMessage(cause: unknown, fallback: string, idempotent = 
   return fallback;
 }
 
+/**
+ * Para los diálogos que mueven plata: la clave de reintento vive en el diálogo, así que tras un
+ * resultado incierto se avisa que, si se cierra, hay que revisar antes de repetir.
+ */
+export function saleDialogErrorMessage(cause: unknown, fallback: string): string {
+  const message = saleErrorMessage(cause, fallback, true);
+  return isUncertainOutcome(cause)
+    ? `${message} Si cerrás este diálogo, revisá antes el pedido y sus señas.`
+    : message;
+}
+
 /** El error de LEER (no el de una acción): ahí un 404 es un permiso perdido o un pedido que no existe. */
 export function saleReadErrorMessage(cause: unknown, what: string): string {
   if (appCodeOf(cause) === "NOT_FOUND") {

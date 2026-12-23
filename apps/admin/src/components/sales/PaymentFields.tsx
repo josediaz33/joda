@@ -97,13 +97,14 @@ function FeeNote({ choice, amountPyg }: { choice: CollectionChoice; amountPyg: s
   const rate = rates.data?.find((item) => item.method === method)?.rateBp;
   const card = method === "card";
 
+  // Sin la tasa a la vista (no la lee, o no llegó) cualquier medio puede tener comisión.
   if (rate === undefined) {
-    return card ? (
+    return (
       <p className="text-sm text-text-secondary">
-        La comisión del medio la descuenta el sistema de la cuenta: entra el importe menos la
-        comisión.
+        Si este medio tiene comisión, el sistema la descuenta de la cuenta: entra el importe menos
+        la comisión.
       </p>
-    ) : null;
+    );
   }
   if (rate === 0) {
     return card ? <p className="text-sm text-text-secondary">Sin comisión.</p> : null;

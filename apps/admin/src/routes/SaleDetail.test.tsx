@@ -263,6 +263,9 @@ describe("RN-VTA-02 · reservar, cobrar y cancelar según el estado del pedido (
     expect((await within(dialog).findByRole("alert")).textContent).toContain(
       "reintentá desde acá, que es seguro y no se duplica",
     );
+    expect(within(dialog).getByRole("alert").textContent).toContain(
+      "Si cerrás este diálogo, revisá antes el pedido",
+    );
     await user.click(within(dialog).getByRole("button", { name: "Confirmar el pago" }));
 
     await waitFor(() => expect(api.confirmSaleOrder).toHaveBeenCalledTimes(2));
@@ -564,7 +567,7 @@ describe("RN-COB-01…05 · el cobro elige la cuenta y muestra el neto (WP-T06b)
     const dialog = await openConfirm(user);
     await chooseMethod(user, dialog, "Tarjeta");
 
-    expect(dialog.textContent).toContain("La comisión del medio la descuenta el sistema");
+    expect(dialog.textContent).toContain("el sistema la descuenta de la cuenta");
     expect(api.collectionFeeRates).not.toHaveBeenCalled();
     const accounts = within(dialog).getByLabelText("Cuenta donde entra");
     expect(
@@ -573,6 +576,18 @@ describe("RN-COB-01…05 · el cobro elige la cuenta y muestra el neto (WP-T06b)
         .map((o) => o.textContent),
     ).toEqual(["Banco Itaú", "Banco Continental"]);
   });
+
+  it.each(["Efectivo", "Transferencia", "Billetera", "Otro"])(
+    "sin la tasa a la vista, %s también avisa que la comisión se descuenta (RN-COB-04)",
+    async (method) => {
+      const user = userEvent.setup();
+      renderOrder(SELLER, awaiting());
+      const dialog = await openConfirm(user);
+      await chooseMethod(user, dialog, method);
+
+      expect(dialog.textContent).toContain("Si este medio tiene comisión, el sistema la descuenta");
+    },
+  );
 
   it("el efectivo solo va a la caja, sin fecha, y con la caja cerrada manda a abrirla (RN-COB-02)", async () => {
     vi.mocked(api.confirmSaleOrder).mockRejectedValue(

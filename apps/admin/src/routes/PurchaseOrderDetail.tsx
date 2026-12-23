@@ -7,6 +7,7 @@ import { api } from "../api";
 import { useSession } from "../session";
 import { ActionDialog } from "../components/purchasing/ActionDialog";
 import { OrderPayments } from "../components/purchasing/OrderPayments";
+import { TREASURY_KEY } from "../components/treasury/data";
 import { purchasingReadErrorMessage } from "../components/purchasing/purchasingErrors";
 import {
   FREIGHT_METHOD_LABEL,
@@ -72,6 +73,8 @@ export default function PurchaseOrderDetail() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["purchase-order", id] }),
       queryClient.invalidateQueries({ queryKey: ["purchase-orders"] }),
+      // Aprobar o cancelar cambia si la orden admite pagos.
+      queryClient.invalidateQueries({ queryKey: [...TREASURY_KEY, "order-payments", id] }),
     ]);
   }
 

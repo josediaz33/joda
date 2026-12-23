@@ -291,6 +291,38 @@ describe("RN-TES-11 · pagos a proveedor en la orden de compra (WP-T06b)", () =>
     expect(calls[1]![1]).toBe(calls[0]![1]);
   });
 
+  it.each([
+    ["Aprobar", "pending_approval", "approved", true],
+    ["Cancelar orden", "approved", "cancelled", false],
+  ] as const)(
+    "tras «%s» la sección de pagos se relee sin recargar",
+    async (action, before, after, payable) => {
+      vi.mocked(api.approvePurchaseOrder).mockResolvedValue(order());
+      vi.mocked(api.transitionPurchaseOrder).mockResolvedValue(order({ status: after }));
+      const user = userEvent.setup();
+      renderOrder(
+        MANAGER,
+        order({ status: before }),
+        payments({ payable: !payable, orderStatus: before }),
+      );
+      await screen.findByLabelText("Resumen de pagos");
+      expect(screen.queryByRole("button", { name: "Pagar" }) === null).toBe(payable);
+      vi.mocked(api.purchaseOrderById).mockResolvedValue(order({ status: after }));
+      vi.mocked(api.orderPayments).mockResolvedValue(payments({ payable, orderStatus: after }));
+
+      await user.click(screen.getByRole("button", { name: action }));
+      const dialog = await screen.findByRole("dialog");
+      if (action === "Cancelar orden") {
+        await user.type(within(dialog).getByLabelText("Motivo"), "Ya no se compra");
+      }
+      await user.click(within(dialog).getByRole("button", { name: action }));
+
+      await waitFor(() =>
+        expect(screen.queryByRole("button", { name: "Pagar" }) !== null).toBe(payable),
+      );
+    },
+  );
+
   it("si no se puede aprobar, no se paga", async () => {
     vi.mocked(api.approvePurchaseOrder).mockRejectedValue(
       apiError("CONFLICT_INVALID_TRANSITION", "La orden cambió de estado."),

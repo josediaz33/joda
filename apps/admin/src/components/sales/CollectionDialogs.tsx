@@ -4,14 +4,11 @@ import { api } from "../../api";
 import { useKeyedAction, useRefreshTreasury } from "../treasury/data";
 import { FormDialog, TextField } from "../treasury/forms";
 import { PaymentFields, RefundAccountField, usePaymentFields } from "./PaymentFields";
-import { saleErrorMessage } from "./salesErrors";
+import { saleDialogErrorMessage } from "./salesErrors";
 import { pygOrDash } from "./salesView";
 
 // Confirmar el pago y anular una venta cobrada (WP-T06b; RN-COB-01, 02 y 07). Las dos llevan
 // `Idempotency-Key`: nace con el primer envío y se reutiliza mientras el cuerpo no cambie.
-
-const idempotentMessage = (cause: unknown, fallback: string) =>
-  saleErrorMessage(cause, fallback, true);
 
 /**
  * Lo que falta cobrar tras las señas aplicadas. `covered`: no queda nada (no se manda `payment`);
@@ -25,7 +22,7 @@ export type AmountDue =
 
 function useSaleAction(onDone: () => Promise<void>) {
   const refreshTreasury = useRefreshTreasury();
-  return useKeyedAction(idempotentMessage, async () => {
+  return useKeyedAction(saleDialogErrorMessage, async () => {
     refreshTreasury();
     await onDone();
   });

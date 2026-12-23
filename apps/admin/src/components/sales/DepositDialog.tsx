@@ -21,7 +21,7 @@ import { appCodeOf } from "../decants/decantErrors";
 import { useRefreshTreasury } from "../treasury/data";
 import { CashClosedLink } from "../treasury/forms";
 import { PaymentFields, RefundAccountField, usePaymentFields } from "./PaymentFields";
-import { isStaleSaleError, saleErrorMessage } from "./salesErrors";
+import { isStaleSaleError, saleDialogErrorMessage } from "./salesErrors";
 import { parsePygText, pygOrDash } from "./salesView";
 
 // Señas del cliente de un pedido (WP-E08, WP-C20; RF-VTA-07/08, RN-SEN). Tres operaciones, un
@@ -190,7 +190,7 @@ export function DepositDialog({
       onDone();
       onClose();
     } catch (cause) {
-      setError(saleErrorMessage(cause, "No se pudo registrar la operación de la seña.", true));
+      setError(saleDialogErrorMessage(cause, "No se pudo registrar la operación de la seña."));
       setErrorCode(appCodeOf(cause));
       if (isStaleSaleError(cause)) onStale();
     } finally {
