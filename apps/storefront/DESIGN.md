@@ -336,6 +336,10 @@ La bolsa muestra nombre, formato, cantidad e importe de línea. Los controles de
 
 Estas interacciones son de demostración en memoria. La interfaz mantiene avisos de producto/precio ilustrativo en catálogo, detalle y bolsa, y no presenta compra o reserva real como disponible.
 
+## Product covers
+
+Portada de perfume (WP-S10): lienzo blanco de 1080×1080, frasco real a la izquierda y los tres decants JODA (10, 5 y 3 ml) a la derecha, apoyados en la misma línea base. Un sellado o tester sin decants no usa ese molde: lleva su foto o el frasco solo, centrado. Nunca frascos generados con IA. Los relojes conservan su foto.
+
 ## Do's and Don'ts
 
 ### Do:

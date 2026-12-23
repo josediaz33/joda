@@ -236,15 +236,15 @@ describe("WP-S01 · slugs estables y sin repetir", () => {
 });
 
 describe("WP-S01 · imagen, texto y orden", () => {
-  it("pide la primera imagen existente y pone primero lo que tiene foto", () => {
+  it("un reloj pide la primera imagen existente del snapshot y lo que tiene foto va primero", () => {
     const { catalog, imageJobs, report } = build(
       [
-        perfumeRow({ id: 1, name: "Sin foto", brand: "A" }),
-        perfumeRow({ id: 2, name: "Con foto", brand: "Z", imageIds: ["no-existe", "img-1"] }),
+        watchRow({ id: 1, name: "Sin foto", brand: "A" }),
+        watchRow({ id: 2, name: "Con foto", brand: "Z", imageIds: ["no-existe", "img-1"] }),
       ],
       ["img-1"],
     );
-    expect(imageJobs.get("z-con-foto")).toBe("img-1");
+    expect(imageJobs.get("z-con-foto")).toEqual({ from: "snapshot", id: "img-1" });
     expect(catalog.products.map((p) => p.name)).toEqual(["Con foto", "Sin foto"]);
     expect(report).toMatchObject({ withImage: 1, withoutImage: 1 });
   });
@@ -309,5 +309,73 @@ describe("WP-S09 · informe de decants que no se ofrecen", () => {
       { brand: "Creed", name: "Oculto", reason: "oculto en el v2" },
       { brand: "Creed", name: "Sin precio", reason: "sin precio de 3, 5 ni 10 ml" },
     ]);
+  });
+});
+
+describe("WP-S10 · la foto de un perfume es su portada, según venda decants o no", () => {
+  const kinds: string[] = [];
+  const covers = (rows: Row[]) =>
+    buildCatalog({ products: rows, imageIds: new Set(["img-1"]) }, undefined, (slug, kind) => {
+      kinds.push(`${slug}:${kind}`);
+      return slug === "creed-pendiente"
+        ? { status: "pending" }
+        : { status: "ready", file: `${slug}.webp` };
+    });
+
+  it("pide la portada con decants solo si el perfume los vende", () => {
+    kinds.length = 0;
+    covers([
+      perfumeRow({ id: 1, name: "Con decants" }),
+      sealedRow({ id: 2, name: "Solo sellado" }),
+    ]);
+    expect(kinds).toEqual(["creed-con-decants:decant", "creed-solo-sellado:sealed"]);
+  });
+
+  it("no usa la foto del v2 en un perfume: sin portada aprobada queda placeholder", () => {
+    const { catalog, imageJobs, report } = covers([
+      perfumeRow({ id: 1, name: "Pendiente", imageIds: ["img-1"] }),
+      perfumeRow({ id: 2, name: "Lista", imageIds: ["img-1"] }),
+    ]);
+    expect([...imageJobs]).toEqual([["creed-lista", { from: "file", path: "creed-lista.webp" }]]);
+    expect(catalog.products).toHaveLength(2);
+    expect(report).toMatchObject({ pendingCovers: 1, withImage: 1, withoutImage: 1 });
+  });
+});
+
+describe("WP-S10 · aviso de perfumes sin portada que les sirva", () => {
+  it("los cuenta y nombra con el motivo; una pendiente o una lista no figuran", () => {
+    const reason = "la portada configurada es para otro tipo de venta";
+    const { report } = buildCatalog(
+      {
+        products: [
+          perfumeRow({ id: 1, name: "Sin portada" }),
+          perfumeRow({ id: 2, name: "Lista" }),
+          watchRow({ id: 3 }),
+        ],
+        imageIds: new Set<string>(),
+      },
+      undefined,
+      (slug) =>
+        slug === "creed-lista"
+          ? { status: "ready", file: "lista.webp" }
+          : { status: "none", reason },
+    );
+    expect(report.withoutCover).toEqual([{ brand: "Creed", name: "Sin portada", reason }]);
+  });
+});
+
+describe("WP-S10 · corrección de nombre por configuración", () => {
+  it("cambia el nombre que se muestra y conserva el slug del v2", () => {
+    const { catalog } = buildCatalog(
+      { products: [perfumeRow({ id: 1, name: "Red Velvet" })], imageIds: new Set<string>() },
+      undefined,
+      undefined,
+      { "creed-red-velvet": "Over Red" },
+    );
+    expect(catalog.products[0]).toMatchObject({
+      slug: "creed-red-velvet",
+      name: "Over Red",
+      imageAlt: "Over Red de Creed",
+    });
   });
 });

@@ -1,0 +1,56 @@
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import { composeCover, contentBox } from "./compose.ts";
+
+const white = "#ffffff";
+
+/** Frasco sintético: un rectángulo oscuro de 100×200 sobre fondo casi blanco. */
+const bottle = () =>
+  sharp({ create: { width: 300, height: 300, channels: 3, background: "#f8f8f8" } })
+    .composite([
+      {
+        input: { create: { width: 100, height: 200, channels: 3, background: "#202020" } },
+        left: 100,
+        top: 50,
+      },
+    ])
+    .png()
+    .toBuffer();
+
+/** Portada de referencia: blanca, con una mancha donde van los decants. */
+const reference = () =>
+  sharp({ create: { width: 1080, height: 1080, channels: 3, background: white } })
+    .composite([
+      {
+        input: { create: { width: 50, height: 100, channels: 3, background: "#000000" } },
+        left: 700,
+        top: 797,
+      },
+    ])
+    .png()
+    .toBuffer();
+
+async function raw(image: Buffer) {
+  const { data, info } = await sharp(image).removeAlpha().raw().toBuffer({
+    resolveWithObject: true,
+  });
+  return { data, width: info.width, height: info.height };
+}
+
+async function region(image: Buffer, left: number, width: number) {
+  const crop = await sharp(image).extract({ left, top: 0, width, height: 1080 }).png().toBuffer();
+  return contentBox(await raw(crop));
+}
+
+describe("WP-S10 · molde de las portadas", () => {
+  it("frasco solo: centrado, apoyado en la línea base y sin el fondo original", async () => {
+    const cover = await composeCover(await bottle());
+    expect(contentBox(await raw(cover))).toEqual({ left: 344, top: 113, width: 393, height: 785 });
+  });
+
+  it("con decants: el frasco va a la izquierda y los decants en su lugar original", async () => {
+    const cover = await composeCover(await bottle(), await reference());
+    expect(await region(cover, 0, 560)).toEqual({ left: 127, top: 113, width: 393, height: 785 });
+    expect(await region(cover, 560, 520)).toEqual({ left: 140, top: 797, width: 50, height: 100 });
+  });
+});

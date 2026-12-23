@@ -3,6 +3,9 @@
 // salida se arma campo por campo (lista blanca): nunca se copia ni se esparce
 // (`...row`) una fila del snapshot, así que un campo nuevo del v2 (costos,
 // proveedores, stock, notas) no puede llegar al sitio por descuido.
+import type { CoverKind } from "../../src/config/covers.ts";
+import type { CoverResolution, NoCoverReason } from "../covers/resolve.ts";
+import { NAME_OVERRIDES } from "../../src/config/name-overrides.ts";
 import { PERFUME_CATEGORIES, type PerfumeCategories } from "../../src/config/perfume-categories.ts";
 import type {
   Availability,
@@ -31,6 +34,10 @@ export type CatalogReport = {
   decantPerfumes: number;
   /** Fuentes de decant del v2 que no ofrecen decant, con el motivo. Solo nombres: nunca cantidades. */
   excludedDecants: { brand: string; name: string; reason: string }[];
+  /** Perfumes sin foto porque su portada espera la aprobación de José. */
+  pendingCovers: number;
+  /** Perfumes emitidos con placeholder porque ninguna portada les sirve, con el motivo. */
+  withoutCover: { brand: string; name: string; reason: NoCoverReason }[];
   /** Slugs de perfumes emitidos que faltan en la configuración de categorías. */
   unclassified: string[];
   /** Productos del snapshot que quedaron fuera, por motivo. */
@@ -46,10 +53,15 @@ export type CatalogReport = {
   availability: Record<Availability, number>;
 };
 
+/** De dónde sale la foto: relojes, del snapshot del v2; perfumes, de su portada (WP-S10). */
+export type ImageJob = { from: "snapshot"; id: string } | { from: "file"; path: string };
+
+export type CoverFor = (slug: string, kind: CoverKind) => CoverResolution;
+
 export type BuildResult = {
   catalog: Catalog;
-  /** slug → id de la imagen del snapshot que hay que procesar. */
-  imageJobs: Map<string, string>;
+  /** slug → foto que hay que procesar. */
+  imageJobs: Map<string, ImageJob>;
   report: CatalogReport;
 };
 
@@ -211,6 +223,8 @@ function noteExcludedDecant(group: Group, report: CatalogReport): void {
 export function buildCatalog(
   input: SnapshotTables,
   classification: PerfumeCategories = PERFUME_CATEGORIES,
+  coverFor: CoverFor = () => ({ status: "none", reason: "sin portada configurada" }),
+  nameOverrides: Readonly<Record<string, string>> = NAME_OVERRIDES,
 ): BuildResult {
   const report: CatalogReport = {
     emitted: 0,
@@ -221,6 +235,8 @@ export function buildCatalog(
     variants: 0,
     decantPerfumes: 0,
     excludedDecants: [],
+    pendingCovers: 0,
+    withoutCover: [],
     unclassified: [],
     skipped: {
       hidden: 0,
@@ -280,7 +296,7 @@ export function buildCatalog(
   }
 
   // 3. Emitir.
-  const imageJobs = new Map<string, string>();
+  const imageJobs = new Map<string, ImageJob>();
   const products: Product[] = [];
   for (const group of ordered) {
     const rows = group.rows.filter(isPublished);
@@ -291,12 +307,8 @@ export function buildCatalog(
       continue;
     }
     const first = rows[0] as Row;
-    const name = text(first.name);
+    const name = nameOverrides[group.slug] ?? text(first.name);
     const brand = text(first.brand);
-
-    const imageId = rows
-      .flatMap((row) => (Array.isArray(row.imageIds) ? row.imageIds : []))
-      .find((id): id is string => typeof id === "string" && input.imageIds.has(id));
 
     const base = {
       id: group.slug,
@@ -308,6 +320,7 @@ export function buildCatalog(
     };
 
     let product: Product | null = null;
+    let job: ImageJob | null = null;
     if (group.kind === "watch") {
       const priced = rows.find((row) => price(row.sellingPricePYG) !== null);
       const pricePyg = priced ? price(priced.sellingPricePYG) : null;
@@ -325,6 +338,10 @@ export function buildCatalog(
       };
       report.availability[watch.availability] += 1;
       report.watches += 1;
+      const imageId = rows
+        .flatMap((row) => (Array.isArray(row.imageIds) ? row.imageIds : []))
+        .find((id): id is string => typeof id === "string" && input.imageIds.has(id));
+      if (imageId) job = { from: "snapshot", id: imageId };
       product = watch;
     } else {
       const variants = new Map<string, Variant>();
@@ -384,7 +401,13 @@ export function buildCatalog(
       }
       const category = classification[group.slug];
       if (!category) report.unclassified.push(group.slug);
-      if (list.some((variant) => variant.format === "decant")) report.decantPerfumes += 1;
+      const sellsDecants = list.some((variant) => variant.format === "decant");
+      if (sellsDecants) report.decantPerfumes += 1;
+      // La foto del v2 no se usa en perfumes: solo portada propia, o placeholder (WP-S10).
+      const cover = coverFor(group.slug, sellsDecants ? "decant" : "sealed");
+      if (cover.status === "ready") job = { from: "file", path: cover.file };
+      if (cover.status === "pending") report.pendingCovers += 1;
+      if (cover.status === "none") report.withoutCover.push({ brand, name, reason: cover.reason });
       const concentration = CONCENTRATION_LABEL[text(first.concentration)];
       const family = FAMILY_LABEL[text(first.olfactiveFamily)];
       const perfume: Perfume = {
@@ -402,8 +425,8 @@ export function buildCatalog(
       product = perfume;
     }
 
-    if (imageId) {
-      imageJobs.set(group.slug, imageId);
+    if (job) {
+      imageJobs.set(group.slug, job);
       report.withImage += 1;
     } else {
       report.withoutImage += 1;
@@ -427,6 +450,9 @@ export function buildCatalog(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
   report.unclassified.sort();
+  report.withoutCover.sort(
+    (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
+  );
 
   return { catalog: { products }, imageJobs, report };
 }
