@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { type BusinessConfig } from "./business";
+import { business, type BusinessConfig } from "./business";
 import { pendingBusiness } from "./business.fixture";
 import {
   BUSINESS_FILE,
   OPTIONAL_EMPTY_FIELDS,
   ENFORCE_FLAG,
+  accountDataProblems,
   assertBusinessComplete,
   businessProblems,
   formatBusinessReport,
@@ -50,7 +51,7 @@ describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)
     } catch (error) {
       const message = (error as Error).message;
       expect(message).toContain("deliveryZones.0.shippingNote");
-      expect(message).toContain("payments.transfer.account");
+      expect(message).toContain("payments.transfer.holder");
       expect(message).toContain("decants.hygiene");
       expect(message).toContain("docs/runbooks/storefront-textos-de-negocio.md");
     }
@@ -113,12 +114,11 @@ describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)
     expect(businessProblems(config).map((problem) => problem.path)).toEqual(["address", "hours"]);
   });
 
-  it("un campo vacío o en blanco corta el build, salvo los tres que pueden quedar vacíos", () => {
+  it("un campo vacío o en blanco corta el build, salvo los dos que pueden quedar vacíos", () => {
     const config = completeConfig();
     config.hours = "";
     config.returns.deadline = "   ";
     config.payments.cash.terms = "";
-    config.payments.transfer.alias = "  ";
     config.payments.transfer.instructions = "";
     expect(businessProblems(config)).toEqual([
       { path: "hours", kind: "invalid", detail: "no puede quedar vacío" },
@@ -126,7 +126,6 @@ describe("WP-S04 · el build de producción falla si queda un marcador (ADR-027)
     ]);
     expect(OPTIONAL_EMPTY_FIELDS).toEqual([
       "payments.cash.terms",
-      "payments.transfer.alias",
       "payments.transfer.instructions",
     ]);
   });
@@ -260,13 +259,10 @@ describe("WP-S04 · chequeo de publicación (publicationProblems)", () => {
     expect(publicationProblems(config)).toEqual([]);
   });
 
-  it("exige el alias de la transferencia, que en businessProblems es opcional", () => {
+  it("no exige cuenta, documento ni alias: banco, titular e instrucciones alcanzan", () => {
     const config = completeConfig();
-    config.payments.transfer.alias = "  ";
-    expect(businessProblems(config)).toEqual([]);
-    expect(publicationProblems(config).map((problem) => problem.path)).toEqual([
-      "payments.transfer.alias",
-    ]);
+    expect(Object.keys(config.payments.transfer)).toEqual(["bank", "holder", "instructions"]);
+    expect(publicationProblems(config)).toEqual([]);
   });
 
   it("corta una afirmación que no está en la lista autorizada y nombra el campo", () => {
@@ -285,6 +281,68 @@ describe("WP-S04 · chequeo de publicación (publicationProblems)", () => {
   it("también lista los marcadores y los valores inválidos", () => {
     const paths = publicationProblems(pendingBusiness).map((problem) => problem.path);
     expect(paths).toContain("whatsappNumber");
-    expect(paths).toContain("payments.transfer.account");
+    expect(paths).toContain("payments.transfer.holder");
+  });
+});
+
+// Todos los números de acá son inventados: el repositorio es público.
+describe("WP-S08 · ningún dato de cuenta vuelve a la configuración (ADR-027)", () => {
+  it.each([
+    "Cuenta: 123456789012",
+    "Cuenta 12-345678",
+    "CI 1234567",
+    "RUC 1234567-8",
+    "Documento 1.234.567",
+    "Alias: 100200",
+    "Alias: +595900000000 (número de teléfono)",
+    "Alias: 0900 000 000",
+    "Te esperamos.\n\nCuenta 123.456.789",
+  ])("corta la publicación con «%s» y nombra el campo sin repetir el valor", (text) => {
+    const config = completeConfig();
+    config.payments.transfer.instructions = text;
+    expect(publicationProblems(config)).toEqual([
+      {
+        path: "payments.transfer.instructions",
+        kind: "invalid",
+        detail: expect.not.stringMatching(/\d/),
+      },
+    ]);
+    expect(() => assertBusinessComplete(PRODUCTION, config)).toThrowError(
+      /payments\.transfer\.instructions/,
+    );
+  });
+
+  it("revisa cualquier texto, también dentro de las zonas", () => {
+    const config = completeConfig();
+    config.address = "Local 12345678";
+    config.deliveryZones = [{ id: "centro", label: "Centro", shippingNote: "Alias 7654321" }];
+    expect(accountDataProblems(config).map((problem) => problem.path)).toEqual([
+      "address",
+      "deliveryZones.0.shippingNote",
+    ]);
+  });
+
+  it.each([
+    "7.000 Gs. en el centro; entre 12.000 y 15.000 Gs. afuera",
+    "Hasta 1.500.000 Gs. en efectivo",
+    "Gs. 250.000 de seña",
+    "₲ 1.000.000",
+    "Lunes a viernes: 08:00 a 20:00 hs",
+    "Frascos 100 % originales, 1 año de garantía",
+    "Ruta 14, km 2,5, casa 1234",
+  ])("no confunde «%s» con una cuenta", (text) => {
+    const config = completeConfig();
+    config.payments.transfer.instructions = text;
+    expect(accountDataProblems(config)).toEqual([]);
+  });
+
+  it("el número de WhatsApp es el único número largo permitido", () => {
+    const config = completeConfig();
+    config.whatsappNumber = "595900000000";
+    expect(accountDataProblems(config)).toEqual([]);
+  });
+
+  it("la configuración real no trae datos de cuenta (falla en CI antes de publicar)", () => {
+    expect(accountDataProblems(business)).toEqual([]);
   });
 });

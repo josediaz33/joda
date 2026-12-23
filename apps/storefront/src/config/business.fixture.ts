@@ -27,9 +27,6 @@ export const pendingBusiness: BusinessConfig = {
     transfer: {
       bank: `${PENDING} banco o billetera`,
       holder: `${PENDING} titular de la cuenta`,
-      account: `${PENDING} número de cuenta`,
-      holderDocument: `${PENDING} CI o RUC del titular`,
-      alias: `${PENDING} alias de la cuenta`,
       instructions: `${PENDING} qué hace la clienta después de transferir`,
     },
     cash: { terms: `${PENDING} condiciones del efectivo` },

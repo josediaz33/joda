@@ -42,7 +42,7 @@ export const FAQS: readonly Faq[] = [
     id: "pago-entrega",
     question: "¿Cómo pago y cómo recibo mi pedido?",
     answer:
-      "Podés retirar o pedir delivery, y pagar por transferencia bancaria o en efectivo. Las zonas, los costos y los datos de pago están en Envíos y pagos.",
+      "Podés retirar o pedir delivery, y pagar por transferencia bancaria o en efectivo. Las zonas y los costos están en Envíos y pagos; los datos para transferir se envían por WhatsApp al confirmar el pedido.",
     link: { href: "/envios-y-pagos", label: "Envíos y pagos" },
   },
   {

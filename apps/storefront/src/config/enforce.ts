@@ -20,16 +20,15 @@ export const BUSINESS_FILE = "apps/storefront/src/config/business.ts";
 /**
  * Únicos campos que pueden quedar vacíos (`""`): la fila no se muestra. Todo lo
  * demás exige texto real. `cash.terms`: sin condiciones extra el efectivo no se
- * detalla; `alias` e `instructions`: pueden no existir.
+ * detalla; `instructions`: puede no existir.
  */
 export const OPTIONAL_EMPTY_FIELDS: readonly string[] = [
   "payments.cash.terms",
-  "payments.transfer.alias",
   "payments.transfer.instructions",
 ];
 
 export type BusinessProblem = {
-  /** Ruta del campo dentro de `business` («payments.transfer.alias»). */
+  /** Ruta del campo dentro de `business` («payments.transfer.bank»). */
   path: string;
   kind: "pending" | "invalid";
   /** Lo que hay que completar o por qué el valor no sirve. */
@@ -119,23 +118,51 @@ export function businessProblems(config: BusinessConfig = business): BusinessPro
   return problems;
 }
 
+/** Dígitos a partir de los cuales una secuencia se trata como cuenta, documento o teléfono. */
+const SENSITIVE_DIGITS = 6;
+/** Dígitos seguidos, o separados de a un espacio, punto o guion. */
+const DIGIT_RUN = /\d(?:[ \u00a0\u202f.\u2010-\u2015-]?\d)*/g;
+/** Importe con separador de miles («1.500.000»): solo se admite junto a «Gs.» o «₲». */
+const GROUPED_AMOUNT = /^\d{1,3}(?:\.\d{3})+$/;
+
+function looksLikeAccountData(text: string): boolean {
+  return [...text.matchAll(DIGIT_RUN)].some((match) => {
+    const run = match[0];
+    if (run.replace(/\D/g, "").length < SENSITIVE_DIGITS) return false;
+    const isAmount =
+      GROUPED_AMOUNT.test(run) &&
+      (/(?:\bGs\.?|₲)\s*$/i.test(text.slice(0, match.index)) ||
+        /^\s*(?:Gs\b|₲)/i.test(text.slice(match.index + run.length)));
+    return !isAmount;
+  });
+}
+
+/**
+ * Textos que parecen traer un número de cuenta, un documento o un teléfono usado como alias
+ * (WP-S08): el repositorio y la web son públicos y esos datos se envían por WhatsApp. Solo
+ * `whatsappNumber` puede llevar un número largo. El detalle no repite el valor.
+ */
+export function accountDataProblems(config: BusinessConfig = business): BusinessProblem[] {
+  return leafStrings(config)
+    .filter((leaf) => leaf.path !== "whatsappNumber" && looksLikeAccountData(leaf.value))
+    .map((leaf) => ({
+      path: leaf.path,
+      kind: "invalid",
+      detail:
+        "parece un número de cuenta, documento o teléfono: esos datos se envían por WhatsApp, no van en la web ni en el repo (los importes se escriben con «Gs.»)",
+    }));
+}
+
 /**
  * Chequeo de publicación sobre la configuración REAL (lo usan `storefront:business-check`,
  * `storefront:publish` y el build con `STOREFRONT_ENFORCE_BUSINESS=1`; no es un test de CI):
- * `businessProblems` (sin marcadores, WhatsApp válido para wa.me, Instagram válido) más la
- * transferencia completa (alias incluido) y que ningún texto afirme algo fuera de
+ * `businessProblems` (sin marcadores, WhatsApp válido para wa.me, Instagram válido) más ningún
+ * dato de cuenta a la vista (`accountDataProblems`) y ningún texto que afirme algo fuera de
  * `AUTHORIZED_CLAIMS`.
  */
 export function publicationProblems(config: BusinessConfig = business): BusinessProblem[] {
   const problems = businessProblems(config);
-  const reported = new Set(problems.map((problem) => problem.path));
-  if (config.payments.transfer.alias.trim() === "" && !reported.has("payments.transfer.alias")) {
-    problems.push({
-      path: "payments.transfer.alias",
-      kind: "invalid",
-      detail: "la transferencia necesita el alias (o el dato con el que se identifica la cuenta)",
-    });
-  }
+  problems.push(...accountDataProblems(config));
   for (const leaf of leafStrings(config)) {
     const claims = unauthorizedClaims(leaf.value);
     if (claims.length > 0) {
