@@ -157,6 +157,10 @@ Cuando cambien productos, precios o stock en el sistema viejo:
 2. `pnpm storefront:publish --snapshot "C:\ruta\snapshot-nuevo.json"` (o actualizá `LEGACY_SNAPSHOT_PATH` en el archivo del paso 5).
 3. Mirá la línea `Snapshot: …` que imprime el comando antes de generar el catálogo: dice qué archivo usa y de qué fecha es, y avisa si tiene más de 7 días. Si no es el que esperabas, cortá y pasá `--snapshot`. Orden de prioridad: `--snapshot`, luego `LEGACY_SNAPSHOT_PATH`, luego la copia de `joda-datos`.
 
+**Qué se publica.** En el sistema viejo, un producto oculto no sale nunca y uno marcado visible sale siempre. Sin marca («automático»), los decants salen siempre (sin stock dicen «Consultar») y los sellados, testers y relojes solo con stock. El comando lista los decants que no salen y por qué.
+
+**Género y tipo.** Se editan en `apps/storefront/src/config/perfume-categories.ts`, una línea por perfume. Un perfume nuevo sin línea se publica igual, fuera de esos dos filtros, y el comando lo avisa. Las que tienen `doubt` están por confirmar.
+
 Si cambian textos de negocio, editá `business.ts` y publicá de nuevo. Cada publicación es un sitio completo nuevo; el anterior queda guardado para volver atrás.
 
 ## Revertir una publicación

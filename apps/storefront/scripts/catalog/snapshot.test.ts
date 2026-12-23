@@ -19,7 +19,7 @@ describe("WP-S01 · origen del snapshot", () => {
     expect(() => resolveSnapshotPath(["--snapshot"], {})).toThrow(/--snapshot/);
   });
 
-  it("extrae solo productos, categorías e imágenes del snapshot", () => {
+  it("extrae solo productos e imágenes del snapshot", () => {
     const loaded = extractSnapshot({
       tables: {
         products: [{ name: "x" }],
@@ -28,7 +28,7 @@ describe("WP-S01 · origen del snapshot", () => {
         images: [{ id: "i1", blob: { type: "image/jpeg", base64: "AAEC" } }, { id: "roto" }],
       },
     });
-    expect(Object.keys(loaded).sort()).toEqual(["categories", "images", "products"]);
+    expect(Object.keys(loaded).sort()).toEqual(["images", "products"]);
     expect([...loaded.images.keys()]).toEqual(["i1"]);
     expect(loaded.images.get("i1")).toEqual(Buffer.from([0, 1, 2]));
   });

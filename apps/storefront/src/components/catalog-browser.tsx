@@ -6,7 +6,9 @@ import type { Product } from "@/lib/catalog/types";
 import { formatPyg } from "@joda/ui/format/money";
 import { productPath, startingPrice } from "@/lib/catalog/queries";
 import {
+  GENDER_LABEL,
   PRICE_RANGES,
+  SEGMENT_LABEL,
   catalogFacets,
   filterCatalog,
   panelFilterCount,
@@ -135,7 +137,7 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
     [products, filters, favorites],
   );
   // Cada desplegable ofrece solo lo que deja resultados con los demás filtros (incluida la categoría).
-  const { families, brands, volumes, priceRanges } = useMemo(
+  const { genders, segments, families, brands, volumes, priceRanges } = useMemo(
     () => catalogFacets(products, filters, favorites),
     [products, filters, favorites],
   );
@@ -147,8 +149,10 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
     return catalogHref({
       ...filters,
       category,
-      // El tamaño cambia de una categoría a otra; la familia no aplica a los relojes.
+      // El tamaño cambia de una categoría a otra; género, tipo y familia no aplican a los relojes.
       volume: null,
+      gender: category === "relojes" ? "" : filters.gender,
+      segment: category === "relojes" ? "" : filters.segment,
       family: category === "relojes" ? "" : filters.family,
     });
   }
@@ -156,6 +160,18 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
   const chips: { key: string; label: string; clear: Partial<CatalogFilters> }[] = [];
   if (filters.query)
     chips.push({ key: "q", label: `Búsqueda: ${filters.query}`, clear: { query: "" } });
+  if (filters.gender)
+    chips.push({
+      key: "genero",
+      label: `Género: ${GENDER_LABEL[filters.gender]}`,
+      clear: { gender: "" },
+    });
+  if (filters.segment)
+    chips.push({
+      key: "tipo",
+      label: `Tipo: ${SEGMENT_LABEL[filters.segment]}`,
+      clear: { segment: "" },
+    });
   if (filters.family)
     chips.push({
       key: "familia",
@@ -243,6 +259,22 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
       </div>
       <div id="catalog-filters" className="filter-panel" hidden={!panelOpen}>
         <SelectField
+          label="Género"
+          value={filters.gender}
+          onChange={(gender) => go({ gender: gender as CatalogFilters["gender"] })}
+          allLabel="Todos los géneros"
+          options={facetOptions(genders)}
+          disabled={filters.category === "relojes"}
+        />
+        <SelectField
+          label="Tipo"
+          value={filters.segment}
+          onChange={(segment) => go({ segment: segment as CatalogFilters["segment"] })}
+          allLabel="Todos los tipos"
+          options={facetOptions(segments)}
+          disabled={filters.category === "relojes"}
+        />
+        <SelectField
           label="Familia olfativa"
           value={filters.family}
           onChange={(family) => go({ family })}
@@ -290,6 +322,8 @@ export function CatalogBrowser({ products }: { products: Product[] }) {
             href={catalogHref({
               ...filters,
               query: "",
+              gender: "",
+              segment: "",
               family: "",
               brand: "",
               price: "",

@@ -42,7 +42,7 @@ describe("WP-S02 · búsqueda sin acentos (ADR-027)", () => {
   });
 
   it("encuentra por tamaño del formato", () => {
-    expect(names({ query: "30ml" })).toEqual(["armaf-club"]);
+    expect(names({ query: "3ml" })).toEqual(["armaf-club"]);
   });
 });
 
@@ -111,6 +111,7 @@ describe("WP-S02 · marca, familia olfativa y rango de precio", () => {
     const entries = filterCatalog(products, { ...DEFAULT_FILTERS, price: "hasta-50" });
     expect(entries.map((e) => e.product.id).sort()).toEqual(["armaf-club", "lattafa-khamrah"]);
     expect(entries.flatMap((e) => e.options.map((o) => o.pricePyg)).sort()).toEqual([
+      "22000",
       "35000",
       "40000",
     ]);
@@ -176,6 +177,8 @@ describe("WP-S02 · los filtros viven en la URL", () => {
     const filters: CatalogFilters = {
       category: "decants",
       query: "oud árabe",
+      gender: "unisex",
+      segment: "arabe",
       family: "floral",
       brand: "lattafa",
       price: "50-150",
@@ -213,7 +216,7 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
 
   it("sin filtros ofrece todo el catálogo", () => {
     expect(keys(facets({}).brands)).toEqual(["armaf", "casio", "dior", "lattafa", "otra"]);
-    expect(facets({}).volumes).toEqual([5, 10, 30, 100]);
+    expect(facets({}).volumes).toEqual([3, 5, 10, 100]);
   });
 
   it("«Perfumes» no ofrece una marca que solo tiene decants (Armaf), y los conteos son de lo visible", () => {
@@ -258,7 +261,7 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
 
   it("los tamaños respetan categoría y precio, y los rangos vacíos desaparecen", () => {
     expect(facets({ category: "perfumes" }).volumes).toEqual([100]);
-    expect(facets({ category: "decants", price: "hasta-50" }).volumes).toEqual([5]);
+    expect(facets({ category: "decants", price: "hasta-50" }).volumes).toEqual([3, 5]);
     expect(facets({ category: "relojes" }).priceRanges.map((range) => range.id)).toEqual([
       "150-300",
       "300-500",
@@ -274,12 +277,12 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
       category: "perfumes",
       brand: "armaf",
       family: "amaderada",
-      volume: 30,
+      volume: 3,
       price: "hasta-50",
     });
     expect(brands).toContainEqual({ key: "armaf", label: "Armaf", count: 0 });
     expect(families).toContainEqual({ key: "amaderada", label: "Amaderada", count: 0 });
-    expect(volumes).toContain(30);
+    expect(volumes).toContain(3);
     expect(priceRanges.map((range) => range.id)).toContain("hasta-50");
   });
 
@@ -291,5 +294,53 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
       favorites,
     );
     expect(keys(brands)).toEqual(["armaf"]);
+  });
+});
+
+describe("WP-S09 · filtros de género y tipo", () => {
+  const facets = (filters: Partial<CatalogFilters>) =>
+    catalogFacets(products, { ...DEFAULT_FILTERS, ...filters });
+
+  it("el género es exacto y deja fuera relojes y perfumes sin clasificar", () => {
+    expect(names({ gender: "masculino" }).sort()).toEqual(["armaf-club", "dior-sauvage"]);
+    expect(names({ gender: "unisex" })).toEqual(["lattafa-khamrah"]);
+    expect(names({ gender: "femenino" })).toEqual([]);
+  });
+
+  it("el tipo se cruza con el género", () => {
+    expect(names({ segment: "arabe" }).sort()).toEqual(["armaf-club", "lattafa-khamrah"]);
+    expect(names({ segment: "arabe", gender: "masculino" })).toEqual(["armaf-club"]);
+  });
+
+  it("viajan en la URL como «genero» y «tipo», y un valor desconocido se ignora", () => {
+    const read = (query: string) => {
+      const params = new URLSearchParams(query);
+      return parseFilters((key) => params.get(key));
+    };
+    expect(read("genero=femenino&tipo=disenador")).toMatchObject({
+      gender: "femenino",
+      segment: "disenador",
+    });
+    expect(read("genero=ninos&tipo=toString")).toEqual(DEFAULT_FILTERS);
+    expect(panelFilterCount({ ...DEFAULT_FILTERS, gender: "unisex", segment: "nicho" })).toBe(2);
+  });
+
+  it("ofrece solo las opciones con resultados, con su nombre y su conteo", () => {
+    expect(facets({}).genders).toEqual([
+      { key: "masculino", label: "Masculino", count: 2 },
+      { key: "unisex", label: "Unisex", count: 1 },
+    ]);
+    expect(facets({ gender: "unisex" }).segments).toEqual([
+      { key: "arabe", label: "Árabe", count: 1 },
+    ]);
+    expect(facets({ category: "relojes" }).genders).toEqual([]);
+  });
+
+  it("conserva la opción elegida aunque dé cero, para poder quitarla", () => {
+    expect(facets({ segment: "nicho" }).segments).toContainEqual({
+      key: "nicho",
+      label: "Nicho",
+      count: 0,
+    });
   });
 });
