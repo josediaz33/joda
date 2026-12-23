@@ -29,7 +29,6 @@ export type SnapshotImage = { id: string; bytes: Buffer };
 
 export type LoadedSnapshot = {
   products: unknown[];
-  categories: unknown[];
   images: Map<string, Buffer>;
 };
 
@@ -48,7 +47,6 @@ export function extractSnapshot(parsed: unknown): LoadedSnapshot {
   }
   return {
     products: tables.products,
-    categories: Array.isArray(tables.categories) ? tables.categories : [],
     images,
   };
 }

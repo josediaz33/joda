@@ -18,7 +18,6 @@ const snapshot = await loadSnapshot(snapshotPath);
 
 const { catalog, imageJobs, report } = buildCatalog({
   products: snapshot.products,
-  categories: snapshot.categories,
   imageIds: new Set(snapshot.images.keys()),
 });
 
@@ -42,7 +41,6 @@ for (const [slug, imageId] of imageJobs) {
   }
 }
 const final: Catalog = {
-  categories: catalog.categories,
   products: catalog.products.map((product) => ({
     ...product,
     image: images.get(product.slug) ?? null,
@@ -57,8 +55,26 @@ console.log(
   [
     `Catálogo generado: ${final.products.length} productos (${report.perfumes} perfumes, ${report.watches} relojes), ${report.variants} formatos de perfume.`,
     `Con foto: ${withPhoto}; sin foto: ${final.products.length - withPhoto}; fotos que no se pudieron procesar: ${imageFailures}.`,
-    `Fuera del catálogo: ${report.skipped.notVisible} no visibles, ${report.skipped.perfumeWithoutFormats} perfumes sin formato con precio, ${report.skipped.watchWithoutPrice} relojes sin precio, ${report.skipped.otherKind} filas visibles de otro tipo.`,
+    `Fuera del catálogo: ${report.skipped.hidden} ocultos en el v2, ${report.skipped.withoutStock} sellados o testers sin stock, ${report.skipped.perfumeWithoutFormats} perfumes sin formato con precio, ${report.skipped.watchWithoutPrice} relojes sin precio, ${report.skipped.otherKind} filas visibles de otro tipo.`,
     `Disponibilidad (formatos y relojes): ${report.availability.available} disponibles, ${report.availability.low} últimas unidades, ${report.availability.consult} a consultar.`,
+    `Perfumes con decant (3, 5 o 10 ml): ${report.decantPerfumes}.`,
     `Salida: ${catalogFile} y ${imageDir}`,
   ].join("\n"),
 );
+
+if (report.excludedDecants.length > 0) {
+  console.log(
+    [
+      `Decants del v2 que no se ofrecen (${report.excludedDecants.length}):`,
+      ...report.excludedDecants.map((item) => `  - ${item.brand} ${item.name}: ${item.reason}`),
+    ].join("\n"),
+  );
+}
+if (report.unclassified.length > 0) {
+  console.warn(
+    [
+      `AVISO: ${report.unclassified.length} perfumes sin género ni tipo (agregalos en src/config/perfume-categories.ts):`,
+      ...report.unclassified.map((slug) => `  - ${slug}`),
+    ].join("\n"),
+  );
+}

@@ -13,18 +13,11 @@ afterEach(async () => {
 });
 
 describe("WP-S01 · SnapshotSource implementa CatalogSource con lo generado", () => {
-  it("lee productos y categorías de catalog.json", async () => {
+  it("lee los productos de catalog.json", async () => {
     const file = join(dir, "catalog.json");
-    await writeFile(
-      file,
-      JSON.stringify({
-        categories: [{ id: "masculino", name: "Masculino", group: "gender" }],
-        products: [],
-      }),
-    );
+    await writeFile(file, JSON.stringify({ products: [{ id: "a" }] }));
     const source = new SnapshotSource(file, false);
-    expect(await source.listProducts()).toEqual([]);
-    expect((await source.listCategories()).map((c) => c.id)).toEqual(["masculino"]);
+    expect(await source.listProducts()).toEqual([{ id: "a" }]);
   });
 
   it("sin el archivo devuelve un catálogo vacío para que el build de CI funcione", async () => {
@@ -39,10 +32,7 @@ describe("WP-S01 · SnapshotSource implementa CatalogSource con lo generado", ()
 
   it("con CATALOG_REQUIRED, un catálogo de muestra (CI) no se publica", async () => {
     const file = join(dir, "catalog.json");
-    await writeFile(
-      file,
-      JSON.stringify({ categories: [], products: [{ id: "muestra-perfume-01" }] }),
-    );
+    await writeFile(file, JSON.stringify({ products: [{ id: "muestra-perfume-01" }] }));
     await expect(new SnapshotSource(file, true).listProducts()).rejects.toThrow(/muestra/);
     expect(await new SnapshotSource(file, false).listProducts()).toHaveLength(1);
   });
@@ -53,10 +43,7 @@ describe("WP-S01 · SnapshotSource implementa CatalogSource con lo generado", ()
     vi.stubEnv("CATALOG_REQUIRED", "");
     try {
       const file = join(dir, "catalog.json");
-      await writeFile(
-        file,
-        JSON.stringify({ categories: [], products: [{ id: "muestra-reloj-01" }] }),
-      );
+      await writeFile(file, JSON.stringify({ products: [{ id: "muestra-reloj-01" }] }));
       await expect(new SnapshotSource(file).listProducts()).rejects.toThrow(/muestra/);
       await expect(new SnapshotSource(join(dir, "no-existe.json")).listProducts()).rejects.toThrow(
         /storefront:catalog/,
@@ -70,7 +57,7 @@ describe("WP-S01 · SnapshotSource implementa CatalogSource con lo generado", ()
     vi.stubEnv("CATALOG_REQUIRED", "");
     try {
       const file = join(dir, "catalog.json");
-      await writeFile(file, JSON.stringify({ categories: [], products: [{ id: "muestra-x" }] }));
+      await writeFile(file, JSON.stringify({ products: [{ id: "muestra-x" }] }));
       expect(await new SnapshotSource(file).listProducts()).toHaveLength(1);
     } finally {
       vi.unstubAllEnvs();

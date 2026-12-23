@@ -6,7 +6,7 @@ import { pageMetadata } from "@/lib/seo/metadata";
 export const metadata: Metadata = pageMetadata({
   title: "Catálogo de perfumes, decants y relojes | JODA Parfums",
   description:
-    "Perfumes sellados, decants de 3 a 30 ml y relojes. Filtrá por aroma, marca y precio, y pedí por WhatsApp.",
+    "Perfumes sellados, decants de 3 a 10 ml y relojes. Filtrá por género, tipo, marca y precio.",
   path: "/catalogo",
 });
 

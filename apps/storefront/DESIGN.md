@@ -248,12 +248,12 @@ El contenedor general tiene ancho máximo de 1320px, centrado, con margen interi
 
 - **Catálogo:** cuatro columnas iguales por encima de 700px, con separación de 1.25rem; en ≤1000px la separación es 1rem. En ≤700px son dos columnas, con 1.5rem entre filas y 0.75rem entre columnas.
 - **Categorías fotográficas:** cuatro columnas en escritorio y dos en móvil. No extender esa cuadrícula a formularios o paneles que tienen otra función.
-- **Tarjeta:** fotografía cuadrada; información debajo, selector de volumen, precio y agregado a ancho completo. Los cuatro formatos ocupan una fila amplia y una cuadrícula de dos columnas en ≤1000px.
+- **Tarjeta:** fotografía cuadrada; información debajo, selector de volumen, precio y agregado a ancho completo. Los formatos (decants de 3, 5 y 10 ml y el frasco) van en una fila que envuelve cuando no entra.
 - **Cabecera:** búsqueda visible de hasta 580px; en ≤700px pasa a una segunda fila completa. Menú, favoritos y bolsa disponen de áreas mínimas de 44×44px. La navegación horizontal permanece accesible; el menú móvil amplía sus enlaces a 48px de alto.
 - **Campaña actual:** columnas 47%/53%, radio de medios y altura mínima de 365px en el CSS; el brief describe aproximadamente 360px. La fuente final prevalece sobre esa cifra del brief. En ≤1000px son 49%/51%; en ≤700px se apila y la imagen mide 195px de alto. En ≤380px, el rótulo de formatos tiene fila propia y los tres tamaños se mantienen juntos en columnas de 52px.
 - **Detalle:** dos columnas 45%/55%, ancho limitado y altura máxima de 90dvh con desplazamiento propio. En ≤700px se apila, usa `calc(100% - 2rem)` de ancho y fotografía de 210px con `object-fit: contain`.
 - **Bolsa:** panel lateral derecho de ancho limitado, altura de ventana y desplazamiento vertical. El padding se reduce a 1.5rem en móvil.
-- **Filtros y orden:** en móvil las categorías ocupan la primera fila; filtro y ordenamiento quedan juntos debajo. Las opciones mantienen controles nativos.
+- **Filtros y orden:** en móvil las categorías ocupan la primera fila; filtro y ordenamiento quedan juntos debajo. Las opciones mantienen controles nativos. El panel tiene género, tipo, familia olfativa, marca, precio y tamaño: tres columnas, dos en ≤1000px y una en ≤480px.
 
 Soporte objetivo desde 360px, conforme a PRODUCT.md. Los puntos de adaptación observados son 1000px, 700px y 380px; no sustituirlos por un sistema de breakpoints genérico sin revisar las composiciones.
 

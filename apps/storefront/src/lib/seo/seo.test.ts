@@ -197,7 +197,6 @@ describe("WP-S05 · metadata por página, Open Graph y robots", () => {
   it("la ficha de un producto trae su título, canónica y foto; un slug inexistente no se indexa", async () => {
     const source: CatalogSource = {
       listProducts: async () => [khamrah],
-      listCategories: async () => [],
     };
     const found = await productMetadata("perfume", "khamrah", source);
     expect(found.title).toBe("Khamrah de Lattafa | JODA Parfums");

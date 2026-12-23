@@ -3,10 +3,10 @@
 // salida se arma campo por campo (lista blanca): nunca se copia ni se esparce
 // (`...row`) una fila del snapshot, así que un campo nuevo del v2 (costos,
 // proveedores, stock, notas) no puede llegar al sitio por descuido.
+import { PERFUME_CATEGORIES, type PerfumeCategories } from "../../src/config/perfume-categories.ts";
 import type {
   Availability,
   Catalog,
-  Category,
   Perfume,
   Product,
   Variant,
@@ -16,7 +16,6 @@ import type {
 /** Tablas del snapshot que el generador lee; el resto (clientes, ventas, costos…) ni se toca. */
 export type SnapshotTables = {
   products: unknown[];
-  categories: unknown[];
   /** Solo los ids de las imágenes disponibles: los bytes los procesa `images.ts`. */
   imageIds: ReadonlySet<string>;
 };
@@ -28,9 +27,18 @@ export type CatalogReport = {
   withImage: number;
   withoutImage: number;
   variants: number;
+  /** Perfumes con al menos un formato de decant. */
+  decantPerfumes: number;
+  /** Fuentes de decant del v2 que no ofrecen decant, con el motivo. Solo nombres: nunca cantidades. */
+  excludedDecants: { brand: string; name: string; reason: string }[];
+  /** Slugs de perfumes emitidos que faltan en la configuración de categorías. */
+  unclassified: string[];
   /** Productos del snapshot que quedaron fuera, por motivo. */
   skipped: {
-    notVisible: number;
+    /** Todas sus filas están marcadas como ocultas. */
+    hidden: number;
+    /** Sellados, testers o relojes sin marca de visibilidad y sin stock. */
+    withoutStock: number;
     otherKind: number;
     perfumeWithoutFormats: number;
     watchWithoutPrice: number;
@@ -50,7 +58,6 @@ const DECANT_FORMATS = [
   { ml: 3, field: "price3ML" },
   { ml: 5, field: "price5ML" },
   { ml: 10, field: "price10ML" },
-  { ml: 30, field: "price30ML" },
 ] as const;
 
 /** Con menos de este múltiplo del formato en existencia, el estado pasa a «Últimas unidades». */
@@ -99,6 +106,18 @@ function price(value: unknown): number | null {
 /** Existencia numérica no negativa; lo inválido cuenta como cero (nunca suma de más). */
 function stock(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/**
+ * Qué fila del v2 se publica (WP-S09): `catalogVisible` en `false` la oculta y en
+ * `true` la muestra. Sin marca («automático»), las fuentes de decants se muestran
+ * siempre (sin stock quedan «Consultar»); sellados, testers y relojes, solo con stock.
+ */
+export function isPublished(row: Record<string, unknown>): boolean {
+  if (row.catalogVisible === false) return false;
+  if (row.catalogVisible === true) return true;
+  if (row.category !== "watch" && row.type === "decant_source") return true;
+  return stock(row.stockSealed) > 0;
 }
 
 function normalize(value: string): string {
@@ -167,7 +186,6 @@ function rowKey(row: Row): string {
     int(row.price3ML),
     int(row.price5ML),
     int(row.price10ML),
-    int(row.price30ML),
   ]);
 }
 
@@ -177,7 +195,23 @@ function compareRows(a: Row, b: Row): number {
   return rowId(a) - rowId(b) || (ka < kb ? -1 : ka > kb ? 1 : 0);
 }
 
-export function buildCatalog(input: SnapshotTables): BuildResult {
+/** Si el grupo tiene una fuente de decants y no ofrece ninguno, anota por qué. */
+function noteExcludedDecant(group: Group, report: CatalogReport): void {
+  const sources = group.rows.filter(
+    (row) => group.kind === "perfume" && row.type === "decant_source",
+  );
+  const first = sources[0];
+  if (!first) return;
+  const reason = sources.every((row) => row.catalogVisible === false)
+    ? "oculto en el v2"
+    : "sin precio de 3, 5 ni 10 ml";
+  report.excludedDecants.push({ brand: text(first.brand), name: text(first.name), reason });
+}
+
+export function buildCatalog(
+  input: SnapshotTables,
+  classification: PerfumeCategories = PERFUME_CATEGORIES,
+): BuildResult {
   const report: CatalogReport = {
     emitted: 0,
     perfumes: 0,
@@ -185,7 +219,16 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
     withImage: 0,
     withoutImage: 0,
     variants: 0,
-    skipped: { notVisible: 0, otherKind: 0, perfumeWithoutFormats: 0, watchWithoutPrice: 0 },
+    decantPerfumes: 0,
+    excludedDecants: [],
+    unclassified: [],
+    skipped: {
+      hidden: 0,
+      withoutStock: 0,
+      otherKind: 0,
+      perfumeWithoutFormats: 0,
+      watchWithoutPrice: 0,
+    },
     availability: { available: 0, low: 0, consult: 0 },
   };
 
@@ -205,7 +248,7 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
           ? "perfume"
           : null;
     if (kind === null) {
-      if (raw.catalogVisible === true) report.skipped.otherKind += 1;
+      if (isPublished(raw)) report.skipped.otherKind += 1;
       return;
     }
     const key = `${kind}|${normalize(brand)}|${normalize(name)}`;
@@ -236,46 +279,20 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
     group.slug = slug;
   }
 
-  // 3. Categorías públicas (género, estilo…), ordenadas por su `sortOrder`.
-  const categoryById = new Map<string, Category & { sortOrder: number }>();
-  for (const raw of input.categories) {
-    if (!isRow(raw)) continue;
-    const id = text(raw.id);
-    const name = text(raw.name);
-    if (!id || !name) continue;
-    const type = raw.type;
-    categoryById.set(id, {
-      id,
-      name,
-      group: type === "gender" || type === "olfactive" || type === "style" ? type : "other",
-      sortOrder: int(raw.sortOrder) ?? 0,
-    });
-  }
-  const usedCategories = new Set<string>();
-
-  // 4. Emitir.
+  // 3. Emitir.
   const imageJobs = new Map<string, string>();
   const products: Product[] = [];
   for (const group of ordered) {
-    const rows = group.rows.filter((row) => row.catalogVisible === true);
+    const rows = group.rows.filter(isPublished);
     if (rows.length === 0) {
-      report.skipped.notVisible += 1;
+      if (group.rows.every((row) => row.catalogVisible === false)) report.skipped.hidden += 1;
+      else report.skipped.withoutStock += 1;
+      noteExcludedDecant(group, report);
       continue;
     }
     const first = rows[0] as Row;
     const name = text(first.name);
     const brand = text(first.brand);
-
-    const categoryIds = new Set<string>();
-    for (const row of rows) {
-      const ids = Array.isArray(row.categoryIds) ? row.categoryIds : [];
-      for (const id of ids) if (typeof id === "string" && categoryById.has(id)) categoryIds.add(id);
-    }
-    const categories = [...categoryIds].sort((a, b) => {
-      const ca = categoryById.get(a) as { sortOrder: number };
-      const cb = categoryById.get(b) as { sortOrder: number };
-      return ca.sortOrder - cb.sortOrder || (a < b ? -1 : 1);
-    });
 
     const imageId = rows
       .flatMap((row) => (Array.isArray(row.imageIds) ? row.imageIds : []))
@@ -286,7 +303,6 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
       slug: group.slug,
       name,
       brand,
-      categories,
       image: null,
       imageAlt: `${name} de ${brand}`,
     };
@@ -361,10 +377,14 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
         (a, b) => a.volumeMl - b.volumeMl || (a.id < b.id ? -1 : 1),
       );
       const [head, ...rest] = list;
+      if (list.every((variant) => variant.format !== "decant")) noteExcludedDecant(group, report);
       if (!head) {
         report.skipped.perfumeWithoutFormats += 1;
         continue;
       }
+      const category = classification[group.slug];
+      if (!category) report.unclassified.push(group.slug);
+      if (list.some((variant) => variant.format === "decant")) report.decantPerfumes += 1;
       const concentration = CONCENTRATION_LABEL[text(first.concentration)];
       const family = FAMILY_LABEL[text(first.olfactiveFamily)];
       const perfume: Perfume = {
@@ -372,6 +392,8 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
         kind: "perfume",
         family: [concentration, family].filter(Boolean).join(" · ") || "Perfume",
         description: describe(concentration, family),
+        gender: category?.gender ?? null,
+        segment: category?.segment ?? null,
         variants: [head, ...rest],
       };
       for (const variant of list) report.availability[variant.availability] += 1;
@@ -386,7 +408,6 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
     } else {
       report.withoutImage += 1;
     }
-    for (const id of categories) usedCategories.add(id);
     products.push(product);
     report.emitted += 1;
   }
@@ -402,10 +423,10 @@ export function buildCatalog(input: SnapshotTables): BuildResult {
     );
   });
 
-  const categories: Category[] = [...usedCategories]
-    .map((id) => categoryById.get(id) as Category & { sortOrder: number })
-    .sort((a, b) => a.sortOrder - b.sortOrder || (a.id < b.id ? -1 : 1))
-    .map(({ id, name, group }) => ({ id, name, group }));
+  report.excludedDecants.sort(
+    (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
+  );
+  report.unclassified.sort();
 
-  return { catalog: { categories, products }, imageJobs, report };
+  return { catalog: { products }, imageJobs, report };
 }
