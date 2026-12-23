@@ -49,7 +49,7 @@ Cobro repartido, dólares y vuelto ([WP-T04c](../WP-T04c.md)); adjunto del compr
 
 - **Admin:** cobro y seña con cuenta, medio (QR) y fecha; devoluciones con cuenta; pagos en la orden de compra («Pagar», «Aprobar y pagar», anular); comisiones en «Cuentas»; del pedido, la seña y el pago al extracto y de vuelta.
 - **API/contratos:** el extracto suma `saleOrderId` y `purchaseOrderId` y filtra por pedido, seña u orden (solo lectura, `accounting.account:read`).
-- **Criterio PENDIENTE:** «neto de la comisión a la vista» no se cumple para el vendedor (no lee la tasa): [WP-T06c](../WP-T06c.md).
+- **Criterio PENDIENTE:** «neto de la comisión a la vista» no se cumple para el vendedor (no lee la tasa): pasa a [WP-T06c](../WP-T06c.md), antes del corte, y T06b queda cerrado (confirmado por José, 2026-12-23).
 - **Preguntas abiertas:** `docs/decisiones/WP-T06b.md`.
 
 **PRs:** #184

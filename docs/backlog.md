@@ -263,6 +263,7 @@
 | ☐      | [WP-T06c](wp/WP-T06c.md)          | Neto al vendedor          | T06b          |
 | ☐      | [WP-T07](wp/WP-T07.md)            | Conciliación del extracto | T06           |
 | ☐      | [WP-T08](wp/WP-T08.md)            | Ver y corregir un cobro   | T04, T06b     |
+| ☐      | [WP-T09](wp/WP-T09.md)            | Efectivo sin negativo     | T05           |
 
 ## Paridad con el v2
 
