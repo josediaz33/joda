@@ -45,6 +45,8 @@ export default async function Home() {
 
   return (
     <main id="main">
+      {/* El h1 va fuera del slider: una diapositiva fuera de vista queda `inert`. */}
+      <h1 className="sr-only">Perfumes, decants y relojes en JODA Parfums</h1>
       {/* 01 · Slider y franja de confianza */}
       <Hero slides={slides} buildTime={buildTime} />
       {/* 02 */}

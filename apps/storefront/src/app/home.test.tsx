@@ -9,9 +9,20 @@ import {
   PRODUCT_COVERS,
   STYLE_COVERS,
 } from "@/config/home";
-import { hasEnded, isActive } from "@/lib/home/schedule";
+import { hasEnded, hideInactiveScript, isActive } from "@/lib/home/schedule";
 
 const publicFile = (path: string) => join(__dirname, "..", "..", "public", path);
+
+/** Ejecuta el script del HTML estático con un reloj fijo y devuelve el CSS que agrega. */
+function hiddenAt(script: string, instant: string): string {
+  const added: string[] = [];
+  const document = {
+    createElement: () => ({ textContent: "" }),
+    head: { appendChild: (node: { textContent: string }) => added.push(node.textContent) },
+  };
+  new Function("document", "Date", script)(document, { now: () => Date.parse(instant) });
+  return added.join("");
+}
 
 describe("WP-S11 · inicio con las secciones de la maqueta", () => {
   it("tiene como máximo tres slides: Navidad, decants y relojes, en ese orden", () => {
@@ -24,6 +35,17 @@ describe("WP-S11 · inicio con las secciones de la maqueta", () => {
     expect(isActive(CHRISTMAS_WINDOW, last + 1000)).toBe(false);
     expect(hasEnded(CHRISTMAS_WINDOW, last + 1000)).toBe(true);
     expect(isActive(CHRISTMAS_WINDOW, Date.parse("2026-12-20T12:00:00-03:00"))).toBe(false);
+  });
+
+  it("antes de hidratar, un script oculta lo vencido o no empezado y nada más", () => {
+    const script = hideInactiveScript(HERO_SLIDES) ?? "";
+    expect(hiddenAt(script, "2026-12-23T12:00:00-03:00")).toBe("");
+    expect(hiddenAt(script, "2027-01-01T00:00:00-03:00")).toBe(
+      ".campaign-slide-navidad{display:none}",
+    );
+    expect(hiddenAt(script, "2026-12-01T12:00:00-03:00")).toBe(
+      ".campaign-slide-navidad{display:none}",
+    );
   });
 
   it.each(HERO_SLIDES)("$id: las dos imágenes existen con el tamaño declarado", async (slide) => {

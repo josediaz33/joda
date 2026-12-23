@@ -2361,7 +2361,7 @@ textarea {
 .campaign-slide {
   scroll-snap-align: start;
 }
-/* Las diapositivas que no son la primera titulan con h2: mismo tamaño que `.campaign h1`. */
+/* Las diapositivas titulan con h2 (el h1 de la página va aparte): mismo tamaño que `.campaign h1`. */
 .campaign h2 {
   font-size: var(--text-hero);
   line-height: 1.08;
@@ -2418,15 +2418,11 @@ textarea {
 .campaign-slide.campaign-tone-light .campaign-copy > p {
   color: var(--color-porcelain);
 }
-.campaign-slide.campaign-tone-dark,
-.campaign-slide.campaign-tone-dark h2 span {
+.campaign-slide.campaign-tone-dark {
   color: var(--color-ink);
 }
-.campaign-slide.campaign-tone-dark h1 span,
+.campaign-slide.campaign-tone-dark h2 span,
 .campaign-slide.campaign-tone-dark .campaign-eyebrow {
-  color: var(--color-pine);
-}
-.campaign-slide.campaign-tone-dark h2 span {
   color: var(--color-pine);
 }
 .campaign-slide.campaign-tone-dark .campaign-copy > p,
@@ -2694,7 +2690,8 @@ textarea {
   .whatsapp-bar {
     display: block;
     position: fixed;
-    z-index: 10;
+    /* Debajo de la cabecera (10): el menú desplegado queda por encima. */
+    z-index: 9;
     right: 0;
     bottom: 0;
     left: 0;

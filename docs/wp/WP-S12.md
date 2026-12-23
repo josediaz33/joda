@@ -15,6 +15,7 @@ Secciones 05 (oferta activa) y 06 (combos de decants) del inicio.
 - Combos según ESTRUCTURA.md, agregables a la bolsa y detallados en WhatsApp; `visible: false` hasta que José confirme los precios.
 - Al haber destino: enlaces «Combos» y «Navidad» en el menú con su estilo actual (única excepción autorizada sobre la cabecera), botones del slide de Navidad y su texto de la maqueta (`config/home.ts`).
 - Componentes: las ofertas usan la tarjeta actual en `ProductRow` (solo suman precio anterior y ahorro); los combos, una variante de la tarjeta.
+- Pendiente anotado de S11, sección 09 (Clientes e Instagram): no se renderiza; se suma cuando José entregue reseñas con permiso y posts reales.
 
 ## Contexto del bloque
 

@@ -340,7 +340,7 @@ Estas interacciones son de demostración en memoria. La interfaz mantiene avisos
 
 La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qué orden y con qué textos e imágenes; el diseño es el de este documento y los componentes ya existentes (decisión de José). Textos, imágenes y fechas viven en `src/config/home.ts`.
 
-- **Slider:** la foto ocupa todo el hero y el texto HTML va encima, sin caja ni panel de color (un degradado suave cuando la foto es oscura; texto oscuro en la de decants). Avanza cada 6 s, con pausa, y no avanza con `prefers-reduced-motion`. En celular la foto es 4:5 y el texto va sobre su zona libre.
+- **Slider:** la foto ocupa todo el hero y el texto HTML va encima, sin caja ni panel de color (un degradado suave cuando la foto es oscura; texto oscuro en la de decants). Avanza cada 6 s, con pausa; se frena con el mouse encima, con foco de teclado o mientras se toca, y no avanza con `prefers-reduced-motion`. En celular la foto es 4:5 y el texto va sobre su zona libre.
 - **Secciones:** reusan franja, galería de categorías, tarjeta de producto, banner de decants y preguntas; las variantes están al final de `globals.css`.
 - **Filas de productos:** una sola línea (flechas en escritorio, deslizar en móvil), con `scroll-snap`. En móvil hay una barra fija de WhatsApp.
 
