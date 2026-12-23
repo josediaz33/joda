@@ -1,4 +1,4 @@
-import type { Category, Product } from "./types";
+import type { Product } from "./types";
 import { SnapshotSource } from "./snapshot-source";
 
 /**
@@ -10,7 +10,6 @@ import { SnapshotSource } from "./snapshot-source";
  */
 export interface CatalogSource {
   listProducts(): Promise<Product[]>;
-  listCategories(): Promise<Category[]>;
 }
 
 export function getCatalogSource(): CatalogSource {

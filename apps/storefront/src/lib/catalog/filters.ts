@@ -2,17 +2,32 @@
 // Funciones puras: la URL es la única fuente del estado (`parseFilters` /
 // `serializeFilters`) y el catálogo serializado, la única fuente de datos.
 // Los importes son strings enteros y se comparan con BigInt: nunca float.
-import type { Perfume, Product, Variant } from "./types";
+import type { Gender, Perfume, Product, Segment, Variant } from "./types";
 
 export const CATEGORIES = ["todos", "perfumes", "decants", "relojes", "favoritos"] as const;
 export type CategoryFilter = (typeof CATEGORIES)[number];
 export const SORT_ORDERS = ["seleccion", "menor", "mayor"] as const;
 export type SortOrder = (typeof SORT_ORDERS)[number];
 
+export const GENDER_LABEL: Record<Gender, string> = {
+  masculino: "Masculino",
+  femenino: "Femenino",
+  unisex: "Unisex",
+};
+export const SEGMENT_LABEL: Record<Segment, string> = {
+  nicho: "Nicho",
+  disenador: "Diseñador",
+  arabe: "Árabe",
+};
+
 export type CatalogFilters = {
   category: CategoryFilter;
   /** Texto de búsqueda tal como lo escribió la persona (se normaliza al comparar). */
   query: string;
+  /** Género del perfume; vacío = todos. Coincidencia exacta: «unisex» es su propia opción. */
+  gender: Gender | "";
+  /** Tipo (nicho, diseñador, árabe); vacío = todos. */
+  segment: Segment | "";
   /** Clave normalizada de la familia olfativa; vacío = todas. */
   family: string;
   /** Clave normalizada de la marca; vacío = todas. */
@@ -27,6 +42,8 @@ export type CatalogFilters = {
 export const DEFAULT_FILTERS: CatalogFilters = {
   category: "todos",
   query: "",
+  gender: "",
+  segment: "",
   family: "",
   brand: "",
   price: "",
@@ -62,6 +79,10 @@ function isSort(value: string | null): value is SortOrder {
   return (SORT_ORDERS as readonly string[]).includes(value ?? "");
 }
 
+function keyOf<K extends string>(labels: Record<K, string>, value: string | null): K | "" {
+  return value !== null && Object.hasOwn(labels, value) ? (value as K) : "";
+}
+
 /** Lee los filtros de la URL; todo valor inválido cae al valor por defecto. */
 export function parseFilters(get: (key: string) => string | null): CatalogFilters {
   const category = get("categoria");
@@ -71,6 +92,8 @@ export function parseFilters(get: (key: string) => string | null): CatalogFilter
   return {
     category: isCategory(category) ? category : DEFAULT_FILTERS.category,
     query: (get("q") ?? "").trim().slice(0, MAX_QUERY),
+    gender: keyOf(GENDER_LABEL, get("genero")),
+    segment: keyOf(SEGMENT_LABEL, get("tipo")),
     family: normalizeText(get("familia") ?? ""),
     brand: normalizeText(get("marca") ?? ""),
     price: PRICE_RANGES.some((range) => range.id === price) ? (price as string) : "",
@@ -84,6 +107,8 @@ export function serializeFilters(filters: CatalogFilters): string {
   const params = new URLSearchParams();
   if (filters.category !== "todos") params.set("categoria", filters.category);
   if (filters.query) params.set("q", filters.query);
+  if (filters.gender) params.set("genero", filters.gender);
+  if (filters.segment) params.set("tipo", filters.segment);
   if (filters.family) params.set("familia", filters.family);
   if (filters.brand) params.set("marca", filters.brand);
   if (filters.price) params.set("precio", filters.price);
@@ -94,8 +119,8 @@ export function serializeFilters(filters: CatalogFilters): string {
 
 /** Cantidad de filtros activos en el panel (sin contar categoría, búsqueda ni orden). */
 export function panelFilterCount(filters: CatalogFilters): number {
-  return [filters.family, filters.brand, filters.price, filters.volume ?? ""].filter(Boolean)
-    .length;
+  const { gender, segment, family, brand, price, volume } = filters;
+  return [gender, segment, family, brand, price, volume ?? ""].filter(Boolean).length;
 }
 
 /** Familia olfativa de un perfume: lo que sigue a «·» en `family` («Eau de Parfum · Floral»). */
@@ -207,11 +232,13 @@ function entryFor(product: Product, filters: CatalogFilters): CatalogEntry | nul
   if (!matchesQuery(product, filters.query)) return null;
   if (product.kind === "watch") {
     if (filters.category === "perfumes" || filters.category === "decants") return null;
-    if (filters.family || filters.volume !== null) return null;
+    if (filters.gender || filters.segment || filters.family || filters.volume !== null) return null;
     if (filters.price && !inRange(product.pricePyg, filters.price)) return null;
     return { product, options: [], initial: null, pricePyg: product.pricePyg };
   }
   if (filters.category === "relojes") return null;
+  if (filters.gender && product.gender !== filters.gender) return null;
+  if (filters.segment && product.segment !== filters.segment) return null;
   if (filters.family && normalizeText(familyLabel(product) ?? "") !== filters.family) return null;
   const options = optionsFor(product, filters);
   const initial = defaultVariant(options);
@@ -248,6 +275,8 @@ export function filterCatalog(
 
 /** Opciones de cada desplegable del panel de filtros. */
 export type CatalogFacets = {
+  genders: FacetOption[];
+  segments: FacetOption[];
   families: FacetOption[];
   brands: FacetOption[];
   /** Tamaños (ml), de menor a mayor. */
@@ -289,6 +318,20 @@ export function catalogFacets(
           },
         ].sort((a, b) => a.label.localeCompare(b.label, "es"));
 
+  /** Opciones fijas (género, tipo), en el orden de la configuración y solo con resultados. */
+  const fixed = <K extends string>(
+    labels: Record<K, string>,
+    selected: K | "",
+    keys: (K | null)[],
+  ): FacetOption[] =>
+    (Object.keys(labels) as K[])
+      .map((key) => ({ key, label: labels[key], count: keys.filter((k) => k === key).length }))
+      .filter((option) => option.count > 0 || option.key === selected);
+  const perfumesIn = (without: Partial<CatalogFilters>) =>
+    matching(products, filters, without, favorites).flatMap((entry) =>
+      entry.product.kind === "perfume" ? [entry.product] : [],
+    );
+
   const forFamilies = matching(products, filters, { family: "" }, favorites);
   const forBrands = matching(products, filters, { brand: "" }, favorites);
   const forVolumes = matching(products, filters, { volume: null }, favorites);
@@ -297,6 +340,16 @@ export function catalogFacets(
   if (filters.volume !== null) volumes.add(filters.volume);
 
   return {
+    genders: fixed(
+      GENDER_LABEL,
+      filters.gender,
+      perfumesIn({ gender: "" }).map((product) => product.gender),
+    ),
+    segments: fixed(
+      SEGMENT_LABEL,
+      filters.segment,
+      perfumesIn({ segment: "" }).map((product) => product.segment),
+    ),
     families: keepSelected(
       familyFacets(forFamilies.map((entry) => entry.product)),
       filters.family,

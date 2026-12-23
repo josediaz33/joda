@@ -2,12 +2,12 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isEnforced } from "../../config/enforce";
 import type { CatalogSource } from "./source";
-import type { Catalog, Category, Product } from "./types";
+import type { Catalog, Product } from "./types";
 
 /** Prefijo de los ids del catálogo sintético de muestra (`scripts/sample/`): jamás se publica. */
 export const SAMPLE_ID_PREFIX = "muestra-";
 
-const EMPTY: Catalog = { categories: [], products: [] };
+const EMPTY: Catalog = { products: [] };
 
 /**
  * Lee `.generated/catalog.json` (lo escribe `pnpm storefront:catalog`; fuera de
@@ -53,9 +53,5 @@ export class SnapshotSource implements CatalogSource {
 
   async listProducts(): Promise<Product[]> {
     return (await this.load()).products;
-  }
-
-  async listCategories(): Promise<Category[]> {
-    return (await this.load()).categories;
   }
 }

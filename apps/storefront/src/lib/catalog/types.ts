@@ -40,12 +40,11 @@ export type ProductImage = {
   background?: string;
 };
 
-export type Category = {
-  id: string;
-  name: string;
-  /** Agrupa los filtros: género, familia, estilo u otro. */
-  group: "gender" | "olfactive" | "style" | "other";
-};
+/** Para quién es el perfume. Sale de `config/perfume-categories.ts`, nunca del v2. */
+export type Gender = "masculino" | "femenino" | "unisex";
+
+/** Tipo de casa: nicho, diseñador o árabe. Sale de la misma configuración. */
+export type Segment = "nicho" | "disenador" | "arabe";
 
 type BaseProduct = {
   /** Igual al slug: el id interno del v2 nunca sale del script. */
@@ -53,8 +52,6 @@ type BaseProduct = {
   slug: string;
   name: string;
   brand: string;
-  /** Ids de `Catalog.categories`. */
-  categories: string[];
   /** `null` muestra el placeholder neutro. */
   image: ProductImage | null;
   imageAlt: string;
@@ -66,6 +63,9 @@ export type Perfume = BaseProduct & {
   kind: "perfume";
   /** Concentración y familia olfativa, p. ej. «Eau de Parfum · Floral». */
   family: string;
+  /** `null`: perfume todavía sin clasificar (el generador lo avisa). */
+  gender: Gender | null;
+  segment: Segment | null;
   /** Siempre al menos un formato: sin formatos no hay ficha de perfume. */
   variants: [Variant, ...Variant[]];
 };
@@ -80,6 +80,5 @@ export type Product = Perfume | Watch;
 
 /** Contenido de `.generated/catalog.json`. */
 export type Catalog = {
-  categories: Category[];
   products: Product[];
 };
