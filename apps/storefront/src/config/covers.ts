@@ -13,7 +13,8 @@ export type CoverKind = "decant" | "sealed";
 export type Covers = Readonly<Record<string, Partial<Record<CoverKind, string>>>>;
 
 /** Portada compuesta o dudosa: está en `joda-images/Catalogo/_nuevas/<slug>.png`. */
-export type PendingCover = { kind: CoverKind; note: string };
+/** `item` es su número en la hoja de contacto: no se reutiliza ni se renumera. */
+export type PendingCover = { item: number; kind: CoverKind; note: string };
 
 export type PendingCovers = Readonly<Record<string, PendingCover>>;
 
@@ -25,76 +26,116 @@ export const APPROVED_COVERS: readonly string[] = [];
 
 export const PENDING_COVERS: PendingCovers = {
   "antonio-banderas-tester-blue-seduction-edt-100-ml": {
+    item: 1,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "antonio-banderas-tester-power-of-seduction-edt-100-ml": {
+    item: 2,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
-  "ariana-grande-cloud-edp": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
+  "ariana-grande-cloud-edp": {
+    item: 3,
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
   "armaf-shk-saoud-alkaabi-2": {
+    item: 4,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet: SHK II).",
   },
-  "azzaro-chrome-parfum": { kind: "decant", note: "Compuesta (frasco de internet)." },
-  "azzaro-the-most-wanted-edp-intense": {
-    kind: "decant",
-    note: "Compuesta. ¿«Azzaro forever wanted (2).png» es esta versión EDP Intense?",
-  },
-  "bharara-king-edp": { kind: "decant", note: "Compuesta (frasco de internet)." },
+  "azzaro-chrome-parfum": { item: 5, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "bharara-king-edp": { item: 7, kind: "decant", note: "Compuesta (frasco de internet)." },
   "carolina-herrera-good-girl-edp-80-ml": {
+    item: 8,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "carolina-herrera-tester-good-girl-edp-80-ml": {
+    item: 9,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "dior-addict-peachy-glow-edp-100-ml": {
+    item: 10,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "dior-addict-purple-glow-edp-100-ml": {
+    item: 11,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
   "dior-addict-rosy-glow-edp-100-ml": {
+    item: 12,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
-  "dior-sauvage-edt": {
-    kind: "decant",
-    note: "Compuesta. «DIOR SAUVAGE EDP.png» muestra el mismo frasco: ¿confirmás EDT?",
+  "dior-tester-homme-sport-edt-125-ml": {
+    item: 14,
+    kind: "sealed",
+    note: "Compuesta, frasco solo.",
   },
-  "dior-tester-homme-sport-edt-125-ml": { kind: "sealed", note: "Compuesta, frasco solo." },
   "dumont-paris-nitro-red-edp-100-ml": {
+    item: 15,
     kind: "sealed",
     note: "Compuesta, frasco solo (internet).",
   },
-  "givenchy-irresistible-edp-80-ml": {
-    kind: "decant",
-    note: "Dudosa: «Irresistible Givenchy.png» no dice EDP ni EDT.",
-  },
-  "lattafa-hayaati-black": { kind: "decant", note: "Compuesta (frasco de internet)." },
+  "lattafa-hayaati-black": { item: 17, kind: "decant", note: "Compuesta (frasco de internet)." },
   "lattafa-khamrah-edp": {
+    item: 18,
     kind: "sealed",
     note: "Compuesta con la foto de frasco y caja de «Fotos Catalogo Joda».",
   },
-  "lorenzo-pazzaglia-tropikalys-karma": { kind: "decant", note: "Compuesta (frasco de internet)." },
-  "maison-alhambra-jean-lowe-vibe": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
-  "rasasi-hawas-black": { kind: "sealed", note: "Compuesta, frasco solo (internet)." },
-  "valentino-born-in-roma-intense": {
+  "lorenzo-pazzaglia-tropikalys-karma": {
+    item: 19,
     kind: "decant",
-    note: "Dudosa: «VALENTINO.png» no dice la versión (¿Uomo Born in Roma Intense?).",
+    note: "Compuesta (frasco de internet).",
   },
-  "xerjoff-coro-edp": { kind: "decant", note: "Compuesta." },
-  "yves-saint-laurent-black-opium-red-velvet": {
+  "maison-alhambra-jean-lowe-vibe": {
+    item: 20,
+    kind: "sealed",
+    note: "Compuesta, frasco solo (internet).",
+  },
+  "rasasi-hawas-black": { item: 21, kind: "sealed", note: "Compuesta, frasco solo (internet)." },
+  "xerjoff-coro-edp": { item: 23, kind: "decant", note: "Compuesta." },
+  "yves-saint-laurent-myslf-l-absolut-parfum": { item: 25, kind: "decant", note: "Compuesta." },
+  "ariana-grande-moonlight": {
+    item: 26,
     kind: "decant",
-    note: "Dudosa: el archivo dice «Over Red» y el producto «Red Velvet».",
+    note: "Compuesta: «Ariana Grande Moonlight.png» de Catalogo sale con el pompón cortado.",
   },
-  "yves-saint-laurent-myslf-l-absolut-parfum": { kind: "decant", note: "Compuesta." },
 };
+
+/** Ítems de la hoja de contacto que ya se resolvieron sin aprobación: conservan su número. */
+export const RESOLVED_SHEET_ITEMS: readonly { item: number; slug: string; note: string }[] = [
+  {
+    item: 6,
+    slug: "azzaro-the-most-wanted-edp-intense",
+    note: "Publicada «Azzaro The Most Wanted EDP Intense.png».",
+  },
+  {
+    item: 13,
+    slug: "dior-sauvage-edt",
+    note: "Publicada «DIOR SAUVAGE EDT.png»: el archivo decía EDP por error.",
+  },
+  {
+    item: 16,
+    slug: "givenchy-irresistible-edp-80-ml",
+    note: "Publicada «Irresistible Givenchy.png»: es el EDP.",
+  },
+  {
+    item: 22,
+    slug: "valentino-born-in-roma-intense",
+    note: "Publicada «VALENTINO.png»: es Uomo Born in Roma Intense.",
+  },
+  {
+    item: 24,
+    slug: "yves-saint-laurent-black-opium-red-velvet",
+    note: "Publicada la foto «Over Red»: es ese perfume.",
+  },
+];
 
 export const COVERS: Covers = {
   "afnan-9am-pour-femme-coral": { decant: "Catalogo/9AM Pour Femme.png" },
@@ -114,7 +155,6 @@ export const COVERS: Covers = {
   "al-haramain-tester-amber-oud-gold-edition": {
     sealed: "Catalogo/SELLADOS/amber oud gold edition tester.jpg",
   },
-  "ariana-grande-moonlight": { decant: "Catalogo/Ariana Grande Moonlight.png" },
   "armaf-club-de-nuit-maleka-edp": { sealed: "Catalogo/SELLADOS/Club de Nuit Maleka.jpg" },
   "armaf-club-de-nuit-precieux": { decant: "Catalogo/PRECIEUX.png" },
   "armaf-club-de-nuit-sillage": { decant: "Catalogo/CLUB DE NUIT SILLAGE.png" },
@@ -129,6 +169,9 @@ export const COVERS: Covers = {
   "armaf-odyssey-mandarin-sky": { decant: "Catalogo/MANDARIN SKY.png" },
   "armaf-odyssey-mega": { sealed: "Catalogo/SELLADOS/Odyssey Mega.png" },
   "azzaro-tester-forever-wanted-elixir": { sealed: "Catalogo/SELLADOS/azzaro wanted elixir.jpg" },
+  "azzaro-the-most-wanted-edp-intense": {
+    decant: "Catalogo/Azzaro The Most Wanted EDP Intense.png",
+  },
   "azzaro-the-most-wanted-parfum": { decant: "Catalogo/Azzaro tmw parfum.png" },
   "burberry-her-edp": { decant: "Catalogo/Burberry Her EDP.png" },
   "calvin-klein-eternity-moment-fem-100-ml": {
@@ -148,6 +191,7 @@ export const COVERS: Covers = {
   "dior-homme-intense-edp": { decant: "Catalogo/DIOR HOMME INTENSE.png" },
   "dior-homme-sport-edt": { decant: "Catalogo/DIOR HOMME SPORT.png" },
   "dior-miss-dior-parfum": { decant: "Catalogo/MISS DIOR PARFUM.png" },
+  "dior-sauvage-edt": { decant: "Catalogo/DIOR SAUVAGE EDT.png" },
   "dior-sauvage-elixir": { decant: "Catalogo/DIOR SAUVAGE ELIXIR.png" },
   "dolce-y-gabbana-light-blue-eau-intense-edp-masc": {
     decant: "Catalogo/DyG Light Blue Eau Intense.png",
@@ -162,6 +206,7 @@ export const COVERS: Covers = {
   "giorgio-armani-acqua-di-gio-profondo-edp": { decant: "Catalogo/ADG PROFONDO EDP.png" },
   "giorgio-armani-acqua-di-gio-profondo-parfum": { decant: "Catalogo/ADG PROFONDO PARFUM.png" },
   "givenchy-gentleman-reserve-privee-edp": { decant: "Catalogo/Gentleman Reserve Privee.png" },
+  "givenchy-irresistible-edp-80-ml": { decant: "Catalogo/Irresistible Givenchy.png" },
   "halloween-tester-halloween-man-edt-125-ml": {
     sealed: "Campaña Navidad/productos/halloween man edt tester.jpeg",
   },
@@ -246,6 +291,7 @@ export const COVERS: Covers = {
   "valentino-born-in-roma-extradose": {
     sealed: "Catalogo/SELLADOS/Valentino Born in Roma Extradose.png",
   },
+  "valentino-born-in-roma-intense": { decant: "Catalogo/VALENTINO.png" },
   "valentino-coral-fantasy": { decant: "Catalogo/Valentino BIR Coral Fantasy.png" },
   "valentino-donna-born-in-roma-edp": {
     decant: "Fotos Catalogo Joda/Valentino Donna Born in Roma.png",
@@ -260,6 +306,7 @@ export const COVERS: Covers = {
   "xerjoff-naxos": { decant: "Catalogo/Xerjoff Naxos.png" },
   "xerjoff-tester-erba-pura": { decant: "Catalogo/Erba Pura.png" },
   "xerjoff-torino-21-edp": { decant: "Catalogo/Torino 21.png" },
+  "yves-saint-laurent-black-opium-red-velvet": { decant: "Catalogo/YSL BLACK OPIUM OVER RED.png" },
   "yves-saint-laurent-libre-edp": { decant: "Catalogo/YSL LIBRE EDP.png" },
   "yves-saint-laurent-libre-edp-90-ml": { decant: "Catalogo/YSL LIBRE EDP.png" },
   "yves-saint-laurent-myslf-edp": { decant: "Catalogo/YSL Myslf.png" },

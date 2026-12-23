@@ -341,3 +341,41 @@ describe("WP-S10 · la foto de un perfume es su portada, según venda decants o 
     expect(report).toMatchObject({ pendingCovers: 1, withImage: 1, withoutImage: 1 });
   });
 });
+
+describe("WP-S10 · aviso de perfumes sin portada que les sirva", () => {
+  it("los cuenta y nombra con el motivo; una pendiente o una lista no figuran", () => {
+    const reason = "la portada configurada es para otro tipo de venta";
+    const { report } = buildCatalog(
+      {
+        products: [
+          perfumeRow({ id: 1, name: "Sin portada" }),
+          perfumeRow({ id: 2, name: "Lista" }),
+          watchRow({ id: 3 }),
+        ],
+        imageIds: new Set<string>(),
+      },
+      undefined,
+      (slug) =>
+        slug === "creed-lista"
+          ? { status: "ready", file: "lista.webp" }
+          : { status: "none", reason },
+    );
+    expect(report.withoutCover).toEqual([{ brand: "Creed", name: "Sin portada", reason }]);
+  });
+});
+
+describe("WP-S10 · corrección de nombre por configuración", () => {
+  it("cambia el nombre que se muestra y conserva el slug del v2", () => {
+    const { catalog } = buildCatalog(
+      { products: [perfumeRow({ id: 1, name: "Red Velvet" })], imageIds: new Set<string>() },
+      undefined,
+      undefined,
+      { "creed-red-velvet": "Over Red" },
+    );
+    expect(catalog.products[0]).toMatchObject({
+      slug: "creed-red-velvet",
+      name: "Over Red",
+      imageAlt: "Over Red de Creed",
+    });
+  });
+});
