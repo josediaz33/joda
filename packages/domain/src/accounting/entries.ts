@@ -42,6 +42,19 @@ export const PAYABLE_ORDER_STATUSES = [
 ] as const;
 export type PayableOrderStatus = (typeof PAYABLE_ORDER_STATUSES)[number];
 
+/**
+ * El dólar en guaraníes de un egreso o un pago: entre 1.000 y 1.000.000 (provisional, como el de la
+ * migración de saldos de T01). Fuera de ahí es un error de tipeo —el dólar ronda los 7.300— y el valor
+ * en guaraníes saldría absurdo.
+ */
+export const MIN_FX_RATE_TO_PYG = 1000;
+export const MAX_FX_RATE_TO_PYG = 1_000_000;
+
+function fxRateInRange(rate: string): boolean {
+  const value = Number(rate);
+  return value >= MIN_FX_RATE_TO_PYG && value < MAX_FX_RATE_TO_PYG;
+}
+
 export type EntryError =
   | AccountError
   | CashboxError
@@ -50,7 +63,9 @@ export type EntryError =
   | { readonly code: "DATE_IN_FUTURE" }
   /** Lo de la caja ocurre en el momento: no se elige otra fecha. */
   | { readonly code: "CASH_DATE_NOT_ALLOWED" }
-  | { readonly code: "AMOUNT_TOO_LARGE" };
+  | { readonly code: "AMOUNT_TOO_LARGE" }
+  /** El tipo de cambio de un movimiento en dólares es inverosímil (fuera de 1.000 a 1.000.000). */
+  | { readonly code: "FX_RATE_OUT_OF_RANGE" };
 
 export type SupplierPaymentError =
   | EntryError
@@ -104,6 +119,9 @@ export function planEntry(input: EntryInput): Result<EntryPlan, EntryError> {
     fxRateToPyg: input.fxRateToPyg,
   });
   if (!prepared.ok) return prepared;
+  if (prepared.value.amount.currency === "USD" && !fxRateInRange(prepared.value.fxRateToPyg)) {
+    return err({ code: "FX_RATE_OUT_OF_RANGE" });
+  }
   if (prepared.value.amountPyg.minor > MAX_ENTRY_PYG) return err({ code: "AMOUNT_TOO_LARGE" });
   const allowed = checkAccountMovement(account, input.direction, prepared.value.amount);
   if (!allowed.ok) return allowed;
@@ -198,6 +216,9 @@ export function planSupplierPayment(
   });
   if (!prepared.ok) return prepared;
   const { amount, fxRateToPyg, amountPyg } = prepared.value;
+  if (amount.currency === "USD" && !fxRateInRange(fxRateToPyg)) {
+    return err({ code: "FX_RATE_OUT_OF_RANGE" });
+  }
   if (amountPyg.minor > MAX_ENTRY_PYG) return err({ code: "AMOUNT_TOO_LARGE" });
 
   // La cuenta recibe el pago en su moneda: la misma si coinciden; si no (orden en dólares, cuenta en
@@ -234,22 +255,39 @@ export interface RecordedSupplierPayment {
 export interface SupplierPaymentReversalPlan {
   readonly payment: PlannedPayment;
   readonly movement: PreparedCashMovement;
+  /**
+   * La sesión de caja donde entra el inverso: la ABIERTA de ahora si el pago salió de la caja (el
+   * original puede estar en una sesión ya cerrada); `null` fuera de la caja.
+   */
+  readonly sessionId: string | null;
 }
+
+export type SupplierPaymentReversalError = AccountError | { readonly code: "CASH_CLOSED" };
 
 /**
  * RN-TES-11 · anular un pago: la fila inversa y el movimiento inverso, espejo del original, una sola
- * vez. Un inverso no se anula; el movimiento de caja se anula solo con su sesión abierta (RN-TES-02).
+ * vez. Un inverso no se anula. Un pago en efectivo se anula con la plata que vuelve a la caja DE AHORA:
+ * el inverso entra en la sesión abierta (el arqueo de la cerrada ya está hecho y no se toca) y sin caja
+ * abierta se rechaza. Si no, la orden quedaría pagada para siempre (provisional, `docs/decisiones/WP-T05.md`).
  */
 export function planSupplierPaymentReversal(input: {
   readonly payment: RecordedSupplierPayment;
   readonly movement: RecordedMovement;
   readonly account: AccountState;
   readonly openSessionId: string | null;
-}): Result<SupplierPaymentReversalPlan, AccountError> {
+}): Result<SupplierPaymentReversalPlan, SupplierPaymentReversalError> {
   if (input.payment.kind === "reversal") {
     return err({ code: "MOVEMENT_NOT_REVERSIBLE", kind: "reversal" });
   }
-  const movement = planReversal(input.account, input.movement, input.openSessionId);
+  const inCashbox = input.movement.sessionId !== null;
+  if (inCashbox && input.openSessionId === null) return err({ code: "CASH_CLOSED" });
+  // El espejo se valida contra la sesión de ahora: la del original puede ser una ya cerrada.
+  const sessionId = inCashbox ? input.openSessionId : null;
+  const movement = planReversal(
+    input.account,
+    { ...input.movement, sessionId },
+    input.openSessionId,
+  );
   if (!movement.ok) return movement;
   return ok({
     payment: {
@@ -258,5 +296,6 @@ export function planSupplierPaymentReversal(input: {
       amountPyg: input.payment.amountPyg,
     },
     movement: movement.value,
+    sessionId,
   });
 }

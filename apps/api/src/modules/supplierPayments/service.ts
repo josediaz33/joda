@@ -18,8 +18,6 @@ import { appError, hasSqlState, toTRPCError } from "../../middleware/errorMapper
 import { rejectingSqlStates, type SqlRejection } from "../../middleware/sqlRejection.js";
 import * as accountsRepo from "../accounts/repository.js";
 import { rejectWith as rejectAccountError } from "../accounts/service.js";
-import { lockSession } from "../cashbox/repository.js";
-import { sessionHasPermission } from "../sales/repository.js";
 import {
   audit,
   CHANGED_MEANWHILE,
@@ -216,19 +214,11 @@ export async function reverseSupplierPayment(
   const { result } = await withIdempotentTx(db, ctx, idempotency, async (tx) => {
     const original = await repo.findPayment(tx, ctx.tenantId, input.paymentId);
     if (original === null) throw toTRPCError(NOT_FOUND);
-    // Anular el pago de la caja mueve la caja: pide además su permiso (la base lo vuelve a
-    // comprobar). 403 y antes de escribir: quien llega acá ya ve el pago.
-    if (
-      original.session_id !== null &&
-      !(await sessionHasPermission(tx, "accounting.cashbox:write"))
-    ) {
-      fail("FORBIDDEN_INSUFFICIENT_PERMISSION", 403, "No tenés permiso para escribir en la caja.");
-    }
-    // Orden de bloqueo: la sesión de caja del pago; la orden y la cuenta, después, en la base.
-    const session =
-      original.session_id === null
-        ? null
-        : await lockSession(tx, ctx.tenantId, original.session_id);
+    // Un pago en efectivo se anula con la plata que vuelve a la caja DE AHORA: pide el permiso de la
+    // caja (403 y antes de escribir: quien llega acá ya ve el pago) y una sesión abierta, que se toma
+    // primero (orden de bloqueo: sesión, orden, cuenta). La sesión del pago puede haber cerrado ya.
+    const openSessionId =
+      original.session_id === null ? null : await openSessionLocked(tx, ctx.tenantId);
     const row = await accountsRepo.findAccount(tx, ctx.tenantId, original.account_id);
     if (row === null) throw toTRPCError(NOT_FOUND);
     const reversed = (await repo.listPayments(tx, ctx.tenantId, original.purchase_order_id)).some(
@@ -255,10 +245,19 @@ export async function reverseSupplierPayment(
         reversed,
       },
       account: stateOf(row),
-      openSessionId: session?.status === "open" ? original.session_id : null,
+      openSessionId,
     });
-    if (!planned.ok) rejectAccountError(planned.error);
-    const { payment, movement } = planned.value;
+    if (!planned.ok) {
+      if (planned.error.code === "CASH_CLOSED") {
+        fail(
+          "CONFLICT_CASH_SESSION_CLOSED",
+          409,
+          "La caja está cerrada: abrila para anular un pago hecho en efectivo (el efectivo vuelve a la caja).",
+        );
+      }
+      rejectAccountError(planned.error);
+    }
+    const { payment, movement, sessionId } = planned.value;
 
     const now = deps.clock.now();
     const reversalId = await rejectingSqlStates(
@@ -287,7 +286,7 @@ export async function reverseSupplierPayment(
           userId: ctx.userId,
           paymentId: reversalId,
           accountId: original.account_id,
-          sessionId: original.session_id,
+          sessionId,
           kind: "reversal",
           direction: movement.direction,
           currency: movement.amount.currency,

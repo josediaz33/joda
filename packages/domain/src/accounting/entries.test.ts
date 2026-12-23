@@ -64,6 +64,18 @@ describe("RN-TES-10 · un gasto o ingreso manual es un movimiento con los cuatro
     expect(plan.value.movement.amountPyg.minor).toBe(730_000n);
   });
 
+  it("un cambio fuera de 1.000 a 1.000.000 es un error de tipeo y se rechaza", () => {
+    const usd = (fxRateToPyg: string) =>
+      entry({ account: usdBank(), amountMinor: 10_000n, fxRateToPyg });
+    for (const fx of ["999.99999999", "1", "0.5", "1000000", "999999.9"]) {
+      const plan = usd(fx);
+      expect(plan.ok).toBe(fx === "999999.9");
+      if (fx !== "999999.9")
+        expect(plan).toEqual({ ok: false, error: { code: "FX_RATE_OUT_OF_RANGE" } });
+    }
+    expect(usd("1000").ok).toBe(true);
+  });
+
   it("en guaraníes no admite cambio", () => {
     expect(entry({ fxRateToPyg: "7300" })).toEqual({
       ok: false,
@@ -155,6 +167,18 @@ const pay = (overrides: Partial<Parameters<typeof planSupplierPayment>[0]> = {})
   });
 
 describe("RN-TES-11 · un pago a una orden de compra", () => {
+  it("el cambio de una orden en dólares tiene que estar entre 1.000 y 1.000.000", () => {
+    expect(pay({ fxRateToPyg: "999" })).toEqual({
+      ok: false,
+      error: { code: "FX_RATE_OUT_OF_RANGE" },
+    });
+    expect(pay({ fxRateToPyg: "1000000" })).toEqual({
+      ok: false,
+      error: { code: "FX_RATE_OUT_OF_RANGE" },
+    });
+    expect(pay({ fxRateToPyg: "1000" }).ok).toBe(true);
+  });
+
   it("una orden en dólares pagada desde una cuenta en guaraníes guarda los cuatro campos en dólares y mueve el valor en guaraníes", () => {
     const plan = pay();
     expect(plan.ok).toBe(true);
@@ -300,16 +324,46 @@ describe("RN-TES-11 · anular un pago con su inverso", () => {
     ).toEqual({ ok: false, error: { code: "MOVEMENT_ALREADY_REVERSED" } });
   });
 
-  it("un pago de la caja se anula solo con su sesión abierta", () => {
+  it("un pago de la caja se anula con la caja abierta de ahora, aunque el pago sea de una sesión cerrada", () => {
     const base = {
       payment: recordedPayment(),
       movement: recordedMovement({ sessionId: SESSION }),
       account: cashbox(1_000_000n),
     };
+    const OTHER = "00000000-0000-4000-8000-00000000000b";
+    // Sin caja abierta se rechaza.
     expect(planSupplierPaymentReversal({ ...base, openSessionId: null })).toEqual({
       ok: false,
-      error: { code: "CASH_SESSION_CLOSED" },
+      error: { code: "CASH_CLOSED" },
     });
-    expect(planSupplierPaymentReversal({ ...base, openSessionId: SESSION }).ok).toBe(true);
+    // Con la misma sesión (sigue abierta) o con otra (la del pago ya cerró): entra en la abierta.
+    const same = planSupplierPaymentReversal({ ...base, openSessionId: SESSION });
+    expect(same.ok && same.value.sessionId).toBe(SESSION);
+    const later = planSupplierPaymentReversal({ ...base, openSessionId: OTHER });
+    expect(later.ok && later.value.sessionId).toBe(OTHER);
+    expect(later.ok && later.value.movement.direction).toBe("in");
+  });
+
+  it("un pago fuera de la caja se anula sin sesión, haya o no una caja abierta", () => {
+    for (const openSessionId of [null, SESSION]) {
+      const plan = planSupplierPaymentReversal({
+        payment: recordedPayment(),
+        movement: recordedMovement(),
+        account: bank(),
+        openSessionId,
+      });
+      expect(plan.ok && plan.value.sessionId).toBeNull();
+    }
+  });
+
+  it("una cuenta archivada no recibe el inverso: se reactiva primero", () => {
+    expect(
+      planSupplierPaymentReversal({
+        payment: recordedPayment(),
+        movement: recordedMovement(),
+        account: bank({ archived: true }),
+        openSessionId: null,
+      }),
+    ).toEqual({ ok: false, error: { code: "ACCOUNT_ARCHIVED" } });
   });
 });

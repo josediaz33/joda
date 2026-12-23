@@ -9,6 +9,7 @@ import { router } from "../../trpc/trpc.js";
 import * as accounts from "../accounts/service.js";
 import { createAccountingRouter } from "../cashbox/router.js";
 import * as cashbox from "../cashbox/service.js";
+import { waitForBlockedBackends } from "../../db/testLocks.js";
 import * as supplierPayments from "../supplierPayments/service.js";
 import * as entries from "./service.js";
 
@@ -500,6 +501,20 @@ describe(
         );
       });
 
+      it("un cambio fuera de 1.000 a 1.000.000 es un error de tipeo: 400", async () => {
+        const usd = await create({
+          currency: "USD",
+          openingBalance: { amountMinor: "100000", fxRateToPyg: "7300" },
+        });
+
+        for (const fxRateToPyg of ["7.3", "999.99999999", "1000000"]) {
+          expect(await code(spend(usd.id, "100", { fxRateToPyg }))).toBe(
+            "VALIDATION_FX_RATE_OUT_OF_RANGE",
+          );
+        }
+        expect((await spend(usd.id, "100", { fxRateToPyg: "1000" })).amountPyg).toBe("1000");
+      });
+
       it("un importe que convertido pasa el máximo es un 400, no un 500", async () => {
         const usd = await create({ currency: "USD" });
 
@@ -585,6 +600,38 @@ describe(
         expect(await code(spend(cash.id, "60001"))).toBe("CONFLICT_INSUFFICIENT_FUNDS");
         await closeCash(session.id);
         expect(await code(spend(cash.id, "1"))).toBe("CONFLICT_CASH_SESSION_CLOSED");
+        expect(await drift()).toEqual([]);
+      });
+
+      it("un gasto de una sesión ya cerrada no se anula (el arqueo lo absorbió): se corrige con un ingreso en la caja abierta", async () => {
+        const cash = await cashAccount();
+        const first = await openCash("100000");
+        const expense = await spend(cash.id, "3000", { concept: "Compra de más" });
+        await closeCash(first.id);
+
+        expect(
+          await code(
+            accounts.reverseMovement(
+              db,
+              ownerCtx,
+              { movementId: expense.id, reason: "Se cargó mal" },
+              deps,
+              null,
+            ),
+          ),
+        ).toBe("CONFLICT_CASH_SESSION_CLOSED");
+
+        const second = await openCash("97000");
+        const before = BigInt(await balanceOf(cash.id));
+        const correction = await spend(cash.id, "3000", {
+          direction: "in",
+          categoryId: category("other_income"),
+          concept: "Corrección del gasto de la caja anterior",
+        });
+
+        expect(correction).toMatchObject({ cashSessionId: second.id, direction: "in" });
+        expect(await balanceOf(cash.id)).toBe((before + 3000n).toString());
+        await closeCash(second.id);
         expect(await drift()).toEqual([]);
       });
 
@@ -799,6 +846,17 @@ describe(
         expect(await drift()).toEqual([]);
       });
 
+      it("el cambio de una orden en dólares fuera de 1.000 a 1.000.000 es un 400 y no deja nada escrito", async () => {
+        const account = await bank("1000000");
+        const po = await order({ currency: "USD", qty: 1, price: 19000, freight: 1500 });
+
+        expect(await code(pay(po.id, account.id, "100", { fxRateToPyg: "7.3" }))).toBe(
+          "VALIDATION_FX_RATE_OUT_OF_RANGE",
+        );
+        expect((await summary(po.id)).paidMinor).toBe("0");
+        expect(await balanceOf(account.id)).toBe("1000000");
+      });
+
       it("una orden en dólares pagada desde una cuenta en dólares mueve los mismos dólares; una en guaraníes no sale de una en dólares", async () => {
         const usd = await create({
           currency: "USD",
@@ -869,21 +927,29 @@ describe(
         ).toBe("CONFLICT_IDEMPOTENCY_KEY_REUSE");
       });
 
-      it("dos pagos a la vez que juntos pasan lo que falta: entra uno solo", async () => {
+      it("dos pagos de la misma orden se serializan en la orden: el segundo ve lo que pagó el primero (entra uno solo)", async () => {
         const account = await bank("1000000");
         const po = await order({ qty: 1, price: 100000, freight: 0 });
 
-        const results = await Promise.all([
-          code(pay(po.id, account.id, "60000")),
-          code(pay(po.id, account.id, "60000")),
-        ]);
+        // La orden retenida (`FOR NO KEY UPDATE`, que no choca con la FK del pago): solo una guarda
+        // que la toma `FOR UPDATE` queda esperando. Sin esa espera la prueba falla, no se acomoda sola.
+        await q("BEGIN");
+        let gateOpen = true;
+        try {
+          await q("SELECT id FROM app.purchase_orders WHERE id = $1 FOR NO KEY UPDATE", [po.id]);
+          const first = code(pay(po.id, account.id, "60000"));
+          await waitForBlockedBackends(testDb.superuserClient);
+          const second = code(pay(po.id, account.id, "60000"));
+          await waitForBlockedBackends(testDb.superuserClient, { count: 2 });
+          await q("COMMIT");
+          gateOpen = false;
+          const results = await Promise.all([first, second]);
 
-        expect(results.filter((r) => r === "ACEPTADO")).toHaveLength(1);
-        expect(
-          results.filter((r) =>
-            ["CONFLICT_PAYMENT_EXCEEDS_REMAINING", "CONFLICT_ENTRY_CHANGED"].includes(r),
-          ),
-        ).toHaveLength(1);
+          expect(results.filter((r) => r === "ACEPTADO")).toHaveLength(1);
+          expect(results.filter((r) => r === "CONFLICT_ENTRY_CHANGED")).toHaveLength(1);
+        } finally {
+          if (gateOpen) await q("ROLLBACK");
+        }
         expect((await summary(po.id)).paidMinor).toBe("60000");
         expect(await balanceOf(account.id)).toBe("940000");
         expect(await drift()).toEqual([]);
@@ -934,11 +1000,89 @@ describe(
         expect(reversed).toMatchObject({ paidMinor: "0", status: "unpaid" });
         expect(await balanceOf(cash.id)).toBe("100000");
 
-        const again = await pay(po.id, cash.id, "5000");
+        await pay(po.id, cash.id, "5000");
         await closeCash(session.id);
-        // Cerrada la sesión, el arqueo ya absorbió el pago: no se anula.
-        expect(await code(unpay(again.payments[0]!.id))).toBe("CONFLICT_CASH_SESSION_CLOSED");
         expect(await drift()).toEqual([]);
+      });
+
+      it("un pago en efectivo de una sesión ya cerrada se anula con la caja abierta de ahora: el efectivo vuelve a esa sesión", async () => {
+        const cash = await cashAccount();
+        const po = await order();
+        const first = await openCash("100000");
+        const paid = await pay(po.id, cash.id, "5000");
+        const paymentId = paid.payments[0]!.id;
+        await closeCash(first.id);
+
+        // Sin caja abierta no hay dónde devolver el efectivo: se rechaza y la orden sigue pagada.
+        expect(await code(unpay(paymentId))).toBe("CONFLICT_CASH_SESSION_CLOSED");
+        expect((await summary(po.id)).paidMinor).toBe("5000");
+
+        const second = await openCash("95000");
+        const before = BigInt(await balanceOf(cash.id));
+        // Anular mueve la caja: sin su permiso (403) no se escribe nada.
+        expect(await code(unpay(paymentId, ctxOf(TREASURER)))).toBe(
+          "FORBIDDEN_INSUFFICIENT_PERMISSION",
+        );
+        const reversed = await unpay(paymentId);
+
+        expect(reversed).toMatchObject({ paidMinor: "0", status: "unpaid" });
+        expect(await balanceOf(cash.id)).toBe((before + 5000n).toString());
+        const reversalId = reversed.payments.find((p) => p.kind === "reversal")!.id;
+        const moved = await q(
+          `SELECT session_id, kind, direction FROM app.account_movements WHERE supplier_payment_id = $1`,
+          [reversalId],
+        );
+        expect(moved.rows).toEqual([{ session_id: second.id, kind: "reversal", direction: "in" }]);
+        // El arqueo de la sesión cerrada no se tocó.
+        const closedRow = await q<{ n: string }>(
+          `SELECT count(*)::text AS n FROM app.account_movements WHERE session_id = $1 AND kind = 'reversal'`,
+          [first.id],
+        );
+        expect(closedRow.rows[0]!.n).toBe("0");
+        await closeCash(second.id);
+        expect(await drift()).toEqual([]);
+      });
+
+      it("el pago hecho en efectivo se anula en la misma sesión si sigue abierta", async () => {
+        const cash = await cashAccount();
+        const po = await order();
+        const session = await openCash("100000");
+        const paid = await pay(po.id, cash.id, "5000");
+
+        const reversed = await unpay(paid.payments[0]!.id);
+
+        const reversalId = reversed.payments.find((p) => p.kind === "reversal")!.id;
+        const moved = await q(
+          "SELECT session_id FROM app.account_movements WHERE supplier_payment_id = $1",
+          [reversalId],
+        );
+        expect(moved.rows).toEqual([{ session_id: session.id }]);
+        await closeCash(session.id);
+      });
+
+      it("una cuenta archivada no recibe el inverso: se la reactiva primero", async () => {
+        const account = await bank("1000");
+        const po = await order();
+        const paid = await pay(po.id, account.id, "1000");
+        expect(await balanceOf(account.id)).toBe("0");
+        await accounts.setAccountArchived(
+          db,
+          ownerCtx,
+          { id: account.id, archived: true },
+          { clock: deps.clock },
+          null,
+        );
+
+        expect(await code(unpay(paid.payments[0]!.id))).toBe("CONFLICT_ACCOUNT_ARCHIVED");
+        expect((await summary(po.id)).paidMinor).toBe("1000");
+        await accounts.setAccountArchived(
+          db,
+          ownerCtx,
+          { id: account.id, archived: false },
+          { clock: deps.clock },
+          null,
+        );
+        expect((await unpay(paid.payments[0]!.id)).paidMinor).toBe("0");
       });
 
       it("sin el permiso de caja no se paga desde la caja (403)", async () => {

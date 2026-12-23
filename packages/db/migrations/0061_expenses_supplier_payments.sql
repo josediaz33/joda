@@ -35,7 +35,7 @@
 --
 -- CAPAS REDUNDANTES, A PROPÓSITO: el permiso lo comprueban la política y el guarda; el tenant, la
 -- política y el guarda; la fecha, el CHECK, el guarda y la API; que el pago tenga su movimiento, el
--- disparador diferido. Cada capa tiene su prueba con la otra apagada (invariantes 366 a 380).
+-- disparador diferido. Cada capa tiene su prueba con la otra apagada (invariantes 366 a 382).
 --
 -- No crea asientos: contabilizar el gasto y el pago es de WP-H01.
 --
@@ -141,6 +141,9 @@ CREATE TABLE app.supplier_payments (
       WHEN currency = 'PYG' THEN fx_rate_to_pyg = 1 AND amount_pyg = amount_minor
       ELSE amount_pyg = app.round_pyg(amount_minor::numeric * fx_rate_to_pyg / 100)
     END),
+  -- Un dólar entre 1.000 y 1.000.000 guaraníes: fuera de ahí es un error de tipeo (el dólar ronda los 7.300).
+  CONSTRAINT supplier_payment_fx_range CHECK (
+    currency = 'PYG' OR (fx_rate_to_pyg >= 1000 AND fx_rate_to_pyg < 1000000)),
   CONSTRAINT supplier_payment_reversal_has_target CHECK (
     (kind = 'reversal') = (reverses_payment_id IS NOT NULL)),
   -- El comprobante es del pago; el motivo es del inverso, y obligatorio.
@@ -593,8 +596,12 @@ BEGIN
       RAISE EXCEPTION 'La pata de una transferencia no se anula sola: se anula la transferencia entera'
         USING ERRCODE = 'check_violation';
     END IF;
-    -- Cerrada la sesión, el arqueo ya absorbió el error: anular después lo corregiría dos veces.
-    IF v_original.session_id IS DISTINCT FROM NEW.session_id THEN
+    -- Cerrada la sesión, el arqueo ya absorbió el error: anular después lo corregiría dos veces. La
+    -- excepción es el pago a un proveedor: su efectivo vuelve a la caja de AHORA (la sesión abierta, que
+    -- se comprobó más arriba; la cuenta y su sesión van juntas) y el arqueo de la sesión del pago no se
+    -- toca. Sin esto, una orden pagada en efectivo no se podría des-pagar nunca (decisión T05).
+    IF v_original.supplier_payment_id IS NULL
+       AND v_original.session_id IS DISTINCT FROM NEW.session_id THEN
       RAISE EXCEPTION 'Un movimiento de caja se anula solo dentro de su sesión abierta'
         USING ERRCODE = 'check_violation';
     END IF;

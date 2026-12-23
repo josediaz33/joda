@@ -551,7 +551,7 @@ Sin tabla nueva: `account_movements.transfer_id` (uuid, nulo fuera de una transf
 - **CHECK.** `supplier_payment_pyg_snapshot` (RN-DIN-04), `supplier_payment_reversal_has_target`, `supplier_payment_reference`, `supplier_payment_reason`, `supplier_payment_date` (no futuro; el inverso, de ahora); `account_movement_supplier_payment_shape`, `account_movement_reference` y `account_movement_regular_date` (`NOT VALID`); índices únicos `supplier_payments_reversed_once` y `account_movements_supplier_payment_once`.
 - **Invariantes.** `guard_supplier_payment` (quién escribe; orden del tenant en estado de pago, en su moneda y con el pago bajo lo que falta, la orden `FOR UPDATE`; el inverso espeja al pago), `guard_account_movement` y `set_account_movement_category` (la categoría del pago y la de las que escribe el cobro), el disparador diferido `trg_supplier_payment_movement_complete` (cada pago tiene su movimiento: mismo valor, fecha, autor y, en la misma moneda, mismo importe y cambio) y `app.supplier_order_balance()` (lo debido y lo pagado de una orden; `app.po_due_minor` no se ejecuta fuera de la base).
 - **Expand/contract.** Solo agrega columnas nulas, una tabla, un CHECK `NOT VALID` y políticas; la API anterior sigue registrando. `LOCK` sobre `cash_sessions` y `account_movements`: se aplica sola.
-- **Verificación.** Invariantes 366 a 379 y `entries.integration.test.ts`.
+- **Verificación.** Invariantes 366 a 382 y `entries.integration.test.ts`.
 
 ## 5. Vistas
 

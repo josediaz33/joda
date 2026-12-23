@@ -90,6 +90,12 @@ export function rejectEntryError(error: EntryError | SupplierPaymentError): neve
         400,
         "El importe, convertido a guaraníes, pasa el máximo de un egreso o un pago.",
       );
+    case "FX_RATE_OUT_OF_RANGE":
+      return fail(
+        "VALIDATION_FX_RATE_OUT_OF_RANGE",
+        400,
+        "El tipo de cambio tiene que estar entre 1.000 y 1.000.000 guaraníes por dólar.",
+      );
     case "ORDER_NOT_PAYABLE":
       return fail(
         "CONFLICT_ORDER_NOT_PAYABLE",

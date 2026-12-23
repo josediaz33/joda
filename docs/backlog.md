@@ -27,54 +27,54 @@
 
 ## Bloque B — Esquema
 
-| Estado | WP                                | Título                                        | Depende de |
-| ------ | --------------------------------- | --------------------------------------------- | ---------- |
-| ☑      | [WP-B01](wp/cerrados/WP-B01.md)   | Incorporar las 10 migraciones a packages/db   | A01        |
-| ☑      | [WP-B02](wp/cerrados/WP-B02.md)   | Seed: permisos, roles, cuentas, posteo        | B01        |
-| ☑      | [WP-B03](wp/cerrados/WP-B03.md)   | Suite de invariantes en el pipeline           | B01        |
-| ☑      | [WP-B04](wp/cerrados/WP-B04.md)   | Prisma por introspección + script db:pull +…  | B01        |
-| ☑      | [WP-B05](wp/cerrados/WP-B05.md)   | Testcontainers: base efímera por corrida…     | B01        |
-| ☑      | [WP-B06](wp/cerrados/WP-B06.md)   | Prueba de aislamiento RLS con joda_api        | B01, B05   |
-| ☑      | [WP-B07](wp/cerrados/WP-B07.md)   | docker-compose.yml: Postgres y Redis…         | B01        |
-| ☑      | [WP-B08](wp/cerrados/WP-B08.md)   | Barrido de RLS en las tablas de app.*         | B06        |
-| ☑      | [WP-B08b](wp/cerrados/WP-B08b.md) | Pruebas de comportamiento de RLS por tabla    | B08        |
-| ☑      | [WP-B08c](wp/cerrados/WP-B08c.md) | FK entre tablas sin verificar el tenant       | B08b       |
-| ☑      | [WP-B09](wp/cerrados/WP-B09.md)   | Auditar SET search_path en los disparadores   | C10        |
-| ☑      | [WP-B09b](wp/cerrados/WP-B09b.md) | Revocar escritura directa de joda_api…        | B09        |
-| ☑      | [WP-B10](wp/cerrados/WP-B10.md)   | Políticas RLS permisivas a restrictivas       | B08        |
-| ☑      | [WP-B11](wp/cerrados/WP-B11.md)   | Permiso de escritura en tablas sensibles      | B10        |
-| ☑      | [WP-B11b](wp/cerrados/WP-B11b.md) | Permiso de escritura en sourcing_scenarios    | B11        |
-| ☑      | [WP-B11c](wp/cerrados/WP-B11c.md) | Permisos de escritura sobre roles y permisos  | B11        |
-| ☑      | [WP-B11d](wp/cerrados/WP-B11d.md) | Permisos en tablas hijas y en el ledger       | B11        |
-| ☑      | [WP-B11e](wp/cerrados/WP-B11e.md) | movement_cost_allocations exige permiso…      | B11d       |
-| ☑      | [WP-B11f](wp/cerrados/WP-B11f.md) | La lectura de inventory_movements y de…       | B11d       |
-| ☑      | [WP-B11g](wp/cerrados/WP-B11g.md) | Costos y snapshots ocultos al vendedor        | B11f       |
-| ☐      | [WP-B11h](wp/WP-B11h.md)          | journal_lines se lee y se escribe por tenant  | B11        |
-| ☐      | [WP-B11i](wp/WP-B11i.md)          | Contract: borrar cogs_pyg de la venta         | B11g       |
-| ☐      | [WP-B11j](wp/WP-B11j.md)          | El COGS de venta cuadra con sus capas         | B11g       |
-| ☐      | [WP-B11k](wp/WP-B11k.md)          | El depósito sin costos de lote ni del ledger  | B11g       |
-| ☐      | [WP-B11l](wp/WP-B11l.md)          | list_sale_allocation_lots sin costo           | B11g       |
-| ☑      | [WP-B12](wp/cerrados/WP-B12.md)   | Auditar vistas del esquema app contra RLS     | B10        |
-| ☑      | [WP-B12b](wp/cerrados/WP-B12b.md) | v_stock_available contra RLS y el catálogo…   | B12        |
-| ☑      | [WP-B13](wp/cerrados/WP-B13.md)   | Endurecer has_permission                      | B10        |
-| ☑      | [WP-B14](wp/cerrados/WP-B14.md)   | Inmutabilidad contable completa               | B10        |
-| ☑      | [WP-B14b](wp/cerrados/WP-B14b.md) | Un asiento se revierte una sola vez           | B14        |
-| ☑      | [WP-B15](wp/cerrados/WP-B15.md)   | db:reset conserva el uso de public            | B12        |
-| ☑      | [WP-B16](wp/cerrados/WP-B16.md)   | Revocar escritura de joda_api en vistas…      | B09b       |
-| ☑      | [WP-B17](wp/cerrados/WP-B17.md)   | CHECK en product_variants                     | E05        |
-| ☑      | [WP-B18](wp/cerrados/WP-B18.md)   | Planificar decant sin leer lotes ni duplicar… | B11d       |
-| ☑      | [WP-B18b](wp/cerrados/WP-B18b.md) | Atar decant_work_orders.sale_order_line_id…   | B18        |
-| ☑      | [WP-B18c](wp/cerrados/WP-B18c.md) | decant_work_orders exige permiso…             | B18        |
-| ☐      | [WP-B18d](wp/WP-B18d.md)          | SELECT de decant_work_orders por audiencia    | B18c       |
-| ☑      | [WP-B19](wp/cerrados/WP-B19.md)   | categories sin ciclos y con path (base)       | E05b       |
-| ☑      | [WP-B20](wp/cerrados/WP-B20.md)   | Invariante de base: unidad serializada…       | C08d       |
-| ☐      | [WP-B20b](wp/WP-B20b.md)          | updateVariant, JSDoc y check-serials          | B20        |
-| ☐      | [WP-B21](wp/WP-B21.md)            | Escritura de tenants y reservas sin permiso   | C18b       |
-| ☐      | [WP-B22](wp/WP-B22.md)            | Congelar columnas de decant_work_orders       | B18c       |
-| ☐      | [WP-B23](wp/WP-B23.md)            | Interbloqueo de categories: cargas y API      | B19        |
-| ☐      | [WP-B24](wp/WP-B24.md)            | Índice único parcial de lot_restoration       | C11b       |
-| ☐      | [WP-B25](wp/WP-B25.md)            | Lectura de customers por permiso en la base   | E08c       |
-| ☐      | [WP-B26](wp/WP-B26.md)            | Fijar el search_path de app.vat_from_gross    | C22        |
+| Estado | WP                                | Título                                      | Depende de |
+| ------ | --------------------------------- | ------------------------------------------- | ---------- |
+| ☑      | [WP-B01](wp/cerrados/WP-B01.md)   | Incorporar las 10 migraciones a packages/db | A01        |
+| ☑      | [WP-B02](wp/cerrados/WP-B02.md)   | Seed: permisos, roles, cuentas, posteo      | B01        |
+| ☑      | [WP-B03](wp/cerrados/WP-B03.md)   | Suite de invariantes en el pipeline         | B01        |
+| ☑      | [WP-B04](wp/cerrados/WP-B04.md)   | Prisma por introspección + script db:pull…  | B01        |
+| ☑      | [WP-B05](wp/cerrados/WP-B05.md)   | Testcontainers: base efímera por corrida…   | B01        |
+| ☑      | [WP-B06](wp/cerrados/WP-B06.md)   | Prueba de aislamiento RLS con joda_api      | B01, B05   |
+| ☑      | [WP-B07](wp/cerrados/WP-B07.md)   | docker-compose.yml: Postgres y Redis…       | B01        |
+| ☑      | [WP-B08](wp/cerrados/WP-B08.md)   | Barrido de RLS en las tablas de app.*       | B06        |
+| ☑      | [WP-B08b](wp/cerrados/WP-B08b.md) | Pruebas de comportamiento de RLS por tabla  | B08        |
+| ☑      | [WP-B08c](wp/cerrados/WP-B08c.md) | FK entre tablas sin verificar el tenant     | B08b       |
+| ☑      | [WP-B09](wp/cerrados/WP-B09.md)   | Auditar SET search_path en los disparadores | C10        |
+| ☑      | [WP-B09b](wp/cerrados/WP-B09b.md) | Revocar escritura directa de joda_api…      | B09        |
+| ☑      | [WP-B10](wp/cerrados/WP-B10.md)   | Políticas RLS permisivas a restrictivas     | B08        |
+| ☑      | [WP-B11](wp/cerrados/WP-B11.md)   | Permiso de escritura en tablas sensibles    | B10        |
+| ☑      | [WP-B11b](wp/cerrados/WP-B11b.md) | Permiso de escritura en sourcing_scenarios  | B11        |
+| ☑      | [WP-B11c](wp/cerrados/WP-B11c.md) | Permisos de escritura sobre roles y…        | B11        |
+| ☑      | [WP-B11d](wp/cerrados/WP-B11d.md) | Permisos en tablas hijas y en el ledger     | B11        |
+| ☑      | [WP-B11e](wp/cerrados/WP-B11e.md) | movement_cost_allocations exige permiso…    | B11d       |
+| ☑      | [WP-B11f](wp/cerrados/WP-B11f.md) | La lectura de inventory_movements y de…     | B11d       |
+| ☑      | [WP-B11g](wp/cerrados/WP-B11g.md) | Costos y snapshots ocultos al vendedor      | B11f       |
+| ☐      | [WP-B11h](wp/WP-B11h.md)          | journal_lines se lee y se escribe por…      | B11        |
+| ☐      | [WP-B11i](wp/WP-B11i.md)          | Contract: borrar cogs_pyg de la venta       | B11g       |
+| ☐      | [WP-B11j](wp/WP-B11j.md)          | El COGS de venta cuadra con sus capas       | B11g       |
+| ☐      | [WP-B11k](wp/WP-B11k.md)          | El depósito sin costos de lote ni del…      | B11g       |
+| ☐      | [WP-B11l](wp/WP-B11l.md)          | list_sale_allocation_lots sin costo         | B11g       |
+| ☑      | [WP-B12](wp/cerrados/WP-B12.md)   | Auditar vistas del esquema app contra RLS   | B10        |
+| ☑      | [WP-B12b](wp/cerrados/WP-B12b.md) | v_stock_available contra RLS y el catálogo… | B12        |
+| ☑      | [WP-B13](wp/cerrados/WP-B13.md)   | Endurecer has_permission                    | B10        |
+| ☑      | [WP-B14](wp/cerrados/WP-B14.md)   | Inmutabilidad contable completa             | B10        |
+| ☑      | [WP-B14b](wp/cerrados/WP-B14b.md) | Un asiento se revierte una sola vez         | B14        |
+| ☑      | [WP-B15](wp/cerrados/WP-B15.md)   | db:reset conserva el uso de public          | B12        |
+| ☑      | [WP-B16](wp/cerrados/WP-B16.md)   | Revocar escritura de joda_api en vistas…    | B09b       |
+| ☑      | [WP-B17](wp/cerrados/WP-B17.md)   | CHECK en product_variants                   | E05        |
+| ☑      | [WP-B18](wp/cerrados/WP-B18.md)   | Planificar decant sin leer lotes ni…        | B11d       |
+| ☑      | [WP-B18b](wp/cerrados/WP-B18b.md) | Atar decant_work_orders.sale_order_line_id… | B18        |
+| ☑      | [WP-B18c](wp/cerrados/WP-B18c.md) | decant_work_orders exige permiso…           | B18        |
+| ☐      | [WP-B18d](wp/WP-B18d.md)          | SELECT de decant_work_orders por audiencia  | B18c       |
+| ☑      | [WP-B19](wp/cerrados/WP-B19.md)   | categories sin ciclos y con path (base)     | E05b       |
+| ☑      | [WP-B20](wp/cerrados/WP-B20.md)   | Invariante de base: unidad serializada…     | C08d       |
+| ☐      | [WP-B20b](wp/WP-B20b.md)          | updateVariant, JSDoc y check-serials        | B20        |
+| ☐      | [WP-B21](wp/WP-B21.md)            | Escritura de tenants y reservas sin permiso | C18b       |
+| ☐      | [WP-B22](wp/WP-B22.md)            | Congelar columnas de decant_work_orders     | B18c       |
+| ☐      | [WP-B23](wp/WP-B23.md)            | Interbloqueo de categories: cargas y API    | B19        |
+| ☐      | [WP-B24](wp/WP-B24.md)            | Índice único parcial de lot_restoration     | C11b       |
+| ☐      | [WP-B25](wp/WP-B25.md)            | Lectura de customers por permiso en la base | E08c       |
+| ☐      | [WP-B26](wp/WP-B26.md)            | Fijar el search_path de app.vat_from_gross  | C22        |
 
 ## Bloque C — API
 
@@ -295,57 +295,57 @@
 
 ## Bloque E — Backoffice
 
-| Estado | WP                                | Título                                        | Depende de    |
-| ------ | --------------------------------- | --------------------------------------------- | ------------- |
-| ☑      | [WP-E01](wp/cerrados/WP-E01.md)   | Tokens de diseño: paleta, tipos, escalas…     | A01           |
-| ☑      | [WP-E02](wp/cerrados/WP-E02.md)   | ui/primitives: shadcn sobre Radix…            | E01           |
-| ☑      | [WP-E03](wp/cerrados/WP-E03.md)   | ui/format: money, quantity, date con locale…  | A01           |
-| ☑      | [WP-E04](wp/cerrados/WP-E04.md)   | Base del admin: rutas, sesión, <Can>…         | C05, E02      |
-| ☑      | [WP-E05](wp/cerrados/WP-E05.md)   | Módulo catálogo en el admin                   | C08, C09, E04 |
-| ☑      | [WP-E05a](wp/cerrados/WP-E05a.md) | Valores de negocio por defecto en contracts   | C08           |
-| ☑      | [WP-E05b](wp/cerrados/WP-E05b.md) | Árbol de categorías en el admin               | E05           |
-| ☑      | [WP-E05c](wp/cerrados/WP-E05c.md) | Reloj con requires_serial (decisión José)     | E05           |
-| ☑      | [WP-E05d](wp/cerrados/WP-E05d.md) | Variante de reloj serializado (decisión José) | E05c          |
-| ☑      | [WP-E05e](wp/cerrados/WP-E05e.md) | Aviso en el formulario del reloj              | C08h          |
-| ☑      | [WP-E05f](wp/cerrados/WP-E05f.md) | Reloj: mostrar los details del 409…           | E05e          |
-| ☑      | [WP-E05g](wp/cerrados/WP-E05g.md) | Pulido de E05e: bajas de la revisión          | E05e          |
-| ☐      | [WP-E05h](wp/WP-E05h.md)          | Variantes con serie anteriores a E05d         | E05d          |
-| ☐      | [WP-E05i](wp/WP-E05i.md)          | Editar producto: mandar solo lo que cambió    | E05f          |
-| ☑      | [WP-E04b](wp/cerrados/WP-E04b.md) | La sesión del admin sigue visible tras…       | E04           |
-| ☐      | [WP-E04c](wp/WP-E04c.md)          | «Salir» del 2.º factor sin error visible…     | E04b          |
-| ☑      | [WP-E06](wp/cerrados/WP-E06.md)   | Módulo inventario en el admin                 | C10–C12, E04  |
-| ☐      | [WP-E06b](wp/WP-E06b.md)          | Admin: listado de lotes por variante…         | E06, C27, C15 |
-| ☐      | [WP-E06c](wp/WP-E06c.md)          | Admin: corregir una apertura errónea          | E06, C11b     |
-| ☑      | [WP-E07](wp/cerrados/WP-E07.md)   | Módulo fraccionamiento en el admin            | C13, E04      |
-| ☐      | [WP-E07b](wp/WP-E07b.md)          | Cola de decants: «Cancelar» y filtro…         | E07, C13c     |
-| ☑      | [WP-E07c](wp/cerrados/WP-E07c.md) | Humo de decants sobre el contrato de C19      | C19           |
-| ☐      | [WP-E07d](wp/WP-E07d.md)          | Confirmación o tope ante merma real alta      | E07           |
-| ☐      | [WP-E07e](wp/WP-E07e.md)          | Humo de decants repetible: drenaje cancela    | E07c, C13c    |
-| ☐      | [WP-E07f](wp/WP-E07f.md)          | Admin: mostrar que se cerró el frasco         | E07, C13e     |
-| ☑      | [WP-E08](wp/cerrados/WP-E08.md)   | Módulo ventas en el admin                     | C17–C21, E04  |
-| ☑      | [WP-E08b](wp/cerrados/WP-E08b.md) | Inspección de relojes devueltos en el admin   | C21d, E08     |
-| ☑      | [WP-E08c](wp/cerrados/WP-E08c.md) | Pedido: elegir cliente y unidad serializada   | E08           |
-| ☑      | [WP-E08d](wp/cerrados/WP-E08d.md) | Pedido: total estimado antes de crear         | E08           |
-| ☐      | [WP-E08e](wp/WP-E08e.md)          | Alta de clientes en el admin                  | E08c          |
-| ☑      | [WP-E09](wp/cerrados/WP-E09.md)   | Módulo compras y sourcing en el admin         | C14–C16, E04  |
-| ☐      | [WP-E09b](wp/WP-E09b.md)          | Admin: alta de proveedores y OC manuales      | E09           |
-| ☐      | [WP-E09c](wp/WP-E09c.md)          | Sourcing: variante por nombre y borrado       | E09           |
-| ☐      | [WP-E10](wp/WP-E10.md)            | Módulo contabilidad y caja en el admin        | C22c,H01,E04  |
-| ☐      | [WP-E11](wp/WP-E11.md)            | Reportes con Recharts                         | C25,E04,B11g  |
-| ☐      | [WP-E12](wp/WP-E12.md)            | Accesibilidad del admin: foco, teclado…       | E04           |
-| ☐      | [WP-E13](wp/WP-E13.md)            | El admin envía Idempotency-Key…               | E06, E07      |
-| ☑      | [WP-E14](wp/cerrados/WP-E14.md)   | Layout y navegación del admin; humo móvil     | E04           |
-| ☑      | [WP-E15](wp/cerrados/WP-E15.md)   | Dashboard por rol                             | E14           |
-| ☐      | [WP-E15b](wp/WP-E15b.md)          | Inicio: saldos, movimientos, entregas         | T06, C31      |
-| ☐      | [WP-E15c](wp/WP-E15c.md)          | La API rechaza lotes tRPC largos (414)        | —             |
-| ☐      | [WP-E15d](wp/WP-E15d.md)          | Lint: prohibir `$queryRawUnsafe`              | —             |
-| ☑      | [WP-E16](wp/cerrados/WP-E16.md)   | Venta rápida de mostrador                     | E14, E08      |
-| ☐      | [WP-E16b](wp/WP-E16b.md)          | Idempotency-Key al crear el pedido            | E16           |
-| ☑      | [WP-E17](wp/cerrados/WP-E17.md)   | Responsivo: catálogo e inventario             | E14           |
-| ☑      | [WP-E17b](wp/cerrados/WP-E17b.md) | Responsivo: ventas y caja                     | E16           |
-| ☑      | [WP-E17c](wp/cerrados/WP-E17c.md) | Responsivo: compras, admin e ingreso          | E14           |
-| ☑      | [WP-E18](wp/cerrados/WP-E18.md)   | Pulido: estados, formatos, foco               | E15–E17c      |
-| ☐      | [WP-E18b](wp/WP-E18b.md)          | Humo a 700 px; anuncio de «Cargando»          | E18           |
+| Estado | WP                                | Título                                   | Depende de    |
+| ------ | --------------------------------- | ---------------------------------------- | ------------- |
+| ☑      | [WP-E01](wp/cerrados/WP-E01.md)   | Tokens de diseño: paleta, tipos…         | A01           |
+| ☑      | [WP-E02](wp/cerrados/WP-E02.md)   | ui/primitives: shadcn sobre Radix…       | E01           |
+| ☑      | [WP-E03](wp/cerrados/WP-E03.md)   | ui/format: money, quantity, date con…    | A01           |
+| ☑      | [WP-E04](wp/cerrados/WP-E04.md)   | Base del admin: rutas, sesión, <Can>…    | C05, E02      |
+| ☑      | [WP-E05](wp/cerrados/WP-E05.md)   | Módulo catálogo en el admin              | C08, C09, E04 |
+| ☑      | [WP-E05a](wp/cerrados/WP-E05a.md) | Valores de negocio por defecto en…       | C08           |
+| ☑      | [WP-E05b](wp/cerrados/WP-E05b.md) | Árbol de categorías en el admin          | E05           |
+| ☑      | [WP-E05c](wp/cerrados/WP-E05c.md) | Reloj con requires_serial (decisión…     | E05           |
+| ☑      | [WP-E05d](wp/cerrados/WP-E05d.md) | Variante de reloj serializado…           | E05c          |
+| ☑      | [WP-E05e](wp/cerrados/WP-E05e.md) | Aviso en el formulario del reloj         | C08h          |
+| ☑      | [WP-E05f](wp/cerrados/WP-E05f.md) | Reloj: mostrar los details del 409…      | E05e          |
+| ☑      | [WP-E05g](wp/cerrados/WP-E05g.md) | Pulido de E05e: bajas de la revisión     | E05e          |
+| ☐      | [WP-E05h](wp/WP-E05h.md)          | Variantes con serie anteriores a E05d    | E05d          |
+| ☐      | [WP-E05i](wp/WP-E05i.md)          | Editar producto: mandar solo lo que…     | E05f          |
+| ☑      | [WP-E04b](wp/cerrados/WP-E04b.md) | La sesión del admin sigue visible tras…  | E04           |
+| ☐      | [WP-E04c](wp/WP-E04c.md)          | «Salir» del 2.º factor sin error…        | E04b          |
+| ☑      | [WP-E06](wp/cerrados/WP-E06.md)   | Módulo inventario en el admin            | C10–C12, E04  |
+| ☐      | [WP-E06b](wp/WP-E06b.md)          | Admin: listado de lotes por variante…    | E06, C27, C15 |
+| ☐      | [WP-E06c](wp/WP-E06c.md)          | Admin: corregir una apertura errónea     | E06, C11b     |
+| ☑      | [WP-E07](wp/cerrados/WP-E07.md)   | Módulo fraccionamiento en el admin       | C13, E04      |
+| ☐      | [WP-E07b](wp/WP-E07b.md)          | Cola de decants: «Cancelar» y filtro…    | E07, C13c     |
+| ☑      | [WP-E07c](wp/cerrados/WP-E07c.md) | Humo de decants sobre el contrato de C19 | C19           |
+| ☐      | [WP-E07d](wp/WP-E07d.md)          | Confirmación o tope ante merma real alta | E07           |
+| ☐      | [WP-E07e](wp/WP-E07e.md)          | Humo de decants repetible: drenaje…      | E07c, C13c    |
+| ☐      | [WP-E07f](wp/WP-E07f.md)          | Admin: mostrar que se cerró el frasco    | E07, C13e     |
+| ☑      | [WP-E08](wp/cerrados/WP-E08.md)   | Módulo ventas en el admin                | C17–C21, E04  |
+| ☑      | [WP-E08b](wp/cerrados/WP-E08b.md) | Inspección de relojes devueltos en el…   | C21d, E08     |
+| ☑      | [WP-E08c](wp/cerrados/WP-E08c.md) | Pedido: elegir cliente y unidad…         | E08           |
+| ☑      | [WP-E08d](wp/cerrados/WP-E08d.md) | Pedido: total estimado antes de crear    | E08           |
+| ☐      | [WP-E08e](wp/WP-E08e.md)          | Alta de clientes en el admin             | E08c          |
+| ☑      | [WP-E09](wp/cerrados/WP-E09.md)   | Módulo compras y sourcing en el admin    | C14–C16, E04  |
+| ☐      | [WP-E09b](wp/WP-E09b.md)          | Admin: alta de proveedores y OC manuales | E09           |
+| ☐      | [WP-E09c](wp/WP-E09c.md)          | Sourcing: variante por nombre y borrado  | E09           |
+| ☐      | [WP-E10](wp/WP-E10.md)            | Módulo contabilidad y caja en el admin   | C22c,H01,E04  |
+| ☐      | [WP-E11](wp/WP-E11.md)            | Reportes con Recharts                    | C25,E04,B11g  |
+| ☐      | [WP-E12](wp/WP-E12.md)            | Accesibilidad del admin: foco, teclado…  | E04           |
+| ☐      | [WP-E13](wp/WP-E13.md)            | El admin envía Idempotency-Key…          | E06, E07      |
+| ☑      | [WP-E14](wp/cerrados/WP-E14.md)   | Layout y navegación del admin; humo…     | E04           |
+| ☑      | [WP-E15](wp/cerrados/WP-E15.md)   | Dashboard por rol                        | E14           |
+| ☐      | [WP-E15b](wp/WP-E15b.md)          | Inicio: saldos, movimientos, entregas    | T06, C31      |
+| ☐      | [WP-E15c](wp/WP-E15c.md)          | La API rechaza lotes tRPC largos (414)   | —             |
+| ☐      | [WP-E15d](wp/WP-E15d.md)          | Lint: prohibir `$queryRawUnsafe`         | —             |
+| ☑      | [WP-E16](wp/cerrados/WP-E16.md)   | Venta rápida de mostrador                | E14, E08      |
+| ☐      | [WP-E16b](wp/WP-E16b.md)          | Idempotency-Key al crear el pedido       | E16           |
+| ☑      | [WP-E17](wp/cerrados/WP-E17.md)   | Responsivo: catálogo e inventario        | E14           |
+| ☑      | [WP-E17b](wp/cerrados/WP-E17b.md) | Responsivo: ventas y caja                | E16           |
+| ☑      | [WP-E17c](wp/cerrados/WP-E17c.md) | Responsivo: compras, admin e ingreso     | E14           |
+| ☑      | [WP-E18](wp/cerrados/WP-E18.md)   | Pulido: estados, formatos, foco          | E15–E17c      |
+| ☐      | [WP-E18b](wp/WP-E18b.md)          | Humo a 700 px; anuncio de «Cargando»     | E18           |
 
 ## Bloque F — Corte
 

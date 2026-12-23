@@ -11676,7 +11676,7 @@ SELECT pg_temp.expect_fail_like(365, 'Cobrar un pedido pide sales.order:write y 
   'aceptado');
 
 -- ─────────────────────────────────────────────────────────────────────
--- 366 a 378 ─ Los egresos y los pagos a proveedor (WP-T05, `0061_expenses_supplier_payments.sql`,
+-- 366 a 382 ─ Los egresos y los pagos a proveedor (WP-T05, `0061_expenses_supplier_payments.sql`,
 -- RN-TES-10 y RN-TES-11). Cada bloque termina en una excepción y no deja datos. El control de «todo
 -- pago tiene su movimiento» es diferido (corre al `COMMIT`): acá se fuerza con `t05_flush()`.
 -- ─────────────────────────────────────────────────────────────────────
@@ -11929,11 +11929,13 @@ SELECT pg_temp.expect_true(366,
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.account:read%'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.cashbox:write%'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%transfer_id IS NULL%'
-                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%payment_id IS NULL%'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) ~ '(^|[^_a-z])payment_id IS NULL'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%supplier_payment_id IS NULL%')
   AND EXISTS (SELECT 1 FROM pg_policy p WHERE p.polrelid = 'app.account_movements'::regclass
                  AND p.polname = 'account_movements_insert_supplier_payment'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%supplier_payment_id IS NOT NULL%'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%transfer_id IS NULL%'
+                 AND pg_get_expr(p.polwithcheck, p.polrelid) ~ '(^|[^_a-z])payment_id IS NULL'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.entry:write%'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.account:write%'
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%accounting.cashbox:write%')
@@ -11941,6 +11943,13 @@ SELECT pg_temp.expect_true(366,
                  AND p.polname IN ('account_movements_insert_cashbox', 'account_movements_insert_manage')
                  AND pg_get_expr(p.polwithcheck, p.polrelid) LIKE '%supplier_payment_id IS NULL%'
               HAVING count(*) = 2)
+  -- La forma del movimiento de un pago: ni de un cobro (`payment_id`, que NO es `supplier_payment_id`) ni de una transferencia.
+  AND EXISTS (SELECT 1 FROM pg_constraint c
+               WHERE c.conrelid = 'app.account_movements'::regclass
+                 AND c.conname = 'account_movement_supplier_payment_shape'
+                 AND pg_get_constraintdef(c.oid) ~ '(^|[^_a-z])payment_id IS NULL'
+                 AND pg_get_constraintdef(c.oid) LIKE '%transfer_id IS NULL%'
+                 AND pg_get_constraintdef(c.oid) LIKE '%supplier_payment_id IS NULL%')
   AND EXISTS (SELECT 1 FROM pg_indexes WHERE schemaname = 'app'
                  AND indexname IN ('account_movements_supplier_payment_once', 'supplier_payments_reversed_once')
               HAVING count(*) = 2));
@@ -12153,6 +12162,25 @@ SELECT pg_temp.expect_fail_like(372, 'El comprobante: de 1 a 200 caracteres y so
          VALUES (''11111111-1111-1111-1111-111111111111'', ''' || v_bank || ''', ''adjustment'', ''in'', ''PYG'', 1000, 1, 1000,
                  ''Ajuste 372'', ''FAC-1'', ''22222222-2222-2222-2222-222222222222'')',
         '%account_movement_reference%');
+      -- Ni un cobro ni una pata de transferencia lo llevan: el CHECK solo (sin disparadores ni FK; el bloque se deshace).
+      BEGIN
+        SET LOCAL session_replication_role = replica;
+        PERFORM pg_temp.t01_rejects(format(
+          'INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency, amount_minor,
+              fx_rate_to_pyg, amount_pyg, concept, category_id, payment_id, payment_component, reference, created_by)
+           VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''regular'', ''in'', ''PYG'', 1000, 1, 1000, ''Cobro 372'',
+                   %L, gen_random_uuid(), ''collection'', ''REC-9'', ''22222222-2222-2222-2222-222222222222'')',
+          v_bank, pg_temp.t02_cat('sale')), '%account_movement_reference%');
+        PERFORM pg_temp.t01_rejects(format(
+          'INSERT INTO app.account_movements (tenant_id, account_id, kind, direction, currency, amount_minor,
+              fx_rate_to_pyg, amount_pyg, concept, transfer_id, reference, created_by)
+           VALUES (''11111111-1111-1111-1111-111111111111'', %L, ''transfer'', ''in'', ''PYG'', 1000, 1, 1000, ''Pata 372'',
+                   gen_random_uuid(), ''REC-9'', ''22222222-2222-2222-2222-222222222222'')',
+          v_bank), '%account_movement_reference%');
+        RAISE EXCEPTION 'pasada';
+      EXCEPTION WHEN others THEN
+        IF SQLERRM <> 'pasada' THEN RAISE; END IF;
+      END;
       -- El comprobante del pago va en el pago (no en su movimiento); el inverso no lo lleva.
       v_pay := gen_random_uuid();
       EXECUTE pg_temp.t05_pay_sql(v_pay, v_order, 'USD', 1000, 7300, p_ref => 'REC-77');
@@ -12505,6 +12533,124 @@ SELECT pg_temp.expect_fail_like(379, 'Lo que se debe de una orden: líneas redon
       IF app.po_due_minor('11111111-1111-1111-1111-111111111111', v_order) <> 3003 THEN
         RAISE EXCEPTION 'FALLO la deuda con el flete real de la recepción: %', app.po_due_minor('11111111-1111-1111-1111-111111111111', v_order);
       END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 380 ─ RN-TES-11, el pago es del tenant de la sesión (ronda 1 de revisión). Un actor de un tenant que inserta un
+-- pago con el `tenant_id` de otro y la orden PAGABLE de ese otro: lo ve la guarda (23514, «no existe en el
+-- tenant del pago»); con la guarda apagada, el aislamiento restrictivo (42501); con el aislamiento abierto, la
+-- guarda sola. Sin la cláusula de tenant de la guarda, la orden ajena (aprobada) se encontraría y el pago
+-- entraría. Control positivo: el mismo pago en el tenant propio.
+SELECT pg_temp.expect_fail_like(380, 'Un pago a proveedor es del tenant de la sesión: la guarda y el aislamiento, cada uno por su lado',
+  $$DO $x$
+    DECLARE
+      v_peer uuid := pg_temp.c24_tenant(380);
+      v_peer_user uuid := pg_temp.c24_user(380, 1, 'owner');
+      v_foreign uuid := gen_random_uuid();
+      v_own uuid := pg_temp.t05_order('approved', 'PYG', 1, 100000, 0);
+      v_sql text;
+    BEGIN
+      PERFORM pg_temp.b18_actor('manager', 38001);
+      INSERT INTO app.suppliers (tenant_id, code, name) VALUES (v_peer, 'P380', 'Proveedor 380');
+      -- Pagable: aprobada y con deuda (solo el flete, sin líneas: son del tenant ajeno).
+      INSERT INTO app.purchase_orders (id, tenant_id, supplier_id, code, status, currency, freight_minor,
+                                       created_by, approved_by, approved_at)
+      SELECT v_foreign, v_peer, s.id, 'OC-380', 'approved', 'PYG', 50000, v_peer_user, v_peer_user, now()
+        FROM app.suppliers s WHERE s.tenant_id = v_peer;
+      v_sql := format(
+        'INSERT INTO app.supplier_payments (tenant_id, purchase_order_id, kind, currency, amount_minor,
+            fx_rate_to_pyg, amount_pyg, occurred_at, created_at, created_by)
+         VALUES (%L, %L, ''payment'', ''PYG'', 1000, 1, 1000, now(), now(), %L)',
+        v_peer, v_foreign, pg_temp.t04_user(38001));
+      PERFORM pg_temp.t05_expect_as(38001, v_sql, 'error 23514', 'la guarda deja el pago a una orden de otro tenant');
+      -- La guarda sola (el aislamiento restrictivo abierto; el bloque se deshace).
+      BEGIN
+        ALTER POLICY tenant_isolation ON app.supplier_payments WITH CHECK (true);
+        PERFORM pg_temp.t05_expect_as(38001, v_sql, 'error 23514', 'la guarda sola deja el pago a una orden de otro tenant');
+        RAISE EXCEPTION 'pasada';
+      EXCEPTION WHEN others THEN
+        IF SQLERRM <> 'pasada' THEN RAISE; END IF;
+      END;
+      -- El aislamiento solo (sin disparadores; el bloque se deshace).
+      BEGIN
+        SET LOCAL session_replication_role = replica;
+        PERFORM pg_temp.t05_expect_as(38001, v_sql, 'error 42501', 'el aislamiento deja el pago a una orden de otro tenant');
+        RAISE EXCEPTION 'pasada';
+      EXCEPTION WHEN others THEN
+        IF SQLERRM <> 'pasada' THEN RAISE; END IF;
+      END;
+      -- Control positivo: el pago al tenant propio.
+      PERFORM pg_temp.t05_expect_as(38001, pg_temp.t05_pay_sql(gen_random_uuid(), v_own, 'PYG', 1000,
+        p_by => pg_temp.t04_user(38001)), 'ok 1', 'el encargado no paga una orden propia');
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 381 ─ RN-TES-11 y RN-TES-02, un pago en efectivo se anula con la caja de ahora (ronda 1 de revisión). El
+-- inverso de un pago de la caja entra en la sesión ABIERTA aunque la del pago ya cerró (la orden no puede
+-- quedar pagada para siempre); no en la cerrada, no sin sesión, y el movimiento común sigue anulándose solo
+-- dentro de su sesión. Control positivo: el efectivo vuelve a la caja, en la sesión nueva.
+SELECT pg_temp.expect_fail_like(381, 'Un pago de la caja se anula en la sesión abierta de ahora, aunque la suya haya cerrado',
+  $$DO $x$
+    DECLARE
+      v_cash uuid := pg_temp.t01_cashbox('PYG');
+      v_s1 uuid := pg_temp.c22_session(2000000, 0);
+      v_s2 uuid;
+      v_order uuid := pg_temp.t05_order('approved', 'PYG', 1, 500000, 0);
+      v_pay uuid;
+      v_plain uuid;
+      v_before bigint;
+      v_rev uuid;
+    BEGIN
+      v_pay := pg_temp.t05_pay(v_order, v_cash, 100000, p_session => v_s1);
+      PERFORM pg_temp.c22_movement(v_s1, 'out', 'PYG', 1000);
+      SELECT id INTO v_plain FROM app.account_movements WHERE session_id = v_s1 AND concept = 'Invariante C22';
+      PERFORM pg_temp.c22_close(v_s1, 1899000, 0, 1899000, 0);
+      v_s2 := pg_temp.c22_session(1899000, 0);
+      v_before := pg_temp.t01_balance(v_cash);
+      -- No en la sesión cerrada, ni sin sesión.
+      v_rev := gen_random_uuid();
+      EXECUTE pg_temp.t05_pay_sql(v_rev, v_order, 'PYG', 100000, 1, 'reversal', v_pay, p_reason => 'Error');
+      PERFORM pg_temp.t01_rejects(pg_temp.t05_move_sql(v_rev, v_cash, 'PYG', 100000, 1, 'reversal', pg_temp.t05_movement_of(v_pay), p_session => v_s1),
+        '%está cerrada%');
+      PERFORM pg_temp.t01_rejects(pg_temp.t05_move_sql(v_rev, v_cash, 'PYG', 100000, 1, 'reversal', pg_temp.t05_movement_of(v_pay)),
+        '%solo se mueve con una sesión%');
+      -- Un movimiento común de la caja sigue anulándose solo dentro de su sesión.
+      PERFORM pg_temp.t01_rejects(
+        'INSERT INTO app.account_movements (tenant_id, account_id, session_id, kind, direction, currency, amount_minor,
+            fx_rate_to_pyg, amount_pyg, concept, reverses_movement_id, created_by)
+         VALUES (''11111111-1111-1111-1111-111111111111'', ''' || v_cash || ''', ''' || v_s2 || ''', ''reversal'', ''in'', ''PYG'', 1000, 1, 1000,
+                 ''A mano'', ''' || v_plain || ''', ''22222222-2222-2222-2222-222222222222'')',
+        '%solo dentro de su sesión abierta%');
+      -- Control positivo: en la sesión abierta de ahora.
+      EXECUTE pg_temp.t05_move_sql(v_rev, v_cash, 'PYG', 100000, 1, 'reversal', pg_temp.t05_movement_of(v_pay), p_session => v_s2);
+      PERFORM pg_temp.t05_flush();
+      IF pg_temp.t01_balance(v_cash) <> v_before + 100000
+         OR (SELECT session_id FROM app.account_movements WHERE supplier_payment_id = v_rev) <> v_s2 THEN
+        RAISE EXCEPTION 'FALLO el efectivo del pago anulado no volvió a la caja abierta';
+      END IF;
+      RAISE EXCEPTION 'aceptado';
+    END $x$
+  $$,
+  'aceptado');
+
+-- 382 ─ RN-TES-11, el cambio de un pago en dólares es verosímil: de 1.000 (incluido) a 1.000.000 (excluido) guaraníes
+-- por dólar, como la migración de saldos de T01. Un cambio de tipeo (7,3 o 7.300.000) deja el valor en guaraníes
+-- absurdo. Control positivo: 1.000 y 999.999,99999999 entran.
+SELECT pg_temp.expect_fail_like(382, 'El cambio de un pago a proveedor en dólares está entre 1.000 y 1.000.000',
+  $$DO $x$
+    DECLARE
+      v_order uuid := pg_temp.t05_order();
+      v_bank uuid := pg_temp.t01_account('bank', 'PYG', 'Banco 382');
+    BEGIN
+      PERFORM pg_temp.t01_rejects(pg_temp.t05_pay_sql(gen_random_uuid(), v_order, 'USD', 1000, 7.3), '%supplier_payment_fx_range%');
+      PERFORM pg_temp.t01_rejects(pg_temp.t05_pay_sql(gen_random_uuid(), v_order, 'USD', 1000, 999.99999999), '%supplier_payment_fx_range%');
+      PERFORM pg_temp.t01_rejects(pg_temp.t05_pay_sql(gen_random_uuid(), v_order, 'USD', 1000, 1000000), '%supplier_payment_fx_range%');
+      PERFORM pg_temp.t05_pay(v_order, v_bank, 1000, 1000);
+      PERFORM pg_temp.t05_pay(v_order, v_bank, 1000, 999999.99999999);
       RAISE EXCEPTION 'aceptado';
     END $x$
   $$,
