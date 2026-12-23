@@ -1,7 +1,13 @@
 import { useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { MAX_PAGE_SIZE, type AccountDto, type AccountMovementDto } from "@joda/contracts";
+import {
+  MAX_PAGE_SIZE,
+  type AccountDto,
+  type AccountMovementDto,
+  type ListAccountMovementsInput,
+} from "@joda/contracts";
 import { api } from "../../api";
+import { appCodeOf } from "../decants/decantErrors";
 import { newIdempotencyKey } from "../inventory/idempotency";
 import { TooManyMovementsError, treasuryErrorMessage } from "./treasuryView";
 
@@ -40,9 +46,15 @@ export function useCategories(enabled = true) {
 /** Tope de páginas por cuenta: 5.000 movimientos en el período. Más que eso no se suma a medias. */
 const MAX_PAGES = 25;
 
+/** De qué pedido, seña u orden de compra se quiere ver el dinero. */
+export type MovementOrigin = Pick<
+  ListAccountMovementsInput,
+  "saleOrderId" | "depositId" | "purchaseOrderId"
+>;
+
 async function allMovementsOf(
   accountId: string,
-  range: { from?: string; to?: string },
+  range: { from?: string; to?: string } & MovementOrigin,
 ): Promise<AccountMovementDto[]> {
   const items: AccountMovementDto[] = [];
   let cursor: string | undefined;
@@ -67,11 +79,13 @@ async function allMovementsOf(
 export function useMovements(
   accounts: readonly AccountDto[] | undefined,
   range: { from?: string; to?: string },
+  origin: MovementOrigin = {},
 ) {
   const ids = accounts?.map((account) => account.id) ?? [];
   return useQuery({
-    queryKey: [...TREASURY_KEY, "movements", ids, range.from ?? "", range.to ?? ""],
-    queryFn: async () => (await Promise.all(ids.map((id) => allMovementsOf(id, range)))).flat(),
+    queryKey: [...TREASURY_KEY, "movements", ids, range.from ?? "", range.to ?? "", origin],
+    queryFn: async () =>
+      (await Promise.all(ids.map((id) => allMovementsOf(id, { ...range, ...origin })))).flat(),
     enabled: accounts !== undefined,
     retry: false,
   });
@@ -79,13 +93,16 @@ export function useMovements(
 
 /**
  * Una operación con su `Idempotency-Key`: la clave se REUTILIZA mientras el cuerpo no cambie, así
- * reintentar tras un corte no repite el efecto (docs/api-conventions.md §5).
+ * reintentar tras un corte no repite el efecto (docs/api-conventions.md §5). `settled` corre al
+ * terminar, haya salido bien o mal (un conflicto dice que lo que se ve quedó viejo).
  */
-export function useMoneyAction() {
+export function useKeyedAction(
+  messageOf: (cause: unknown, fallback: string) => string,
+  settled: (cause: unknown) => void | Promise<void>,
+) {
   const keyRef = useRef<{ key: string; body: string } | null>(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState<{ message: string; code: string | null } | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const refresh = useRefreshTreasury();
 
   async function run(
     body: unknown,
@@ -93,7 +110,7 @@ export function useMoneyAction() {
     fallback: string,
   ): Promise<boolean> {
     if (submitting) return false;
-    setError("");
+    setFailure(null);
     const text = JSON.stringify(body);
     if (!keyRef.current || keyRef.current.body !== text) {
       keyRef.current = { key: newIdempotencyKey(), body: text };
@@ -102,17 +119,21 @@ export function useMoneyAction() {
     try {
       await call(keyRef.current.key);
       keyRef.current = null;
-      refresh();
+      await settled(null);
       return true;
     } catch (cause) {
-      setError(treasuryErrorMessage(cause, fallback));
-      // Un conflicto dice que lo que se ve quedó viejo: se relee.
-      refresh();
+      setFailure({ message: messageOf(cause, fallback), code: appCodeOf(cause) });
+      await settled(cause);
       return false;
     } finally {
       setSubmitting(false);
     }
   }
 
-  return { run, error, submitting };
+  return { run, error: failure?.message ?? "", errorCode: failure?.code ?? null, submitting };
+}
+
+/** Una operación de tesorería: al terminar se releen las cuentas, los movimientos y la caja. */
+export function useMoneyAction() {
+  return useKeyedAction(treasuryErrorMessage, useRefreshTreasury());
 }

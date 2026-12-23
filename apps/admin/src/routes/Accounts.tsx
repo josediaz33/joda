@@ -12,6 +12,7 @@ import {
   NewAccountDialog,
 } from "../components/treasury/AccountDialogs";
 import { useAccounts } from "../components/treasury/data";
+import { FeeRates } from "../components/treasury/FeeRates";
 import { EntryDialog, TransferDialog } from "../components/treasury/MoneyDialogs";
 import {
   ACCOUNT_TYPE_LABELS,
@@ -207,6 +208,8 @@ export default function Accounts() {
           )}
         </>
       )}
+
+      <FeeRates canManage={canManage} />
 
       {dialog?.kind === "new" && <NewAccountDialog onClose={close} />}
       {dialog?.kind === "transfer" && <TransferDialog accounts={all} onClose={close} />}

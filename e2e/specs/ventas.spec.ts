@@ -1,12 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
 import { apiAs, statusOfQuery } from "../helpers/api";
 import { loginAs } from "../helpers/login";
+import { expectResponsive } from "../helpers/responsive";
 import { goToSection, openMainNav } from "../helpers/navigation";
 import { SAMPLE_CUSTOMER } from "../../scripts/dev/lib/sampleData.mjs";
 import {
   depositIdByNotes,
   drainSmokeSales,
   ensureDepositSmokeOrder,
+  ensureSmokeBank,
+  SMOKE_BANK,
   SMOKE_NOTE,
 } from "../helpers/sales";
 
@@ -89,12 +92,26 @@ test.describe("el dueño lleva un pedido de mostrador del borrador a la anulaci�
     await expect(statusLine(page)).toContainText("Esperando el pago");
     await expect(page.getByRole("heading", { name: "Reservas" })).toBeVisible();
 
-    // Cobrar: confirmar el pago descuenta el inventario.
+    // Cobrar: confirmar el pago descuenta el inventario y la plata entra a la cuenta elegida.
+    await ensureSmokeBank();
     await page.getByRole("button", { name: "Confirmar el pago" }).click();
     const confirmDialog = page.getByRole("dialog", { name: "Confirmar el pago" });
+    await confirmDialog.getByLabel("Medio de cobro").selectOption({ label: "Transferencia" });
+    await confirmDialog.getByLabel("Cuenta donde entra").selectOption({ label: SMOKE_BANK });
     const confirmed = mutation(page, "sales.order.confirm");
     await confirmDialog.getByRole("button", { name: "Confirmar el pago" }).click();
     expect((await confirmed).ok()).toBe(true);
+    await expect(statusLine(page)).toContainText("Cobrada");
+
+    // WP-T06b: del pedido a su movimiento en el extracto, y del movimiento de vuelta al pedido.
+    await page.getByRole("link", { name: "Ver el cobro en Tesorería" }).click();
+    await expect(page.getByText("Solo el dinero de un pedido.")).toBeVisible();
+    await expect(page.getByRole("table", { name: "Movimientos" })).toContainText(SMOKE_BANK);
+    await expectResponsive(page, { cardTables: true });
+    await page
+      .getByRole("link", { name: /^Ver el pedido/ })
+      .first()
+      .click();
     await expect(statusLine(page)).toContainText("Cobrada");
 
     // Anular: el motivo es obligatorio y no viene escrito.
@@ -224,6 +241,9 @@ test.describe("el dueño registra, aplica y devuelve una seña del cliente de mu
     const createDialog = page.getByRole("dialog", { name: "Registrar una seña" });
     await createDialog.getByLabel("Importe (Gs.)").fill("5000");
     await createDialog.getByLabel("Notas (opcional)").fill(depositNotes);
+    await ensureSmokeBank();
+    await createDialog.getByLabel("Medio de cobro").selectOption({ label: "Transferencia" });
+    await createDialog.getByLabel("Cuenta donde entra").selectOption({ label: SMOKE_BANK });
     const registered = mutation(page, "sales.deposit.create");
     await createDialog.getByRole("button", { name: "Registrar seña" }).click();
     expect((await registered).ok()).toBe(true);

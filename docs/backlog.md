@@ -246,21 +246,22 @@
 
 ## Bloque T — Tesorería
 
-| Estado | WP                              | Título                      | Depende de    |
-| ------ | ------------------------------- | --------------------------- | ------------- |
-| ☑      | [WP-T01](wp/cerrados/WP-T01.md) | Cuentas financieras         | C22           |
-| ☑      | [WP-T02](wp/cerrados/WP-T02.md) | Categorías de movimiento    | T01           |
-| ☑      | [WP-T03](wp/cerrados/WP-T03.md) | Transferencias              | T01           |
-| ☑      | [WP-T04](wp/cerrados/WP-T04.md) | Cobros y señas a una cuenta | T02, C19, C20 |
-| ☐      | [WP-T04b](wp/WP-T04b.md)        | Paginar movimientos de caja | T04           |
-| ☐      | [WP-T04c](wp/WP-T04c.md)        | Cobro repartido y vuelto    | T04           |
-| ☐      | [WP-T04d](wp/WP-T04d.md)        | Cobro obligatorio           | T04, T06b     |
-| ☑      | [WP-T05](wp/cerrados/WP-T05.md) | Egresos y pagos a proveedor | T02, C14      |
-| ☐      | [WP-T05b](wp/WP-T05b.md)        | Adjunto del comprobante     | T05           |
-| ☐      | [WP-T05c](wp/WP-T05c.md)        | Cancelar orden con pagos    | T05           |
-| ☑      | [WP-T06](wp/cerrados/WP-T06.md) | Tesorería en el admin       | T01–T05       |
-| ☐      | [WP-T06b](wp/WP-T06b.md)        | Cobros y pagos en pantalla  | T06           |
-| ☐      | [WP-T07](wp/WP-T07.md)          | Conciliación del extracto   | T06           |
+| Estado | WP                                | Título                    | Depende de    |
+| ------ | --------------------------------- | ------------------------- | ------------- |
+| ☑      | [WP-T01](wp/cerrados/WP-T01.md)   | Cuentas financieras       | C22           |
+| ☑      | [WP-T02](wp/cerrados/WP-T02.md)   | Categorías de movimiento  | T01           |
+| ☑      | [WP-T03](wp/cerrados/WP-T03.md)   | Transferencias            | T01           |
+| ☑      | [WP-T04](wp/cerrados/WP-T04.md)   | Cobros y señas a cuenta   | T02, C19, C20 |
+| ☐      | [WP-T04b](wp/WP-T04b.md)          | Paginar la caja           | T04           |
+| ☐      | [WP-T04c](wp/WP-T04c.md)          | Cobro repartido y vuelto  | T04           |
+| ☐      | [WP-T04d](wp/WP-T04d.md)          | Cobro obligatorio         | T04, T06b     |
+| ☑      | [WP-T05](wp/cerrados/WP-T05.md)   | Egresos y pago proveedor  | T02, C14      |
+| ☐      | [WP-T05b](wp/WP-T05b.md)          | Adjunto del comprobante   | T05           |
+| ☐      | [WP-T05c](wp/WP-T05c.md)          | Cancelar orden con pagos  | T05           |
+| ☑      | [WP-T06](wp/cerrados/WP-T06.md)   | Tesorería en el admin     | T01–T05       |
+| ☑      | [WP-T06b](wp/cerrados/WP-T06b.md) | Pantallas de cobro y pago | T06           |
+| ☐      | [WP-T06c](wp/WP-T06c.md)          | Neto al vendedor          | T06b          |
+| ☐      | [WP-T07](wp/WP-T07.md)            | Conciliación del extracto | T06           |
 
 ## Paridad con el v2
 

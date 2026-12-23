@@ -83,6 +83,25 @@ export async function drainSalesWithNotes(notes: readonly string[]): Promise<voi
   }
 }
 
+/** La cuenta de banco del humo (se crea una vez y se reutiliza): ahí entran sus cobros y sus señas. */
+export const SMOKE_BANK = "Banco del humo e2e";
+
+export async function ensureSmokeBank(): Promise<string> {
+  const owner = await apiAs("owner");
+  const { items }: { items: Array<{ id: string; name: string }> } = await owner.query(
+    "accounting.accounts.list",
+    { includeArchived: false },
+  );
+  const found = items.find((account) => account.name === SMOKE_BANK);
+  if (found) return found.id;
+  const created: { id: string } = await owner.mutation("accounting.accounts.create", {
+    name: SMOKE_BANK,
+    type: "bank",
+    currency: "PYG",
+  });
+  return created.id;
+}
+
 /** El frasco de la muestra que lleva el pedido de las señas: ningún otro humo lo usa. */
 const DEPOSIT_PRODUCT_NAME = "Baccarat Rouge 540 — Maison Francis Kurkdjian";
 const DEPOSIT_VARIANT_SKU = "BR540-70";

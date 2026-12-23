@@ -46,6 +46,8 @@ const movement = (over: Partial<AccountMovementDto>): AccountMovementDto => ({
   transferId: null,
   supplierPaymentId: null,
   paymentId: null,
+  saleOrderId: null,
+  purchaseOrderId: null,
   reference: null,
   cashSessionId: null,
   reversesMovementId: null,

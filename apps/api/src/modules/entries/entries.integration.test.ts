@@ -1177,6 +1177,28 @@ describe(
     });
 
     describe("RN-TES-11 · anular un pago: el inverso, una sola vez, y solo el dueño", () => {
+      it("el extracto dice la orden de cada pago y de su anulación, y se filtra por ella (WP-T06b)", async () => {
+        const account = await bank("1000000");
+        const po = await order();
+        const other = await order();
+        const paid = await pay(po.id, account.id, "10000");
+        await pay(other.id, account.id, "20000");
+        await unpay(paid.payments[0]!.id);
+
+        const ofOrder = (
+          await accounts.listAccountMovements(db, ownerCtx, {
+            accountId: account.id,
+            purchaseOrderId: po.id,
+          })
+        ).items;
+
+        expect(ofOrder.map((m) => [m.direction, m.amountMinor, m.purchaseOrderId]).sort()).toEqual([
+          ["in", "10000", po.id],
+          ["out", "10000", po.id],
+        ]);
+        expect(ofOrder.every((m) => m.saleOrderId === null)).toBe(true);
+      });
+
       it("el dueño anula: la orden vuelve a deber lo pagado, con el vínculo en los dos sentidos y el movimiento inverso", async () => {
         const account = await bank("1000000");
         const po = await order({ currency: "USD", qty: 1, price: 19000, freight: 1500 });
