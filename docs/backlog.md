@@ -1,6 +1,6 @@
 # Backlog
 
-Índice de los **paquetes de trabajo** (`WP-<bloque><nn>`), una línea por WP: ☐ pendiente · ◐ en curso · ☑ hecho. El detalle vive en [`wp/`](wp/) (abiertos) y [`wp/cerrados/`](wp/cerrados/) (hechos). Cómo se toma y se cierra un WP: [`wp/README.md`](wp/README.md).
+**WPs** (`WP-<bloque><nn>`): ☐ pendiente · ◐ en curso · ☑ hecho. Detalle, toma y cierre: [`wp/README.md`](wp/README.md).
 
 ---
 
@@ -266,7 +266,7 @@
 
 ## Paridad con el v2
 
-[Matriz](paridad-v2.md): estos WPs son compuerta de F02. El dashboard es WP-E15 (Bloque UX); lo que le falta, E15b.
+[Matriz](paridad-v2.md): compuerta de F02. Dashboard: E15 y E15b.
 
 | Estado | WP                     | Título                   | Depende de |
 | ------ | ---------------------- | ------------------------ | ---------- |
@@ -361,9 +361,9 @@
 | ☐      | [WP-F03](wp/WP-F03.md)   | Ejecución del corte                  | F01, F02         |
 | ☐      | [WP-F04](wp/WP-F04.md)   | Monitoreo de la primera semana…      | F03              |
 
-Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
+Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 
-## Bloque S — Tienda de temporada (ADR-027)
+## Bloque S — Tienda (ADR-027)
 
 | Estado | WP                              | Título                 | Depende de |
 | ------ | ------------------------------- | ---------------------- | ---------- |
@@ -378,6 +378,11 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S08](wp/cerrados/WP-S08.md) | Sin datos bancarios    | S06        |
 | ☑      | [WP-S09](wp/cerrados/WP-S09.md) | Catálogo completo      | S06        |
 | ☑      | [WP-S10](wp/cerrados/WP-S10.md) | Portadas de producto   | S09        |
+| ☑      | [WP-S11](wp/cerrados/WP-S11.md) | Inicio por maqueta     | S10        |
+| ☑      | [WP-S12](wp/cerrados/WP-S12.md) | Ofertas y combos       | S11        |
+| ☐      | [WP-S13](wp/WP-S13.md)          | Buscador y movimiento  | S11        |
+| ☐      | [WP-S14](wp/WP-S14.md)          | Fichas duplicadas      | S09        |
+| ☐      | [WP-S15](wp/WP-S15.md)          | Estabilizar e2e        | S09        |
 
 ## Bloque G — Storefront
 
@@ -413,7 +418,7 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☐      | [WP-H06](wp/WP-H06.md) | Libros de compras y ventas IVA       | H04        |
 | ☐      | [WP-H07](wp/WP-H07.md) | Adaptador fiscal homologado          | C23        |
 
-## Bloque G-bis — Contenido (no es trabajo de código)
+## Bloque G-bis — Contenido (sin código)
 
 | Estado | WP                       | Título                                | Depende de |
 | ------ | ------------------------ | ------------------------------------- | ---------- |
@@ -422,4 +427,4 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 
 ## Bloque I — Posterior
 
-Sin WP ni orden fijo: [notas-bloque-I](wp/notas-bloque-I.md).
+Sin WP ni orden: [notas-bloque-I](wp/notas-bloque-I.md).

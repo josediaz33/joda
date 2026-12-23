@@ -1,4 +1,4 @@
-import type { Product } from "./types";
+import type { BestSellers, Product } from "./types";
 import { SnapshotSource } from "./snapshot-source";
 
 /**
@@ -10,6 +10,8 @@ import { SnapshotSource } from "./snapshot-source";
  */
 export interface CatalogSource {
   listProducts(): Promise<Product[]>;
+  /** Orden de los más vendidos (slugs), sin cantidades. */
+  listBestSellers(): Promise<BestSellers>;
 }
 
 export function getCatalogSource(): CatalogSource {

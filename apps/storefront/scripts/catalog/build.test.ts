@@ -184,6 +184,47 @@ describe("WP-S01 · disponibilidad como estado público", () => {
   });
 });
 
+describe("WP-S12 · tamaño escrito como texto en el v2", () => {
+  const sealed = (sizeML: unknown, extra: Row = {}) =>
+    sealedRow({ id: 2, sizeML, stockSealed: 1, ...extra });
+  const variants = (rows: Row[]) => {
+    const product = build(rows).catalog.products[0] as Perfume | undefined;
+    return product?.variants ?? [];
+  };
+
+  it("un entero exacto escrito como texto vale igual que el número", () => {
+    expect(variants([sealed("100")])).toEqual(variants([sealed(100)]));
+    expect(variants([sealed("100", { type: "tester" })])[0]).toMatchObject({
+      volumeMl: 100,
+      label: "Tester 100 ml",
+      pricePerMlPyg: "12000",
+    });
+  });
+
+  it.each(["100 ml", "100.5", "100,0", " 100", "100 ", "0100", "1e2", "0x64", "-100", "0", ""])(
+    "«%s» no es un tamaño: la fila no se publica como formato",
+    (sizeML) => {
+      expect(variants([sealed(sizeML)])).toEqual([]);
+    },
+  );
+
+  it("el frasco con tamaño de texto suma para los decants y se junta con el numérico", () => {
+    const list = variants([
+      perfumeRow({ id: 1, stockOpenML: 0 }),
+      sealed("100"),
+      sealed(100, { id: 3 }),
+    ]);
+    expect(list.map((variant) => [variant.format, variant.volumeMl, variant.availability])).toEqual(
+      [
+        ["decant", 3, "available"],
+        ["decant", 5, "available"],
+        ["decant", 10, "available"],
+        ["sealed", 100, "available"],
+      ],
+    );
+  });
+});
+
 describe("WP-S01 · slugs estables y sin repetir", () => {
   it("normaliza acentos, símbolos y mayúsculas", () => {
     expect(slugify("Maison Francis Kurkdjian")).toBe("maison-francis-kurkdjian");

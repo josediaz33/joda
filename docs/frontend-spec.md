@@ -74,6 +74,7 @@ Mi recomendación:
 - **Transiciones de página y micro-interacciones de catálogo:** CSS puro y la View Transitions API. Cubre el 80% de lo que necesitás con cero kB.
 - **Framer Motion:** solo en islas específicas fuera del camino crítico — el visor de imágenes del producto, el panel del carrito, alguna secuencia de la portada. Nunca en la grilla de catálogo ni por encima del pliegue.
 - **Admin:** libre. El presupuesto de bundle no es un problema ahí.
+- **Tienda de temporada (decisión de José, WP-S11):** se permiten Embla (carruseles), MiniSearch (búsqueda) y Motion con `LazyMotion`, después de agotar CSS y View Transitions, sin bajar los mínimos de Lighthouse ni ignorar `prefers-reduced-motion`.
 
 Y una advertencia de criterio, más que de rendimiento: entradas de tipo _fade-and-slide-up_ en cada sección y transiciones al pasar el mouse sobre cada tarjeta son el default genérico y se leen como plantilla. Un solo momento orquestado —la aparición del producto principal, la apertura del carrito— vale más que efectos repartidos por todos lados.
 

@@ -1,123 +1,102 @@
 import Link from "next/link";
-import { ArrowRight, Droplets, Watch, PackageCheck, Wind } from "lucide-react";
-export function Hero() {
+import { ArrowRight, Droplets, MessageCircle, PackageCheck, Truck } from "lucide-react";
+import { PRODUCT_COVERS, STYLE_COVERS, TRUST_POINTS, type HeroSlide } from "@/config/home";
+import { hideInactiveScript } from "@/lib/home/schedule";
+import { CampaignSlider } from "./campaign-slider";
+
+/** Un ícono por punto de `TRUST_POINTS`, en el mismo orden. */
+const TRUST_ICONS = [PackageCheck, Droplets, Truck, MessageCircle];
+
+export function Hero({ slides, buildTime }: { slides: HeroSlide[]; buildTime: number }) {
+  const hideInactive = hideInactiveScript(slides);
   return (
-    <section className="campaign-wrap" aria-labelledby="hero-title">
-      <div className="campaign">
-        <div className="campaign-copy">
-          <h1 id="hero-title">
-            Tu próximo perfume.
-            <br />
-            <span>A tu medida.</span>
-          </h1>
-          <p>
-            Descubrí una fragancia en decant o elegí el frasco completo. Vos decidís cómo empezar.
-          </p>
-          <div className="campaign-actions">
-            <Link
-              prefetch={false}
-              className="button button-gold"
-              href="/catalogo?categoria=decants"
-            >
-              Encontrar mi decant <ArrowRight size={18} />
-            </Link>
-            <Link
-              prefetch={false}
-              href="/catalogo?categoria=perfumes"
-              className="campaign-secondary"
-            >
-              Ver perfumes
-            </Link>
-          </div>
-          <div className="campaign-formats" aria-label="Formatos de decant">
-            <span>Explorá por tamaño</span>
-            {[3, 5, 10].map((size) => (
-              <Link
-                prefetch={false}
-                key={size}
-                href={`/catalogo?categoria=decants&volumen=${size}`}
-              >
-                {size} ml
-              </Link>
-            ))}
-          </div>
-        </div>
-        <div className="campaign-aside" aria-hidden="true">
-          <strong>3 · 5 · 10</strong>
-          <span>mililitros para descubrir</span>
+    <div className="campaign-wrap">
+      {/* Antes que las diapositivas: una vencida no llega a verse mientras carga el JavaScript. */}
+      {hideInactive && <script dangerouslySetInnerHTML={{ __html: hideInactive }} />}
+      <CampaignSlider slides={slides} buildTime={buildTime} />
+      <div className="shopping-guide shopping-guide-four">
+        {TRUST_POINTS.map((point, index) => {
+          const Icon = TRUST_ICONS[index] ?? PackageCheck;
+          return (
+            <div key={point.title}>
+              <Icon size={23} aria-hidden="true" />
+              <span>
+                <strong>{point.title}</strong>
+                <small>{point.detail}</small>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+export function ProductCovers() {
+  return (
+    <section className="category-section section" aria-labelledby="covers-title">
+      <div className="section-heading">
+        <div>
+          <h2 id="covers-title">{PRODUCT_COVERS.title}</h2>
+          <p>{PRODUCT_COVERS.subtitle}</p>
         </div>
       </div>
-      <div className="shopping-guide">
-        <Link prefetch={false} href="/catalogo?categoria=perfumes">
-          <PackageCheck size={23} />
-          <span>
-            <strong>El frasco completo</strong>
-            <small>Explorá perfumes sellados</small>
-          </span>
-        </Link>
-        <Link prefetch={false} href="/#decants">
-          <Droplets size={23} />
-          <span>
-            <strong>Probá en pequeño</strong>
-            <small>Conocé los formatos decant</small>
-          </span>
-        </Link>
-        <Link prefetch={false} href="/catalogo?categoria=relojes">
-          <Watch size={23} />
-          <span>
-            <strong>Completá tu estilo</strong>
-            <small>Descubrí la colección de relojes</small>
-          </span>
-        </Link>
+      <div className="category-gallery category-gallery-three">
+        {PRODUCT_COVERS.items.map((cover) => (
+          <Link prefetch={false} key={cover.title} href={cover.href}>
+            <div className="category-photo">
+              <img
+                src={cover.image}
+                alt=""
+                width={PRODUCT_COVERS.width}
+                height={PRODUCT_COVERS.height}
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+            <div className="category-description">
+              <strong>{cover.title}</strong>
+              <span>{cover.subtitle}</span>
+              <b className="category-more">
+                Ver todos <ArrowRight size={16} aria-hidden="true" />
+              </b>
+            </div>
+          </Link>
+        ))}
       </div>
     </section>
   );
 }
-export function CategoryGallery() {
-  const categories = [
-    {
-      name: "Perfumes",
-      description: "Encontrá tu fragancia",
-      Icon: PackageCheck,
-      href: "/catalogo?categoria=perfumes",
-    },
-    {
-      name: "Decants",
-      description: "Elegí tus mililitros",
-      Icon: Droplets,
-      href: "/catalogo?categoria=decants",
-    },
-    {
-      name: "Relojes",
-      description: "Cada detalle cuenta",
-      Icon: Watch,
-      href: "/catalogo?categoria=relojes",
-    },
-    {
-      name: "Por aroma",
-      description: "Fresco, floral o amaderado",
-      Icon: Wind,
-      href: "/catalogo?categoria=perfumes&filtros=1",
-    },
-  ];
+
+export function StyleCovers() {
   return (
-    <section className="category-section section" aria-labelledby="category-title">
+    <section className="category-section section" aria-labelledby="style-title">
       <div className="section-heading">
-        <h2 id="category-title">¿Qué estás buscando?</h2>
-        <Link prefetch={false} href="/catalogo" className="text-link">
-          Explorar todo <ArrowRight size={16} />
-        </Link>
+        <div>
+          <h2 id="style-title">{STYLE_COVERS.title}</h2>
+          <p>{STYLE_COVERS.subtitle}</p>
+        </div>
       </div>
-      <div className="category-gallery">
-        {categories.map(({ Icon, ...category }) => (
-          <Link prefetch={false} key={category.name} href={category.href}>
-            <div className="category-photo" aria-hidden="true">
-              <Icon size={44} strokeWidth={1.25} />
+      <div className="category-gallery category-gallery-row">
+        {STYLE_COVERS.items.map((cover) => (
+          <Link prefetch={false} key={cover.title} href={cover.href}>
+            <div className="category-photo">
+              <img
+                src={`${cover.base}-${STYLE_COVERS.widths[0]}.webp`}
+                srcSet={STYLE_COVERS.widths
+                  .map((width) => `${cover.base}-${width}.webp ${width}w`)
+                  .join(", ")}
+                sizes="(max-width: 700px) 42vw, 19vw"
+                alt=""
+                width={480}
+                height={600}
+                loading="lazy"
+                decoding="async"
+              />
             </div>
             <div className="category-description">
-              <strong>{category.name}</strong>
-              <span>{category.description}</span>
-              <ArrowRight size={18} />
+              <strong>{cover.title}</strong>
+              <ArrowRight size={18} aria-hidden="true" />
             </div>
           </Link>
         ))}

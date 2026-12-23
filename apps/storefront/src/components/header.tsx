@@ -4,6 +4,7 @@ import Link from "next/link";
 import { Menu, X, ShoppingBag, Heart, ChevronRight, MapPin } from "lucide-react";
 import { Brand } from "./brand";
 import { HeaderSearch } from "./header-search";
+import { useOffers } from "./offers-provider";
 import { useStore } from "./store-provider";
 const links = [
   { label: "Todos los productos", href: "/catalogo" },
@@ -20,6 +21,13 @@ export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const { count, favorites, openBag } = useStore();
+  const { active, hasCombos, navLabel } = useOffers();
+  // «Combos» y la campaña llevan a su sección del inicio; la de la campaña se va al vencer.
+  const menu: { label: string; href: string; campaign?: boolean }[] = [
+    ...links,
+    ...(hasCombos ? [{ label: "Combos", href: "/#combos" }] : []),
+    ...(active ? [{ label: navLabel, href: "/#ofertas", campaign: true }] : []),
+  ];
   return (
     <header className="site-header">
       <div className="utility-bar">
@@ -71,8 +79,13 @@ export function Header() {
       </div>
       <div className="nav-row">
         <nav className="desktop-nav" aria-label="Navegación principal">
-          {links.map((link) => (
-            <Link prefetch={false} key={link.label} href={link.href}>
+          {menu.map((link) => (
+            <Link
+              prefetch={false}
+              key={link.label}
+              href={link.href}
+              data-campaign-only={link.campaign ? "" : undefined}
+            >
               {link.label === "Todos los productos" ? (
                 <>
                   <Menu size={16} />
@@ -108,11 +121,12 @@ export function Header() {
             }
           }}
         >
-          {links.map((link) => (
+          {menu.map((link) => (
             <Link
               prefetch={false}
               key={link.label}
               href={link.href}
+              data-campaign-only={link.campaign ? "" : undefined}
               onClick={() => setMenuOpen(false)}
             >
               {link.label}
