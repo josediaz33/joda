@@ -272,12 +272,12 @@
 | ☐      | [WP-C30](wp/WP-C30.md) | Presupuestos y su PDF    | C17, E08e  |
 | ☐      | [WP-C31](wp/WP-C31.md) | Tablero de entregas      | C13l, T04  |
 | ☐      | [WP-C32](wp/WP-C32.md) | Marcas e imágenes        | E05        |
-| ☐      | [WP-C33](wp/WP-C33.md) | Precio libre y parcial   | C19        |
+| ☐      | [WP-C33](wp/WP-C33.md) | Precio libre/venta parc. | C19        |
 | ☐      | [WP-E19](wp/WP-E19.md) | CRM de clientes          | E08e       |
 | ☐      | [WP-E20](wp/WP-E20.md) | Facturas y libro Excel   | C23        |
 | ☐      | [WP-E21](wp/WP-E21.md) | Utilidades               | T06        |
 | ☐      | [WP-E22](wp/WP-E22.md) | Listados y mínimos       | E06, C27   |
-| ☐      | [WP-E23](wp/WP-E23.md) | Decants: historial       | E07, B11g  |
+| ☐      | [WP-E23](wp/WP-E23.md) | Decants: costo/historial | E07, B11g  |
 | ☐      | [WP-E24](wp/WP-E24.md) | Catálogo para compartir  | E05        |
 | ☐      | [WP-E25](wp/WP-E25.md) | Datos del negocio        | E04        |
 | ☐      | [WP-D09](wp/WP-D09.md) | ETL: clientes y el resto | D03, C30   |
