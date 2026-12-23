@@ -16,6 +16,8 @@ export type CartProduct = {
   /** Guaraníes enteros como string (nunca número). */
   pricePyg: string;
   availability: Availability;
+  /** Combos (WP-S12): los perfumes que incluye. */
+  detail?: string[];
 };
 
 export type BagItem = CartProduct & { quantity: number };

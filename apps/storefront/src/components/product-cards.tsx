@@ -1,13 +1,16 @@
 "use client";
-import { useState } from "react";
+import { useId, useState } from "react";
 import Link from "next/link";
 import { Heart, Plus, Check } from "lucide-react";
 import type { Perfume, Variant, Watch } from "@/lib/catalog/types";
 import { productPath } from "@/lib/catalog/queries";
+import { catalogPrice } from "@/lib/campaign/offers";
 import { formatPyg } from "@joda/ui/format/money";
 import { AvailabilityBadge } from "./availability";
-import { ProductImage } from "./product-image";
+import { CardPhoto } from "./card-photo";
+import { OfferBefore, OfferSaving } from "./offer-price";
 import { useStore } from "./store-provider";
+import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
 
 const IMAGE_SIZES = "(max-width: 700px) 46vw, (max-width: 1000px) 30vw, 24vw";
 
@@ -71,6 +74,8 @@ export function PerfumeCard({
   const [selectedId, setSelectedId] = useState(initial?.id);
   const [addedId, setAddedId] = useState<string | null>(null);
   const { add } = useStore();
+  // El mismo producto puede estar en dos filas del inicio: cada tarjeta, su grupo de radios.
+  const group = useId();
   // Si un filtro nuevo quita el formato elegido, vuelve al preseleccionado.
   const variant =
     options.find((option) => option.id === selectedId) ??
@@ -78,12 +83,11 @@ export function PerfumeCard({
     options[0] ??
     product.variants[0];
   const href = productPath(product);
+  const price = useChangeMotion<HTMLDivElement>(variant.id, PRICE_SWAP);
   return (
     <article className="product-card">
       <div className="product-media">
-        <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
-          <ProductImage product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
-        </Link>
+        <CardPhoto product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
         <Favorite id={product.id} name={product.name} />
       </div>
       <div className="product-info">
@@ -103,7 +107,7 @@ export function PerfumeCard({
             >
               <input
                 type="radio"
-                name={`card-${product.id}`}
+                name={`card-${group}-${product.id}`}
                 checked={variant.id === option.id}
                 onChange={() => setSelectedId(option.id)}
               />
@@ -111,11 +115,18 @@ export function PerfumeCard({
             </label>
           ))}
         </fieldset>
-        <div className="card-price" aria-live="polite">
+        <div
+          ref={price}
+          className="card-price"
+          aria-live="polite"
+          data-offer-price={variant.offer ? "" : undefined}
+        >
+          <OfferBefore offer={variant.offer} />
           <strong>{formatPyg(variant.pricePyg)}</strong>
           <small>
             {variant.label} · {formatPyg(variant.pricePerMlPyg)} / ml
           </small>
+          <OfferSaving offer={variant.offer} pricePyg={variant.pricePyg} />
         </div>
         <AvailabilityBadge state={variant.availability} />
         <AddButton
@@ -126,7 +137,7 @@ export function PerfumeCard({
               id: variant.id,
               name: product.name,
               label: variant.label,
-              pricePyg: variant.pricePyg,
+              pricePyg: catalogPrice(variant),
               availability: variant.availability,
             });
             setAddedId(variant.id);
@@ -149,9 +160,7 @@ export function WatchCard({
   return (
     <article className="product-card">
       <div className="product-media">
-        <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
-          <ProductImage product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
-        </Link>
+        <CardPhoto product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
         <Favorite id={product.id} name={product.name} />
       </div>
       <div className="product-info">
@@ -162,9 +171,11 @@ export function WatchCard({
           </Link>
         </Heading>
         <p className="product-meta">Reloj</p>
-        <div className="card-price">
+        <div className="card-price" data-offer-price={product.offer ? "" : undefined}>
+          <OfferBefore offer={product.offer} />
           <strong>{formatPyg(product.pricePyg)}</strong>
           <small>Por unidad</small>
+          <OfferSaving offer={product.offer} pricePyg={product.pricePyg} />
         </div>
         <AvailabilityBadge state={product.availability} />
         <AddButton
@@ -175,7 +186,7 @@ export function WatchCard({
               id: product.id,
               name: product.name,
               label: "Unidad",
-              pricePyg: product.pricePyg,
+              pricePyg: catalogPrice(product),
               availability: product.availability,
             });
             setAdded(true);

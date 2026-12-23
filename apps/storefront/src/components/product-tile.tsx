@@ -1,9 +1,9 @@
 import Link from "next/link";
 import type { Product } from "@/lib/catalog/types";
-import { formatPyg } from "@joda/ui/format/money";
-import { productAvailability, productPath, startingPrice } from "@/lib/catalog/queries";
+import { productAvailability, productPath } from "@/lib/catalog/queries";
 import { AvailabilityBadge } from "./availability";
-import { ProductImage } from "./product-image";
+import { CardPhoto } from "./card-photo";
+import { TilePrice } from "./tile-price";
 
 /**
  * Tarjeta de solo lectura (componente de servidor): inicio, relacionados y el
@@ -22,12 +22,10 @@ export function ProductTile({
   return (
     <article className="product-card">
       <div className="product-media">
-        <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
-          <ProductImage
-            product={product}
-            sizes="(max-width: 700px) 46vw, (max-width: 1000px) 30vw, 24vw"
-          />
-        </Link>
+        <CardPhoto
+          product={product}
+          sizes="(max-width: 700px) 46vw, (max-width: 1000px) 30vw, 24vw"
+        />
       </div>
       <div className="product-info">
         <p className="product-brand">{product.brand}</p>
@@ -37,10 +35,7 @@ export function ProductTile({
           </Link>
         </Heading>
         <p className="product-meta">{isPerfume ? product.family : "Reloj"}</p>
-        <p className="card-price">
-          <small>Desde</small>
-          <strong>{formatPyg(startingPrice(product))}</strong>
-        </p>
+        <TilePrice product={product} />
         <AvailabilityBadge state={productAvailability(product)} />
       </div>
     </article>

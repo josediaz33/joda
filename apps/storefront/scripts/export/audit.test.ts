@@ -336,3 +336,17 @@ describe("WP-S05 · cada ficha trae metadata y JSON-LD Product honestos (WP-S05)
     expect(auditExport(files)).toEqual([]);
   });
 });
+
+describe("WP-S13 · el índice del buscador solo tiene claves de la lista blanca (WP-S01)", () => {
+  it("admite la lista de sugeridos", () => {
+    const files = validExport();
+    files.set("buscador-index.json", '{"products":[{"id":"x","name":"X"}],"suggested":["x"]}');
+    expect(rules(files)).toEqual([]);
+  });
+
+  it("falla con una cantidad de stock", () => {
+    const files = validExport();
+    files.set("buscador-index.json", '{"products":[{"id":"x","stock":4}],"suggested":[]}');
+    expect(rules(files)).toEqual(["lista-blanca:buscador-index.json"]);
+  });
+});

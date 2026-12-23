@@ -269,7 +269,7 @@ Las superficies están planas en reposo. La jerarquía procede de fotografía, c
 
 **The Capas con propósito Rule.** Reservar sombras para paneles que se superponen; mantener planas las tarjetas de catálogo y los módulos informativos.
 
-Las transiciones de color, fondo y borde duran 160ms. La bolsa entra desde la derecha durante 360ms con `cubic-bezier(0.16, 1, 0.3, 1)`. No añadir animaciones de entrada a todas las tarjetas. Con `prefers-reduced-motion: reduce`, el código elimina transiciones y animaciones y mantiene desplazamiento inmediato; la página ya usa scroll automático por defecto.
+Las transiciones de color, fondo y borde duran 160ms; el resto del movimiento está en «Live search and motion». La bolsa entra desde la derecha durante 360ms con `cubic-bezier(0.16, 1, 0.3, 1)`. No añadir animaciones de entrada a todas las tarjetas. Con `prefers-reduced-motion: reduce`, el código elimina transiciones y animaciones y mantiene desplazamiento inmediato; la página ya usa scroll automático por defecto.
 
 ## Shapes
 
@@ -335,6 +335,29 @@ Detalle y bolsa usan Radix Dialog, título y descripción accesibles, cierre por
 La bolsa muestra nombre, formato, cantidad e importe de línea. Los controles de cantidad son 44×44px, con rango demostrativo de 1 a 9; el extremo deshabilitado reduce opacidad. Agregados de la misma variante se acumulan por id. Un estado accesible anuncia el agregado. Los precios y el subtotal se calculan con strings PYG y BigInt mediante el módulo compartido.
 
 Estas interacciones son de demostración en memoria. La interfaz mantiene avisos de producto/precio ilustrativo en catálogo, detalle y bolsa, y no presenta compra o reserva real como disponible.
+
+## Home page (WP-S11)
+
+La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qué orden y con qué textos e imágenes; el diseño es el de este documento y los componentes ya existentes (decisión de José). Textos, imágenes y fechas viven en `src/config/home.ts`.
+
+- **Slider:** la foto ocupa todo el hero y el texto HTML va encima, sin caja ni panel de color (un degradado suave cuando la foto es oscura; texto oscuro en la de decants). Avanza cada 6 s, con pausa; se frena con el mouse encima, con foco de teclado o mientras se toca, y no avanza con `prefers-reduced-motion`. En celular la foto es 4:5 y el texto va sobre su zona libre.
+- **Secciones:** reusan franja, galería de categorías, tarjeta de producto, banner de decants y preguntas; las variantes están al final de `globals.css`.
+- **Filas de productos:** una sola línea (flechas en escritorio, deslizar en móvil), con `scroll-snap`. En móvil hay una barra fija de WhatsApp.
+
+## Live search and motion (WP-S13)
+
+Decisión de José: la tienda suma un buscador en vivo y movimiento, sin cambiar tamaños, colores ni disposición.
+
+**Librerías permitidas:** Embla para carruseles, MiniSearch para la búsqueda y Motion con `LazyMotion`. Primero CSS y View Transitions. Se usan MiniSearch (diferido, al enfocar) y Embla (solo el slider, después de pintar); las filas siguen con `scroll-snap` y Motion no hizo falta.
+
+- **Buscador:** combobox accesible (flechas, Enter, Escape, Tab). Al enfocar, los más pedidos y accesos; al escribir, hasta 8 productos con foto, marca, nombre y precio vigente. Tolera tildes y errores de tipeo. Lo escrito no sale del navegador ni se guarda. Panel: porcelana, borde arena, radio de tarjeta y la sombra del menú móvil; opción activa en menta. En ≤700px es a pantalla completa, un diálogo que solo se cierra con «Cancelar», Escape, «atrás» (sin salir de la página) o al elegir un resultado.
+- **Slider:** vuelta sin rebobinar y arrastre con el mouse.
+- **Formato:** el precio entra de abajo en 220ms. Ningún producto tiene hoy más de una foto, así que la foto no cambia.
+- **Agregado y bolsa:** el check aparece con un rebote corto y el contador pulsa al sumar.
+- **Secciones del inicio:** las que todavía no se ven aparecen al llegar (480ms, una vez). Es pedido de José y es la única aparición: las tarjetas no animan entrada.
+- **Tarjeta → ficha:** la foto viaja hasta su lugar (View Transitions, 320ms); sin soporte, cambia de página como siempre.
+
+Todo se apaga con `prefers-reduced-motion`.
 
 ## Product covers
 
