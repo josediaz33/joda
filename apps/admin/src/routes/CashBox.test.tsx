@@ -16,6 +16,7 @@ vi.mock("../api", () => ({
     openCashSession: vi.fn(),
     recordCashMovement: vi.fn(),
     closeCashSession: vi.fn(),
+    listMovementCategories: vi.fn(),
   },
 }));
 
@@ -248,6 +249,41 @@ describe("RN-CAJ-02 · RN-CAJ-03 · la caja abierta y sus movimientos", () => {
           fxRateToPyg: "7310.5",
           concept: "Pago de flete",
         },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("RN-TES-08 · manda la categoría elegida y la olvida al cambiar el sentido", async () => {
+    const user = userEvent.setup();
+    const services = {
+      id: "66666666-6666-4666-a666-666666666666",
+      name: "Servicios",
+      direction: "out" as const,
+      code: "services" as const,
+      isProtected: false,
+      isActive: true,
+    };
+    vi.mocked(api.listMovementCategories).mockResolvedValue({ items: [services] });
+    vi.mocked(api.recordCashMovement).mockResolvedValue(OPEN);
+    renderScreen([...WRITE, "accounting.account:read"], OPEN);
+
+    const form = await screen.findByRole("form", { name: "Registrar un movimiento" });
+    await user.click(within(form).getByRole("radio", { name: "Salida" }));
+    await within(form).findByRole("option", { name: "Servicios" });
+    await user.selectOptions(within(form).getByLabelText("Categoría"), services.id);
+    await user.click(within(form).getByRole("radio", { name: "Entrada" }));
+    await user.click(within(form).getByRole("radio", { name: "Salida" }));
+    expect(within(form).getByLabelText<HTMLSelectElement>("Categoría").value).toBe("");
+
+    await user.selectOptions(within(form).getByLabelText("Categoría"), services.id);
+    await user.type(within(form).getByLabelText("Importe (Gs.)"), "20.000");
+    await user.type(within(form).getByLabelText("Concepto"), "Luz");
+    await user.click(within(form).getByRole("button", { name: "Registrar el movimiento" }));
+
+    await waitFor(() =>
+      expect(api.recordCashMovement).toHaveBeenCalledWith(
+        expect.objectContaining({ direction: "out", categoryId: services.id }),
         expect.any(String),
       ),
     );

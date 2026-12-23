@@ -10,6 +10,8 @@ import { formatDecimal } from "@joda/ui/format/money";
 import { formatInstantDateTime } from "@joda/ui/format/date";
 import { Button } from "@joda/ui/primitives/button";
 import { api } from "../api";
+import { useCategories } from "../components/treasury/data";
+import { selectableCategories } from "../components/treasury/treasuryView";
 import { newIdempotencyKey } from "../components/inventory/idempotency";
 import {
   cashErrorMessage,
@@ -309,8 +311,15 @@ function MovementForm({
   const [amount, setAmount] = useState("");
   const [fx, setFx] = useState("");
   const [concept, setConcept] = useState("");
+  const [categoryId, setCategoryId] = useState("");
   const [errors, setErrors] = useState<{ amount?: string; fx?: string; concept?: string }>({});
   const action = useCashAction(onStale);
+  // Las categorías se leen con las cuentas (WP-T02): sin ese permiso la base pone «Otro ingreso/egreso».
+  const current = useSession();
+  const categories = useCategories(
+    current.data?.permissions.includes("accounting.account:read") ?? false,
+  );
+  const options = selectableCategories(categories.data ?? [], direction);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -327,6 +336,7 @@ function MovementForm({
       amountMinor: amountMinor ?? "",
       fxRateToPyg: fxRate,
       concept,
+      ...(categoryId !== "" && { categoryId }),
     });
     if (!parsed.success) {
       for (const issue of parsed.error.issues) {
@@ -355,6 +365,7 @@ function MovementForm({
     if (done) {
       setAmount("");
       setConcept("");
+      setCategoryId("");
       onDone();
     }
   }
@@ -380,7 +391,10 @@ function MovementForm({
                 type="radio"
                 name="cash-direction"
                 checked={direction === value}
-                onChange={() => setDirection(value)}
+                onChange={() => {
+                  setDirection(value);
+                  setCategoryId("");
+                }}
               />
               {label}
             </label>
@@ -424,6 +438,30 @@ function MovementForm({
       {currency === "USD" && (
         <Field id="movement-fx" label="Tipo de cambio (Gs. por dólar)" error={errors.fx}>
           <AmountInput id="movement-fx" value={fx} error={errors.fx} onChange={setFx} />
+        </Field>
+      )}
+      {options.length > 0 && (
+        <Field id="movement-category" label="Categoría">
+          <select
+            id="movement-category"
+            value={categoryId}
+            className={inputClass}
+            onChange={(event) => setCategoryId(event.target.value)}
+          >
+            <option value="">
+              {direction === "in" ? "Otro ingreso (por defecto)" : "Otro egreso (por defecto)"}
+            </option>
+            {options
+              .filter(
+                (category) =>
+                  category.code !== `other_${direction === "in" ? "income" : "expense"}`,
+              )
+              .map((category) => (
+                <option key={category.id} value={category.id}>
+                  {category.name}
+                </option>
+              ))}
+          </select>
         </Field>
       )}
       <div className="sm:col-span-2">
@@ -604,6 +642,7 @@ function OpenSession({
                 <CardTableColumn>Importe</CardTableColumn>
                 <CardTableColumn>Tipo de cambio</CardTableColumn>
                 <CardTableColumn>En guaraníes</CardTableColumn>
+                <CardTableColumn>Categoría</CardTableColumn>
                 <CardTableColumn>Concepto</CardTableColumn>
               </CardTableHead>
               <CardTableBody>
@@ -623,6 +662,9 @@ function OpenSession({
                     </CardTableCell>
                     <CardTableCell label="En guaraníes">
                       {money(movement.amountPyg, "PYG")}
+                    </CardTableCell>
+                    <CardTableCell label="Categoría">
+                      {movement.category?.name ?? "Transferencia"}
                     </CardTableCell>
                     <CardTableCell rowHeader label="Concepto" className="font-normal!">
                       {movement.concept}

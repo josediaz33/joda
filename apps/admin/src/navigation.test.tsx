@@ -86,6 +86,7 @@ describe("docs/security-spec.md §3.4 · el menú muestra solo lo que el rol pue
     ).toEqual([
       [null, ["Inicio"]],
       ["Ventas", ["Venta rápida", "Ventas", "Sin entrega", "Devueltos", "Caja"]],
+      ["Tesorería", ["Cuentas", "Movimientos"]],
       ["Inventario", ["Inventario", "Fraccionamiento", "Recepción"]],
       ["Compras", ["Compras", "Sourcing"]],
       ["Catálogo", ["Catálogo", "Categorías"]],
@@ -100,11 +101,11 @@ describe("docs/security-spec.md §3.4 · el menú muestra solo lo que el rol pue
     ]);
   });
 
-  it("con todos los permisos agrupa las entradas en Ventas, Inventario, Compras, Catálogo y Administración", async () => {
+  it("con todos los permisos agrupa las entradas en Ventas, Tesorería, Inventario, Compras, Catálogo y Administración", async () => {
     renderApp("/", PERMISSIONS);
     const nav = await mainNav();
 
-    const groups = ["Ventas", "Inventario", "Compras", "Catálogo", "Administración"];
+    const groups = ["Ventas", "Tesorería", "Inventario", "Compras", "Catálogo", "Administración"];
     for (const name of groups) expect(within(nav).getByRole("group", { name })).toBeTruthy();
     expect(within(nav).getAllByRole("link")).toHaveLength(ENTRIES.length);
   });

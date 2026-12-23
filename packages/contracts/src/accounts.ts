@@ -93,6 +93,8 @@ export const accountMovementSchema = z
     transferId: uuid.nullable(),
     /** El pago a proveedor del que nace (o su inverso); `null` si no es de uno (WP-T05). */
     supplierPaymentId: uuid.nullable(),
+    /** El cobro del que nace (venta o seña, WP-T04): no se anula a mano. `null` si no es de uno. */
+    paymentId: uuid.nullable(),
     /** El comprobante de un gasto o ingreso manual (número o enlace), si se anotó (WP-T05). */
     reference: z.string().nullable(),
     cashSessionId: uuid.nullable(),

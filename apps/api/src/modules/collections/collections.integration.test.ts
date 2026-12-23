@@ -339,6 +339,11 @@ describe("WP-T04 · cobros y señas a una cuenta (RN-COB)", { timeout: 240_000 }
         },
       ]);
       expect(await balanceOf(bank.id)).toBe("193400");
+      // WP-T06: el extracto dice de qué cobro viene cada movimiento (no se anula a mano).
+      const statement = await accounts.listAccountMovements(db, ctxOf(OWNER), {
+        accountId: bank.id,
+      });
+      expect(statement.items.map((m) => m.paymentId)).toEqual([payment!.id, payment!.id]);
       expect(await drift()).toEqual([]);
       const audit = await q<{ after: Record<string, unknown> }>(
         "SELECT after FROM app.audit_log WHERE entity_id = $1 AND action = 'sales.order.confirm'",

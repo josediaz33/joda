@@ -16,4 +16,4 @@ Las filas del Dashboard del v2 que [WP-E15](cerrados/WP-E15.md) no pudo cubrir p
 
 ## Preguntas abiertas
 
-- Las de [WP-T06](WP-T06.md) sobre el capital total (deudas, tarjetas, cuentas en dólares).
+- Las de [WP-T06](cerrados/WP-T06.md) sobre el capital total (deudas, tarjetas, cuentas en dólares).

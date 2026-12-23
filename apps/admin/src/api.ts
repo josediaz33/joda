@@ -97,6 +97,23 @@ import {
   type CreateStaffUserInput,
   type CreateRoleInput,
   type UpdateRoleInput,
+  accountSchema,
+  listAccountsOutput,
+  listAccountMovementsOutput,
+  accountMovementSchema,
+  transferSchema,
+  movementCategorySchema,
+  listMovementCategoriesOutput,
+  type CreateAccountInput,
+  type UpdateAccountInput,
+  type AdjustAccountInput,
+  type ReverseAccountMovementInput,
+  type ListAccountMovementsInput,
+  type CreateTransferInput,
+  type ReverseTransferInput,
+  type CreateEntryInput,
+  type CreateMovementCategoryInput,
+  type RenameMovementCategoryInput,
 } from "@joda/contracts";
 import { createCsrfFetch } from "./csrf";
 
@@ -119,10 +136,11 @@ const trpc = createTRPCUntypedClient({
         fetch: withCredentials,
         headers: ({ op }) => ({ "Idempotency-Key": String(op.context.idempotencyKey) }),
       }),
-      // El inicio (WP-E15) pide varios bloques a la vez y cada uno va en su petición: se cargan y
-      // fallan por separado, y el lote no pasa los 100 caracteres de ruta que la API rechaza (WP-E15c).
+      // El inicio (WP-E15) y tesorería (WP-T06) piden varias cosas a la vez y cada una va en su
+      // petición: se cargan y fallan por separado, y el lote no pasa los 100 caracteres de ruta que la
+      // API rechaza (WP-E15c).
       false: splitLink({
-        condition: (op) => op.path.startsWith("dashboard."),
+        condition: (op) => op.path.startsWith("dashboard.") || op.path.startsWith("accounting."),
         true: httpLink({ url: "/trpc", fetch: withCredentials }),
         false: httpBatchLink({ url: "/trpc", fetch: withCredentials }),
       }),
@@ -162,6 +180,70 @@ export const api = {
   closeCashSession: async (input: CloseCashSessionInput, idempotencyKey: string) =>
     cashSessionSchema.parse(
       await trpc.mutation("accounting.cashbox.close", input, { context: { idempotencyKey } }),
+    ),
+  // WP-T06. Tesorería. Cuentas, extracto y categorías se leen con `accounting.account:read` (dueño y
+  // encargado). Todo lo que mueve plata o cambia una cuenta lleva `Idempotency-Key`.
+  listAccounts: async (includeArchived: boolean) =>
+    listAccountsOutput.parse(await trpc.query("accounting.accounts.list", { includeArchived })),
+  listAccountMovements: async (input: ListAccountMovementsInput) =>
+    listAccountMovementsOutput.parse(await trpc.query("accounting.accounts.movements", input)),
+  createAccount: async (input: CreateAccountInput, idempotencyKey: string) =>
+    accountSchema.parse(
+      await trpc.mutation("accounting.accounts.create", input, { context: { idempotencyKey } }),
+    ),
+  updateAccount: async (input: UpdateAccountInput, idempotencyKey: string) =>
+    accountSchema.parse(
+      await trpc.mutation("accounting.accounts.update", input, { context: { idempotencyKey } }),
+    ),
+  setAccountArchived: async (id: string, archived: boolean, idempotencyKey: string) =>
+    accountSchema.parse(
+      await trpc.mutation(
+        archived ? "accounting.accounts.archive" : "accounting.accounts.restore",
+        { id },
+        { context: { idempotencyKey } },
+      ),
+    ),
+  adjustAccount: async (input: AdjustAccountInput, idempotencyKey: string) =>
+    accountSchema.parse(
+      await trpc.mutation("accounting.accounts.adjust", input, { context: { idempotencyKey } }),
+    ),
+  reverseAccountMovement: async (input: ReverseAccountMovementInput, idempotencyKey: string) =>
+    accountSchema.parse(
+      await trpc.mutation("accounting.accounts.reverseMovement", input, {
+        context: { idempotencyKey },
+      }),
+    ),
+  createTransfer: async (input: CreateTransferInput, idempotencyKey: string) =>
+    transferSchema.parse(
+      await trpc.mutation("accounting.transfers.create", input, { context: { idempotencyKey } }),
+    ),
+  reverseTransfer: async (input: ReverseTransferInput, idempotencyKey: string) =>
+    transferSchema.parse(
+      await trpc.mutation("accounting.transfers.reverse", input, { context: { idempotencyKey } }),
+    ),
+  createEntry: async (input: CreateEntryInput, idempotencyKey: string) =>
+    accountMovementSchema.parse(
+      await trpc.mutation("accounting.entries.create", input, { context: { idempotencyKey } }),
+    ),
+  listMovementCategories: async (includeInactive: boolean) =>
+    listMovementCategoriesOutput.parse(
+      await trpc.query("accounting.categories.list", { includeInactive }),
+    ),
+  createMovementCategory: async (input: CreateMovementCategoryInput, idempotencyKey: string) =>
+    movementCategorySchema.parse(
+      await trpc.mutation("accounting.categories.create", input, { context: { idempotencyKey } }),
+    ),
+  renameMovementCategory: async (input: RenameMovementCategoryInput, idempotencyKey: string) =>
+    movementCategorySchema.parse(
+      await trpc.mutation("accounting.categories.rename", input, { context: { idempotencyKey } }),
+    ),
+  setMovementCategoryActive: async (id: string, active: boolean, idempotencyKey: string) =>
+    movementCategorySchema.parse(
+      await trpc.mutation(
+        active ? "accounting.categories.reactivate" : "accounting.categories.deactivate",
+        { id },
+        { context: { idempotencyKey } },
+      ),
     ),
   login: async (input: StaffLoginInput) =>
     staffSessionProfile.parse(await trpc.mutation("auth.session.login", input)),

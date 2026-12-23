@@ -13,8 +13,10 @@ import {
   FolderTree,
   Droplets,
   Home,
+  Landmark,
   PackageCheck,
   PackageOpen,
+  ReceiptText,
   Scale,
   ShieldCheck,
   ShoppingBag,
@@ -74,6 +76,20 @@ export const NAVIGATION: readonly NavGroup[] = [
       },
       // Caja y arqueo (WP-E10, parte de caja): dueño y encargado. El vendedor no ve caja.
       { to: "/caja", label: "Caja", icon: Wallet, permission: "accounting.cashbox:read" },
+    ],
+  },
+  // Tesorería (WP-T06): saldos y extractos son de dueño y encargado; el vendedor no los ve.
+  {
+    id: "tesoreria",
+    label: "Tesorería",
+    entries: [
+      { to: "/cuentas", label: "Cuentas", icon: Landmark, permission: "accounting.account:read" },
+      {
+        to: "/cuentas/movimientos",
+        label: "Movimientos",
+        icon: ReceiptText,
+        permission: "accounting.account:read",
+      },
     ],
   },
   {
