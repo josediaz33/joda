@@ -1,6 +1,6 @@
 # WP-D07 — ETL: ventas históricas y saldo de caja
 
-**Estado:** ☐ pendiente · **Bloque:** D · **Depende de:** D05 · [Índice](../backlog.md)
+**Estado:** ☐ pendiente · **Bloque:** D · **Depende de:** D04, D05, D09 · [Índice](../backlog.md)
 
 ## Paquete
 
@@ -99,3 +99,4 @@ El dinero entra **una sola vez**: un movimiento ligado a un cobro o a un pago re
 - **P7.** Importes con decimales (¿redondear cada uno y explicar el residuo?), cero o negativos: el ledger exige enteros positivos.
 - **P8.** Filas anómalas: fecha futura; categoría contraria al tipo; `category = transfer` con `type` distinto (editar una transferencia en Contabilidad la puede dejar así); transferencia sin destino o a la misma cuenta.
 - **P9.** ¿Cuál `cash` es la caja si hay varias? ¿Alguna `other` es en realidad una tarjeta o una deuda (en el nuevo, el signo se invierte)?
+- **P10.** Anticipo (`prepaidAmount`) de una orden que sigue en borrador: el v2 ya sacó la plata de la cuenta y la base no admite pagar una orden sin aprobar. ¿Se aprueba antes de cargar, o entra como egreso `restock` suelto (la orden figura impaga y se podría pagar de nuevo)?

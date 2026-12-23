@@ -1,6 +1,6 @@
 # WP-C22b — Los cobros en efectivo y las señas entran solos a la caja
 
-**Estado:** ☑ hecho · **Bloque:** C · **Depende de:** C22, C19 · [Índice](../../../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** C · **Depende de:** C22, C19 · [Índice](../../backlog.md)
 
 ## Paquete
 

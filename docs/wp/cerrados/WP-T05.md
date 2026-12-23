@@ -1,6 +1,6 @@
 # WP-T05 — Egresos y pagos a proveedor
 
-**Estado:** ☑ hecho · **Bloque:** T · **Depende de:** T01, T02, C14 · **Nivel:** CRÍTICO · [Índice](../../../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** T · **Depende de:** T01, T02, C14 · **Nivel:** CRÍTICO · [Índice](../../backlog.md)
 
 ## Paquete
 

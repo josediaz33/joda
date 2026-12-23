@@ -4,7 +4,7 @@
 
 ## Paquete
 
-WP-T04 dejó `payment` **opcional** en `sales.order.confirm` y `sales.deposit.create` por compatibilidad (el humo e2e, un admin anterior): sin él se confirma el pago y no se mueve dinero. Cuando las pantallas de [WP-T06b](WP-T06b.md) lo manden siempre, volverlo obligatorio.
+WP-T04 dejó `payment` **opcional** en `sales.order.confirm` y `sales.deposit.create` por compatibilidad (el humo e2e, un admin anterior): sin él se confirma el pago y no se mueve dinero. Cuando las pantallas de [WP-T06b](cerrados/WP-T06b.md) lo manden siempre, volverlo obligatorio.
 
 ## Criterio de aceptación
 

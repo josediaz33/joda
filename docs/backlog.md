@@ -262,6 +262,7 @@
 | ☑      | [WP-T06b](wp/cerrados/WP-T06b.md) | Pantallas de cobro y pago | T06           |
 | ☐      | [WP-T06c](wp/WP-T06c.md)          | Neto al vendedor          | T06b          |
 | ☐      | [WP-T07](wp/WP-T07.md)            | Conciliación del extracto | T06           |
+| ☐      | [WP-T08](wp/WP-T08.md)            | Ver y corregir un cobro   | T04, T06b     |
 
 ## Paridad con el v2
 
@@ -292,7 +293,7 @@
 | ☐      | [WP-D04](wp/WP-D04.md) | ETL: proveedores, órdenes históricas   | D02        |
 | ☐      | [WP-D05](wp/WP-D05.md) | ETL: movimientos de apertura por saldo | D03        |
 | ☐      | [WP-D06](wp/WP-D06.md) | ETL: imágenes base64 a almacenamiento… | D03        |
-| ☐      | [WP-D07](wp/WP-D07.md) | ETL: ventas históricas y saldo de caja | D05        |
+| ☐      | [WP-D07](wp/WP-D07.md) | ETL: ventas históricas y saldo de caja | D04–05,D09 |
 | ☐      | [WP-D08](wp/WP-D08.md) | Reporte de reconciliación              | D03–D07    |
 
 ## Bloque E — Backoffice
@@ -354,7 +355,7 @@
 | Estado | WP                       | Título                               | Depende de       |
 | ------ | ------------------------ | ------------------------------------ | ---------------- |
 | ☐      | [WP-F01](wp/WP-F01.md)   | Recuperación a un punto y simulacro… | B07              |
-| ☐      | [WP-F02](wp/WP-F02.md)   | Guion de corte y verificaciones…     | D08, paridad v2  |
+| ☐      | [WP-F02](wp/WP-F02.md)   | Guion de corte y verificaciones…     | D08,T04c,T06c,v2 |
 | ☐      | [WP-F00](wp/WP-F00.md)   | Gestión de secretos de producción    | F01              |
 | ☐      | [WP-F00b](wp/WP-F00b.md) | Provisionar el proyecto de Supabase  | decisión de José |
 | ☐      | [WP-F03](wp/WP-F03.md)   | Ejecución del corte                  | F01, F02         |
