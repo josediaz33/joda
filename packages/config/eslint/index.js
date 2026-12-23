@@ -115,6 +115,10 @@ export default [
     ignores: [
       "**/dist/**",
       "**/.next/**",
+      // Salida del export estático del storefront (ADR-027).
+      "apps/storefront/out/**",
+      // Catálogo generado por WP-S01 (no versionado).
+      "apps/storefront/.generated/**",
       "**/.turbo/**",
       "**/coverage/**",
       "**/node_modules/**",

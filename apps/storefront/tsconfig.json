@@ -6,10 +6,11 @@
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "jsx": "preserve",
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "incremental": true,
     "plugins": [{ "name": "next" }],
-    "paths": { "@ui/*": ["../../packages/ui/src/*"] }
+    "paths": { "@/*": ["./src/*"], "@ui/*": ["../../packages/ui/src/*"] }
   },
-  "include": ["src", "next-env.d.ts", "next.config.ts", ".next/types/**/*.ts"],
+  "include": ["src", "scripts", "next-env.d.ts", "next.config.ts", ".next/types/**/*.ts"],
   "exclude": ["node_modules"]
 }

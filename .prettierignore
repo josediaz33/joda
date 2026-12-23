@@ -7,3 +7,7 @@ packages/db/prisma/schema.prisma
 
 # Archivos temporales de los subagentes (no versionados)
 .tmp
+
+# Catálogo generado del storefront (WP-S01, no versionado)
+apps/storefront/.generated
+apps/storefront/public/catalog-img

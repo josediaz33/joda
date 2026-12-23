@@ -1,0 +1,27 @@
+import Link from "next/link";
+import { FAQS } from "@/content/faq";
+
+/** Preguntas frecuentes del inicio (`#preguntas`); el contenido vive en `content/faq.ts`. */
+export function Questions() {
+  return (
+    <section className="questions section" id="preguntas" aria-labelledby="questions-title">
+      <div>
+        <h2 id="questions-title">Preguntas frecuentes</h2>
+        <p>Lo esencial para elegir con más información.</p>
+      </div>
+      <div className="question-list">
+        {FAQS.map((faq) => (
+          <details key={faq.id}>
+            <summary>{faq.question}</summary>
+            <p>{faq.answer}</p>
+            {faq.link && (
+              <Link prefetch={false} href={faq.link.href} className="text-link">
+                {faq.link.label}
+              </Link>
+            )}
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}

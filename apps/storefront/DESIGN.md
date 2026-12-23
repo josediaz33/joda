@@ -1,0 +1,357 @@
+---
+name: "JODA Parfums"
+description: "Tienda de selección y formatos: claridad para descubrir, comparar y elegir."
+colors:
+  ink: "#19171c"
+  bronze: "#8e7149"
+  gold: "#c59d60"
+  champagne: "#f6c381"
+  porcelain: "#fbfaf7"
+  stone: "#f0ede7"
+  pine: "#153d31"
+  pine-dark: "#0d2b22"
+  mint: "#dce8dd"
+  line: "#d6ccc0"
+  muted: "#6b6058"
+  on-dark: "#cfc4b8"
+  accent-text: "#745837"
+  surface-highlight: "#fffefa"
+typography:
+  display:
+    fontFamily: '"Manrope", system-ui, sans-serif'
+    fontSize: "clamp(2rem, 3.6vw, 3.5rem)"
+    fontWeight: 750
+    lineHeight: 1.08
+    letterSpacing: "-0.04em"
+  headline:
+    fontFamily: '"Manrope", system-ui, sans-serif'
+    fontSize: "clamp(1.5rem, 2.4vw, 2rem)"
+    fontWeight: 750
+    lineHeight: 1.2
+    letterSpacing: "-0.035em"
+  title:
+    fontFamily: '"Manrope", system-ui, sans-serif'
+    fontSize: "1rem"
+    fontWeight: 700
+    lineHeight: 1.3
+    letterSpacing: "-0.02em"
+  body:
+    fontFamily: '"Manrope", system-ui, sans-serif'
+    fontSize: "15px"
+    lineHeight: 1.6
+  label:
+    fontFamily: '"Manrope", system-ui, sans-serif'
+    fontSize: "0.8125rem"
+    fontWeight: 650
+    lineHeight: 1.6
+  button:
+    fontFamily: '"Manrope", system-ui, sans-serif'
+    fontSize: "0.875rem"
+    fontWeight: 700
+    lineHeight: 1.6
+  price:
+    fontFamily: '"Manrope", system-ui, sans-serif'
+    fontSize: "1.0625rem"
+    fontWeight: 750
+    lineHeight: 1.4
+rounded:
+  compact: "4px"
+  control: "6px"
+  search: "7px"
+  section: "8px"
+  card: "10px"
+  media: "12px"
+spacing:
+  "1": "0.25rem"
+  "2": "0.5rem"
+  "3": "0.75rem"
+  "4": "1rem"
+  "6": "1.5rem"
+  "8": "2rem"
+  "12": "3rem"
+  "16": "4rem"
+  page-gutter: "clamp(1rem, 4vw, 3rem)"
+  section-space: "clamp(2.5rem, 4vw, 3.5rem)"
+components:
+  button-primary:
+    backgroundColor: "{colors.pine}"
+    textColor: "{colors.porcelain}"
+    typography: "{typography.button}"
+    rounded: "{rounded.control}"
+    padding: "0.75rem 1.25rem"
+  button-primary-hover:
+    backgroundColor: "{colors.pine-dark}"
+  button-primary-active:
+    backgroundColor: "{colors.ink}"
+  button-disabled:
+    backgroundColor: "{colors.stone}"
+    textColor: "{colors.muted}"
+  button-gold:
+    backgroundColor: "{colors.gold}"
+    textColor: "{colors.ink}"
+    typography: "{typography.button}"
+    rounded: "{rounded.control}"
+    padding: "0.75rem 1.25rem"
+  button-gold-hover:
+    backgroundColor: "{colors.champagne}"
+  button-gold-active:
+    backgroundColor: "{colors.bronze}"
+  button-outline:
+    backgroundColor: "transparent"
+    textColor: "{colors.pine}"
+    typography: "{typography.button}"
+    rounded: "{rounded.control}"
+    padding: "0.75rem 1.25rem"
+  button-outline-hover:
+    backgroundColor: "{colors.mint}"
+  text-link:
+    textColor: "{colors.pine}"
+    typography: "{typography.label}"
+    padding: "0.5rem 0"
+  input-search:
+    backgroundColor: "{colors.stone}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.search}"
+    height: "48px"
+  navigation-category:
+    textColor: "{colors.muted}"
+  navigation-category-selected:
+    textColor: "{colors.pine}"
+  filter-chip:
+    backgroundColor: "{colors.mint}"
+    textColor: "{colors.pine}"
+    rounded: "{rounded.control}"
+    padding: "0.25rem 0.75rem"
+  card-media:
+    backgroundColor: "{colors.stone}"
+    rounded: "{rounded.card}"
+  card-information:
+    padding: "0.75rem 0.125rem 0"
+  card-format:
+    textColor: "{colors.muted}"
+    rounded: "{rounded.compact}"
+  card-format-selected:
+    backgroundColor: "{colors.mint}"
+    textColor: "{colors.pine}"
+  card-format-unavailable:
+    backgroundColor: "{colors.stone}"
+    textColor: "{colors.muted}"
+  card-add:
+    backgroundColor: "{colors.surface-highlight}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.control}"
+    width: "100%"
+  card-add-hover:
+    backgroundColor: "{colors.pine}"
+    textColor: "{colors.porcelain}"
+  card-add-added:
+    backgroundColor: "{colors.mint}"
+    textColor: "{colors.pine}"
+  detail-format:
+    backgroundColor: "transparent"
+    rounded: "{rounded.control}"
+    padding: "0.6rem 0.8rem"
+  detail-format-selected:
+    backgroundColor: "{colors.pine}"
+    textColor: "{colors.porcelain}"
+  detail-format-unavailable:
+    backgroundColor: "{colors.stone}"
+    textColor: "{colors.muted}"
+  quantity-control:
+    rounded: "{rounded.control}"
+  product-dialog:
+    backgroundColor: "{colors.porcelain}"
+    rounded: "{rounded.media}"
+    width: "min(940px, calc(100% - 3rem))"
+  bag-panel:
+    backgroundColor: "{colors.porcelain}"
+    padding: "2rem"
+    width: "min(100%, 480px)"
+---
+
+# Design System: JODA Parfums
+
+## Overview
+
+**Creative North Star: "Tienda de selección y formatos"**
+
+JODA presenta perfume y relojería con una estructura de compra reconocible: superficies claras tintadas, fotografía de producto, jerarquía sans compacta y controles visibles. La identidad combina carbón y oro derivados del logo con el verde bosque de la referencia comercial aportada por el usuario. La densidad permite comparar productos y formatos sin ocultar las acciones.
+
+La elección de volumen es parte de la tarjeta y continúa en el detalle, el precio mostrado y el ordenamiento. La fotografía distingue familias; los espacios separan tareas, sin convertir el recorrido en una portada editorial. La corrección explícita del usuario sustituye la primera propuesta oscura con serif y grandes vacíos.
+
+**Key Characteristics:**
+
+- Manrope en titulares, contenido y controles.
+- Porcelana y piedra para superficies; verde bosque para acciones y selección.
+- Oro y carbón conservan el vínculo con el logo original.
+- Formato, precio total y precio por mililitro juntos.
+- Fotografía diferenciada, densidad comercial y estados visibles.
+
+Este documento captura el código vigente al 16/09/2026. Fuentes normativas de implementación: `packages/ui/src/styles/tokens.css`, `src/app/globals.css` y `src/components`; contexto factual: `PRODUCT.md`. La estrategia específica de la portada permanece en `docs/storefront-v2-brief.md`. Las capturas V2 consultadas fueron `.impeccable/review/desktop.png`, `desktop-catalog.png` y `mobile.png`. La revisión independiente V2 emitió `fix`; sus cinco correcciones están presentes y fueron comprobadas en la tarea principal. El pase independiente de veredicto se interrumpió por límite de uso; el alcance y la sustitución se registran en `.impeccable/review/finish-verdict-v2.md`. Esto no constituye aprobación visual del usuario ni certificación de accesibilidad.
+
+## Colors
+
+La paleta es cálida y tintada: el bosque concentra la acción, los metales vinculan la marca y las superficies claras dejan leer el producto.
+
+### Primary
+
+- **Verde bosque** (`pine`): campaña, botones principales, enlaces de compra, categorías activas y texto de selección.
+- **Bosque profundo** (`pine-dark`): hover del botón principal.
+- **Menta suave** (`mint`): selección de volumen en tarjeta, filtros activos, confirmación de agregado y hover de controles secundarios.
+
+### Secondary
+
+- **Oro de marca** (`gold`): CTA sobre campaña, contadores y selección de texto.
+- **Champán** (`champagne`): énfasis de titular sobre bosque, hover del CTA dorado y foco en la campaña.
+- **Bronce** (`bronze`): bordes de campo y hover de formatos disponibles.
+- **Bronce para texto** (`accent-text`): enlaces en hover, detalles y foco general sobre claro.
+
+### Neutral
+
+- **Carbón ciruela** (`ink`): texto principal, franja utilitaria y pie.
+- **Porcelana** (`porcelain`): fondo de página, detalle, bolsa y texto sobre bosque.
+- **Piedra cálida** (`stone`): búsqueda, módulos auxiliares, medios de producto y estados no disponibles.
+- **Blanco cálido de superficie** (`surface-highlight`): cabecera, pie de categoría fotográfica y botón de agregado en reposo; valor recurrente extraído de estilos globales.
+- **Línea arena** (`line`): divisores y bordes de controles.
+- **Texto tierra** (`muted`): descripciones, unidades y metadatos.
+- **Texto sobre carbón** (`on-dark`): información secundaria del pie y franja superior.
+
+**The Identidad verificable Rule.** Oro, champán, bronce y carbón provienen del muestreo del logo; bosque y menta provienen de la nueva dirección comercial. No atribuir el verde al logo ni una fuente exacta a su raster.
+
+**The Oro legible Rule.** Sobre las superficies claras, usar carbón, bosque o bronce para texto; reservar el oro para fondos, acentos y contextos oscuros como los implementados.
+
+Los tokens declarados pero sin papel recurrente en estos componentes, como éxito, error y superficie oscura elevada, no crean nuevos patrones documentados. No se documenta un sistema de validación de formularios que todavía no existe. Las rampas del sidecar son muestras tonales sintetizadas para el panel, no nuevos tokens de producción.
+
+## Typography
+
+**Display Font:** Manrope, con system-ui y sans-serif de respaldo.  
+**Body Font:** Manrope, con la misma pila.  
+**Character:** sans de proporciones abiertas, titulares densos y lectura directa. El peso diferencia las tareas; no se introduce una serif editorial.
+
+La fuente variable se autoaloja en `public/fonts/manrope-latin.woff2`, con rango declarado de pesos 200–800 y `font-display: swap`. La representación tipográfica de JODA en la cabecera es una adaptación de interfaz; no identifica la tipografía del archivo de logo.
+
+### Hierarchy
+
+- **Display:** titular de campaña; usa la escala fluida del frontmatter y dos líneas de mensaje. En ≤1000 px pasa a 2.5rem; en ≤700 px a `clamp(1.875rem, 6.6vw, 2.75rem)`; en ≤380 px a 1.75rem.
+- **Headline:** títulos de sección. En móvil, el encabezado de sección observado baja a 1.375rem.
+- **Title:** nombre del producto en tarjeta. En móvil usa 0.875rem, conservando el peso; el control del nombre mantiene área de interacción.
+- **Body:** base real de página de 15px; párrafos limitados a 65ch. La descripción de campaña se limita a 39ch.
+- **Label:** acciones y metadatos compactos; las variantes específicas usan tamaños de 0.6875rem a 0.875rem según jerarquía.
+- **Price:** importe principal destacado; precio por mililitro debajo en 0.6875rem. En móvil son 0.9375rem y 0.625rem. El detalle usa 1.5rem para el importe.
+- **Cifras:** precios y cantidades emplean números tabulares para estabilizar comparaciones. PYG se presenta mediante el formateador compartido, no concatenando precios en componentes.
+
+**The Comparación primero Rule.** Nombre, formato elegido, importe y precio/ml deben poder leerse como una misma decisión. La información auxiliar no debe competir con el importe principal.
+
+## Layout
+
+El contenedor general tiene ancho máximo de 1320px, centrado, con margen interior fluido y separación vertical de sección definidos en el frontmatter. La base espacial procede de pasos de un cuarto de rem; las composiciones combinan esos pasos con ajustes locales documentados por el código. El pie limita sus filas internas a 1224px.
+
+- **Catálogo:** cuatro columnas iguales por encima de 700px, con separación de 1.25rem; en ≤1000px la separación es 1rem. En ≤700px son dos columnas, con 1.5rem entre filas y 0.75rem entre columnas.
+- **Categorías fotográficas:** cuatro columnas en escritorio y dos en móvil. No extender esa cuadrícula a formularios o paneles que tienen otra función.
+- **Tarjeta:** fotografía cuadrada; información debajo, selector de volumen, precio y agregado a ancho completo. Los cuatro formatos ocupan una fila amplia y una cuadrícula de dos columnas en ≤1000px.
+- **Cabecera:** búsqueda visible de hasta 580px; en ≤700px pasa a una segunda fila completa. Menú, favoritos y bolsa disponen de áreas mínimas de 44×44px. La navegación horizontal permanece accesible; el menú móvil amplía sus enlaces a 48px de alto.
+- **Campaña actual:** columnas 47%/53%, radio de medios y altura mínima de 365px en el CSS; el brief describe aproximadamente 360px. La fuente final prevalece sobre esa cifra del brief. En ≤1000px son 49%/51%; en ≤700px se apila y la imagen mide 195px de alto. En ≤380px, el rótulo de formatos tiene fila propia y los tres tamaños se mantienen juntos en columnas de 52px.
+- **Detalle:** dos columnas 45%/55%, ancho limitado y altura máxima de 90dvh con desplazamiento propio. En ≤700px se apila, usa `calc(100% - 2rem)` de ancho y fotografía de 210px con `object-fit: contain`.
+- **Bolsa:** panel lateral derecho de ancho limitado, altura de ventana y desplazamiento vertical. El padding se reduce a 1.5rem en móvil.
+- **Filtros y orden:** en móvil las categorías ocupan la primera fila; filtro y ordenamiento quedan juntos debajo. Las opciones mantienen controles nativos.
+
+Soporte objetivo desde 360px, conforme a PRODUCT.md. Los puntos de adaptación observados son 1000px, 700px y 380px; no sustituirlos por un sistema de breakpoints genérico sin revisar las composiciones.
+
+## Elevation & Depth
+
+Las superficies están planas en reposo. La jerarquía procede de fotografía, cambios tonales, bordes finos y espacio. No hay elevación de tarjeta ni transformaciones de producto al pasar el cursor. El relieve se reserva para capas superpuestas.
+
+### Shadow Vocabulary
+
+- **Panel lateral:** `-12px 0 48px #19171c26`, sombra difusa de la bolsa sobre la página.
+- **Menú móvil:** `0 12px 24px #19171c1c`, separa el menú desplegado de su contenido.
+- **Fondo modal:** velo `#19171ca6`; bolsa y detalle conservan porcelana como superficie. La capa del velo usa z-index 30, detalle 35 y bolsa 40.
+
+**The Capas con propósito Rule.** Reservar sombras para paneles que se superponen; mantener planas las tarjetas de catálogo y los módulos informativos.
+
+Las transiciones de color, fondo y borde duran 160ms. La bolsa entra desde la derecha durante 360ms con `cubic-bezier(0.16, 1, 0.3, 1)`. No añadir animaciones de entrada a todas las tarjetas. Con `prefers-reduced-motion: reduce`, el código elimina transiciones y animaciones y mantiene desplazamiento inmediato; la página ya usa scroll automático por defecto.
+
+## Shapes
+
+Controles levemente redondeados; medios y contenedores amplios reciben más radio. Las medidas normativas están en el frontmatter: formato compacto, control, búsqueda, sección, tarjeta y medio corresponden a usos distintos, no a una escala decorativa libre.
+
+Los medios de producto usan radio de tarjeta en escritorio y de sección en móvil. Campaña y detalle usan radio de medio, reducido a tarjeta en móvil. Los controles de cantidad comparten radio de control; favoritos y contadores son circulares. Las líneas son de 1px salvo el indicador activo de navegación y el foco. Los botones evitan forma de píldora.
+
+La imagen original del logo se conserva; el monograma se encuadra mediante recorte CSS. No redibujar el símbolo ni presentar ese recorte como un nuevo archivo de identidad.
+
+## Components
+
+### Buttons
+
+Controles compactos, firmes y con etiqueta explícita.
+
+- **Principal:** bosque con texto porcelana, borde del mismo color, radio de control, altura mínima de 48px. Hover en bosque profundo y active en carbón.
+- **Dorado:** oro con texto carbón para acción de campaña; hover en champán y active en bronce.
+- **Contorno:** fondo transparente y texto/borde bosque; hover menta. Hereda la estructura del principal.
+- **Enlace de acción:** subrayado fino, separación de 5px y área mínima de 44px; hover bronce para texto.
+- **Deshabilitado principal:** piedra, texto tierra y línea arena. La bolsa lo usa para “Compra no habilitada”; no sugiere un checkout funcional.
+- **Icono:** área mínima de 44×44px, fondo transparente y hover piedra.
+- **Foco:** contorno de 2px en bronce para texto, separado 4px del control. Sobre campaña cambia a champán; sobre pie, a oro.
+
+### Chips and format controls
+
+La selección es visible y conserva semántica nativa.
+
+- **Filtro activo:** menta con texto bosque, radio de control, altura mínima de 44px e icono de quitar. El disparador anuncia expansión y muestra un contador cuando hay aroma activo.
+- **Volumen de tarjeta:** radios nativos dentro de etiquetas, altura mínima de 44px. Disponible: borde arena y texto tierra; hover cambia el borde a bronce. Seleccionado: menta, texto y borde bosque, peso 750. Foco visible en la etiqueta con separación de 3px. No disponible: piedra, texto tachado y radio deshabilitado.
+- **Volumen de detalle:** mínimo 48px, borde bronce y radio de control. Seleccionado: bosque, porcelana y check. Hover de opción disponible no seleccionada: menta. No disponible: piedra, texto tierra, rótulo “Agotado”, radio deshabilitado y cursor no permitido. Foco separado 4px.
+- **Continuidad:** `Catalog` mantiene una variante por producto; `PerfumeCard` y `VariantSelector` reciben ese mismo estado. Abrir/cerrar detalle conserva la elección. “Menor precio” y “Mayor precio” comparan el importe de esa variante; reordenar no reinicia el formato. La bolsa incorpora el id, etiqueta e importe de la variante seleccionada.
+
+### Cards / Containers
+
+La tarjeta deja que fotografía y decisión compartan la misma columna.
+
+- **Perfume:** nombre y familia; etiqueta “Sellado + decant” o “Decant”; formatos, importe, precio/ml y agregado directo. La imagen y el nombre abren el detalle.
+- **Reloj:** conserva estructura y altura comercial, pero muestra movimiento, diámetro, especificaciones e importe por unidad. No simular volúmenes ni precio/ml para relojería.
+- **Favorito:** corazón de 44px; `aria-pressed` y nombre accesible describen guardar/quitar. Seleccionado se rellena y toma bosque; hover menta. En móvil el fondo del control es transparente.
+- **Agregado:** el botón completo tiene mínimo 44px, borde arena y fondo blanco cálido. Hover bosque con porcelana; confirmación menta, icono check y texto “Agregado”. En perfume, cambiar formato reinicia esa confirmación.
+- **Categoría fotográfica:** medio recortado y descriptor claro; al hover la base pasa a menta. Son accesos de navegación, no tarjetas de producto con precio.
+
+### Inputs / Fields
+
+Búsqueda visible y controles comprensibles.
+
+- **Búsqueda:** campo sobre piedra, borde transparente en reposo; `focus-within` cambia el borde a bronce sin quitar el foco del control. Icono y acción de búsqueda acompañan una etiqueta accesible.
+- **Móvil:** búsqueda de 44px de alto, texto de entrada de 16px y placeholder de 0.75rem. No usar el tamaño pequeño del placeholder para el texto que escribe la persona.
+- **Selectores:** ordenamiento nativo de 44px con flecha decorativa; familia olfativa con borde bronce y superficie porcelana. El filtro de familia se deshabilita en relojería.
+- **Sin resultados:** explica la ausencia y ofrece ver todos los productos o quitar el filtro activo. Los términos de búsqueda incluyen producto, familia, categoría y formato.
+- **Validación:** no existe aún un patrón de campo con error; no interpretar la presencia de un token de error como implementación terminada.
+
+### Navigation
+
+La cabecera mantiene marca, búsqueda, categorías, favoritos y bolsa. Los iconos conservan nombre accesible al ocultar sus etiquetas en anchos intermedios. Los contadores usan oro y carbón.
+
+En el catálogo, la categoría seleccionada combina color bosque, peso 750, borde inferior de 2px y `aria-current="page"`; el hover cambia el texto a bosque. Los enlaces de cabecera usan bronce para texto en hover. El menú móvil comunica `aria-expanded`, se cierra al navegar y devuelve el foco al disparador al pulsar Escape desde el menú. Conservar el enlace de salto al contenido.
+
+### Detail and bag
+
+Detalle y bolsa usan Radix Dialog, título y descripción accesibles, cierre por icono y devolución del foco al disparador. El detalle presenta las mismas variantes que la tarjeta; el importe anuncia cambios con `aria-live="polite"`.
+
+La bolsa muestra nombre, formato, cantidad e importe de línea. Los controles de cantidad son 44×44px, con rango demostrativo de 1 a 9; el extremo deshabilitado reduce opacidad. Agregados de la misma variante se acumulan por id. Un estado accesible anuncia el agregado. Los precios y el subtotal se calculan con strings PYG y BigInt mediante el módulo compartido.
+
+Estas interacciones son de demostración en memoria. La interfaz mantiene avisos de producto/precio ilustrativo en catálogo, detalle y bolsa, y no presenta compra o reserva real como disponible.
+
+## Do's and Don'ts
+
+### Do:
+
+- **Do** conservar Manrope y jerarquías compactas en todos los componentes.
+- **Do** mostrar el formato vigente junto con precio y precio/ml, y reutilizar esa elección en tarjeta, detalle, ordenamiento y bolsa.
+- **Do** mantener cuatro productos por fila en escritorio y dos en móvil.
+- **Do** conservar áreas táctiles de al menos 44×44px en iconos y controles móviles, foco visible y movimiento reducido.
+- **Do** usar fotografías distintas para categorías y productos, con recortes que mantengan reconocible el artículo.
+- **Do** mantener visibles los avisos de demostración junto a los productos y al intento de compra.
+
+### Don't:
+
+- **Don't** volver a la portada editorial oscura con serif y grandes vacíos rechazada por el usuario.
+- **Don't** atribuir el verde bosque al logo ni identificar su tipografía exacta a partir del PNG.
+- **Don't** ocultar el precio/ml detrás del detalle ni ordenar perfumes con un precio diferente del visible.
+- **Don't** comunicar selección o agregado solo con una variación sutil de color; conservar peso, borde, check, etiqueta o semántica según el control.
+- **Don't** convertir cada tarjeta en una superficie elevada o introducir efectos decorativos ajenos al sistema.
+- **Don't** inventar promociones, reseñas, garantías, cantidades de stock o condiciones comerciales.

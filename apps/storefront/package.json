@@ -3,13 +3,19 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Storefront público — Next.js App Router, SSR/ISR. Esqueleto (WP-A01); el hola mundo llega en WP-A02.",
+  "description": "Storefront público de temporada (ADR-027): export estático de Next.js, catálogo generado y pedido por WhatsApp.",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test": "node ../../scripts/pending-task.mjs \"test (storefront)\" WP-G01",
+    "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "catalog": "tsx scripts/build-catalog.ts",
+    "business-check": "tsx scripts/check-business.ts",
+    "sample-catalog": "tsx scripts/build-sample-catalog.ts",
+    "check-export": "tsx scripts/check-export.ts",
+    "publish-site": "tsx scripts/publish.ts",
+    "verify-live": "tsx scripts/verify-live.ts"
   },
   "devDependencies": {
     "@eslint/js": "catalog:",
@@ -21,13 +27,19 @@
     "eslint-config-prettier": "catalog:",
     "eslint-plugin-boundaries": "catalog:",
     "postcss": "8.5.6",
+    "sharp": "catalog:",
     "tailwindcss": "4.3.3",
+    "tsx": "4.23.13",
     "typescript": "catalog:",
-    "typescript-eslint": "catalog:"
+    "typescript-eslint": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "4.175.0"
   },
   "dependencies": {
     "@joda/ui": "workspace:*",
+    "lucide-react": "1.48.0",
     "next": "16.3.5",
+    "radix-ui": "1.6.7",
     "react": "19.3.0",
     "react-dom": "19.3.0"
   }
