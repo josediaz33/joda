@@ -1,6 +1,6 @@
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
-import { composeCover, contentBox } from "./compose.ts";
+import { composeCover, contentBox, cutOut, sideBySide, WITH_BOX } from "./compose.ts";
 
 const white = "#ffffff";
 
@@ -52,5 +52,62 @@ describe("WP-S10 · molde de las portadas", () => {
     const cover = await composeCover(await bottle(), await reference());
     expect(await region(cover, 0, 560)).toEqual({ left: 127, top: 113, width: 393, height: 785 });
     expect(await region(cover, 560, 520)).toEqual({ left: 140, top: 797, width: 50, height: 100 });
+  });
+});
+
+describe("WP-S10 · tester con su caja", () => {
+  it("el recorte deja en blanco todo lo que está fuera de los contornos", async () => {
+    const photo = await sharp({
+      create: { width: 200, height: 200, channels: 3, background: "#808080" },
+    })
+      .png()
+      .toBuffer();
+    const cut = await cutOut(photo, [
+      [
+        [20, 30],
+        [60, 30],
+        [60, 130],
+        [20, 130],
+      ],
+    ]);
+    expect(contentBox(await raw(cut))).toEqual({ left: 20, top: 30, width: 40, height: 100 });
+  });
+
+  it("frasco y caja: centrados, apoyados en la línea base y con más ancho", async () => {
+    const pair = await sharp({
+      create: { width: 400, height: 300, channels: 3, background: white },
+    })
+      .composite([
+        {
+          input: { create: { width: 300, height: 150, channels: 3, background: "#202020" } },
+          left: 50,
+          top: 100,
+        },
+      ])
+      .png()
+      .toBuffer();
+    const cover = await composeCover(pair, undefined, WITH_BOX);
+    expect(contentBox(await raw(cover))).toEqual({ left: 80, top: 438, width: 920, height: 460 });
+  });
+});
+
+describe("WP-S10 · frasco y caja de fotos distintas", () => {
+  it("quedan lado a lado, sobre la misma base y con su proporción", async () => {
+    const block = (width: number, height: number) =>
+      sharp({ create: { width: width + 20, height: height + 20, channels: 3, background: white } })
+        .composite([
+          {
+            input: { create: { width, height, channels: 3, background: "#202020" } },
+            left: 10,
+            top: 10,
+          },
+        ])
+        .png()
+        .toBuffer();
+    const joined = await sideBySide([
+      { photo: await block(100, 200), height: 0.5 },
+      { photo: await block(100, 100), height: 1 },
+    ]);
+    expect(contentBox(await raw(joined))).toEqual({ left: 30, top: 30, width: 1155, height: 900 });
   });
 });

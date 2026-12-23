@@ -1,15 +1,19 @@
 // `pnpm storefront:compose-cover --jobs <trabajos.json>` (WP-S10): compone las portadas que faltan y
 // las deja en `joda-images/Catalogo/_nuevas/`, que es lo ÚNICO que escribe en esa carpeta, junto con
 // la hoja de contacto de todo lo pendiente. Sin `--jobs` solo rehace la hoja.
-// Trabajos: [{ "slug": "…", "bottle": "Fotos Catalogo Joda/x.png", "keep": false }]
-// `bottle` es relativo a `joda-images` (o absoluto); `keep: true` copia una portada ya armada.
+// Trabajos: [{ "slug": "…", "bottle": "Fotos Catalogo Joda/x.png" }]
+// `bottle` es relativo a `joda-images` (o absoluto). Opcionales: `keep: true` copia una portada ya
+// armada; `withBox: true` es una foto de frasco y caja juntos (testers); `cut` son contornos en
+// píxeles de la foto (`[[[x, y], …], …]`) para sacarle un fondo de color o carteles. Con `parts`
+// (`[{ "bottle", "cut", "height" }]`, en vez de `bottle`) se arman lado a lado fotos distintas.
 import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve } from "node:path";
 import sharp, { type OverlayOptions } from "sharp";
 import { APPROVED_COVERS, PENDING_COVERS, RESOLVED_SHEET_ITEMS } from "../src/config/covers.ts";
-import { composeCover } from "./covers/compose.ts";
+import { composeCover, cutOut, sideBySide, WITH_BOX, type Outline } from "./covers/compose.ts";
 import { pendingSource, resolveImagesDir } from "./covers/paths.ts";
+import { labelLines, sheetEntries } from "./covers/sheet.ts";
 
 const args = process.argv.slice(2);
 const imagesDir = resolveImagesDir(args, process.env);
@@ -17,7 +21,17 @@ const outDir = join(imagesDir, "Catalogo", "_nuevas");
 /** Portada existente de la que se toman los tres decants. */
 const decantSourceFile = join(imagesDir, "Catalogo", "9PM BLACK.png");
 
-type Job = { slug: string; bottle: string; keep?: boolean };
+type Source = { bottle: string; cut?: Outline[] };
+type Job = {
+  slug: string;
+  keep?: boolean;
+  withBox?: boolean;
+} & (Source | { parts: (Source & { height: number })[] });
+
+async function load({ bottle, cut }: Source): Promise<Buffer> {
+  const photo = await readFile(isAbsolute(bottle) ? bottle : join(imagesDir, bottle));
+  return cut ? cutOut(photo, cut) : photo;
+}
 
 await mkdir(outDir, { recursive: true });
 const jobsIndex = args.indexOf("--jobs");
@@ -26,13 +40,20 @@ if (jobsIndex >= 0) {
   for (const job of jobs) {
     const pending = PENDING_COVERS[job.slug];
     if (!pending) throw new Error(`${job.slug} no está en PENDING_COVERS.`);
-    const file = isAbsolute(job.bottle) ? job.bottle : join(imagesDir, job.bottle);
-    const bytes = await readFile(file);
+    const bytes =
+      "parts" in job
+        ? await sideBySide(
+            await Promise.all(
+              job.parts.map(async (part) => ({ photo: await load(part), height: part.height })),
+            ),
+          )
+        : await load(job);
     const image = job.keep
       ? await sharp(bytes).png().toBuffer()
       : await composeCover(
           bytes,
           pending.kind === "decant" ? await readFile(decantSourceFile) : undefined,
+          job.withBox ? WITH_BOX : undefined,
         );
     await writeFile(pendingSource(imagesDir, job.slug), image);
   }
@@ -40,35 +61,33 @@ if (jobsIndex >= 0) {
 }
 
 const CELL = 360;
-const LABEL = 70;
 const COLUMNS = 5;
+const LINE = 16;
 
 const escape = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;");
-/** Parte un texto en líneas cortas para el SVG (sin ajuste automático). */
-const wrap = (value: string, size: number) =>
-  value.match(new RegExp(`.{1,${size}}(\\s|$)|.{1,${size}}`, "g")) ?? [];
 
-// Cada ítem conserva su número y su lugar: lo aprobado o resuelto queda marcado, no desaparece.
-const entries = [
-  ...Object.entries(PENDING_COVERS).map(([slug, pending]) => ({
-    slug,
-    ...pending,
-    mark: APPROVED_COVERS.includes(slug) ? "APROBADA" : "",
-  })),
-  ...RESOLVED_SHEET_ITEMS.map((resolved) => ({ ...resolved, mark: "RESUELTA" })),
-].sort((a, b) => a.item - b.item);
+const entries = sheetEntries({
+  pending: PENDING_COVERS,
+  resolved: RESOLVED_SHEET_ITEMS,
+  approved: APPROVED_COVERS,
+  source: (slug) => pendingSource(imagesDir, slug),
+  exists: existsSync,
+}).map((entry) => ({ ...entry, lines: labelLines(entry.item, entry.slug, entry.note) }));
+// La franja de texto crece hasta que entre la nota más larga: nada queda cortado.
+const label = 14 + LINE * Math.max(1, ...entries.map((entry) => entry.lines.length));
 const layers: OverlayOptions[] = [];
-for (const [index, { slug, item, note, mark }] of entries.entries()) {
+for (const [index, { image, mark, lines }] of entries.entries()) {
   const left = (index % COLUMNS) * CELL;
-  const top = Math.floor(index / COLUMNS) * (CELL + LABEL);
-  if (!existsSync(pendingSource(imagesDir, slug))) {
-    throw new Error(`Falta ${pendingSource(imagesDir, slug)}: componela con --jobs.`);
-  }
+  const top = Math.floor(index / COLUMNS) * (CELL + label);
   layers.push({
-    input: await sharp(pendingSource(imagesDir, slug))
-      .resize(CELL - 4, CELL - 4, { fit: "contain", background: "#ffffff" })
-      .png()
-      .toBuffer(),
+    input: image
+      ? await sharp(image)
+          .resize(CELL - 4, CELL - 4, { fit: "contain", background: "#ffffff" })
+          .png()
+          .toBuffer()
+      : Buffer.from(
+          `<svg width="${CELL - 4}" height="${CELL - 4}"><rect width="100%" height="100%" fill="#ffffff"/></svg>`,
+        ),
     left: left + 2,
     top: top + 2,
   });
@@ -81,16 +100,15 @@ for (const [index, { slug, item, note, mark }] of entries.entries()) {
       top: top + CELL / 2 - 22,
     });
   }
-  const lines = [...wrap(`${item}. ${slug}`, 50), ...wrap(note, 56)].slice(0, 4);
   const text = lines
     .map(
       (line, n) =>
-        `<text x="6" y="${15 + n * 16}" font-family="Arial" font-size="13">${escape(line)}</text>`,
+        `<text x="6" y="${15 + n * LINE}" font-family="Arial" font-size="13">${escape(line)}</text>`,
     )
     .join("");
   layers.push({
     input: Buffer.from(
-      `<svg width="${CELL}" height="${LABEL}"><rect width="100%" height="100%" fill="#f2efe8"/>${text}</svg>`,
+      `<svg width="${CELL}" height="${label}"><rect width="100%" height="100%" fill="#f2efe8"/>${text}</svg>`,
     ),
     left,
     top: top + CELL,
@@ -101,7 +119,7 @@ if (entries.length > 0) {
   await sharp({
     create: {
       width: COLUMNS * CELL,
-      height: Math.ceil(entries.length / COLUMNS) * (CELL + LABEL),
+      height: Math.ceil(entries.length / COLUMNS) * (CELL + label),
       channels: 3,
       background: "#999999",
     },

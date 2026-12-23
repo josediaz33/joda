@@ -9,6 +9,14 @@ export const DECANT_STRIP = { left: 560, top: 180, width: 400, height: 730 } as 
 /** Caja del frasco: centrado en `centerX`, apoyado en `baseline`. */
 export const WITH_DECANTS = { centerX: 323, baseline: 898, maxWidth: 440, maxHeight: 785 } as const;
 export const BOTTLE_ONLY = { centerX: 540, baseline: 898, maxWidth: 700, maxHeight: 785 } as const;
+/** Frasco junto a su caja (testers): la misma línea base, con más ancho. */
+export const WITH_BOX = { centerX: 540, baseline: 898, maxWidth: 920, maxHeight: 785 } as const;
+
+/** Contorno de un objeto en píxeles de la foto original: `[[x, y], …]`. */
+export type Outline = readonly (readonly [number, number])[];
+
+const PART_HEIGHT = 900;
+const GAP = 30;
 
 /** Canal mínimo desde el que un píxel pegado al borde se toma como fondo blanco. */
 const NEAR_WHITE = 243;
@@ -86,8 +94,12 @@ async function fittedBottle(bottle: Buffer, maxWidth: number, maxHeight: number)
  * Compone la portada. Con `decantSource` (una portada existente) suma los tres decants; sin él deja
  * el frasco solo, centrado, para un sellado o tester.
  */
-export async function composeCover(bottle: Buffer, decantSource?: Buffer): Promise<Buffer> {
-  const box = decantSource ? WITH_DECANTS : BOTTLE_ONLY;
+export async function composeCover(
+  bottle: Buffer,
+  decantSource?: Buffer,
+  layout?: typeof WITH_BOX,
+): Promise<Buffer> {
+  const box = layout ?? (decantSource ? WITH_DECANTS : BOTTLE_ONLY);
   const { data, info } = await fittedBottle(bottle, box.maxWidth, box.maxHeight);
   const layers: OverlayOptions[] = [
     {
@@ -105,6 +117,58 @@ export async function composeCover(bottle: Buffer, decantSource?: Buffer): Promi
   }
   return sharp({
     create: { width: CANVAS, height: CANVAS, channels: 3, background: "#ffffff" },
+  })
+    .composite(layers)
+    .png()
+    .toBuffer();
+}
+
+/**
+ * Deja en blanco todo lo que queda fuera de los contornos: recorta frasco y caja de una foto con
+ * fondo de color o con carteles encima, sin retocar el producto.
+ */
+export async function cutOut(photo: Buffer, outlines: readonly Outline[]): Promise<Buffer> {
+  const { data, info } = await sharp(photo).rotate().png().toBuffer({ resolveWithObject: true });
+  const shapes = outlines
+    .map((outline) => `<polygon points="${outline.map(([x, y]) => `${x},${y}`).join(" ")}"/>`)
+    .join("");
+  const mask = `<svg xmlns="http://www.w3.org/2000/svg" width="${info.width}" height="${info.height}">${shapes}</svg>`;
+  const kept = await sharp(data)
+    .ensureAlpha()
+    .composite([{ input: Buffer.from(mask), blend: "dest-in" }])
+    .png()
+    .toBuffer();
+  return sharp(kept).flatten({ background: "#ffffff" }).png().toBuffer();
+}
+
+/**
+ * Pone lado a lado, sobre la misma base, objetos recortados de fotos distintas (un frasco y su caja).
+ * `height` es el alto de cada uno respecto del más alto (1), para respetar la proporción real.
+ */
+export async function sideBySide(
+  parts: readonly { photo: Buffer; height: number }[],
+): Promise<Buffer> {
+  const layers: OverlayOptions[] = [];
+  let left = GAP;
+  for (const part of parts) {
+    const { data, info } = await sharp(part.photo)
+      .flatten({ background: "#ffffff" })
+      .toColourspace("srgb")
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    const height = Math.round(PART_HEIGHT * part.height);
+    const object = await sharp(data, {
+      raw: { width: info.width, height: info.height, channels: 3 },
+    })
+      .extract(contentBox({ data, width: info.width, height: info.height }))
+      .resize({ height })
+      .png()
+      .toBuffer({ resolveWithObject: true });
+    layers.push({ input: object.data, left, top: GAP + PART_HEIGHT - height });
+    left += object.info.width + GAP;
+  }
+  return sharp({
+    create: { width: left, height: PART_HEIGHT + 2 * GAP, channels: 3, background: "#ffffff" },
   })
     .composite(layers)
     .png()
