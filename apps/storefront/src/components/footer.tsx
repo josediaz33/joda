@@ -1,7 +1,9 @@
+// Pie según la maqueta (WP-S11): marca y ubicación · Tienda · Ayuda · Contacto. En el celular:
+// marca, ubicación y los dos enlaces de ayuda.
 import Link from "next/link";
-import { ArrowRight, MapPin } from "lucide-react";
-import { instagramHref, whatsappDigits } from "@/config/business";
-import { Brand } from "./brand";
+import { business, instagramHref, whatsappDigits } from "@/config/business";
+import { MAIN_NAV, hasHref } from "@/config/home";
+
 export function Footer() {
   const whatsapp = whatsappDigits();
   const instagram = instagramHref();
@@ -9,36 +11,46 @@ export function Footer() {
     <footer className="site-footer" id="universo">
       <div className="footer-main">
         <div className="footer-brand">
-          <Brand large />
-          <p>
-            Perfumes, decants y relojes.
-            <br />
-            Un lugar para encontrar lo que va con vos.
+          <p className="footer-name">
+            JODA <span>Parfums</span>
           </p>
-          <span>
-            <MapPin size={15} /> Encarnación, Paraguay
-          </span>
+          <p>
+            Encarnación, Paraguay
+            {instagram && (
+              <>
+                <span className="footer-separator"> · </span>
+                <a href={instagram} rel="noopener noreferrer" target="_blank">
+                  {business.instagramHandle}
+                </a>
+              </>
+            )}
+          </p>
+          <p className="footer-short">
+            <Link prefetch={false} href="/envios-y-pagos">
+              Envíos y pagos
+            </Link>
+            <span> · </span>
+            <Link prefetch={false} href="/cambios-y-devoluciones">
+              Cambios y devoluciones
+            </Link>
+          </p>
         </div>
-        <div>
-          <h2>Explorá la tienda</h2>
-          <nav aria-label="Navegación de pie de página">
-            <Link prefetch={false} href="/catalogo?categoria=perfumes">
-              Perfumes
-            </Link>
-            <Link prefetch={false} href="/catalogo?categoria=decants">
-              Decants
-            </Link>
-            <Link prefetch={false} href="/catalogo?categoria=relojes">
-              Relojes
-            </Link>
+        <div className="footer-column">
+          <h2>Tienda</h2>
+          <nav aria-label="Tienda">
+            {MAIN_NAV.filter(hasHref).map((link) => (
+              <Link prefetch={false} key={link.label} href={link.href}>
+                {link.label}
+              </Link>
+            ))}
             <Link prefetch={false} href="/catalogo?categoria=favoritos">
               Mis favoritos
             </Link>
           </nav>
         </div>
-        <div>
-          <h2>Información</h2>
-          <nav aria-label="Información y ayuda">
+        <div className="footer-column">
+          <h2>Ayuda</h2>
+          <nav aria-label="Ayuda">
             <Link prefetch={false} href="/como-funcionan-los-decants">
               Cómo funcionan los decants
             </Link>
@@ -48,42 +60,26 @@ export function Footer() {
             <Link prefetch={false} href="/cambios-y-devoluciones">
               Cambios y devoluciones
             </Link>
-            <Link prefetch={false} href="/#preguntas">
-              Preguntas frecuentes
-            </Link>
+          </nav>
+        </div>
+        <div className="footer-column">
+          <h2>Contacto</h2>
+          <nav aria-label="Contacto">
+            {whatsapp && (
+              <a href={`https://wa.me/${whatsapp}`} rel="noopener noreferrer" target="_blank">
+                WhatsApp
+              </a>
+            )}
+            {instagram && (
+              <a href={instagram} rel="noopener noreferrer" target="_blank">
+                Instagram
+              </a>
+            )}
             <Link prefetch={false} href="/contacto">
-              Contacto
+              Horarios y dirección
             </Link>
           </nav>
         </div>
-        <div className="footer-invitation">
-          <h2>
-            Tu próxima elección
-            <br />
-            puede estar acá.
-          </h2>
-          <Link prefetch={false} href="/catalogo" className="text-link">
-            Volver a la colección <ArrowRight size={16} />
-          </Link>
-          {(whatsapp || instagram) && (
-            <nav aria-label="Redes y contacto" className="footer-social">
-              {whatsapp && (
-                <a href={`https://wa.me/${whatsapp}`} rel="noopener noreferrer" target="_blank">
-                  WhatsApp
-                </a>
-              )}
-              {instagram && (
-                <a href={instagram} rel="noopener noreferrer" target="_blank">
-                  Instagram
-                </a>
-              )}
-            </nav>
-          )}
-        </div>
-      </div>
-      <div className="footer-bottom">
-        <span>JODA Parfums</span>
-        <span>Perfumes, decants y relojes · Encarnación, Paraguay</span>
       </div>
     </footer>
   );

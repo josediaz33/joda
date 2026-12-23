@@ -1,0 +1,20 @@
+# WP-S12 — Ofertas y combos
+
+**Estado:** ☐ pendiente · **Bloque:** S · **Depende de:** S11 · **Nivel:** CRÍTICO (precios) · [Índice](../backlog.md)
+
+## Paquete
+
+Secciones 05 (oferta activa) y 06 (combos de decants) del inicio.
+
+## Criterio de aceptación
+
+- Las 32 ofertas de «JODA Ofertas de Navidad 2026.pdf» (antes y ahora) en un archivo de configuración fácil de ampliar; listar las que no existan en el catálogo.
+- Vigencia configurable, hasta el 31/12/2026 23:59. Otra campaña reutiliza el diseño con otro texto, imagen, fechas y productos.
+- «Hasta X % OFF»: X es el mayor descuento vigente, calculado.
+- El precio de oferta es el mismo en inicio, ficha, buscador, bolsa y WhatsApp, y vuelve al normal al vencer, también en una bolsa guardada.
+- Combos según ESTRUCTURA.md, agregables a la bolsa y detallados en WhatsApp; `visible: false` hasta que José confirme los precios.
+- Al haber destino: enlaces «Combos» y «Navidad», botones del slide de Navidad y su texto de la maqueta (`config/home.ts`).
+
+## Contexto del bloque
+
+Respeta [ADR-027](../adr/027-storefront-temporada.md) (sitio estático, repo público: sin datos personales, costos ni cantidades) y la maqueta `joda-images/03-maqueta` (estructura; colores y tipografía: `apps/storefront/DESIGN.md`).

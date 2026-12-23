@@ -1,140 +1,112 @@
 "use client";
-import { useState, useRef } from "react";
+// Encabezado según la maqueta (WP-S11): aviso · logo · menú · buscador · WhatsApp · Bolsa. En el
+// celular: aviso corto · logo · buscar · Bolsa; «buscar» abre el campo y los accesos que ahí no
+// entran en la barra.
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Menu, X, ShoppingBag, Heart, ChevronRight, MapPin } from "lucide-react";
+import { ChevronRight, Search, X } from "lucide-react";
+import { whatsappDigits } from "@/config/business";
+import { MAIN_NAV, hasHref } from "@/config/home";
 import { Brand } from "./brand";
 import { HeaderSearch } from "./header-search";
 import { useStore } from "./store-provider";
-const links = [
+
+const panelLinks = [
   { label: "Todos los productos", href: "/catalogo" },
-  { label: "Perfumes", href: "/catalogo?categoria=perfumes" },
-  { label: "Decants", href: "/catalogo?categoria=decants" },
-  { label: "Relojes", href: "/catalogo?categoria=relojes" },
-];
-const helpLinks = [
-  { label: "Envíos y pagos", href: "/envios-y-pagos" },
-  { label: "Cambios y devoluciones", href: "/cambios-y-devoluciones" },
+  ...MAIN_NAV.filter(hasHref),
+  { label: "Mis favoritos", href: "/catalogo?categoria=favoritos" },
+  { label: "Cómo funcionan los decants", href: "/como-funcionan-los-decants" },
   { label: "Contacto", href: "/contacto" },
 ];
+
 export function Header() {
-  const [menuOpen, setMenuOpen] = useState(false);
-  const menuTrigger = useRef<HTMLButtonElement>(null);
-  const { count, favorites, openBag } = useStore();
+  const [searchOpen, setSearchOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const { count, openBag } = useStore();
+  const whatsapp = whatsappDigits();
+
+  useEffect(() => {
+    if (searchOpen) panel.current?.querySelector("input")?.focus();
+  }, [searchOpen]);
+
   return (
     <header className="site-header">
       <div className="utility-bar">
-        <div className="utility-inner">
-          <span>Perfumes, decants y relojes. Encontrá tu próxima elección.</span>
-          <span>
-            <MapPin size={13} /> Encarnación, Paraguay
-          </span>
-        </div>
+        <p>
+          Pedidos por WhatsApp · Envíos a todo el país
+          <span className="utility-extra"> · Decants desde 3 ml</span>
+        </p>
       </div>
       <div className="header-inner">
-        <button
-          ref={menuTrigger}
-          className="icon-button mobile-menu-trigger"
-          aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
-          aria-expanded={menuOpen}
-          aria-controls="mobile-nav"
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          {menuOpen ? <X size={22} /> : <Menu size={22} />}
-        </button>
         <Brand />
-        <HeaderSearch />
-        <div className="header-actions">
-          <Link
-            className="header-action"
-            href="/catalogo?categoria=favoritos"
-            prefetch={false}
-            aria-label={`Favoritos ${favorites.length > 0 ? `${favorites.length} ` : ""}guardados`}
-          >
-            <Heart size={22} strokeWidth={1.6} />
-            <span>Favoritos</span>
-            {favorites.length > 0 && (
-              <>
-                {" "}
-                <b>{favorites.length}</b>
-              </>
-            )}
-          </Link>
-          <button
-            className="header-action"
-            onClick={openBag}
-            aria-label={`Mi bolsa ${count} ${count === 1 ? "artículo" : "artículos"}, abrir`}
-          >
-            <ShoppingBag size={22} strokeWidth={1.6} />
-            <span>Mi bolsa</span> <b>{count}</b>
-          </button>
-        </div>
-      </div>
-      <div className="nav-row">
-        <nav className="desktop-nav" aria-label="Navegación principal">
-          {links.map((link) => (
+        <nav className="main-nav" aria-label="Navegación principal">
+          {MAIN_NAV.filter(hasHref).map((link) => (
             <Link prefetch={false} key={link.label} href={link.href}>
-              {link.label === "Todos los productos" ? (
-                <>
-                  <Menu size={16} />
-                  <span className="nav-all-long">Todos los productos</span>
-                  <span className="nav-all-short">Todo</span>
-                </>
-              ) : (
-                link.label
-              )}
-            </Link>
-          ))}
-        </nav>
-        <nav className="help-nav" aria-label="Información y ayuda">
-          <Link prefetch={false} className="guide-nav" href="/como-funcionan-los-decants">
-            ¿Primera vez con decants? <ChevronRight size={15} />
-          </Link>
-          {helpLinks.map((link) => (
-            <Link prefetch={false} className="help-link" key={link.href} href={link.href}>
               {link.label}
             </Link>
           ))}
         </nav>
-      </div>
-      {menuOpen && (
-        <nav
-          id="mobile-nav"
-          className="mobile-nav"
-          aria-label="Navegación móvil"
+        <div
+          id="header-search-panel"
+          ref={panel}
+          className={`search-slot ${searchOpen ? "open" : ""}`}
+          onSubmit={() => setSearchOpen(false)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              setMenuOpen(false);
-              menuTrigger.current?.focus();
+            if (event.key === "Escape" && searchOpen) {
+              setSearchOpen(false);
+              trigger.current?.focus();
             }
           }}
         >
-          {links.map((link) => (
-            <Link
-              prefetch={false}
-              key={link.label}
-              href={link.href}
-              onClick={() => setMenuOpen(false)}
+          <HeaderSearch />
+          <nav className="search-links" aria-label="Accesos">
+            {panelLinks.map((link) => (
+              <Link
+                prefetch={false}
+                key={link.label}
+                href={link.href}
+                onClick={() => setSearchOpen(false)}
+              >
+                {link.label}
+                <ChevronRight size={16} aria-hidden="true" />
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <div className="header-actions">
+          <button
+            ref={trigger}
+            type="button"
+            className="search-toggle"
+            aria-label={searchOpen ? "Cerrar la búsqueda" : "Buscar"}
+            aria-expanded={searchOpen}
+            aria-controls="header-search-panel"
+            onClick={() => setSearchOpen(!searchOpen)}
+          >
+            {searchOpen ? <X size={20} /> : <Search size={20} />}
+          </button>
+          {whatsapp && (
+            <a
+              className="header-whatsapp"
+              href={`https://wa.me/${whatsapp}`}
+              rel="noopener noreferrer"
+              target="_blank"
             >
-              {link.label}
-              <ChevronRight size={16} />
-            </Link>
-          ))}
-          {[
-            { label: "Cómo funcionan los decants", href: "/como-funcionan-los-decants" },
-            ...helpLinks,
-          ].map((link) => (
-            <Link
-              prefetch={false}
-              key={link.href}
-              href={link.href}
-              onClick={() => setMenuOpen(false)}
-            >
-              {link.label}
-              <ChevronRight size={16} />
-            </Link>
-          ))}
-        </nav>
-      )}
+              WhatsApp
+            </a>
+          )}
+          <button
+            type="button"
+            className="header-bag"
+            onClick={openBag}
+            aria-label={`Bolsa (${count}), abrir`}
+          >
+            <span className="bag-word">Bolsa</span>
+            <span className="bag-count"> ({count})</span>
+          </button>
+        </div>
+      </div>
     </header>
   );
 }

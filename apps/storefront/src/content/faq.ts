@@ -1,60 +1,70 @@
-// Preguntas frecuentes de la tienda de temporada (WP-S04, ADR-027). Solo
-// afirman lo que el producto y el flujo del pedido ya establecen (decant vs.
-// sellado, formatos, pedido por WhatsApp, sin cobro ni reserva en el sitio);
-// lo que es política de José se resuelve con un enlace a la página que lo lee
-// de `config/business.ts`, nunca con un texto copiado acá.
+// Preguntas frecuentes del inicio (WP-S11), en el orden y con los títulos de la maqueta. Las
+// respuestas con políticas, plazos o costos salen de `config/business.ts`: acá no se copia ninguno.
+import { TRANSFER_DATA_NOTICE, business, type BusinessConfig } from "@/config/business";
 
 export type Faq = {
   id: string;
   question: string;
-  answer: string;
+  /** Título corto para el celular, como en la maqueta. */
+  shortQuestion?: string;
+  /** Un párrafo por elemento. */
+  answer: string[];
   /** Página donde está el detalle. */
   link?: { href: string; label: string };
 };
 
-export const FAQS: readonly Faq[] = [
-  {
-    id: "decant-vs-sellado",
-    question: "¿Cuál es la diferencia entre un decant y un sellado?",
-    answer:
-      "El sellado es el frasco completo. Un decant contiene una porción de la fragancia, trasvasada a un atomizador más pequeño. En cada ficha podés comparar los formatos.",
-    link: { href: "/como-funcionan-los-decants", label: "Cómo funcionan los decants" },
-  },
-  {
-    id: "comparar-formatos",
-    question: "¿Cómo comparo los formatos?",
-    answer:
-      "Seleccioná los mililitros en la tarjeta. Vas a ver el precio total y el precio por mililitro juntos. Cada formato indica si está disponible, en últimas unidades o a consultar: en ese caso lo confirmamos por WhatsApp.",
-  },
-  {
-    id: "hacer-pedido",
-    question: "¿Cómo hago mi pedido?",
-    answer:
-      "Armás tu bolsa y, al finalizar, se abre WhatsApp con tu pedido listo para enviar. En el sitio no se cobra ni se reserva nada: lo confirmamos por mensaje.",
-  },
-  {
-    id: "stock",
-    question: "¿Se reserva el producto cuando armo mi bolsa?",
-    answer:
-      "No. La disponibilidad que ves es la del momento en que se publicó el catálogo. El producto queda tuyo cuando confirmamos el pedido por WhatsApp.",
-  },
-  {
-    id: "pago-entrega",
-    question: "¿Cómo pago y cómo recibo mi pedido?",
-    answer:
-      "Podés retirar o pedir delivery, y pagar por transferencia bancaria o en efectivo. Las zonas y los costos están en Envíos y pagos; los datos para transferir se envían por WhatsApp al confirmar el pedido.",
-    link: { href: "/envios-y-pagos", label: "Envíos y pagos" },
-  },
-  {
-    id: "cambios",
-    question: "¿Puedo cambiar o devolver un producto?",
-    answer: "Las condiciones y los plazos están en Cambios y devoluciones.",
-    link: { href: "/cambios-y-devoluciones", label: "Cambios y devoluciones" },
-  },
-  {
-    id: "contacto",
-    question: "¿Cómo los contacto?",
-    answer: "Por WhatsApp o Instagram. Los datos y los horarios están en Contacto.",
-    link: { href: "/contacto", label: "Contacto" },
-  },
-];
+/** Párrafos de un texto de negocio (separados por una línea en blanco). */
+const paragraphs = (text: string) => text.split(/\n{2,}/).filter((part) => part.trim() !== "");
+
+export function buildFaqs(config: BusinessConfig = business): Faq[] {
+  const { shipping, payments, returns, decants } = config;
+  return [
+    {
+      id: "hacer-pedido",
+      question: "¿Cómo hago mi pedido?",
+      answer: [
+        "Armás tu bolsa y, al finalizar, se abre WhatsApp con tu pedido listo para enviar. En el sitio no se cobra ni se reserva nada: lo confirmamos por mensaje.",
+      ],
+    },
+    {
+      id: "decant",
+      question: "¿Qué es un decant y cómo se prepara?",
+      shortQuestion: "¿Qué es un decant?",
+      answer: [
+        "Un decant es una porción del perfume original, trasvasada del frasco a un atomizador más pequeño.",
+        decants.hygiene,
+        decants.origin,
+      ],
+      link: { href: "/como-funcionan-los-decants", label: "Cómo funcionan los decants" },
+    },
+    {
+      id: "envios",
+      question: "¿Hacen envíos? ¿Cuánto tardan?",
+      shortQuestion: "¿Hacen envíos?",
+      answer: [
+        shipping.coverage,
+        shipping.deliveryTimes,
+        ...paragraphs(payments.confirmation).slice(0, 1),
+      ],
+      link: { href: "/envios-y-pagos", label: "Envíos y pagos" },
+    },
+    {
+      id: "pagos",
+      question: "¿Qué medios de pago aceptan?",
+      answer: [
+        "Podés pagar por transferencia bancaria o en efectivo.",
+        ...paragraphs(payments.confirmation),
+        payments.cash.terms,
+        TRANSFER_DATA_NOTICE,
+      ],
+      link: { href: "/envios-y-pagos", label: "Envíos y pagos" },
+    },
+    {
+      id: "cambios",
+      question: "¿Puedo cambiar o devolver un producto?",
+      shortQuestion: "¿Puedo cambiar o devolver?",
+      answer: [returns.deadline, returns.conditions, returns.sealedPerfumes, returns.decants],
+      link: { href: "/cambios-y-devoluciones", label: "Cambios y devoluciones" },
+    },
+  ];
+}

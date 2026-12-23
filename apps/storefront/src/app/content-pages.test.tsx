@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { FAQS } from "@/content/faq";
+import { buildFaqs } from "@/content/faq";
 import { Questions } from "@/components/questions";
 import { business, unauthorizedClaims } from "@/config/business";
 import CambiosPage from "./cambios-y-devoluciones/page";
@@ -128,25 +128,33 @@ describe("WP-S04 · páginas de contenido: estructura accesible (WCAG 2.1 AA)", 
   });
 });
 
-describe("WP-S04 · preguntas frecuentes reales", () => {
-  it("cada pregunta tiene id único, respuesta y, si enlaza, a una página existente", () => {
-    expect(new Set(FAQS.map((faq) => faq.id)).size).toBe(FAQS.length);
-    for (const faq of FAQS) {
-      expect(faq.answer.length).toBeGreaterThan(20);
+describe("WP-S11 · preguntas frecuentes del inicio", () => {
+  const faqs = buildFaqs(business);
+  const questions = [
+    "¿Cómo hago mi pedido?",
+    "¿Qué es un decant y cómo se prepara?",
+    "¿Hacen envíos? ¿Cuánto tardan?",
+    "¿Qué medios de pago aceptan?",
+    "¿Puedo cambiar o devolver un producto?",
+  ];
+
+  it("son las cinco de la maqueta, en orden, y enlazan a páginas que existen", () => {
+    expect(faqs.map((faq) => faq.question)).toEqual(questions);
+    for (const faq of faqs) {
       if (faq.link) expect(ROUTES.has(faq.link.href), faq.link.href).toBe(true);
     }
   });
 
-  it("ninguna respuesta repite un texto de negocio pendiente ni inventa plazos o costos", () => {
-    for (const faq of FAQS) {
-      expect(faq.answer).not.toContain("COMPLETAR");
-      expect(faq.answer).not.toMatch(/\d+ ?(días|horas|hs)|Gs\.|\d{3}\.\d{3}/i);
-    }
+  it("plazos y condiciones salen de business.ts, no de un texto copiado", () => {
+    const text = faqs.flatMap((faq) => faq.answer).join("\n");
+    expect(text).toContain(business.shipping.deliveryTimes);
+    expect(text).toContain(business.returns.deadline);
+    expect(text).toContain(business.decants.hygiene);
   });
 
   it("la sección usa un h2 y un details por pregunta", () => {
     const html = renderToStaticMarkup(<Questions />);
     expect(headingLevels(html)).toEqual([2]);
-    expect(html.match(/<details/g)).toHaveLength(FAQS.length);
+    expect(html.match(/<details/g)).toHaveLength(questions.length);
   });
 });

@@ -336,6 +336,12 @@ La bolsa muestra nombre, formato, cantidad e importe de línea. Los controles de
 
 Estas interacciones son de demostración en memoria. La interfaz mantiene avisos de producto/precio ilustrativo en catálogo, detalle y bolsa, y no presenta compra o reserva real como disponible.
 
+## Home page (WP-S11)
+
+El inicio sigue la maqueta `joda-images/03-maqueta`: secciones, orden, títulos y disposición; los colores y la tipografía son los de este documento. Textos, imágenes, fechas y enlaces viven en `src/config/home.ts`. Cada fila de productos es una sola línea (flechas en escritorio, deslizar en móvil), con `scroll-snap`. El slider avanza solo cada 6 s, con pausa, y no avanza con `prefers-reduced-motion`. En móvil hay una barra fija de WhatsApp. Las fotos de campaña traen su propio color (rojo de Navidad, marrón de relojes): es parte de la imagen, no un token nuevo.
+
+**Librerías permitidas (decisión de José, WP-S11):** Embla para carruseles, MiniSearch para la búsqueda y Motion con `LazyMotion`. Primero CSS y View Transitions: el slider y las filas no necesitaron Embla.
+
 ## Product covers
 
 Portada de perfume (WP-S10): lienzo blanco de 1080×1080, frasco real a la izquierda y los tres decants JODA (10, 5 y 3 ml) a la derecha, apoyados en la misma línea base. Un sellado o tester sin decants no usa ese molde: lleva su foto o el frasco solo, centrado. Nunca frascos generados con IA. Los relojes conservan su foto.

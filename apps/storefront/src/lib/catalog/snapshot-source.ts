@@ -2,12 +2,13 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { isEnforced } from "../../config/enforce";
 import type { CatalogSource } from "./source";
-import type { Catalog, Product } from "./types";
+import type { BestSellers, Catalog, Product } from "./types";
 
 /** Prefijo de los ids del catálogo sintético de muestra (`scripts/sample/`): jamás se publica. */
 export const SAMPLE_ID_PREFIX = "muestra-";
 
-const EMPTY: Catalog = { products: [] };
+const NO_BEST_SELLERS: BestSellers = { perfumes: [], decants: [], watches: [] };
+const EMPTY: Catalog = { products: [], bestSellers: NO_BEST_SELLERS };
 
 /**
  * Lee `.generated/catalog.json` (lo escribe `pnpm storefront:catalog`; fuera de
@@ -53,5 +54,10 @@ export class SnapshotSource implements CatalogSource {
 
   async listProducts(): Promise<Product[]> {
     return (await this.load()).products;
+  }
+
+  async listBestSellers(): Promise<BestSellers> {
+    // Un catálogo generado antes de WP-S11 no lo trae: la sección no se muestra.
+    return (await this.load()).bestSellers ?? NO_BEST_SELLERS;
   }
 }
