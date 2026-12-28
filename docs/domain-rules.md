@@ -366,6 +366,12 @@ Decisión de José del 2026-10-12 (WP-C08k). **Implementado:** hasta WP-C08k, `c
 
 **Procedencia.** Decisión de José («archivar un producto publicado requiere publish; con write alcanza si no está publicado, y hace falta publish si ya tiene published_at»). La concurrencia, el 403 sin cambios y que archivar uno ya archivado sea un no-op son del desarrollo. El admin no tiene un botón de archivar hoy.
 
+### RN-CAT-08 · El «antes» de una oferta de campaña es el precio de la lista
+
+En la tienda de temporada ([ADR-027](adr/027-storefront-temporada.md)), el precio «antes» de una oferta es el de la lista de la campaña (el PDF), no el de catálogo, y el porcentaje de descuento se calcula sobre él, también cuando el precio de catálogo es menor que ese «antes».
+
+**Procedencia.** Confirmado por José el 28/12/2026 (WP-S12). Implementado en `resolveOffers` y `withOffer` (`apps/storefront/src/lib/campaign/offers.ts`), con la lista en `config/campaign.ts`.
+
 ---
 
 ## RN-LOT — Lotes y apertura de frascos
