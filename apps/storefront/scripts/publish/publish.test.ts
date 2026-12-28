@@ -1,10 +1,14 @@
+import { readdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { auditExport } from "../export/audit.ts";
 import {
   buildEnv,
   createProjectStep,
   deployLimitProblems,
   forbiddenDeployEntries,
   formatPreflight,
+  KNOWN_JSON,
   parsePublishArgs,
   preflight,
   describeSnapshot,
@@ -376,6 +380,21 @@ describe("WP-S06 · flujo completo", () => {
 
 const file = (path: string, bytes = 100) => ({ path, bytes });
 
+const filesUnder = (relative: string) =>
+  readdirSync(fileURLToPath(new URL(relative, import.meta.url)), {
+    recursive: true,
+    encoding: "utf8",
+  }).map((path) => path.replaceAll("\\", "/"));
+
+/** Los `.json` que el build deja en `out/`: rutas `x.json/route.ts` y archivos de `public/`. */
+function generatedJson(): string[] {
+  const routes = filesUnder("../../src/app")
+    .filter((path) => /\.json\/route\.tsx?$/.test(path))
+    .map((path) => path.replace(/\/route\.tsx?$/, ""));
+  const assets = filesUnder("../../public").filter((path) => path.endsWith(".json"));
+  return [...routes, ...assets].sort();
+}
+
 describe("WP-S06 · lo que nunca se sube", () => {
   it("detecta snapshot, generado, secretos, git, sqlite, mapas y muestra", () => {
     const bad = [
@@ -397,6 +416,20 @@ describe("WP-S06 · lo que nunca se sube", () => {
     expect(forbiddenDeployEntries([file("datos.json"), file("a/b.json")])).toHaveLength(2);
     expect(forbiddenDeployEntries([file("catalogo-index.json", 900 * 1024)])).toHaveLength(1);
     expect(forbiddenDeployEntries([file("catalogo-index.json", 32_000)])).toEqual([]);
+  });
+
+  it("deja pasar el índice del buscador (WP-S13) y lo rechaza si engorda", () => {
+    expect(forbiddenDeployEntries([file("buscador-index.json", 117_000)])).toEqual([]);
+    expect(forbiddenDeployEntries([file("buscador-index.json", 900 * 1024)])).toHaveLength(1);
+  });
+
+  it("permite exactamente los .json que el build genera", () => {
+    expect(generatedJson()).toEqual(Object.keys(KNOWN_JSON).sort());
+  });
+
+  it.each(Object.keys(KNOWN_JSON))("audita %s con la lista blanca de claves", (path) => {
+    const problems = auditExport(new Map([[path, '{"campoFuturo":1}']]));
+    expect(problems).toContainEqual(expect.objectContaining({ file: path, rule: "lista-blanca" }));
   });
 
   it("deja pasar los archivos normales del sitio", () => {
