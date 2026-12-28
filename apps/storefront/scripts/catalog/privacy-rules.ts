@@ -74,6 +74,8 @@ export const ALLOWED_KEYS = new Set([
   "width",
   "height",
   "background",
+  // Combos en el índice de la bolsa (WP-S12): nombres públicos de los perfumes que incluye.
+  "detail",
 ]);
 
 export function collectKeys(value: unknown, into = new Set<string>()): Set<string> {

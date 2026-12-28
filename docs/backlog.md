@@ -379,7 +379,7 @@ Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S09](wp/cerrados/WP-S09.md) | Catálogo completo      | S06        |
 | ☑      | [WP-S10](wp/cerrados/WP-S10.md) | Portadas de producto   | S09        |
 | ☑      | [WP-S11](wp/cerrados/WP-S11.md) | Inicio por maqueta     | S10        |
-| ☐      | [WP-S12](wp/WP-S12.md)          | Ofertas y combos       | S11        |
+| ☑      | [WP-S12](wp/cerrados/WP-S12.md) | Ofertas y combos       | S11        |
 | ☐      | [WP-S13](wp/WP-S13.md)          | Buscador y movimiento  | S11        |
 | ☐      | [WP-S14](wp/WP-S14.md)          | Fichas duplicadas      | S09        |
 | ☐      | [WP-S15](wp/WP-S15.md)          | Estabilizar e2e        | S09        |

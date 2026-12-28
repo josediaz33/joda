@@ -30,3 +30,29 @@ export function hideInactiveScript(
 export function hasEnded(window: ScheduleWindow, now: number): boolean {
   return window.endsAt !== null && now > Date.parse(window.endsAt);
 }
+
+/** Próximo instante en que alguna ventana cambia de estado, o `null` si ya no hay ninguno. */
+export function nextBoundary(windows: readonly ScheduleWindow[], now: number): number | null {
+  const boundaries = windows.flatMap((window) => [
+    ...(window.startsAt === null ? [] : [Date.parse(window.startsAt)]),
+    // El extremo está incluido: cambia un milisegundo después.
+    ...(window.endsAt === null ? [] : [Date.parse(window.endsAt) + 1]),
+  ]);
+  const upcoming = boundaries.filter((instant) => instant > now);
+  return upcoming.length ? Math.min(...upcoming) : null;
+}
+
+/** Id del estilo que oculta lo de una campaña fuera de vigencia antes de hidratar. */
+export const CAMPAIGN_HIDDEN_ID = "campaign-hidden";
+
+/**
+ * Script para el HTML estático (WP-S12): si a la hora del navegador la campaña no está vigente, oculta
+ * sus secciones (`data-campaign-only`) y los precios de oferta (`data-offer-price`) hasta que React
+ * pinta el precio de catálogo. `null` sin fechas.
+ */
+export function hideCampaignScript(window: ScheduleWindow): string | null {
+  const start = window.startsAt === null ? 0 : Date.parse(window.startsAt);
+  const end = window.endsAt === null ? 0 : Date.parse(window.endsAt);
+  if (!start && !end) return null;
+  return `(function(s,e){var n=Date.now();if((s&&n<s)||(e&&n>e)){var c=document.createElement("style");c.id="${CAMPAIGN_HIDDEN_ID}";c.textContent="[data-campaign-only]{display:none!important}[data-offer-price]{visibility:hidden!important}";document.head.appendChild(c)}})(${start},${end})`;
+}

@@ -116,7 +116,7 @@ describe("WP-S11 · el slider del inicio avanza solo hasta que la persona lo fre
 
   it("con el foco de teclado dentro no avanza aunque el mouse entre y salga", () => {
     renderSlider();
-    const link = screen.getByRole("link", { name: /Ver el catálogo/ });
+    const link = screen.getByRole("link", { name: /Ver ofertas de Navidad/ });
     act(() => link.focus());
     fireEvent.pointerEnter(slider(), { pointerType: "mouse" });
     fireEvent.pointerLeave(slider(), { pointerType: "mouse" });

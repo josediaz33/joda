@@ -69,6 +69,7 @@ export function BagPanel({
                           {item.label}
                           {item.availability === "consult" && " · a confirmar"}
                         </p>
+                        {item.detail && <p className="small muted">{item.detail.join(", ")}</p>}
                       </div>
                       <button
                         type="button"

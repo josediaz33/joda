@@ -174,6 +174,7 @@ export function buildOrderMessage({
     hasConsult ||= consult;
     lines.push(
       `${index + 1}. ${item.name} · ${item.label}${consult ? " (a confirmar)" : ""}`,
+      ...(item.detail ? [`   Incluye: ${item.detail.join(", ")}`] : []),
       `   ${item.quantity} × ${formatPyg(item.pricePyg)} = ${formatPyg(lineTotal(item).toString())}`,
     );
   });
