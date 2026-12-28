@@ -111,7 +111,13 @@ export function buildSampleCatalog(): { catalog: Catalog; withPhoto: Set<string>
     };
     products.push(watch);
   }
-  return { catalog: { products }, withPhoto };
+  const top = (kind: Product["kind"]) =>
+    products
+      .filter((product) => product.kind === kind)
+      .slice(0, 8)
+      .map((product) => product.slug);
+  const bestSellers = { perfumes: top("perfume"), decants: top("perfume"), watches: top("watch") };
+  return { catalog: { products, bestSellers }, withPhoto };
 }
 
 export async function withSyntheticImages(

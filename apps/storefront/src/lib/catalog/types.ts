@@ -78,7 +78,18 @@ export type Watch = BaseProduct & {
 
 export type Product = Perfume | Watch;
 
+/**
+ * «Los más vendidos» (WP-S11): SOLO el orden, como lista de slugs del más al menos vendido. Las
+ * unidades vendidas se usan en el generador para ordenar y no salen nunca.
+ */
+export type BestSellers = {
+  perfumes: string[];
+  decants: string[];
+  watches: string[];
+};
+
 /** Contenido de `.generated/catalog.json`. */
 export type Catalog = {
   products: Product[];
+  bestSellers: BestSellers;
 };

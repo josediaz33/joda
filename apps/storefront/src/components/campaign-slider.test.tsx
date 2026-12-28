@@ -1,0 +1,150 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { HERO_AUTOPLAY_MS, HERO_SLIDES } from "@/config/home";
+import { CampaignSlider } from "./campaign-slider";
+
+const DURING_CAMPAIGN = new Date("2026-12-23T12:00:00-03:00");
+const AFTER_CAMPAIGN = new Date("2027-01-01T00:00:05-03:00");
+const WIDTH = 1000;
+
+let reducedMotion = false;
+
+/** jsdom no implementa puntero, medios ni desplazamiento: lo mínimo que usa el slider. */
+class TestPointerEvent extends MouseEvent {
+  readonly pointerType: string;
+  constructor(type: string, init: PointerEventInit = {}) {
+    super(type, init);
+    this.pointerType = init.pointerType ?? "";
+  }
+}
+
+beforeEach(() => {
+  reducedMotion = false;
+  vi.useFakeTimers();
+  vi.setSystemTime(DURING_CAMPAIGN);
+  vi.stubGlobal("PointerEvent", TestPointerEvent);
+  vi.stubGlobal("matchMedia", () => ({ matches: reducedMotion }));
+  vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(WIDTH);
+  HTMLElement.prototype.scrollTo = function (
+    this: HTMLElement,
+    options?: ScrollToOptions | number,
+  ) {
+    const left = typeof options === "object" ? (options.left ?? 0) : 0;
+    Object.defineProperty(this, "scrollLeft", { configurable: true, value: left });
+    fireEvent.scroll(this);
+  } as typeof HTMLElement.prototype.scrollTo;
+});
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
+
+const renderSlider = () =>
+  render(<CampaignSlider slides={[...HERO_SLIDES]} buildTime={DURING_CAMPAIGN.getTime()} />);
+
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const rail = () => document.querySelector(".campaign-rail") as HTMLElement;
+const slider = () => screen.getByRole("region", { name: "Destacados" });
+/** Número (desde 1) de la diapositiva marcada en los puntos. */
+const current = () =>
+  [...document.querySelectorAll(".campaign-dots button")].findIndex(
+    (dot) => dot.getAttribute("aria-current") === "true",
+  ) + 1;
+const waitOneTurn = () => act(() => vi.advanceTimersByTime(HERO_AUTOPLAY_MS));
+const titles = () => [...document.querySelectorAll(".campaign-slide h2")].length;
+
+describe("WP-S11 · el slider del inicio avanza solo hasta que la persona lo frena", () => {
+  it("avanza a la diapositiva siguiente después de la espera", () => {
+    renderSlider();
+    waitOneTurn();
+    expect(current()).toBe(2);
+  });
+
+  it("la pausa frena el avance y reanudar lo vuelve a activar", () => {
+    renderSlider();
+    fireEvent.click(button("Pausar el avance"));
+    waitOneTurn();
+    expect(current()).toBe(1);
+    fireEvent.click(button("Reanudar el avance"));
+    waitOneTurn();
+    expect(current()).toBe(2);
+  });
+
+  it("en táctil, tocar «Pausar» pausa (el toque no lo revierte)", () => {
+    renderSlider();
+    const pause = button("Pausar el avance");
+    fireEvent.touchStart(pause);
+    fireEvent.touchEnd(pause);
+    fireEvent.click(pause);
+    waitOneTurn();
+    waitOneTurn();
+    expect(current()).toBe(1);
+    expect(button("Reanudar el avance")).toBeTruthy();
+  });
+
+  it("el dedo apoyado en las fotos lo detiene y, al soltar (scroll vertical), sigue", () => {
+    renderSlider();
+    fireEvent.touchStart(rail());
+    waitOneTurn();
+    expect(current()).toBe(1);
+    fireEvent.touchCancel(rail());
+    waitOneTurn();
+    expect(current()).toBe(2);
+  });
+
+  it("con «menos movimiento» arranca en pausa y no avanza", () => {
+    reducedMotion = true;
+    renderSlider();
+    waitOneTurn();
+    expect(current()).toBe(1);
+    expect(button("Reanudar el avance")).toBeTruthy();
+  });
+
+  it("el mouse encima lo detiene y al salir sigue", () => {
+    renderSlider();
+    fireEvent.pointerEnter(slider(), { pointerType: "mouse" });
+    waitOneTurn();
+    expect(current()).toBe(1);
+    fireEvent.pointerLeave(slider(), { pointerType: "mouse" });
+    waitOneTurn();
+    expect(current()).toBe(2);
+  });
+
+  it("con el foco de teclado dentro no avanza aunque el mouse entre y salga", () => {
+    renderSlider();
+    const link = screen.getByRole("link", { name: /Ver el catálogo/ });
+    act(() => link.focus());
+    fireEvent.pointerEnter(slider(), { pointerType: "mouse" });
+    fireEvent.pointerLeave(slider(), { pointerType: "mouse" });
+    waitOneTurn();
+    expect(current()).toBe(1);
+    expect(document.activeElement).toBe(link);
+    act(() => link.blur());
+    waitOneTurn();
+    expect(current()).toBe(2);
+  });
+
+  it("la pausa es lo primero que alcanza el teclado", () => {
+    renderSlider();
+    const first = slider().querySelector("a[href], button");
+    expect(first).toBe(button("Pausar el avance"));
+  });
+});
+
+describe("WP-S11 · el navegador vuelve a filtrar las diapositivas por fecha", () => {
+  it("con el HTML armado en campaña, muestra las tres", () => {
+    renderSlider();
+    expect(titles()).toBe(3);
+  });
+
+  it("vencida la campaña, Navidad no se muestra aunque el build sea anterior", () => {
+    vi.setSystemTime(AFTER_CAMPAIGN);
+    renderSlider();
+    expect(titles()).toBe(2);
+    expect(document.querySelector(".campaign-slide-navidad")).toBeNull();
+  });
+});
