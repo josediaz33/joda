@@ -13,6 +13,12 @@
  */
 export type Availability = "available" | "low" | "consult";
 
+/**
+ * Oferta vigente aplicada EN EL NAVEGADOR (WP-S12); el generador nunca la escribe. `pricePyg` pasa a
+ * ser el de oferta y acá quedan el «antes» de la campaña y el de catálogo, que es el que guarda la bolsa.
+ */
+export type OfferTag = { beforePyg: string; catalogPyg: string };
+
 export type Variant = {
   /** Estable entre corridas: `<slug>-<formato>-<ml>`. */
   id: string;
@@ -24,6 +30,7 @@ export type Variant = {
   /** Guaraníes por ml, entero como string; lo calcula el generador, no la UI. */
   pricePerMlPyg: string;
   availability: Availability;
+  offer?: OfferTag;
 };
 
 /** Imagen principal con variantes webp responsivas generadas por el script. */
@@ -74,11 +81,23 @@ export type Watch = BaseProduct & {
   kind: "watch";
   pricePyg: string;
   availability: Availability;
+  offer?: OfferTag;
 };
 
 export type Product = Perfume | Watch;
 
+/**
+ * «Los más vendidos» (WP-S11): SOLO el orden, como lista de slugs del más al menos vendido. Las
+ * unidades vendidas se usan en el generador para ordenar y no salen nunca.
+ */
+export type BestSellers = {
+  perfumes: string[];
+  decants: string[];
+  watches: string[];
+};
+
 /** Contenido de `.generated/catalog.json`. */
 export type Catalog = {
   products: Product[];
+  bestSellers: BestSellers;
 };

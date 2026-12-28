@@ -4,7 +4,9 @@ import Link from "next/link";
 import { Menu, X, ShoppingBag, Heart, ChevronRight, MapPin } from "lucide-react";
 import { Brand } from "./brand";
 import { HeaderSearch } from "./header-search";
+import { useOffers } from "./offers-provider";
 import { useStore } from "./store-provider";
+import { COUNT_BUMP, useChangeMotion } from "./use-change-motion";
 const links = [
   { label: "Todos los productos", href: "/catalogo" },
   { label: "Perfumes", href: "/catalogo?categoria=perfumes" },
@@ -19,7 +21,20 @@ const helpLinks = [
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
-  const { count, favorites, openBag } = useStore();
+  const { count, hydrated, favorites, openBag } = useStore();
+  // Solo al sumar: leer la bolsa guardada al entrar no es un agregado.
+  const counter = useChangeMotion<HTMLElement, number>(
+    hydrated ? count : null,
+    COUNT_BUMP,
+    (before, after) => after > before,
+  );
+  const { active, hasCombos, navLabel } = useOffers();
+  // «Combos» y la campaña llevan a su sección del inicio; la de la campaña se va al vencer.
+  const menu: { label: string; href: string; campaign?: boolean }[] = [
+    ...links,
+    ...(hasCombos ? [{ label: "Combos", href: "/#combos" }] : []),
+    ...(active ? [{ label: navLabel, href: "/#ofertas", campaign: true }] : []),
+  ];
   return (
     <header className="site-header">
       <div className="utility-bar">
@@ -65,14 +80,19 @@ export function Header() {
             aria-label={`Mi bolsa ${count} ${count === 1 ? "artículo" : "artículos"}, abrir`}
           >
             <ShoppingBag size={22} strokeWidth={1.6} />
-            <span>Mi bolsa</span> <b>{count}</b>
+            <span>Mi bolsa</span> <b ref={counter}>{count}</b>
           </button>
         </div>
       </div>
       <div className="nav-row">
         <nav className="desktop-nav" aria-label="Navegación principal">
-          {links.map((link) => (
-            <Link prefetch={false} key={link.label} href={link.href}>
+          {menu.map((link) => (
+            <Link
+              prefetch={false}
+              key={link.label}
+              href={link.href}
+              data-campaign-only={link.campaign ? "" : undefined}
+            >
               {link.label === "Todos los productos" ? (
                 <>
                   <Menu size={16} />
@@ -108,11 +128,12 @@ export function Header() {
             }
           }}
         >
-          {links.map((link) => (
+          {menu.map((link) => (
             <Link
               prefetch={false}
               key={link.label}
               href={link.href}
+              data-campaign-only={link.campaign ? "" : undefined}
               onClick={() => setMenuOpen(false)}
             >
               {link.label}

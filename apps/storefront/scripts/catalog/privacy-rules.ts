@@ -28,11 +28,29 @@ export const FORBIDDEN_KEYS = [
   "sizeML",
   "concentration",
   "olfactiveFamily",
+  // Ventas (WP-S11): de ellas solo sale el orden de «Los más vendidos».
+  "saleItems",
+  "sales",
+  "saleId",
+  "productId",
+  "quantity",
+  "unitsSold",
+  "units",
+  "unitPrice",
+  "unitCost",
+  "profit",
+  "totalAmount",
+  "customerName",
+  "customerPhone",
 ];
 
 // Lista blanca: las únicas claves que puede tener la salida, por nivel.
 export const ALLOWED_KEYS = new Set([
   "products",
+  "bestSellers",
+  "perfumes",
+  "decants",
+  "watches",
   "id",
   "name",
   "slug",
@@ -56,6 +74,8 @@ export const ALLOWED_KEYS = new Set([
   "width",
   "height",
   "background",
+  // Combos en el índice de la bolsa (WP-S12): nombres públicos de los perfumes que incluye.
+  "detail",
 ]);
 
 export function collectKeys(value: unknown, into = new Set<string>()): Set<string> {

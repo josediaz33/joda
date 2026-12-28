@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { FAQS } from "@/content/faq";
+import { BusinessText } from "@/components/content-page";
+import { buildFaqs } from "@/content/faq";
 
 /** Preguntas frecuentes del inicio (`#preguntas`); el contenido vive en `content/faq.ts`. */
 export function Questions() {
@@ -10,10 +11,12 @@ export function Questions() {
         <p>Lo esencial para elegir con más información.</p>
       </div>
       <div className="question-list">
-        {FAQS.map((faq) => (
+        {buildFaqs().map((faq) => (
           <details key={faq.id}>
             <summary>{faq.question}</summary>
-            <p>{faq.answer}</p>
+            {faq.answer.map((paragraph) => (
+              <BusinessText key={paragraph} text={paragraph} />
+            ))}
             {faq.link && (
               <Link prefetch={false} href={faq.link.href} className="text-link">
                 {faq.link.label}

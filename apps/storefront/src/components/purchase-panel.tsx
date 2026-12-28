@@ -4,9 +4,13 @@ import { Check } from "lucide-react";
 import type { Perfume, Watch } from "@/lib/catalog/types";
 import { sortedVariants } from "@/lib/catalog/filters";
 import { startingVariant } from "@/lib/catalog/queries";
+import { catalogPrice, withOffer } from "@/lib/campaign/offers";
 import { formatPyg } from "@joda/ui/format/money";
 import { AvailabilityBadge } from "./availability";
+import { OfferBefore, OfferSaving } from "./offer-price";
+import { useOffers } from "./offers-provider";
 import { useStore } from "./store-provider";
+import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
 
 const CONSULT_NOTE = "Te confirmamos la disponibilidad por WhatsApp antes de coordinar el pago.";
 
@@ -33,13 +37,17 @@ function BagButton({ added, onAdd }: { added: boolean; onAdd: () => void }) {
 }
 
 /** Ficha de perfume: formato (con precio por ml y estado de cada uno) y bolsa. */
-export function PerfumePurchase({ product }: { product: Perfume }) {
+export function PerfumePurchase({ product: listed }: { product: Perfume }) {
+  const { offers } = useOffers();
+  const product = withOffer(listed, offers) as Perfume;
   const variants = sortedVariants(product);
-  const [selectedId, setSelectedId] = useState(startingVariant(product).id);
+  // La preselección es la de siempre, con el precio de catálogo: la oferta no la cambia.
+  const [selectedId, setSelectedId] = useState(startingVariant(listed).id);
   const [addedId, setAddedId] = useState<string | null>(null);
   const { add } = useStore();
   const selected =
     variants.find((variant) => variant.id === selectedId) ?? variants[0] ?? product.variants[0];
+  const price = useChangeMotion<HTMLDivElement>(selected.id, PRICE_SWAP);
   return (
     <div className="variant-selector">
       <fieldset>
@@ -60,18 +68,29 @@ export function PerfumePurchase({ product }: { product: Perfume }) {
                 {variant.label}
                 {selected.id === variant.id && <Check size={16} aria-hidden="true" />}
               </span>
-              <span className="variant-amount">{formatPyg(variant.pricePyg)}</span>
-              <span className="variant-per-ml">{formatPyg(variant.pricePerMlPyg)} / ml</span>
+              <span className="variant-amount" data-offer-price={variant.offer ? "" : undefined}>
+                <OfferBefore offer={variant.offer} /> {formatPyg(variant.pricePyg)}
+              </span>
+              <span className="variant-per-ml" data-offer-price={variant.offer ? "" : undefined}>
+                {formatPyg(variant.pricePerMlPyg)} / ml
+              </span>
               <AvailabilityBadge state={variant.availability} />
             </label>
           ))}
         </div>
       </fieldset>
-      <div className="variant-price" aria-live="polite">
+      <div
+        ref={price}
+        className="variant-price"
+        aria-live="polite"
+        data-offer-price={selected.offer ? "" : undefined}
+      >
+        <OfferBefore offer={selected.offer} />
         <strong>{formatPyg(selected.pricePyg)}</strong>
         <span>
           {selected.label} · {formatPyg(selected.pricePerMlPyg)} por ml
         </span>
+        <OfferSaving offer={selected.offer} pricePyg={selected.pricePyg} />
       </div>
       <BagButton
         added={addedId === selected.id}
@@ -80,7 +99,7 @@ export function PerfumePurchase({ product }: { product: Perfume }) {
             id: selected.id,
             name: product.name,
             label: selected.label,
-            pricePyg: selected.pricePyg,
+            pricePyg: catalogPrice(selected),
             availability: selected.availability,
           });
           setAddedId(selected.id);
@@ -96,13 +115,17 @@ export function PerfumePurchase({ product }: { product: Perfume }) {
 }
 
 /** Ficha de reloj: una sola unidad, con su estado. */
-export function WatchPurchase({ product }: { product: Watch }) {
+export function WatchPurchase({ product: listed }: { product: Watch }) {
+  const { offers } = useOffers();
+  const product = withOffer(listed, offers) as Watch;
   const [added, setAdded] = useState(false);
   const { add } = useStore();
   return (
     <div className="variant-selector">
-      <div className="variant-price">
+      <div className="variant-price" data-offer-price={product.offer ? "" : undefined}>
+        <OfferBefore offer={product.offer} />
         <strong>{formatPyg(product.pricePyg)}</strong>
+        <OfferSaving offer={product.offer} pricePyg={product.pricePyg} />
         <AvailabilityBadge state={product.availability} />
       </div>
       <BagButton
@@ -112,7 +135,7 @@ export function WatchPurchase({ product }: { product: Watch }) {
             id: product.id,
             name: product.name,
             label: "Unidad",
-            pricePyg: product.pricePyg,
+            pricePyg: catalogPrice(product),
             availability: product.availability,
           });
           setAdded(true);

@@ -1,6 +1,6 @@
 // Lectura del snapshot del v2. El archivo contiene clientes, costos y
 // proveedores: se lee desde donde esté, NUNCA se copia al repo, y de él solo
-// se extraen las tres tablas que el catálogo necesita.
+// se extraen las tablas que el catálogo necesita (de las ventas, solo lo que ordena).
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -30,7 +30,21 @@ export type SnapshotImage = { id: string; bytes: Buffer };
 export type LoadedSnapshot = {
   products: unknown[];
   images: Map<string, Buffer>;
+  /** Solo `saleId`, `productId`, `type` y `quantity`: ni precios, ni costos, ni clientes. */
+  saleItems: unknown[];
+  /** Solo el `id` de cada venta vigente. */
+  sales: unknown[];
 };
+
+/** Copia solo los campos indicados de cada fila: el resto no sale de esta función. */
+function pick(rows: unknown, keys: readonly string[]): Record<string, unknown>[] {
+  if (!Array.isArray(rows)) return [];
+  return rows.flatMap((row) =>
+    row && typeof row === "object"
+      ? [Object.fromEntries(keys.map((key) => [key, (row as Record<string, unknown>)[key]]))]
+      : [],
+  );
+}
 
 /** Extrae lo necesario de un snapshot ya parseado y valida su forma mínima. */
 export function extractSnapshot(parsed: unknown): LoadedSnapshot {
@@ -48,6 +62,8 @@ export function extractSnapshot(parsed: unknown): LoadedSnapshot {
   return {
     products: tables.products,
     images,
+    saleItems: pick(tables.saleItems, ["saleId", "productId", "type", "quantity"]),
+    sales: pick(tables.sales, ["id"]),
   };
 }
 

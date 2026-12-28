@@ -1,7 +1,11 @@
 // Configuración de PRUEBA con todos los marcadores `[COMPLETAR: José]`. Los tests del mecanismo
 // (marcadores, corte del build, páginas) usan esta y no `business.ts`, para no depender de los
 // datos reales de JODA. Solo la importan archivos `*.test.*`.
-import { PENDING, type BusinessConfig } from "./business";
+// Sin importar valores de `./business`: dentro de un `vi.mock` de ese módulo sería un ciclo que
+// cuelga la prueba.
+import type { BusinessConfig } from "./business";
+
+const PENDING = "[COMPLETAR: José]";
 
 export const pendingBusiness: BusinessConfig = {
   name: "JODA Parfums",

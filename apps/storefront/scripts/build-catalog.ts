@@ -23,7 +23,12 @@ const snapshot = await loadSnapshot(snapshotPath);
 
 const imagesDir = resolveImagesDir(process.argv.slice(2), process.env);
 const { catalog, imageJobs, report } = buildCatalog(
-  { products: snapshot.products, imageIds: new Set(snapshot.images.keys()) },
+  {
+    products: snapshot.products,
+    imageIds: new Set(snapshot.images.keys()),
+    saleItems: snapshot.saleItems,
+    sales: snapshot.sales,
+  },
   PERFUME_CATEGORIES,
   (slug, kind) =>
     resolveCover(slug, kind, {
@@ -58,6 +63,7 @@ for (const [slug, job] of imageJobs) {
   }
 }
 const final: Catalog = {
+  bestSellers: catalog.bestSellers,
   products: catalog.products.map((product) => ({
     ...product,
     image: images.get(product.slug) ?? null,

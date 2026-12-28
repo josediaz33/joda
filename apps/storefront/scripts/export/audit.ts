@@ -6,7 +6,8 @@
 //   3. el sitemap lista solo páginas indexables (sin /pedido ni `catalogo-vacio`) y todas existen;
 //   4. /pedido, su confirmación y la ruta de relleno `catalogo-vacio` llevan `noindex`;
 //   5. cada ficha tiene canónica, Open Graph, y JSON-LD `Product` sin claves ni valores ajenos;
-//   6. `catalogo-index.json` solo tiene claves de la lista blanca del catálogo público;
+//   6. `catalogo-index.json` y `buscador-index.json` solo tienen claves de la lista blanca del
+//      catálogo público (y `suggested`, que son slugs);
 //   7. en MODO PUBLICACIÓN (`publish: true`): ninguna URL absoluta del sitemap, robots, canónicas ni
 //      Open Graph apunta a localhost, una IP o un dominio reservado (`.invalid`, `.test`, `.example`…),
 //      y no hay rastro del catálogo sintético de muestra (`muestra-`).
@@ -226,23 +227,32 @@ function auditProductPages(files: ExportFiles, out: AuditProblem[]): void {
   }
 }
 
+/** Los índices que pide el navegador y las claves que suman a las del catálogo público. */
+const INDEX_FILES: ReadonlyMap<string, readonly string[]> = new Map([
+  ["catalogo-index.json", []],
+  // Buscador (WP-S13): `suggested` son slugs.
+  ["buscador-index.json", ["suggested"]],
+]);
+
 function auditIndexKeys(files: ExportFiles, out: AuditProblem[]): void {
-  const raw = files.get("catalogo-index.json");
-  if (raw === undefined) return;
-  let data: unknown;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    out.push({ file: "catalogo-index.json", rule: "lista-blanca", detail: "no es JSON válido" });
-    return;
-  }
-  for (const key of collectKeys(data)) {
-    if (!ALLOWED_KEYS.has(key)) {
-      out.push({
-        file: "catalogo-index.json",
-        rule: "lista-blanca",
-        detail: `clave fuera de la lista blanca: «${key}»`,
-      });
+  for (const [file, extra] of INDEX_FILES) {
+    const raw = files.get(file);
+    if (raw === undefined) continue;
+    let data: unknown;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      out.push({ file, rule: "lista-blanca", detail: "no es JSON válido" });
+      continue;
+    }
+    for (const key of collectKeys(data)) {
+      if (!ALLOWED_KEYS.has(key) && !extra.includes(key)) {
+        out.push({
+          file,
+          rule: "lista-blanca",
+          detail: `clave fuera de la lista blanca: «${key}»`,
+        });
+      }
     }
   }
 }

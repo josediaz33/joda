@@ -1,0 +1,76 @@
+import { existsSync, statSync } from "node:fs";
+import { join } from "node:path";
+import sharp from "sharp";
+import { describe, expect, it } from "vitest";
+import {
+  CHRISTMAS_WINDOW,
+  HERO_IMAGE_SIZE,
+  HERO_SLIDES,
+  PRODUCT_COVERS,
+  STYLE_COVERS,
+} from "@/config/home";
+import { hasEnded, hideInactiveScript, isActive } from "@/lib/home/schedule";
+
+const publicFile = (path: string) => join(__dirname, "..", "..", "public", path);
+
+/** Ejecuta el script del HTML estático con un reloj fijo y devuelve el CSS que agrega. */
+function hiddenAt(script: string, instant: string): string {
+  const added: string[] = [];
+  const document = {
+    createElement: () => ({ textContent: "" }),
+    head: { appendChild: (node: { textContent: string }) => added.push(node.textContent) },
+  };
+  new Function("document", "Date", script)(document, { now: () => Date.parse(instant) });
+  return added.join("");
+}
+
+describe("WP-S11 · inicio con las secciones de la maqueta", () => {
+  it("tiene como máximo tres slides: Navidad, decants y relojes, en ese orden", () => {
+    expect(HERO_SLIDES.map((slide) => slide.id)).toEqual(["navidad", "decants", "relojes"]);
+  });
+
+  it("Navidad vence el 31/12/2026 23:59 de Paraguay y lo vencido no se muestra", () => {
+    const last = Date.parse("2026-12-31T23:59:59-03:00");
+    expect(isActive(CHRISTMAS_WINDOW, last)).toBe(true);
+    expect(isActive(CHRISTMAS_WINDOW, last + 1000)).toBe(false);
+    expect(hasEnded(CHRISTMAS_WINDOW, last + 1000)).toBe(true);
+    expect(isActive(CHRISTMAS_WINDOW, Date.parse("2026-12-20T12:00:00-03:00"))).toBe(false);
+  });
+
+  it("antes de hidratar, un script oculta lo vencido o no empezado y nada más", () => {
+    const script = hideInactiveScript(HERO_SLIDES) ?? "";
+    expect(hiddenAt(script, "2026-12-23T12:00:00-03:00")).toBe("");
+    expect(hiddenAt(script, "2027-01-01T00:00:00-03:00")).toBe(
+      ".campaign-slide-navidad{display:none}",
+    );
+    expect(hiddenAt(script, "2026-12-01T12:00:00-03:00")).toBe(
+      ".campaign-slide-navidad{display:none}",
+    );
+  });
+
+  it.each(HERO_SLIDES)("$id: las dos imágenes existen con el tamaño declarado", async (slide) => {
+    for (const [variant, budget] of [
+      ["desktop", 120 * 1024],
+      ["mobile", 90 * 1024],
+    ] as const) {
+      const file = publicFile(slide.image[variant]);
+      const { width, height } = await sharp(file).metadata();
+      expect({ width, height }).toEqual(HERO_IMAGE_SIZE[variant]);
+      expect(statSync(file).size).toBeLessThanOrEqual(budget);
+    }
+  });
+
+  it("las portadas existen con las medidas que declara el HTML", async () => {
+    for (const cover of PRODUCT_COVERS.items) {
+      const { width, height } = await sharp(publicFile(cover.image)).metadata();
+      expect({ width, height }).toEqual({
+        width: PRODUCT_COVERS.width,
+        height: PRODUCT_COVERS.height,
+      });
+    }
+    const files = STYLE_COVERS.items.flatMap((cover) =>
+      STYLE_COVERS.widths.map((width) => `${cover.base}-${width}.webp`),
+    );
+    expect(files.filter((file) => !existsSync(publicFile(file)))).toEqual([]);
+  });
+});

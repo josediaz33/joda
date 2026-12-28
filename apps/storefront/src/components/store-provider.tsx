@@ -23,6 +23,8 @@ import {
 } from "@/lib/cart/cart";
 import { CATALOG_INDEX_PATH, parseCatalogIndex } from "@/lib/cart/catalog-index";
 import { browserStorage, readLines, writeLines } from "@/lib/cart/storage";
+import { priceItem } from "@/lib/campaign/offers";
+import { useOffers } from "./offers-provider";
 
 export type { BagItem };
 
@@ -57,9 +59,15 @@ type Store = {
   remove: (id: string) => void;
   clear: () => void;
   openBag: () => void;
+  /**
+   * Las líneas al precio de AHORA MISMO (WP-S12): relee la hora antes de armar el pedido, por si la
+   * campaña venció con la pantalla abierta.
+   */
+  priceNow: () => BagItem[];
   /** Enlace de WhatsApp del último pedido armado; solo en memoria, nunca se guarda. */
   lastOrderUrl: string | null;
-  setLastOrderUrl: (url: string | null) => void;
+  /** `validUntil`: hasta cuándo valen sus precios (`null` si no lleva ofertas). */
+  setLastOrderUrl: (url: string | null, validUntil?: number | null) => void;
   favorites: string[];
   toggleFavorite: (id: string) => void;
 };
@@ -84,7 +92,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [bagMounted, setBagMounted] = useState(false);
   const [notice, setNotice] = useState("");
   const [favorites, setFavorites] = useState<string[]>([]);
-  const [lastOrderUrl, setLastOrderUrl] = useState<string | null>(null);
+  const [lastOrder, setLastOrder] = useState<{ url: string; validUntil: number | null } | null>(
+    null,
+  );
+  const campaign = useOffers();
   const returnFocus = useRef<HTMLElement | null>(null);
   const linesRef = useRef(lines);
   const requested = useRef(false);
@@ -132,7 +143,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
   }, [hydrated, unverified, catalogStatus, loadCatalog]);
 
-  const items = useMemo(() => reconcile(lines, catalog).items, [lines, catalog]);
+  // El catálogo de la bolsa guarda precios de catálogo; la oferta se aplica al mostrar.
+  const listed = useMemo(() => reconcile(lines, catalog).items, [lines, catalog]);
+  const items = useMemo(
+    () => listed.map((item) => priceItem(item, campaign.offers)),
+    [listed, campaign.offers],
+  );
 
   const value: Store = {
     hydrated,
@@ -164,8 +180,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setBagMounted(true);
       setOpen(true);
     },
-    lastOrderUrl,
-    setLastOrderUrl,
+    priceNow: () => {
+      const offers = campaign.refresh();
+      return listed.map((item) => priceItem(item, offers));
+    },
+    lastOrderUrl:
+      lastOrder && (lastOrder.validUntil === null || campaign.now <= lastOrder.validUntil)
+        ? lastOrder.url
+        : null,
+    setLastOrderUrl: (url, validUntil = null) => setLastOrder(url ? { url, validUntil } : null),
     favorites,
     toggleFavorite: (id) =>
       setFavorites((current) =>

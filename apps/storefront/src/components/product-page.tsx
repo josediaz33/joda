@@ -1,8 +1,9 @@
+import { ViewTransition } from "react";
 import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { familyLabel } from "@/lib/catalog/filters";
-import { relatedProducts } from "@/lib/catalog/queries";
+import { photoTransition, relatedProducts } from "@/lib/catalog/queries";
 import { ProductImage } from "./product-image";
 import { ProductTileGrid } from "./product-tile";
 import { PerfumePurchase, WatchPurchase } from "./purchase-panel";
@@ -40,7 +41,9 @@ export function ProductPage({ product, all }: { product: Product; all: Product[]
       </nav>
       <div className="product-detail">
         <div className="product-gallery">
-          <ProductImage product={product} eager sizes="(max-width: 900px) 100vw, 50vw" />
+          <ViewTransition name={photoTransition(product)} share="morph" default="none">
+            <ProductImage product={product} eager sizes="(max-width: 900px) 100vw, 50vw" />
+          </ViewTransition>
         </div>
         <div className="product-summary">
           <p className="product-brand">{product.brand}</p>

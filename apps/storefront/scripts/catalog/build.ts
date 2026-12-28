@@ -4,11 +4,13 @@
 // (`...row`) una fila del snapshot, así que un campo nuevo del v2 (costos,
 // proveedores, stock, notas) no puede llegar al sitio por descuido.
 import type { CoverKind } from "../../src/config/covers.ts";
+import { pricePerMl } from "../../src/lib/catalog/price-per-ml.ts";
 import type { CoverResolution, NoCoverReason } from "../covers/resolve.ts";
 import { NAME_OVERRIDES } from "../../src/config/name-overrides.ts";
 import { PERFUME_CATEGORIES, type PerfumeCategories } from "../../src/config/perfume-categories.ts";
 import type {
   Availability,
+  BestSellers,
   Catalog,
   Perfume,
   Product,
@@ -16,12 +18,55 @@ import type {
   Watch,
 } from "../../src/lib/catalog/types.ts";
 
-/** Tablas del snapshot que el generador lee; el resto (clientes, ventas, costos…) ni se toca. */
+/** Tablas del snapshot que el generador lee; el resto (clientes, costos…) ni se toca. */
 export type SnapshotTables = {
   products: unknown[];
   /** Solo los ids de las imágenes disponibles: los bytes los procesa `images.ts`. */
   imageIds: ReadonlySet<string>;
+  /** Líneas de venta, ya recortadas a `saleId`, `productId`, `type` y `quantity`. */
+  saleItems?: unknown[];
+  /** Ventas vigentes (solo `id`): anular una venta en el v2 la borra. */
+  sales?: unknown[];
 };
+
+/** Cuántos puestos de «Los más vendidos» se publican. */
+export const BEST_SELLERS_LIMIT = 8;
+/** Tipos de línea que son productos (los insumos, `supply`, no). */
+const SOLD_TYPES = new Set(["sealed", "tester", "decant", "partial"]);
+
+type Units = { all: Map<number, number>; decant: Map<number, number> };
+
+/**
+ * Unidades vendidas por id de producto del v2. No salen del generador: solo ordenan. Una línea sin
+ * su venta (huérfana) no cuenta.
+ */
+function unitsSold(input: SnapshotTables): Units {
+  const saleIds = new Set(
+    (input.sales ?? []).flatMap((sale) => (isRow(sale) && int(sale.id) !== null ? [sale.id] : [])),
+  );
+  const units: Units = { all: new Map(), decant: new Map() };
+  for (const line of input.saleItems ?? []) {
+    if (!isRow(line) || !saleIds.has(line.saleId)) continue;
+    const productId = int(line.productId);
+    const quantity = int(line.quantity);
+    if (productId === null || quantity === null || quantity <= 0) continue;
+    if (!SOLD_TYPES.has(text(line.type))) continue;
+    units.all.set(productId, (units.all.get(productId) ?? 0) + quantity);
+    if (line.type === "decant") {
+      units.decant.set(productId, (units.decant.get(productId) ?? 0) + quantity);
+    }
+  }
+  return units;
+}
+
+/** Slugs ordenados por unidades (empate: por slug), sin los que no vendieron nada. */
+function ranking(candidates: { slug: string; units: number }[]): string[] {
+  return candidates
+    .filter((candidate) => candidate.units > 0)
+    .sort((a, b) => b.units - a.units || (a.slug < b.slug ? -1 : 1))
+    .slice(0, BEST_SELLERS_LIMIT)
+    .map((candidate) => candidate.slug);
+}
 
 export type CatalogReport = {
   emitted: number;
@@ -110,6 +155,15 @@ function int(value: unknown): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) ? value : null;
 }
 
+/**
+ * `sizeML` llega a veces como texto en el v2: se acepta solo si es un entero positivo exacto
+ * («100», no «100 ml», «100.5» ni « 100»). El resto de los números no admite texto.
+ */
+function sizeMl(value: unknown): number | null {
+  if (typeof value !== "string") return int(value);
+  return /^[1-9]\d*$/.test(value) ? int(Number(value)) : null;
+}
+
 function price(value: unknown): number | null {
   const n = int(value);
   return n !== null && n > 0 ? n : null;
@@ -136,6 +190,8 @@ function normalize(value: string): string {
   return value.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
+export { pricePerMl };
+
 export function slugify(value: string): string {
   return normalize(value)
     .replace(/&/g, " y ")
@@ -143,18 +199,6 @@ export function slugify(value: string): string {
     .replace(/^-+|-+$/g, "")
     .slice(0, 80)
     .replace(/-+$/g, "");
-}
-
-/**
- * Guaraníes por ml: entero, mitad hacia arriba, sin flotantes ni `Math.round`.
- * Es un valor de comparación para mostrar («Gs. X / ml»), no un importe contable:
- * no se suma ni se factura, por eso el redondeo vive acá y no en `money.ts`
- * (que gobierna importes del ledger). BigInt evita flotantes.
- */
-export function pricePerMl(pricePyg: number, volumeMl: number): bigint {
-  const p = BigInt(pricePyg);
-  const v = BigInt(volumeMl);
-  return (p * 2n + v) / (v * 2n);
 }
 
 function sealedAvailability(units: number): Availability {
@@ -192,7 +236,7 @@ function rowId(row: Row): number {
 function rowKey(row: Row): string {
   return JSON.stringify([
     text(row.type),
-    int(row.sizeML),
+    sizeMl(row.sizeML),
     text(row.name),
     int(row.sellingPricePYG),
     int(row.price3ML),
@@ -296,6 +340,10 @@ export function buildCatalog(
   }
 
   // 3. Emitir.
+  const sold = unitsSold(input);
+  const unitsOf = (group: Group, table: Map<number, number>) =>
+    group.rows.reduce((sum, row) => sum + (table.get(rowId(row)) ?? 0), 0);
+  const emitted: { group: Group; product: Product }[] = [];
   const imageJobs = new Map<string, ImageJob>();
   const products: Product[] = [];
   for (const group of ordered) {
@@ -350,7 +398,7 @@ export function buildCatalog(
       let totalMl = 0;
       for (const row of rows) {
         if (row.type === "tester") continue;
-        const size = int(row.sizeML);
+        const size = sizeMl(row.sizeML);
         totalMl +=
           stock(row.stockOpenML) + (size !== null && size > 0 ? stock(row.stockSealed) * size : 0);
       }
@@ -372,12 +420,12 @@ export function buildCatalog(
           }
         } else if (row.type === "sealed" || row.type === "tester") {
           const pricePyg = price(row.sellingPricePYG);
-          const size = int(row.sizeML);
+          const size = sizeMl(row.sizeML);
           if (pricePyg === null || size === null || size <= 0) continue;
           const id = `${group.slug}-${row.type}-${size}`;
           if (variants.has(id)) continue;
           const units = rows
-            .filter((other) => other.type === row.type && int(other.sizeML) === size)
+            .filter((other) => other.type === row.type && sizeMl(other.sizeML) === size)
             .reduce((sum, other) => sum + stock(other.stockSealed), 0);
           variants.set(id, {
             id,
@@ -432,6 +480,7 @@ export function buildCatalog(
       report.withoutImage += 1;
     }
     products.push(product);
+    emitted.push({ group, product });
     report.emitted += 1;
   }
 
@@ -454,5 +503,22 @@ export function buildCatalog(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
 
-  return { catalog: { products }, imageJobs, report };
+  // 6. Más vendidos: el grupo entero (sellado, tester y fuente de decants) es un producto.
+  const rank = (table: Map<number, number>, accepts: (product: Product) => boolean): string[] =>
+    ranking(
+      emitted
+        .filter(({ product }) => accepts(product))
+        .map(({ group, product }) => ({ slug: product.slug, units: unitsOf(group, table) })),
+    );
+  const bestSellers: BestSellers = {
+    perfumes: rank(sold.all, (product) => product.kind === "perfume"),
+    decants: rank(
+      sold.decant,
+      (product) =>
+        product.kind === "perfume" && product.variants.some((v) => v.format === "decant"),
+    ),
+    watches: rank(sold.all, (product) => product.kind === "watch"),
+  };
+
+  return { catalog: { products, bestSellers }, imageJobs, report };
 }
