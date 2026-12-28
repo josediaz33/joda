@@ -353,14 +353,14 @@
 
 ## Bloque F — Corte
 
-| Estado | WP                       | Título                               | Depende de       |
-| ------ | ------------------------ | ------------------------------------ | ---------------- |
-| ☐      | [WP-F01](wp/WP-F01.md)   | Recuperación a un punto y simulacro… | B07              |
-| ☐      | [WP-F02](wp/WP-F02.md)   | Guion de corte y verificaciones…     | D08,T04c,T06c,v2 |
-| ☐      | [WP-F00](wp/WP-F00.md)   | Gestión de secretos de producción    | F01              |
-| ☐      | [WP-F00b](wp/WP-F00b.md) | Provisionar el proyecto de Supabase  | decisión de José |
-| ☐      | [WP-F03](wp/WP-F03.md)   | Ejecución del corte                  | F01, F02         |
-| ☐      | [WP-F04](wp/WP-F04.md)   | Monitoreo de la primera semana…      | F03              |
+| Estado | WP                       | Título                               | Depende de           |
+| ------ | ------------------------ | ------------------------------------ | -------------------- |
+| ☐      | [WP-F01](wp/WP-F01.md)   | Recuperación a un punto y simulacro… | B07                  |
+| ☐      | [WP-F02](wp/WP-F02.md)   | Guion de corte y verificaciones…     | D08,T04c,T06c,T09,v2 |
+| ☐      | [WP-F00](wp/WP-F00.md)   | Gestión de secretos de producción    | F01                  |
+| ☐      | [WP-F00b](wp/WP-F00b.md) | Provisionar el proyecto de Supabase  | decisión de José     |
+| ☐      | [WP-F03](wp/WP-F03.md)   | Ejecución del corte                  | F01, F02             |
+| ☐      | [WP-F04](wp/WP-F04.md)   | Monitoreo de la primera semana…      | F03                  |
 
 Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 
@@ -376,6 +376,9 @@ Notas sin WP asociado: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S05](wp/cerrados/WP-S05.md) | SEO, rendimiento y CI  | S02        |
 | ☑      | [WP-S06](wp/cerrados/WP-S06.md) | Publicación y runbook  | S03–S05    |
 | ☐      | [WP-S07](wp/WP-S07.md)          | Pixel y GA4 (opcional) | S06        |
+| ☑      | [WP-S08](wp/cerrados/WP-S08.md) | Sin datos bancarios    | S06        |
+| ☑      | [WP-S09](wp/cerrados/WP-S09.md) | Catálogo completo      | S06        |
+| ☑      | [WP-S10](wp/cerrados/WP-S10.md) | Portadas de producto   | S09        |
 
 ## Bloque G — Storefront
 

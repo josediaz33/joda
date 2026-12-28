@@ -12,6 +12,8 @@ RN-TES-04 (confirmado por José, 2026-12-23): las cuentas de efectivo no quedan 
 - Antes de aplicarla se revisa que no haya cuentas de efectivo ya negativas (se corrigen con un ajuste).
 - Las cuentas que no son de efectivo siguen igual.
 
+**Cuándo:** antes del corte, es compuerta de F02 (confirmado por José, 2026-12-28).
+
 ## Preguntas abiertas
 
-- ¿Entra antes del corte? El ETL (WP-D07) puede traer del v2 una cuenta de efectivo con saldo negativo.
+- El ETL (WP-D07) puede traer del v2 una cuenta de efectivo con saldo negativo: ¿con qué ajuste entra?

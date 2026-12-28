@@ -208,6 +208,15 @@ describe("WP-S03 · mensaje del pedido (ADR-027)", () => {
     expect(message).toContain("no hay stock reservado");
   });
 
+  it("con transferencia dice que los datos se envían al confirmar; con efectivo no", () => {
+    const notice = "Los datos para transferir se envían por WhatsApp al confirmar el pedido.";
+    const transfer: OrderData = { ...pickup, payment: "transfer" };
+    expect(buildOrderMessage({ businessName: "JODA", items, order: transfer })).toContain(
+      `Pago: Transferencia bancaria\n${notice}`,
+    );
+    expect(buildOrderMessage({ businessName: "JODA", items, order: pickup })).not.toContain(notice);
+  });
+
   it("sin notas no agrega la sección", () => {
     expect(buildOrderMessage({ businessName: "JODA", items, order: pickup })).not.toContain(
       "*Notas*",

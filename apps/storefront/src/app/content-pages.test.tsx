@@ -69,10 +69,18 @@ describe("WP-S04 · páginas de contenido: estructura accesible (WCAG 2.1 AA)", 
   it("las páginas leen sus textos de la configuración: los marcadores se ven resaltados", () => {
     const html = renderToStaticMarkup(<EnviosPage />);
     expect(html).toContain("pending-marker");
-    expect(html).toContain(business.payments.transfer.account.split("]")[1]!.trim());
+    expect(html).toContain(business.payments.transfer.bank.split("]")[1]!.trim());
     expect(renderToStaticMarkup(<DecantsPage />)).toContain(
       business.decants.hygiene.split("]")[1]!.trim(),
     );
+  });
+
+  it("envíos y pagos no publica cuenta, documento ni alias: dice que se envían por WhatsApp", () => {
+    const html = renderToStaticMarkup(<EnviosPage />);
+    expect(html).toContain(
+      "Los datos para transferir se envían por WhatsApp al confirmar el pedido.",
+    );
+    expect(html).not.toMatch(/<dt[^>]*>(Cuenta|Alias|Documento del titular)</);
   });
 
   it("sin condiciones de efectivo no se dibuja ninguna afirmación sobre efectivo", () => {

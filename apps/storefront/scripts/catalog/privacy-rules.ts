@@ -32,11 +32,9 @@ export const FORBIDDEN_KEYS = [
 
 // Lista blanca: las únicas claves que puede tener la salida, por nivel.
 export const ALLOWED_KEYS = new Set([
-  "categories",
   "products",
   "id",
   "name",
-  "group",
   "slug",
   "brand",
   "image",
@@ -44,6 +42,8 @@ export const ALLOWED_KEYS = new Set([
   "description",
   "kind",
   "family",
+  "gender",
+  "segment",
   "variants",
   "pricePyg",
   "availability",

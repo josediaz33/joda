@@ -15,7 +15,7 @@ Los pasos marcados **[JOSÉ: cuenta o credenciales]** los tiene que hacer José 
 
 - La PC tiene Node.js y pnpm, y el proyecto instalado (`pnpm install` ya corrido; si no, [entorno-local.md](entorno-local.md)).
 - Tenés el snapshot del sistema viejo, hoy en `C:\Users\<tu usuario>\Desktop\joda-datos\snapshot-20261217.json`. Si está en otro lugar, anotá la ruta. **Nunca lo subas ni lo copies al proyecto.**
-- Tenés a mano: el número real de WhatsApp del negocio, la dirección, horarios, zonas y costos de envío, datos bancarios y políticas (la lista completa está en la checklist del paso 1).
+- Tenés a mano: el número real de WhatsApp del negocio, la dirección, horarios, zonas y costos de envío, bancos y titular (nunca números de cuenta ni alias) y políticas (la lista completa está en la checklist del paso 1).
 
 ## 1. Completar los textos del negocio
 
@@ -157,7 +157,20 @@ Cuando cambien productos, precios o stock en el sistema viejo:
 2. `pnpm storefront:publish --snapshot "C:\ruta\snapshot-nuevo.json"` (o actualizá `LEGACY_SNAPSHOT_PATH` en el archivo del paso 5).
 3. Mirá la línea `Snapshot: …` que imprime el comando antes de generar el catálogo: dice qué archivo usa y de qué fecha es, y avisa si tiene más de 7 días. Si no es el que esperabas, cortá y pasá `--snapshot`. Orden de prioridad: `--snapshot`, luego `LEGACY_SNAPSHOT_PATH`, luego la copia de `joda-datos`.
 
+**Qué se publica.** En el sistema viejo, un producto oculto no sale nunca y uno marcado visible sale siempre. Sin marca («automático»), los decants salen siempre (sin stock dicen «Consultar») y los sellados, testers y relojes solo con stock. El comando lista los decants que no salen y por qué.
+
+**Género y tipo.** Se editan en `apps/storefront/src/config/perfume-categories.ts`, una línea por perfume. Un perfume nuevo sin línea se publica igual, fuera de esos dos filtros, y el comando lo avisa. Las que tienen `doubt` están por confirmar.
+
 Si cambian textos de negocio, editá `business.ts` y publicá de nuevo. Cada publicación es un sitio completo nuevo; el anterior queda guardado para volver atrás.
+
+## Portadas de producto
+
+La foto de un perfume sale de `apps/storefront/src/config/covers.ts` (no del v2; los relojes sí usan la del v2). Sin portada aprobada, sale el placeholder.
+
+- **Aprobar una pendiente:** mirá `joda-images\Catalogo\_nuevas\_hoja-de-contacto.jpg`, agregá el slug a `APPROVED_COVERS` (una línea), corré `pnpm storefront:covers` y guardá en git las WebP nuevas de `apps/storefront/covers/`. El número de cada ítem de la hoja no cambia: lo aprobado o resuelto queda marcado y lo nuevo se suma al final (`item` en la configuración).
+- **Portada nueva o cambiada:** agregala o corregila en `COVERS` y corré `pnpm storefront:covers`. Si `joda-images` no está en el Escritorio, pasá `--images <ruta>` o definí `JODA_IMAGES_DIR`.
+- **Nombre mal cargado en el v2:** `apps/storefront/src/config/name-overrides.ts` cambia el nombre que se muestra, sin cambiar el slug. Si después se corrige en el v2, el slug cambia: sacá la línea y actualizá las claves de `src/config`.
+- **Componer una que falta** (mismo molde, con la foto real del frasco): sumala a `PENDING_COVERS` y corré `pnpm storefront:compose-cover --jobs trabajos.json`, con `[{ "slug": "…", "bottle": "Fotos Catalogo Joda/x.png" }]`. Un tester lleva su caja tester: `"withBox": true` para una foto de frasco y caja juntos, y `"cut"` (contornos en píxeles de la foto) para sacarle un fondo de color o carteles.
 
 ## Revertir una publicación
 

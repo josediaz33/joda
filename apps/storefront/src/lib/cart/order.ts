@@ -5,6 +5,7 @@
 // La validación es LOCAL y mínima a propósito: los esquemas de `@joda/contracts` son los de la API
 // (Fase 2, bloque G) y la tienda de temporada no tiene API.
 import { formatPyg } from "@joda/ui/format/money";
+import { TRANSFER_DATA_NOTICE } from "../../config/business";
 import { cartTotal, lineTotal, type BagItem } from "./cart";
 
 export const FULFILLMENTS = ["pickup", "delivery"] as const;
@@ -192,6 +193,7 @@ export function buildOrderMessage({
   lines.push(
     `Pago: ${order.payment === "cash" && order.fulfillment === "pickup" ? "Efectivo al retirar" : PAYMENT_LABEL[order.payment]}`,
   );
+  if (order.payment === "transfer") lines.push(TRANSFER_DATA_NOTICE);
   if (order.notes) lines.push("", "*Notas*", order.notes);
   lines.push(
     "",

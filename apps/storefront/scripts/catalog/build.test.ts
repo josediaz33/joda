@@ -1,21 +1,66 @@
 import { describe, expect, it } from "vitest";
 import type { Perfume, Watch } from "../../src/lib/catalog/types.ts";
 import { buildCatalog, pricePerMl, slugify } from "./build.ts";
-import { CATEGORIES, perfumeRow, sealedRow, watchRow, type Row } from "./fixtures.ts";
+import { perfumeRow, sealedRow, watchRow, type Row } from "./fixtures.ts";
 
 function build(products: Row[], imageIds: string[] = []) {
-  return buildCatalog({ products, categories: CATEGORIES, imageIds: new Set(imageIds) });
+  return buildCatalog({ products, imageIds: new Set(imageIds) });
 }
 
-describe("WP-S01 · visibilidad: solo productos con catalogVisible", () => {
-  it("omite lo no marcado, lo marcado en falso y lo sin marca", () => {
+describe("WP-S09 · visibilidad: false oculta, true muestra, sin marca decide el tipo", () => {
+  const names = (rows: Row[]) => build(rows).catalog.products.map((p) => p.name);
+  const auto = { catalogVisible: undefined };
+
+  it("oculta lo marcado en falso aunque tenga stock", () => {
     const { catalog, report } = build([
-      perfumeRow({ id: 1, name: "Visible" }),
-      perfumeRow({ id: 2, name: "Oculto", catalogVisible: false }),
-      perfumeRow({ id: 3, name: "Sin marca", catalogVisible: undefined }),
+      perfumeRow({ id: 1, name: "Decant oculto", catalogVisible: false }),
+      sealedRow({ id: 2, name: "Sellado oculto", catalogVisible: false }),
+      watchRow({ id: 3, catalogVisible: false }),
     ]);
-    expect(catalog.products.map((p) => p.name)).toEqual(["Visible"]);
-    expect(report.skipped.notVisible).toBe(2);
+    expect(catalog.products).toEqual([]);
+    expect(report.skipped).toMatchObject({ hidden: 3, withoutStock: 0 });
+  });
+
+  it("muestra lo marcado en verdadero aunque no tenga stock", () => {
+    const empty = { stockSealed: 0, stockOpenML: 0 };
+    expect(
+      names([
+        sealedRow({ id: 1, name: "Sellado", ...empty }),
+        sealedRow({ id: 2, name: "Tester", type: "tester", ...empty }),
+        watchRow({ id: 3, ...empty }),
+      ]),
+    ).toHaveLength(3);
+  });
+
+  it("sin marca, muestra los decants siempre y sin stock quedan «Consultar»", () => {
+    const perfume = build([perfumeRow({ ...auto, stockOpenML: 0 })]).catalog.products[0] as Perfume;
+    expect(perfume.variants.map((v) => v.availability)).toEqual(["consult", "consult", "consult"]);
+  });
+
+  it("sin marca, muestra sellados, testers y relojes solo con stock", () => {
+    const empty = { ...auto, stockSealed: 0 };
+    const { catalog, report } = build([
+      sealedRow({ id: 1, name: "Sellado sin", ...empty }),
+      sealedRow({ id: 2, name: "Tester sin", type: "tester", ...empty }),
+      watchRow({ id: 3, name: "Reloj sin", ...empty }),
+      sealedRow({ id: 4, name: "Sellado con", ...auto, stockSealed: 1 }),
+      sealedRow({ id: 5, name: "Tester con", type: "tester", ...auto, stockSealed: 1 }),
+      watchRow({ id: 6, name: "Reloj con", ...auto, stockSealed: 1 }),
+    ]);
+    expect(catalog.products.map((p) => p.name).sort()).toEqual([
+      "Reloj con",
+      "Sellado con",
+      "Tester con",
+    ]);
+    expect(report.skipped).toMatchObject({ hidden: 0, withoutStock: 3 });
+  });
+
+  it("decide por fila: el decant se publica y el sellado sin stock del mismo perfume no", () => {
+    const perfume = build([
+      perfumeRow({ id: 1, ...auto }),
+      sealedRow({ id: 2, ...auto, stockSealed: 0 }),
+    ]).catalog.products[0] as Perfume;
+    expect(perfume.variants.map((v) => v.format)).toEqual(["decant", "decant", "decant"]);
   });
 
   it("no usa precios ni existencias de una fila oculta del mismo perfume", () => {
@@ -57,6 +102,12 @@ describe("WP-S01 · formatos y precio por ml en enteros", () => {
       ["decant", 10, "80000"],
       ["sealed", 100, "1200000"],
     ]);
+  });
+
+  it("ofrece solo decants de 3, 5 y 10 ml aunque el v2 guarde otro formato", () => {
+    const { catalog } = build([perfumeRow({ price30ML: 200000 })]);
+    const perfume = catalog.products[0] as Perfume;
+    expect(perfume.variants.map((v) => v.volumeMl)).toEqual([3, 5, 10]);
   });
 
   it("calcula el precio por ml como entero con la mitad hacia arriba", () => {
@@ -184,24 +235,16 @@ describe("WP-S01 · slugs estables y sin repetir", () => {
   });
 });
 
-describe("WP-S01 · categorías, imagen y orden", () => {
-  it("emite solo las categorías usadas, con su nombre público", () => {
-    const { catalog } = build([
-      perfumeRow({ categoryIds: ["femenino", "masculino", "inexistente"] }),
-    ]);
-    expect(catalog.categories.map((c) => c.id)).toEqual(["masculino", "femenino"]);
-    expect(catalog.products[0]?.categories).toEqual(["masculino", "femenino"]);
-  });
-
-  it("pide la primera imagen existente y pone primero lo que tiene foto", () => {
+describe("WP-S01 · imagen, texto y orden", () => {
+  it("un reloj pide la primera imagen existente del snapshot y lo que tiene foto va primero", () => {
     const { catalog, imageJobs, report } = build(
       [
-        perfumeRow({ id: 1, name: "Sin foto", brand: "A" }),
-        perfumeRow({ id: 2, name: "Con foto", brand: "Z", imageIds: ["no-existe", "img-1"] }),
+        watchRow({ id: 1, name: "Sin foto", brand: "A" }),
+        watchRow({ id: 2, name: "Con foto", brand: "Z", imageIds: ["no-existe", "img-1"] }),
       ],
       ["img-1"],
     );
-    expect(imageJobs.get("z-con-foto")).toBe("img-1");
+    expect(imageJobs.get("z-con-foto")).toEqual({ from: "snapshot", id: "img-1" });
     expect(catalog.products.map((p) => p.name)).toEqual(["Con foto", "Sin foto"]);
     expect(report).toMatchObject({ withImage: 1, withoutImage: 1 });
   });
@@ -225,5 +268,114 @@ describe("WP-S01 · filas sin id: el orden no depende de su posición en el arch
       perfumeRow({ id: undefined, name: "Otro", brand: "Creed" }),
     ];
     expect(JSON.stringify(build([...rows].reverse()))).toBe(JSON.stringify(build(rows)));
+  });
+});
+
+describe("WP-S09 · género y tipo salen de la configuración por slug", () => {
+  const classification = { "creed-aventus": { gender: "masculino", segment: "nicho" } } as const;
+  const classified = (rows: Row[]) =>
+    buildCatalog({ products: rows, imageIds: new Set() }, classification);
+
+  it("toma género y tipo de la configuración, no de las categorías del v2", () => {
+    const { catalog, report } = classified([perfumeRow({ categoryIds: ["femenino"] })]);
+    expect(catalog.products[0]).toMatchObject({ gender: "masculino", segment: "nicho" });
+    expect(report.unclassified).toEqual([]);
+  });
+
+  it("un perfume sin clasificar se publica igual y queda avisado; un reloj no se clasifica", () => {
+    const { catalog, report } = classified([
+      perfumeRow({ id: 1, name: "Nuevo" }),
+      watchRow({ id: 2 }),
+    ]);
+    expect(catalog.products).toHaveLength(2);
+    expect(catalog.products.find((p) => p.kind === "perfume")).toMatchObject({
+      gender: null,
+      segment: null,
+    });
+    expect(report.unclassified).toEqual(["creed-nuevo"]);
+  });
+});
+
+describe("WP-S09 · informe de decants que no se ofrecen", () => {
+  it("cuenta los perfumes con decant y nombra los excluidos con su motivo", () => {
+    const { report } = build([
+      perfumeRow({ id: 1, name: "Con decant" }),
+      perfumeRow({ id: 2, name: "Oculto", catalogVisible: false }),
+      perfumeRow({ id: 3, name: "Sin precio", price3ML: 0, price5ML: 0, price10ML: 0 }),
+      sealedRow({ id: 4, name: "Solo sellado" }),
+    ]);
+    expect(report.decantPerfumes).toBe(1);
+    expect(report.excludedDecants).toEqual([
+      { brand: "Creed", name: "Oculto", reason: "oculto en el v2" },
+      { brand: "Creed", name: "Sin precio", reason: "sin precio de 3, 5 ni 10 ml" },
+    ]);
+  });
+});
+
+describe("WP-S10 · la foto de un perfume es su portada, según venda decants o no", () => {
+  const kinds: string[] = [];
+  const covers = (rows: Row[]) =>
+    buildCatalog({ products: rows, imageIds: new Set(["img-1"]) }, undefined, (slug, kind) => {
+      kinds.push(`${slug}:${kind}`);
+      return slug === "creed-pendiente"
+        ? { status: "pending" }
+        : { status: "ready", file: `${slug}.webp` };
+    });
+
+  it("pide la portada con decants solo si el perfume los vende", () => {
+    kinds.length = 0;
+    covers([
+      perfumeRow({ id: 1, name: "Con decants" }),
+      sealedRow({ id: 2, name: "Solo sellado" }),
+    ]);
+    expect(kinds).toEqual(["creed-con-decants:decant", "creed-solo-sellado:sealed"]);
+  });
+
+  it("no usa la foto del v2 en un perfume: sin portada aprobada queda placeholder", () => {
+    const { catalog, imageJobs, report } = covers([
+      perfumeRow({ id: 1, name: "Pendiente", imageIds: ["img-1"] }),
+      perfumeRow({ id: 2, name: "Lista", imageIds: ["img-1"] }),
+    ]);
+    expect([...imageJobs]).toEqual([["creed-lista", { from: "file", path: "creed-lista.webp" }]]);
+    expect(catalog.products).toHaveLength(2);
+    expect(report).toMatchObject({ pendingCovers: 1, withImage: 1, withoutImage: 1 });
+  });
+});
+
+describe("WP-S10 · aviso de perfumes sin portada que les sirva", () => {
+  it("los cuenta y nombra con el motivo; una pendiente o una lista no figuran", () => {
+    const reason = "la portada configurada es para otro tipo de venta";
+    const { report } = buildCatalog(
+      {
+        products: [
+          perfumeRow({ id: 1, name: "Sin portada" }),
+          perfumeRow({ id: 2, name: "Lista" }),
+          watchRow({ id: 3 }),
+        ],
+        imageIds: new Set<string>(),
+      },
+      undefined,
+      (slug) =>
+        slug === "creed-lista"
+          ? { status: "ready", file: "lista.webp" }
+          : { status: "none", reason },
+    );
+    expect(report.withoutCover).toEqual([{ brand: "Creed", name: "Sin portada", reason }]);
+  });
+});
+
+describe("WP-S10 · corrección de nombre por configuración", () => {
+  it("cambia el nombre que se muestra y conserva el slug del v2", () => {
+    const { catalog } = buildCatalog(
+      { products: [perfumeRow({ id: 1, name: "Red Velvet" })], imageIds: new Set<string>() },
+      undefined,
+      undefined,
+      { "creed-red-velvet": "Over Red" },
+    );
+    expect(catalog.products[0]).toMatchObject({
+      slug: "creed-red-velvet",
+      name: "Over Red",
+      imageAlt: "Over Red de Creed",
+    });
   });
 });

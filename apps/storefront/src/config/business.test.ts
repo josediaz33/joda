@@ -52,7 +52,7 @@ describe("WP-S04 · textos de negocio: única fuente y marcadores (ADR-027)", ()
         "deliveryZones.0.label",
         "deliveryZones.0.shippingNote",
         "shipping.deliveryTimes",
-        "payments.transfer.account",
+        "payments.transfer.bank",
         "returns.deadline",
         "decants.hygiene",
       ]),

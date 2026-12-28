@@ -31,7 +31,7 @@ export function Hero() {
           </div>
           <div className="campaign-formats" aria-label="Formatos de decant">
             <span>Explorá por tamaño</span>
-            {[5, 10, 30].map((size) => (
+            {[3, 5, 10].map((size) => (
               <Link
                 prefetch={false}
                 key={size}
@@ -43,7 +43,7 @@ export function Hero() {
           </div>
         </div>
         <div className="campaign-aside" aria-hidden="true">
-          <strong>5 · 10 · 30</strong>
+          <strong>3 · 5 · 10</strong>
           <span>mililitros para descubrir</span>
         </div>
       </div>

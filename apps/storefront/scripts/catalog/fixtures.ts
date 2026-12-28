@@ -80,9 +80,3 @@ export function watchRow(overrides: Row = {}): Row {
     ...overrides,
   });
 }
-
-export const CATEGORIES: Row[] = [
-  { id: "masculino", name: "Masculino", type: "gender", sortOrder: 1, createdAt: "x", emoji: "♂" },
-  { id: "femenino", name: "Femenino", type: "gender", sortOrder: 2, createdAt: "x" },
-  { id: "ninos", name: "Niños", type: "gender", sortOrder: 4, createdAt: "x" },
-];

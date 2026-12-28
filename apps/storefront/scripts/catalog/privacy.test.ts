@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildCatalog } from "./build.ts";
 import { ALLOWED_KEYS, FORBIDDEN_KEYS, collectKeys } from "./privacy-rules.ts";
-import { CANARY, CATEGORIES, perfumeRow, sealedRow, watchRow } from "./fixtures.ts";
+import { CANARY, perfumeRow, sealedRow, watchRow } from "./fixtures.ts";
 
 const rows = [
   perfumeRow({
@@ -16,11 +16,7 @@ const rows = [
   sealedRow({ id: CANARY.v2Id + 1, stockSealed: CANARY.stockSealed }),
   watchRow({ id: CANARY.v2Id + 2, stockSealed: CANARY.stockSealed }),
 ];
-const { catalog } = buildCatalog({
-  products: rows,
-  categories: CATEGORIES,
-  imageIds: new Set(["img-1"]),
-});
+const { catalog } = buildCatalog({ products: rows, imageIds: new Set(["img-1"]) });
 const json = JSON.stringify(catalog);
 
 describe("WP-S01 · privacidad: lo interno del v2 no sale en el catálogo público", () => {

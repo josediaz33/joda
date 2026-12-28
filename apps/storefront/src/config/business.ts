@@ -15,9 +15,17 @@
 // Cómo completar un valor: reemplazá TODO el texto (marcador incluido) por el
 // dato real. Un texto largo puede llevar párrafos separados por una línea en
 // blanco (`\n\n`). Un valor `""` oculta esa fila de la página (para algo que
-// no aplica, p. ej. el alias si solo hay cuenta).
+// no aplica, p. ej. las condiciones del efectivo).
+//
+// El repositorio es público: acá NO van números de cuenta, documentos ni alias
+// (WP-S08). Esos datos se envían por WhatsApp y `config/enforce.ts` corta la
+// publicación si algún texto vuelve a traer algo que lo parezca.
 
 export const PENDING = "[COMPLETAR: José]";
+
+/** Lo que la web y el pedido dicen en lugar de publicar los datos bancarios (WP-S08). */
+export const TRANSFER_DATA_NOTICE =
+  "Los datos para transferir se envían por WhatsApp al confirmar el pedido.";
 
 /**
  * Afirmaciones sobre el producto que José autorizó a hacer (en minúsculas, con «100 %» separado).
@@ -83,11 +91,6 @@ export type BusinessConfig = {
     transfer: {
       bank: string;
       holder: string;
-      /** Número de cuenta. */
-      account: string;
-      /** CI o RUC del titular. */
-      holderDocument: string;
-      alias: string;
       /** Qué hacer tras transferir (enviar el comprobante, en cuánto tiempo). */
       instructions: string;
     };
@@ -159,10 +162,6 @@ export const business: BusinessConfig = {
     transfer: {
       bank: "Banco Continental y Banco Familiar",
       holder: "Brígido José Díaz Morais",
-      account:
-        "Banco Continental: 330050925409\nBanco Familiar: 81-911187 (si transferís desde Banco Familiar) u 81911187 (desde otros bancos)",
-      holderDocument: "6575721",
-      alias: "Banco Continental: 6575721\nBanco Familiar: +595985382159 (número de teléfono)",
       instructions:
         "Una vez hecha la transferencia, enviános el comprobante por WhatsApp el mismo día para que podamos procesar tu pedido.",
     },

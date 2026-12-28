@@ -27,19 +27,19 @@ export function DecantFeature() {
           <div className="size-guide-options">
             {[
               {
-                size: 5,
+                size: 3,
                 title: "Para descubrir",
                 copy: "Una primera experiencia.",
+              },
+              {
+                size: 5,
+                title: "Para conocerlo mejor",
+                copy: "Más días para decidir.",
               },
               {
                 size: 10,
                 title: "Para llevar con vos",
                 copy: "Un formato que te acompaña.",
-              },
-              {
-                size: 30,
-                title: "Para seguir disfrutando",
-                copy: "Más de esa fragancia que elegís.",
               },
             ].map((item) => (
               <Link

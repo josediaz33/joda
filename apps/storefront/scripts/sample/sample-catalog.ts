@@ -4,17 +4,21 @@
 // nombres, marcas, precios y fotos son inventados y dicen «muestra». Sus ids empiezan con
 // `muestra-`: `SnapshotSource` se niega a publicarlo con `CATALOG_REQUIRED=1`.
 import sharp from "sharp";
-import type { Catalog, Category, Perfume, Product, Watch } from "../../src/lib/catalog/types.ts";
+import type {
+  Catalog,
+  Gender,
+  Perfume,
+  Product,
+  Segment,
+  Watch,
+} from "../../src/lib/catalog/types.ts";
 import { SAMPLE_ID_PREFIX } from "../../src/lib/catalog/snapshot-source.ts";
 import { writeImageVariants } from "../catalog/images.ts";
 
 export const SAMPLE_PREFIX = SAMPLE_ID_PREFIX;
 
-const CATEGORIES: Category[] = [
-  { id: "masculino", name: "Masculino", group: "gender" },
-  { id: "femenino", name: "Femenino", group: "gender" },
-  { id: "unisex", name: "Unisex", group: "gender" },
-];
+const GENDERS: readonly Gender[] = ["masculino", "femenino", "unisex"];
+const SEGMENTS: readonly Segment[] = ["nicho", "disenador", "arabe"];
 
 const FAMILIES = ["Floral", "Amaderada", "Cítrica", "Gourmand", "Oriental"];
 const BRANDS = ["Marca de muestra A", "Marca de muestra B", "Marca de muestra C"];
@@ -43,12 +47,22 @@ export function buildSampleCatalog(): { catalog: Catalog; withPhoto: Set<string>
       kind: "perfume",
       name: `Perfume de muestra ${String(n).padStart(2, "0")}`,
       brand: BRANDS[n % BRANDS.length] ?? "Marca de muestra A",
-      categories: [CATEGORIES[n % CATEGORIES.length]?.id ?? "unisex"],
+      gender: GENDERS[n % GENDERS.length] ?? "unisex",
+      segment: SEGMENTS[n % SEGMENTS.length] ?? "arabe",
       family: `Eau de Parfum · ${FAMILIES[n % FAMILIES.length]}`,
       image: null,
       imageAlt: `Perfume de muestra ${String(n).padStart(2, "0")}`,
       description: "Producto de muestra para pruebas automáticas. No es un producto real.",
       variants: [
+        {
+          id: `${slug}-decant-3`,
+          format: "decant",
+          label: "Decant 3 ml",
+          volumeMl: 3,
+          pricePyg: String(price - 8000),
+          pricePerMlPyg: String(Math.trunc((price - 8000) / 3)),
+          availability: state(3),
+        },
         {
           id: `${slug}-decant-5`,
           format: "decant",
@@ -89,7 +103,6 @@ export function buildSampleCatalog(): { catalog: Catalog; withPhoto: Set<string>
       kind: "watch",
       name: `Reloj de muestra ${String(n).padStart(2, "0")}`,
       brand: "Marca de muestra D",
-      categories: [],
       image: null,
       imageAlt: `Reloj de muestra ${String(n).padStart(2, "0")}`,
       description: "Producto de muestra para pruebas automáticas. No es un producto real.",
@@ -98,7 +111,7 @@ export function buildSampleCatalog(): { catalog: Catalog; withPhoto: Set<string>
     };
     products.push(watch);
   }
-  return { catalog: { categories: CATEGORIES, products }, withPhoto };
+  return { catalog: { products }, withPhoto };
 }
 
 export async function withSyntheticImages(
