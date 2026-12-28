@@ -7,9 +7,10 @@ import { productPath } from "@/lib/catalog/queries";
 import { catalogPrice } from "@/lib/campaign/offers";
 import { formatPyg } from "@joda/ui/format/money";
 import { AvailabilityBadge } from "./availability";
+import { CardPhoto } from "./card-photo";
 import { OfferBefore, OfferSaving } from "./offer-price";
-import { ProductImage } from "./product-image";
 import { useStore } from "./store-provider";
+import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
 
 const IMAGE_SIZES = "(max-width: 700px) 46vw, (max-width: 1000px) 30vw, 24vw";
 
@@ -82,12 +83,11 @@ export function PerfumeCard({
     options[0] ??
     product.variants[0];
   const href = productPath(product);
+  const price = useChangeMotion<HTMLDivElement>(variant.id, PRICE_SWAP);
   return (
     <article className="product-card">
       <div className="product-media">
-        <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
-          <ProductImage product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
-        </Link>
+        <CardPhoto product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
         <Favorite id={product.id} name={product.name} />
       </div>
       <div className="product-info">
@@ -116,6 +116,7 @@ export function PerfumeCard({
           ))}
         </fieldset>
         <div
+          ref={price}
           className="card-price"
           aria-live="polite"
           data-offer-price={variant.offer ? "" : undefined}
@@ -159,9 +160,7 @@ export function WatchCard({
   return (
     <article className="product-card">
       <div className="product-media">
-        <Link href={href} prefetch={false} className="product-image-link" tabIndex={-1} aria-hidden>
-          <ProductImage product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
-        </Link>
+        <CardPhoto product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
         <Favorite id={product.id} name={product.name} />
       </div>
       <div className="product-info">

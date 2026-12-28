@@ -10,6 +10,7 @@ import { AvailabilityBadge } from "./availability";
 import { OfferBefore, OfferSaving } from "./offer-price";
 import { useOffers } from "./offers-provider";
 import { useStore } from "./store-provider";
+import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
 
 const CONSULT_NOTE = "Te confirmamos la disponibilidad por WhatsApp antes de coordinar el pago.";
 
@@ -46,6 +47,7 @@ export function PerfumePurchase({ product: listed }: { product: Perfume }) {
   const { add } = useStore();
   const selected =
     variants.find((variant) => variant.id === selectedId) ?? variants[0] ?? product.variants[0];
+  const price = useChangeMotion<HTMLDivElement>(selected.id, PRICE_SWAP);
   return (
     <div className="variant-selector">
       <fieldset>
@@ -78,6 +80,7 @@ export function PerfumePurchase({ product: listed }: { product: Perfume }) {
         </div>
       </fieldset>
       <div
+        ref={price}
         className="variant-price"
         aria-live="polite"
         data-offer-price={selected.offer ? "" : undefined}

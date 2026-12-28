@@ -11,6 +11,11 @@ export function productPath(product: Product): string {
   return `${product.kind === "perfume" ? "/perfumes" : "/relojes"}/${product.slug}`;
 }
 
+/** Nombre que comparten la foto de la tarjeta y la de la ficha al navegar (View Transitions). */
+export function photoTransition(product: Product): string {
+  return `foto-${product.kind}-${product.slug}`;
+}
+
 /** Texto público de cada estado: nunca la cantidad exacta. */
 export const AVAILABILITY_LABEL: Record<Availability, string> = {
   available: "Disponible",
