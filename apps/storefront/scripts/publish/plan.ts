@@ -425,8 +425,14 @@ const NEVER_DEPLOY = [
   /\.(sql|sqlite|db|pem|key|csv|xlsx|zip|bak)$/i,
 ];
 
-/** Los únicos `.json` que el sitio publica y el tamaño máximo de cada uno (el real pesa ~32 KB). */
-export const KNOWN_JSON: Readonly<Record<string, number>> = { "catalogo-index.json": 512 * 1024 };
+/**
+ * Los únicos `.json` que el sitio publica y el tamaño máximo de cada uno (con el catálogo real, el
+ * del carrito pesa ~54 KB y el del buscador ~114 KB).
+ */
+export const KNOWN_JSON: Readonly<Record<string, number>> = {
+  "catalogo-index.json": 512 * 1024,
+  "buscador-index.json": 512 * 1024,
+};
 
 export type OutFile = { path: string; bytes: number };
 
