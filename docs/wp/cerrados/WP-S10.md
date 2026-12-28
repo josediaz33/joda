@@ -17,9 +17,9 @@ Portada propia por perfume desde `joda-images`; las que faltan, compuestas con e
 - `src/config/covers.ts`: confirmadas, pendientes y `APPROVED_COVERS`. `storefront:covers` genera las WebP versionadas; `storefront:compose-cover` compone las faltantes y su hoja de contacto, con números estables.
 - El generador nombra los perfumes que quedan con placeholder porque ninguna portada les sirve. `src/config/name-overrides.ts` corrige el nombre mostrado sin cambiar el slug.
 - José confirmó el 23/12 las versiones dudosas (Sauvage EDT, Black Opium Over Red, Born in Roma Intense, Irresistible EDP y The Most Wanted EDP Intense).
-- Con el snapshot del 17/12: los 126 perfumes con portada. Los testers se rehicieron con su caja y José los aprobó ([seguimiento](https://github.com/josediaz33/joda/pulls?q=head%3Afeat%2Fs10b-testers)). Decisiones: [decisiones/WP-S10.md](../../decisiones/WP-S10.md). PR [#190](https://github.com/josediaz33/joda/pull/190).
+- Con el snapshot del 17/12: los 126 perfumes con portada. Los testers se rehicieron con su caja y José los aprobó ([#191](https://github.com/josediaz33/joda/pull/191)). Decisiones: [decisiones/WP-S10.md](../../decisiones/WP-S10.md). PR [#190](https://github.com/josediaz33/joda/pull/190).
 
-Pendiente de José:
+Pendiente de José ([S18](../WP-S18.md)):
 
 - `Creed Silver Mountain Water.png` tiene fondo celeste, distinto del resto.
 - En el v2, «Nautica Voyage EDT» y «TESTER Sauvage EDT» están cargados como Eau de Parfum, y «Black Opium Red Velvet» tiene el nombre corregido solo en la tienda.
