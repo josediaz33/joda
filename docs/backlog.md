@@ -78,171 +78,171 @@
 
 ## Bloque C — API
 
-| Estado | WP                                | Título                                      | Depende de     |
-| ------ | --------------------------------- | ------------------------------------------- | -------------- |
-| ☑      | [WP-C01](wp/cerrados/WP-C01.md)   | Fastify + tRPC y contexto de petición       | A11, B04       |
-| ☑      | [WP-C02](wp/cerrados/WP-C02.md)   | withTenantTx: transacción con contexto…     | C01, B06       |
-| ☑      | [WP-C03](wp/cerrados/WP-C03.md)   | Autenticación de personal                   | C01            |
-| ☐      | [WP-C03b](wp/WP-C03b.md)          | Verificar el adaptador de Supabase Auth…    | C03, F00b      |
-| ☐      | [WP-C03c](wp/WP-C03c.md)          | verifyMfaChallenge puede deshacer un logout | C03, C04       |
-| ☑      | [WP-C04](wp/cerrados/WP-C04.md)   | Segundo factor obligatorio para personal    | C03            |
-| ☐      | [WP-C04b](wp/WP-C04b.md)          | Segundo factor: anti-replay del TOTP        | C04            |
-| ☑      | [WP-C05](wp/cerrados/WP-C05.md)   | Permisos con caché en Redis y regla de 404  | C03            |
-| ☑      | [WP-C06](wp/cerrados/WP-C06.md)   | Idempotencia con idempotency_keys           | C02            |
-| ☑      | [WP-C07](wp/cerrados/WP-C07.md)   | Auditoría: audit_log en la transacción…     | C02            |
-| ☑      | [WP-C08](wp/cerrados/WP-C08.md)   | Catálogo: productos, verticales…            | C02            |
-| ☑      | [WP-C08b](wp/cerrados/WP-C08b.md) | Tenant de brandId y otras referencias       | C08, B08       |
-| ☑      | [WP-C08c](wp/cerrados/WP-C08c.md) | Traducir el unique violado de Prisma        | C08            |
-| ☑      | [WP-C08d](wp/cerrados/WP-C08d.md) | variant.update no protege is_serialized     | C08, C12       |
-| ☑      | [WP-C08e](wp/cerrados/WP-C08e.md) | Camino para activar un producto             | C08, C05       |
-| ☑      | [WP-C08f](wp/cerrados/WP-C08f.md) | variant.update y requires_serial            | C08, E05c      |
-| ☑      | [WP-C08g](wp/cerrados/WP-C08g.md) | Publicación y despublicación del catálogo   | C08, E05       |
-| ☑      | [WP-C08h](wp/cerrados/WP-C08h.md) | Variantes al cambiar requires_serial (José) | C08f           |
-| ☑      | [WP-C08i](wp/cerrados/WP-C08i.md) | variant.update: isSerialized en variante ml | C08f           |
-| ☐      | [WP-C08j](wp/WP-C08j.md)          | Formato del slug del catálogo y tags        | C08, E05b      |
-| ☑      | [WP-C08k](wp/cerrados/WP-C08k.md) | Mostrar u ocultar una categoría exige…      | C08g, E05b     |
-| ☐      | [WP-C08l](wp/WP-C08l.md)          | Alta de producto y reubicar categorías…     | C08, E05b      |
-| ☑      | [WP-C08m](wp/cerrados/WP-C08m.md) | De qué variante se sirve una bajo pedido    | C08b           |
-| ☑      | [WP-C08n](wp/cerrados/WP-C08n.md) | Publicar: producto activo y con variante…   | C08g           |
-| ☑      | [WP-C08o](wp/cerrados/WP-C08o.md) | Unidades registradas traban requiresSerial  | C08h           |
-| ☐      | [WP-C08p](wp/WP-C08p.md)          | product.update no deja un producto sin…     | C08, C08g      |
-| ☑      | [WP-C08q](wp/cerrados/WP-C08q.md) | Reactivar un producto archivado             | C08e           |
-| ☐      | [WP-C08r](wp/WP-C08r.md)          | Ocultar la última variante (decisión José)  | C08n           |
-| ☐      | [WP-C08s](wp/WP-C08s.md)          | Pulido de la guarda de «a no» de WP-C08h    | C08h           |
-| ☑      | [WP-C08t](wp/cerrados/WP-C08t.md) | Procedencia de reglas en las decisiones     | C08k, C08m–o   |
-| ☑      | [WP-C08u](wp/cerrados/WP-C08u.md) | Pulido de C08i: bajas de la revisión        | C08i           |
-| ☐      | [WP-C08v](wp/WP-C08v.md)          | CHECK violado vía cliente tipado de Prisma  | C06, C08       |
-| ☐      | [WP-C08w](wp/WP-C08w.md)          | Pulido de C08k: bajas de la revisión        | C08k           |
-| ☑      | [WP-C08x](wp/cerrados/WP-C08x.md) | Pulido de C08n: bajas de la revisión        | C08n           |
-| ☐      | [WP-C08y](wp/WP-C08y.md)          | Pulido de C08q: bajas de la revisión        | C08q           |
-| ☐      | [WP-C08z](wp/WP-C08z.md)          | Pulido de C08m: bajas de la revisión        | C08m           |
-| ☐      | [WP-C08aa](wp/WP-C08aa.md)        | Pulido de C08y: bajas de la revisión        | C08y           |
-| ☐      | [WP-C08ab](wp/WP-C08ab.md)        | El componente de un BOM no se valida        | C08, C13       |
-| ☑      | [WP-C09](wp/cerrados/WP-C09.md)   | Catálogo: medios y subida con validación…   | C08            |
-| ☑      | [WP-C10](wp/cerrados/WP-C10.md)   | Inventario: saldos, ajustes y movimientos…  | C02, A06       |
-| ☑      | [WP-C11](wp/cerrados/WP-C11.md)   | Módulo inventario: apertura de frasco       | C10, A07       |
-| ☑      | [WP-C11b](wp/cerrados/WP-C11b.md) | Inventario: alta de lote sellado por ajuste | C11            |
-| ☐      | [WP-C11c](wp/WP-C11c.md)          | Alta de lote por ajuste con costo declarado | C11b           |
-| ☑      | [WP-C12](wp/cerrados/WP-C12.md)   | Módulo inventario: unidades serializadas    | C10            |
-| ☑      | [WP-C13](wp/cerrados/WP-C13.md)   | Fraccionamiento: planificación y órdenes…   | C11, A07, B11d |
-| ☐      | [WP-C13b](wp/WP-C13b.md)          | Fraccionamiento para stock                  | C13            |
-| ☑      | [WP-C13c](wp/cerrados/WP-C13c.md) | Cancelar una orden de fraccionamiento       | C13            |
-| ☑      | [WP-C13d](wp/cerrados/WP-C13d.md) | Disponibilidad bajo pedido por API          | C13, A07       |
-| ☑      | [WP-C13e](wp/cerrados/WP-C13e.md) | Residuo no recuperable al agotar un frasco  | C13, A07       |
-| ☐      | [WP-C13f](wp/WP-C13f.md)          | Decant: insumo consumido de varios lotes    | C13, A06       |
-| ☐      | [WP-C13g](wp/WP-C13g.md)          | Seguimiento de la 3.ª revisión de C13       | C13            |
-| ☐      | [WP-C13h](wp/WP-C13h.md)          | decant.list: producto, variante y venta…    | C13            |
-| ☑      | [WP-C13i](wp/cerrados/WP-C13i.md) | Venta cobrada con orden de decant cancelada | C13c           |
-| ☐      | [WP-C13j](wp/WP-C13j.md)          | Residuo del frasco al ajustar y cancelar    | C13e           |
-| ☐      | [WP-C13k](wp/WP-C13k.md)          | Cascada de órdenes: segunda sonda NOWAIT    | C13c           |
-| ☐      | [WP-C13l](wp/WP-C13l.md)          | Avanzar venta paid con decants sin cumplir  | C13i           |
-| ☑      | [WP-C13m](wp/cerrados/WP-C13m.md) | Bajas de #129: pruebas y notas de C13j      | C13e           |
-| ☑      | [WP-C14](wp/cerrados/WP-C14.md)   | Compras: proveedores, órdenes y estados     | C02, A08       |
-| ☑      | [WP-C15](wp/cerrados/WP-C15.md)   | Compras: recepciones, prorrateo y lotes     | C14, A05, B11d |
-| ☐      | [WP-C15b](wp/WP-C15b.md)          | Reabrir orden enviada (decisión José)       | C15            |
-| ☐      | [WP-C15c](wp/WP-C15c.md)          | Recepción: prorrateo por volumen            | C15            |
-| ☐      | [WP-C15d](wp/WP-C15d.md)          | Recepción: editar borrador y código         | C15            |
-| ☐      | [WP-C15e](wp/WP-C15e.md)          | Recepción: el proveedor entrega de menos    | C15            |
-| ☐      | [WP-C15f](wp/WP-C15f.md)          | Recepción: cordura del fx y tope de gastos  | C15            |
-| ☐      | [WP-C15g](wp/WP-C15g.md)          | Recepción: Idempotency-Key en el borrador   | C15            |
-| ☑      | [WP-C16](wp/cerrados/WP-C16.md)   | Módulo sourcing: escenarios y comparación   | C14, A05       |
-| ☑      | [WP-C16b](wp/cerrados/WP-C16b.md) | Sourcing: persistencia y conversión a OC    | C16, C14       |
-| ☐      | [WP-C16c](wp/WP-C16c.md)          | Pulido de la vista previa de sourcing       | C16            |
-| ☑      | [WP-C16d](wp/cerrados/WP-C16d.md) | Admin: guardar y convertir escenarios       | C16b           |
-| ☐      | [WP-C16e](wp/WP-C16e.md)          | Sourcing: IVA por línea y compare servidor  | C16b           |
-| ☑      | [WP-C17](wp/cerrados/WP-C17.md)   | Ventas: pedidos, líneas, totales, IVA       | C02, A09       |
-| ☑      | [WP-C17b](wp/cerrados/WP-C17b.md) | Canales de venta del tenant                 | C17            |
-| ☐      | [WP-C17c](wp/WP-C17c.md)          | Pulido de ventas: bajas de la revisión      | C17            |
-| ☐      | [WP-C17d](wp/WP-C17d.md)          | Canales de venta: escritura con permiso     | C17b           |
-| ☑      | [WP-C18](wp/cerrados/WP-C18.md)   | Ventas: reservas con TTL y liberación       | C17, A09       |
-| ☑      | [WP-C18a](wp/cerrados/WP-C18a.md) | Variante de la reserva = la del lote…       | C12, B08c      |
-| ☑      | [WP-C18b](wp/cerrados/WP-C18b.md) | Ventas: reservas, TTL, job de liberación…   | C18a, C13, B18 |
-| ☐      | [WP-C18c](wp/WP-C18c.md)          | Inserts multivariante sin el orden de la FK | C18b           |
-| ☐      | [WP-C18d](wp/WP-C18d.md)          | v_stock_available cuenta lotes no vendibles | C18b           |
-| ☐      | [WP-C18e](wp/WP-C18e.md)          | TTL de reservas por tenant desde la API…    | C18b, B21      |
-| ☑      | [WP-C19](wp/cerrados/WP-C19.md)   | Ventas: confirmación, consumo, COGS         | C18b, C13, B18 |
-| ☑      | [WP-C19b](wp/cerrados/WP-C19b.md) | El decant completa el costo de su línea     | C19, C13       |
-| ☐      | [WP-C19c](wp/WP-C19c.md)          | Venta de una variante con política manual   | C19            |
-| ☐      | [WP-C19d](wp/WP-C19d.md)          | Confirmación: modo de bloqueo en un lugar…  | C19            |
-| ☐      | [WP-C19e](wp/WP-C19e.md)          | Venta: integridad de línea del movimiento…  | C19            |
-| ☐      | [WP-C19f](wp/WP-C19f.md)          | Confirmación: bucles, timeouts y humo…      | C19, E07c      |
-| ☑      | [WP-C19g](wp/cerrados/WP-C19g.md) | Decant antes del cobro y pedido trabado     | C19b, C13c     |
-| ☐      | [WP-C19h](wp/WP-C19h.md)          | Invariante: COGS del pedido = Σ de líneas   | C19b           |
-| ☐      | [WP-C19i](wp/WP-C19i.md)          | Guarda `paid` del decant con preparing      | C19g           |
-| ☑      | [WP-C20](wp/cerrados/WP-C20.md)   | Módulo ventas: señas y aplicación           | C17, A09       |
-| ☐      | [WP-C20b](wp/WP-C20b.md)          | Seña en moneda extranjera                   | C20            |
-| ☐      | [WP-C20c](wp/WP-C20c.md)          | Revertir la aplicación de una seña          | C20, T04, H01  |
-| ☐      | [WP-C20d](wp/WP-C20d.md)          | RLS de unposted_events y deposit.refunded   | C20            |
-| ☐      | [WP-C20e](wp/WP-C20e.md)          | Retención de stock por seña (deposit_hold)  | C20, C18b      |
-| ☐      | [WP-C20f](wp/WP-C20f.md)          | Reporte de señas vencidas (RN-SEN-04)       | C20            |
-| ☐      | [WP-C20g](wp/WP-C20g.md)          | Replay de deposit.refund y permiso del rol  | C20            |
-| ☐      | [WP-C20h](wp/WP-C20h.md)          | Trigger de tenant con NULL y FK de señas    | C20            |
-| ☐      | [WP-C20i](wp/WP-C20i.md)          | Cancelar con señas: 23514 y su código       | C20            |
-| ☑      | [WP-C21](wp/cerrados/WP-C21.md)   | Módulo ventas: anulación por reversión      | C19            |
-| ☐      | [WP-C21b](wp/WP-C21b.md)          | Anular pedido con decants (caso 13)         | C21, C13c      |
-| ☐      | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas, cobro y fiscal  | T04, H01, C23  |
-| ☑      | [WP-C21d](wp/cerrados/WP-C21d.md) | Liberar unidad serializada (inspección)     | C21            |
-| ☐      | [WP-C21e](wp/WP-C21e.md)          | Anulación: orden de bloqueo y despliegue    | C21            |
-| ☐      | [WP-C21f](wp/WP-C21f.md)          | Baja contable de unidad serializada dañada  | C21d           |
-| ☐      | [WP-C21g](wp/WP-C21g.md)          | Salida de quarantine, damaged o refurbished | C21d           |
-| ☐      | [WP-C21h](wp/WP-C21h.md)          | Política por comando en serialized_units    | C21d, B11      |
-| ☐      | [WP-C21i](wp/WP-C21i.md)          | El disponible excluye lotes no vendibles    | C21d           |
-| ☑      | [WP-C22](wp/cerrados/WP-C22.md)   | Contabilidad: plan de cuentas, caja, arqueo | C02            |
-| ☑      | [WP-C22b](wp/cerrados/WP-C22b.md) | Absorbido por T04: cobros a la caja         | C22, C19       |
-| ☐      | [WP-C22c](wp/WP-C22c.md)          | Administrar el plan de cuentas              | C22            |
-| ☐      | [WP-C22d](wp/WP-C22d.md)          | Borrar `cash_movements` (contract)          | T01            |
-| ☐      | [WP-C23](wp/WP-C23.md)            | Fiscal: documentos, adaptador, puerto       | C17            |
-| ☑      | [WP-C24](wp/cerrados/WP-C24.md)   | Seguridad: administrar usuarios y roles     | C05, B11c, B20 |
-| ☐      | [WP-C24b](wp/WP-C24b.md)          | staff_users exige settings.user:write       | C24            |
-| ☐      | [WP-C24c](wp/WP-C24c.md)          | Invitar a una persona por correo            | C24            |
-| ☐      | [WP-C24d](wp/WP-C24d.md)          | Una sesión revocada no vuelve a vivir       | C24            |
-| ☐      | [WP-C24e](wp/WP-C24e.md)          | Unicidad global del correo del personal     | C24            |
-| ☐      | [WP-C24f](wp/WP-C24f.md)          | Paridad: pares de permisos y políticas      | C24            |
-| ☐      | [WP-C24g](wp/WP-C24g.md)          | Tope de escalada de C24 en la base          | C24            |
-| ☑      | [WP-C25](wp/cerrados/WP-C25.md)   | Observabilidad: bitácoras e identificador…  | C01            |
-| ☐      | [WP-C25b](wp/WP-C25b.md)          | Alertas de negocio (las seis de RNF-OBS-03) | C25            |
-| ☐      | [WP-C25c](wp/WP-C25c.md)          | Errores a un seguimiento externo            | C25            |
-| ☐      | [WP-C25d](wp/WP-C25d.md)          | Admin: id de la petición en los errores     | C25            |
-| ☐      | [WP-C25e](wp/WP-C25e.md)          | Índice en audit_log.request_id (migración)  | C25            |
-| ☑      | [WP-C26](wp/cerrados/WP-C26.md)   | CSRF de doble envío en mutaciones del admin | C03, C04       |
-| ☐      | [WP-C26b](wp/WP-C26b.md)          | POST multipart a /trpc responde 500, no 415 | C01            |
-| ☐      | [WP-C27](wp/WP-C27.md)            | inventory.lot.list: lotes de una variante…  | C10            |
-| ☐      | [WP-C28](wp/WP-C28.md)            | lot.open devuelve costos a quien no debe…   | C11, B11       |
-| ☐      | [WP-C29](wp/WP-C29.md)            | Replay de inventory.adjustment.create con…  | C10            |
-| ☑      | [WP-M01](wp/cerrados/WP-M01.md)   | Tarea de mantenimiento                      | —              |
-| ☐      | [WP-M02](wp/WP-M02.md)            | Login de personal con más de un tenant…     | —              |
-| ☐      | [WP-M03](wp/WP-M03.md)            | Límite de tasa general                      | —              |
-| ☑      | [WP-M04](wp/cerrados/WP-M04.md)   | Vitest: ERR_PACKAGE_IMPORT_NOT_DEFINED      | —              |
-| ☐      | [WP-M05](wp/WP-M05.md)            | Estabilizar bajo carga: test de colores de… | —              |
-| ☑      | [WP-M06](wp/cerrados/WP-M06.md)   | Excluir apps/api/dist de Vitest…            | M01            |
-| ☐      | [WP-M07](wp/WP-M07.md)            | Excluir dist/ de Vitest en @joda/contracts  | M01            |
-| ☐      | [WP-M08](wp/WP-M08.md)            | Regenerar solo el cliente de Prisma…        | —              |
-| ☐      | [WP-M09](wp/WP-M09.md)            | Mapa del asiento: base y dominio            | B14            |
-| ☐      | [WP-M10](wp/WP-M10.md)            | Tipado tRPC de punta a punta para el admin  | E04            |
-| ☑      | [WP-M11](wp/cerrados/WP-M11.md)   | Paridad entre permisos de contratos y seed  | C05, E04       |
-| ☐      | [WP-M12](wp/WP-M12.md)            | Chequeo de migraciones consecutivas…        | B03            |
-| ☐      | [WP-M13](wp/WP-M13.md)            | Cabos documentales de la revisión cruzada…  | B11f           |
-| ☑      | [WP-M14](wp/cerrados/WP-M14.md)   | Mensajes de Zod en español en el admin      | E05, E05b      |
-| ☑      | [WP-M15](wp/cerrados/WP-M15.md)   | Módulo común de auxiliares de pruebas…      | C08d, E05b     |
-| ☑      | [WP-M16](wp/cerrados/WP-M16.md)   | Prueba de market supera el límite de 5 s…   | M15            |
-| ☑      | [WP-M17](wp/cerrados/WP-M17.md)   | Probar el foco de las acciones del admin…   | E05b, C08e     |
-| ☑      | [WP-M18](wp/cerrados/WP-M18.md)   | Entorno local probable de punta a punta     | C09, E04       |
-| ☐      | [WP-M19](wp/WP-M19.md)            | Que pnpm db:* lea .env.local                | M18            |
-| ☐      | [WP-M20](wp/WP-M20.md)            | Separar credenciales privilegiadas del env… | M18            |
-| ☐      | [WP-M21](wp/WP-M21.md)            | Endurecer el job E2E smoke del CI           | M18            |
-| ☐      | [WP-M22](wp/WP-M22.md)            | E2E smoke no ejercita «datos sin…»          | M18            |
-| ☐      | [WP-M23](wp/WP-M23.md)            | assertLocalDiskStorage en producción…       | C09            |
-| ☑      | [WP-M24](wp/cerrados/WP-M24.md)   | Fallos intermitentes de Playwright…         | M18, E04b      |
-| ☐      | [WP-M25](wp/WP-M25.md)            | Prueba de seedDecantFixtureSale             | E07            |
-| ☐      | [WP-M26](wp/WP-M26.md)            | Pruebas de findLotIdByCode y de la siembra… | E06            |
-| ☐      | [WP-M27](wp/WP-M27.md)            | formatQuantity pluraliza por valor absoluto | E03            |
-| ☑      | [WP-M28](wp/cerrados/WP-M28.md)   | Documentar Claude solo y el modo bloque…    | —              |
-| ☑      | [WP-M29](wp/cerrados/WP-M29.md)   | Cabos del cierre del Bloque 2               | M18–M28        |
-| ☐      | [WP-M30](wp/WP-M30.md)            | next-env.d.ts versionado se modifica solo…  | —              |
-| ☑      | [WP-M31](wp/cerrados/WP-M31.md)   | Dieta de contexto: backlog como índice…     | —              |
-| ☑      | [WP-M32](wp/cerrados/WP-M32.md)   | Backlog por debajo de 40 KB (de WP-M31)     | —              |
-| ☑      | [WP-M33](wp/cerrados/WP-M33.md)   | Decisiones provisionales < 60 KB            | —              |
-| ☐      | [WP-M34](wp/WP-M34.md)            | Foco de botones con forced-colors           | M17            |
+| Est. | WP                                | Título                                      | Depende de     |
+| ---- | --------------------------------- | ------------------------------------------- | -------------- |
+| ☑    | [WP-C01](wp/cerrados/WP-C01.md)   | Fastify + tRPC y contexto de petición       | A11, B04       |
+| ☑    | [WP-C02](wp/cerrados/WP-C02.md)   | withTenantTx: transacción con contexto…     | C01, B06       |
+| ☑    | [WP-C03](wp/cerrados/WP-C03.md)   | Autenticación de personal                   | C01            |
+| ☐    | [WP-C03b](wp/WP-C03b.md)          | Verificar el adaptador de Supabase Auth…    | C03, F00b      |
+| ☐    | [WP-C03c](wp/WP-C03c.md)          | verifyMfaChallenge puede deshacer un logout | C03, C04       |
+| ☑    | [WP-C04](wp/cerrados/WP-C04.md)   | Segundo factor obligatorio para personal    | C03            |
+| ☐    | [WP-C04b](wp/WP-C04b.md)          | Segundo factor: anti-replay del TOTP        | C04            |
+| ☑    | [WP-C05](wp/cerrados/WP-C05.md)   | Permisos con caché en Redis y regla de 404  | C03            |
+| ☑    | [WP-C06](wp/cerrados/WP-C06.md)   | Idempotencia con idempotency_keys           | C02            |
+| ☑    | [WP-C07](wp/cerrados/WP-C07.md)   | Auditoría: audit_log en la transacción…     | C02            |
+| ☑    | [WP-C08](wp/cerrados/WP-C08.md)   | Catálogo: productos, verticales…            | C02            |
+| ☑    | [WP-C08b](wp/cerrados/WP-C08b.md) | Tenant de brandId y otras referencias       | C08, B08       |
+| ☑    | [WP-C08c](wp/cerrados/WP-C08c.md) | Traducir el unique violado de Prisma        | C08            |
+| ☑    | [WP-C08d](wp/cerrados/WP-C08d.md) | variant.update no protege is_serialized     | C08, C12       |
+| ☑    | [WP-C08e](wp/cerrados/WP-C08e.md) | Camino para activar un producto             | C08, C05       |
+| ☑    | [WP-C08f](wp/cerrados/WP-C08f.md) | variant.update y requires_serial            | C08, E05c      |
+| ☑    | [WP-C08g](wp/cerrados/WP-C08g.md) | Publicación y despublicación del catálogo   | C08, E05       |
+| ☑    | [WP-C08h](wp/cerrados/WP-C08h.md) | Variantes al cambiar requires_serial (José) | C08f           |
+| ☑    | [WP-C08i](wp/cerrados/WP-C08i.md) | variant.update: isSerialized en variante ml | C08f           |
+| ☐    | [WP-C08j](wp/WP-C08j.md)          | Formato del slug del catálogo y tags        | C08, E05b      |
+| ☑    | [WP-C08k](wp/cerrados/WP-C08k.md) | Mostrar u ocultar una categoría exige…      | C08g, E05b     |
+| ☐    | [WP-C08l](wp/WP-C08l.md)          | Alta de producto y reubicar categorías…     | C08, E05b      |
+| ☑    | [WP-C08m](wp/cerrados/WP-C08m.md) | De qué variante se sirve una bajo pedido    | C08b           |
+| ☑    | [WP-C08n](wp/cerrados/WP-C08n.md) | Publicar: producto activo y con variante…   | C08g           |
+| ☑    | [WP-C08o](wp/cerrados/WP-C08o.md) | Unidades registradas traban requiresSerial  | C08h           |
+| ☐    | [WP-C08p](wp/WP-C08p.md)          | product.update no deja un producto sin…     | C08, C08g      |
+| ☑    | [WP-C08q](wp/cerrados/WP-C08q.md) | Reactivar un producto archivado             | C08e           |
+| ☐    | [WP-C08r](wp/WP-C08r.md)          | Ocultar la última variante (decisión José)  | C08n           |
+| ☐    | [WP-C08s](wp/WP-C08s.md)          | Pulido de la guarda de «a no» de WP-C08h    | C08h           |
+| ☑    | [WP-C08t](wp/cerrados/WP-C08t.md) | Procedencia de reglas en las decisiones     | C08k, C08m–o   |
+| ☑    | [WP-C08u](wp/cerrados/WP-C08u.md) | Pulido de C08i: bajas de la revisión        | C08i           |
+| ☐    | [WP-C08v](wp/WP-C08v.md)          | CHECK violado vía cliente tipado de Prisma  | C06, C08       |
+| ☐    | [WP-C08w](wp/WP-C08w.md)          | Pulido de C08k: bajas de la revisión        | C08k           |
+| ☑    | [WP-C08x](wp/cerrados/WP-C08x.md) | Pulido de C08n: bajas de la revisión        | C08n           |
+| ☐    | [WP-C08y](wp/WP-C08y.md)          | Pulido de C08q: bajas de la revisión        | C08q           |
+| ☐    | [WP-C08z](wp/WP-C08z.md)          | Pulido de C08m: bajas de la revisión        | C08m           |
+| ☐    | [WP-C08aa](wp/WP-C08aa.md)        | Pulido de C08y: bajas de la revisión        | C08y           |
+| ☐    | [WP-C08ab](wp/WP-C08ab.md)        | El componente de un BOM no se valida        | C08, C13       |
+| ☑    | [WP-C09](wp/cerrados/WP-C09.md)   | Catálogo: medios y subida con validación…   | C08            |
+| ☑    | [WP-C10](wp/cerrados/WP-C10.md)   | Inventario: saldos, ajustes y movimientos…  | C02, A06       |
+| ☑    | [WP-C11](wp/cerrados/WP-C11.md)   | Módulo inventario: apertura de frasco       | C10, A07       |
+| ☑    | [WP-C11b](wp/cerrados/WP-C11b.md) | Inventario: alta de lote sellado por ajuste | C11            |
+| ☐    | [WP-C11c](wp/WP-C11c.md)          | Alta de lote por ajuste con costo declarado | C11b           |
+| ☑    | [WP-C12](wp/cerrados/WP-C12.md)   | Módulo inventario: unidades serializadas    | C10            |
+| ☑    | [WP-C13](wp/cerrados/WP-C13.md)   | Fraccionamiento: planificación y órdenes…   | C11, A07, B11d |
+| ☐    | [WP-C13b](wp/WP-C13b.md)          | Fraccionamiento para stock                  | C13            |
+| ☑    | [WP-C13c](wp/cerrados/WP-C13c.md) | Cancelar una orden de fraccionamiento       | C13            |
+| ☑    | [WP-C13d](wp/cerrados/WP-C13d.md) | Disponibilidad bajo pedido por API          | C13, A07       |
+| ☑    | [WP-C13e](wp/cerrados/WP-C13e.md) | Residuo no recuperable al agotar un frasco  | C13, A07       |
+| ☐    | [WP-C13f](wp/WP-C13f.md)          | Decant: insumo consumido de varios lotes    | C13, A06       |
+| ☐    | [WP-C13g](wp/WP-C13g.md)          | Seguimiento de la 3.ª revisión de C13       | C13            |
+| ☐    | [WP-C13h](wp/WP-C13h.md)          | decant.list: producto, variante y venta…    | C13            |
+| ☑    | [WP-C13i](wp/cerrados/WP-C13i.md) | Venta cobrada con orden de decant cancelada | C13c           |
+| ☐    | [WP-C13j](wp/WP-C13j.md)          | Residuo del frasco al ajustar y cancelar    | C13e           |
+| ☐    | [WP-C13k](wp/WP-C13k.md)          | Cascada de órdenes: segunda sonda NOWAIT    | C13c           |
+| ☐    | [WP-C13l](wp/WP-C13l.md)          | Avanzar venta paid con decants sin cumplir  | C13i           |
+| ☑    | [WP-C13m](wp/cerrados/WP-C13m.md) | Bajas de #129: pruebas y notas de C13j      | C13e           |
+| ☑    | [WP-C14](wp/cerrados/WP-C14.md)   | Compras: proveedores, órdenes y estados     | C02, A08       |
+| ☑    | [WP-C15](wp/cerrados/WP-C15.md)   | Compras: recepciones, prorrateo y lotes     | C14, A05, B11d |
+| ☐    | [WP-C15b](wp/WP-C15b.md)          | Reabrir orden enviada (decisión José)       | C15            |
+| ☐    | [WP-C15c](wp/WP-C15c.md)          | Recepción: prorrateo por volumen            | C15            |
+| ☐    | [WP-C15d](wp/WP-C15d.md)          | Recepción: editar borrador y código         | C15            |
+| ☐    | [WP-C15e](wp/WP-C15e.md)          | Recepción: el proveedor entrega de menos    | C15            |
+| ☐    | [WP-C15f](wp/WP-C15f.md)          | Recepción: cordura del fx y tope de gastos  | C15            |
+| ☐    | [WP-C15g](wp/WP-C15g.md)          | Recepción: Idempotency-Key en el borrador   | C15            |
+| ☑    | [WP-C16](wp/cerrados/WP-C16.md)   | Módulo sourcing: escenarios y comparación   | C14, A05       |
+| ☑    | [WP-C16b](wp/cerrados/WP-C16b.md) | Sourcing: persistencia y conversión a OC    | C16, C14       |
+| ☐    | [WP-C16c](wp/WP-C16c.md)          | Pulido de la vista previa de sourcing       | C16            |
+| ☑    | [WP-C16d](wp/cerrados/WP-C16d.md) | Admin: guardar y convertir escenarios       | C16b           |
+| ☐    | [WP-C16e](wp/WP-C16e.md)          | Sourcing: IVA por línea y compare servidor  | C16b           |
+| ☑    | [WP-C17](wp/cerrados/WP-C17.md)   | Ventas: pedidos, líneas, totales, IVA       | C02, A09       |
+| ☑    | [WP-C17b](wp/cerrados/WP-C17b.md) | Canales de venta del tenant                 | C17            |
+| ☐    | [WP-C17c](wp/WP-C17c.md)          | Pulido de ventas: bajas de la revisión      | C17            |
+| ☐    | [WP-C17d](wp/WP-C17d.md)          | Canales de venta: escritura con permiso     | C17b           |
+| ☑    | [WP-C18](wp/cerrados/WP-C18.md)   | Ventas: reservas con TTL y liberación       | C17, A09       |
+| ☑    | [WP-C18a](wp/cerrados/WP-C18a.md) | Variante de la reserva = la del lote…       | C12, B08c      |
+| ☑    | [WP-C18b](wp/cerrados/WP-C18b.md) | Ventas: reservas, TTL, job de liberación…   | C18a, C13, B18 |
+| ☐    | [WP-C18c](wp/WP-C18c.md)          | Inserts multivariante sin el orden de la FK | C18b           |
+| ☐    | [WP-C18d](wp/WP-C18d.md)          | v_stock_available cuenta lotes no vendibles | C18b           |
+| ☐    | [WP-C18e](wp/WP-C18e.md)          | TTL de reservas por tenant desde la API…    | C18b, B21      |
+| ☑    | [WP-C19](wp/cerrados/WP-C19.md)   | Ventas: confirmación, consumo, COGS         | C18b, C13, B18 |
+| ☑    | [WP-C19b](wp/cerrados/WP-C19b.md) | El decant completa el costo de su línea     | C19, C13       |
+| ☐    | [WP-C19c](wp/WP-C19c.md)          | Venta de una variante con política manual   | C19            |
+| ☐    | [WP-C19d](wp/WP-C19d.md)          | Confirmación: modo de bloqueo en un lugar…  | C19            |
+| ☐    | [WP-C19e](wp/WP-C19e.md)          | Venta: integridad de línea del movimiento…  | C19            |
+| ☐    | [WP-C19f](wp/WP-C19f.md)          | Confirmación: bucles, timeouts y humo…      | C19, E07c      |
+| ☑    | [WP-C19g](wp/cerrados/WP-C19g.md) | Decant antes del cobro y pedido trabado     | C19b, C13c     |
+| ☐    | [WP-C19h](wp/WP-C19h.md)          | Invariante: COGS del pedido = Σ de líneas   | C19b           |
+| ☐    | [WP-C19i](wp/WP-C19i.md)          | Guarda `paid` del decant con preparing      | C19g           |
+| ☑    | [WP-C20](wp/cerrados/WP-C20.md)   | Módulo ventas: señas y aplicación           | C17, A09       |
+| ☐    | [WP-C20b](wp/WP-C20b.md)          | Seña en moneda extranjera                   | C20            |
+| ☐    | [WP-C20c](wp/WP-C20c.md)          | Revertir la aplicación de una seña          | C20, T04, H01  |
+| ☐    | [WP-C20d](wp/WP-C20d.md)          | RLS de unposted_events y deposit.refunded   | C20            |
+| ☐    | [WP-C20e](wp/WP-C20e.md)          | Retención de stock por seña (deposit_hold)  | C20, C18b      |
+| ☐    | [WP-C20f](wp/WP-C20f.md)          | Reporte de señas vencidas (RN-SEN-04)       | C20            |
+| ☐    | [WP-C20g](wp/WP-C20g.md)          | Replay de deposit.refund y permiso del rol  | C20            |
+| ☐    | [WP-C20h](wp/WP-C20h.md)          | Trigger de tenant con NULL y FK de señas    | C20            |
+| ☐    | [WP-C20i](wp/WP-C20i.md)          | Cancelar con señas: 23514 y su código       | C20            |
+| ☑    | [WP-C21](wp/cerrados/WP-C21.md)   | Módulo ventas: anulación por reversión      | C19            |
+| ☐    | [WP-C21b](wp/WP-C21b.md)          | Anular pedido con decants (caso 13)         | C21, C13c      |
+| ☐    | [WP-C21c](wp/WP-C21c.md)          | Anulación: asientos, señas, cobro y fiscal  | T04, H01, C23  |
+| ☑    | [WP-C21d](wp/cerrados/WP-C21d.md) | Liberar unidad serializada (inspección)     | C21            |
+| ☐    | [WP-C21e](wp/WP-C21e.md)          | Anulación: orden de bloqueo y despliegue    | C21            |
+| ☐    | [WP-C21f](wp/WP-C21f.md)          | Baja contable de unidad serializada dañada  | C21d           |
+| ☐    | [WP-C21g](wp/WP-C21g.md)          | Salida de quarantine, damaged o refurbished | C21d           |
+| ☐    | [WP-C21h](wp/WP-C21h.md)          | Política por comando en serialized_units    | C21d, B11      |
+| ☐    | [WP-C21i](wp/WP-C21i.md)          | El disponible excluye lotes no vendibles    | C21d           |
+| ☑    | [WP-C22](wp/cerrados/WP-C22.md)   | Contabilidad: plan de cuentas, caja, arqueo | C02            |
+| ☑    | [WP-C22b](wp/cerrados/WP-C22b.md) | Absorbido por T04: cobros a la caja         | C22, C19       |
+| ☐    | [WP-C22c](wp/WP-C22c.md)          | Administrar el plan de cuentas              | C22            |
+| ☐    | [WP-C22d](wp/WP-C22d.md)          | Borrar `cash_movements` (contract)          | T01            |
+| ☐    | [WP-C23](wp/WP-C23.md)            | Fiscal: documentos, adaptador, puerto       | C17            |
+| ☑    | [WP-C24](wp/cerrados/WP-C24.md)   | Seguridad: administrar usuarios y roles     | C05, B11c, B20 |
+| ☐    | [WP-C24b](wp/WP-C24b.md)          | staff_users exige settings.user:write       | C24            |
+| ☐    | [WP-C24c](wp/WP-C24c.md)          | Invitar a una persona por correo            | C24            |
+| ☐    | [WP-C24d](wp/WP-C24d.md)          | Una sesión revocada no vuelve a vivir       | C24            |
+| ☐    | [WP-C24e](wp/WP-C24e.md)          | Unicidad global del correo del personal     | C24            |
+| ☐    | [WP-C24f](wp/WP-C24f.md)          | Paridad: pares de permisos y políticas      | C24            |
+| ☐    | [WP-C24g](wp/WP-C24g.md)          | Tope de escalada de C24 en la base          | C24            |
+| ☑    | [WP-C25](wp/cerrados/WP-C25.md)   | Observabilidad: bitácoras e identificador…  | C01            |
+| ☐    | [WP-C25b](wp/WP-C25b.md)          | Alertas de negocio (las seis de RNF-OBS-03) | C25            |
+| ☐    | [WP-C25c](wp/WP-C25c.md)          | Errores a un seguimiento externo            | C25            |
+| ☐    | [WP-C25d](wp/WP-C25d.md)          | Admin: id de la petición en los errores     | C25            |
+| ☐    | [WP-C25e](wp/WP-C25e.md)          | Índice en audit_log.request_id (migración)  | C25            |
+| ☑    | [WP-C26](wp/cerrados/WP-C26.md)   | CSRF de doble envío en mutaciones del admin | C03, C04       |
+| ☐    | [WP-C26b](wp/WP-C26b.md)          | POST multipart a /trpc responde 500, no 415 | C01            |
+| ☐    | [WP-C27](wp/WP-C27.md)            | inventory.lot.list: lotes de una variante…  | C10            |
+| ☐    | [WP-C28](wp/WP-C28.md)            | lot.open devuelve costos a quien no debe…   | C11, B11       |
+| ☐    | [WP-C29](wp/WP-C29.md)            | Replay de inventory.adjustment.create con…  | C10            |
+| ☑    | [WP-M01](wp/cerrados/WP-M01.md)   | Tarea de mantenimiento                      | —              |
+| ☐    | [WP-M02](wp/WP-M02.md)            | Login de personal con más de un tenant…     | —              |
+| ☐    | [WP-M03](wp/WP-M03.md)            | Límite de tasa general                      | —              |
+| ☑    | [WP-M04](wp/cerrados/WP-M04.md)   | Vitest: ERR_PACKAGE_IMPORT_NOT_DEFINED      | —              |
+| ☐    | [WP-M05](wp/WP-M05.md)            | Estabilizar bajo carga: test de colores de… | —              |
+| ☑    | [WP-M06](wp/cerrados/WP-M06.md)   | Excluir apps/api/dist de Vitest…            | M01            |
+| ☐    | [WP-M07](wp/WP-M07.md)            | Excluir dist/ de Vitest en @joda/contracts  | M01            |
+| ☐    | [WP-M08](wp/WP-M08.md)            | Regenerar solo el cliente de Prisma…        | —              |
+| ☐    | [WP-M09](wp/WP-M09.md)            | Mapa del asiento: base y dominio            | B14            |
+| ☐    | [WP-M10](wp/WP-M10.md)            | Tipado tRPC de punta a punta para el admin  | E04            |
+| ☑    | [WP-M11](wp/cerrados/WP-M11.md)   | Paridad entre permisos de contratos y seed  | C05, E04       |
+| ☐    | [WP-M12](wp/WP-M12.md)            | Chequeo de migraciones consecutivas…        | B03            |
+| ☐    | [WP-M13](wp/WP-M13.md)            | Cabos documentales de la revisión cruzada…  | B11f           |
+| ☑    | [WP-M14](wp/cerrados/WP-M14.md)   | Mensajes de Zod en español en el admin      | E05, E05b      |
+| ☑    | [WP-M15](wp/cerrados/WP-M15.md)   | Módulo común de auxiliares de pruebas…      | C08d, E05b     |
+| ☑    | [WP-M16](wp/cerrados/WP-M16.md)   | Prueba de market supera el límite de 5 s…   | M15            |
+| ☑    | [WP-M17](wp/cerrados/WP-M17.md)   | Probar el foco de las acciones del admin…   | E05b, C08e     |
+| ☑    | [WP-M18](wp/cerrados/WP-M18.md)   | Entorno local probable de punta a punta     | C09, E04       |
+| ☐    | [WP-M19](wp/WP-M19.md)            | Que pnpm db:* lea .env.local                | M18            |
+| ☐    | [WP-M20](wp/WP-M20.md)            | Separar credenciales privilegiadas del env… | M18            |
+| ☐    | [WP-M21](wp/WP-M21.md)            | Endurecer el job E2E smoke del CI           | M18            |
+| ☐    | [WP-M22](wp/WP-M22.md)            | E2E smoke no ejercita «datos sin…»          | M18            |
+| ☐    | [WP-M23](wp/WP-M23.md)            | assertLocalDiskStorage en producción…       | C09            |
+| ☑    | [WP-M24](wp/cerrados/WP-M24.md)   | Fallos intermitentes de Playwright…         | M18, E04b      |
+| ☐    | [WP-M25](wp/WP-M25.md)            | Prueba de seedDecantFixtureSale             | E07            |
+| ☐    | [WP-M26](wp/WP-M26.md)            | Pruebas de findLotIdByCode y de la siembra… | E06            |
+| ☐    | [WP-M27](wp/WP-M27.md)            | formatQuantity pluraliza por valor absoluto | E03            |
+| ☑    | [WP-M28](wp/cerrados/WP-M28.md)   | Documentar Claude solo y el modo bloque…    | —              |
+| ☑    | [WP-M29](wp/cerrados/WP-M29.md)   | Cabos del cierre del Bloque 2               | M18–M28        |
+| ☐    | [WP-M30](wp/WP-M30.md)            | next-env.d.ts versionado se modifica solo…  | —              |
+| ☑    | [WP-M31](wp/cerrados/WP-M31.md)   | Dieta de contexto: backlog como índice…     | —              |
+| ☑    | [WP-M32](wp/cerrados/WP-M32.md)   | Backlog por debajo de 40 KB (de WP-M31)     | —              |
+| ☑    | [WP-M33](wp/cerrados/WP-M33.md)   | Decisiones provisionales < 60 KB            | —              |
+| ☐    | [WP-M34](wp/WP-M34.md)            | Foco de botones con forced-colors           | M17            |
 
 ## Bloque T — Tesorería
 
@@ -263,6 +263,7 @@
 | ☐      | [WP-T06c](wp/WP-T06c.md)          | Neto al vendedor          | T06b          |
 | ☐      | [WP-T07](wp/WP-T07.md)            | Conciliación del extracto | T06           |
 | ☐      | [WP-T08](wp/WP-T08.md)            | Ver y corregir un cobro   | T04, T06b     |
+| ☐      | [WP-T09](wp/WP-T09.md)            | Efectivo sin negativo     | T05           |
 
 ## Paridad con el v2
 
@@ -352,14 +353,14 @@
 
 ## Bloque F — Corte
 
-| Estado | WP                       | Título                               | Depende de       |
-| ------ | ------------------------ | ------------------------------------ | ---------------- |
-| ☐      | [WP-F01](wp/WP-F01.md)   | Recuperación a un punto y simulacro… | B07              |
-| ☐      | [WP-F02](wp/WP-F02.md)   | Guion de corte y verificaciones…     | D08,T04c,T06c,v2 |
-| ☐      | [WP-F00](wp/WP-F00.md)   | Gestión de secretos de producción    | F01              |
-| ☐      | [WP-F00b](wp/WP-F00b.md) | Provisionar el proyecto de Supabase  | decisión de José |
-| ☐      | [WP-F03](wp/WP-F03.md)   | Ejecución del corte                  | F01, F02         |
-| ☐      | [WP-F04](wp/WP-F04.md)   | Monitoreo de la primera semana…      | F03              |
+| Estado | WP                       | Título                               | Depende de           |
+| ------ | ------------------------ | ------------------------------------ | -------------------- |
+| ☐      | [WP-F01](wp/WP-F01.md)   | Recuperación a un punto y simulacro… | B07                  |
+| ☐      | [WP-F02](wp/WP-F02.md)   | Guion de corte y verificaciones…     | D08,T04c,T06c,T09,v2 |
+| ☐      | [WP-F00](wp/WP-F00.md)   | Gestión de secretos de producción    | F01                  |
+| ☐      | [WP-F00b](wp/WP-F00b.md) | Provisionar el proyecto de Supabase  | decisión de José     |
+| ☐      | [WP-F03](wp/WP-F03.md)   | Ejecución del corte                  | F01, F02             |
+| ☐      | [WP-F04](wp/WP-F04.md)   | Monitoreo de la primera semana…      | F03                  |
 
 Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 

@@ -239,4 +239,4 @@ Una recepción contabilizada es inmutable por diseño: C15d solo corrige borrado
 
 ## Compuerta del corte
 
-T01–T06, T04c, T06b, T06c, T08, C13b, C20c, C21b, C23, C30–C33, E06b, E07b, E08e, E09b, E09c, E11, E15b, E19–E25 y D09 (con sus dependencias). WP-T07 no está en el v2 y no es compuerta.
+T01–T06, T04c, T06b, T06c, T08, T09, C13b, C20c, C21b, C23, C30–C33, E06b, E07b, E08e, E09b, E09c, E11, E15b, E19–E25 y D09 (con sus dependencias). WP-T07 no está en el v2 y no es compuerta.

@@ -1,6 +1,6 @@
 # WP-F02 — Guion de corte con orden, verificaciones y plan de…
 
-**Estado:** ☐ pendiente · **Bloque:** F · **Depende de:** D08, E09, B11g, T04c, T06c y la paridad con el v2 (abajo) · [Índice](../backlog.md)
+**Estado:** ☐ pendiente · **Bloque:** F · **Depende de:** D08, E09, B11g, T04c, T06c, T09 y la paridad con el v2 (abajo) · [Índice](../backlog.md)
 
 ## Paquete
 
@@ -22,7 +22,7 @@ Ensayado en staging con datos reales anonimizados; configurar y comprobar el ree
 
 **El corte no pierde ninguna función del v2.** Todo lo que la [matriz de paridad](../paridad-v2.md) marca «parcial» o «falta» es compuerta de este WP:
 
-- Tesorería: T01 a T06, T06b, T04c (cobro repartido y vuelto), T06c (neto de la comisión a la vista de quien vende) y T08 (ver y corregir el cobro de una venta). T07 no está en el v2: no es compuerta.
+- Tesorería: T01 a T06, T06b, T04c (cobro repartido y vuelto), T06c (neto de la comisión a la vista de quien vende) T08 (ver y corregir el cobro de una venta) y T09 (las cuentas de efectivo no quedan negativas). T07 no está en el v2: no es compuerta.
 - Ventas y clientes: C30, C31, C33, E08e, E19, C21b, C20c.
 - Fiscal y reportes: C23, E20, E11, E21, WP-E15 (Dashboard por rol, Bloque UX) y E15b.
 - Catálogo, inventario, compras y fraccionamiento: C32, E22, E24, E06b, E09b, E09c, C13b, E07b, E23.

@@ -2,6 +2,8 @@
 
 **Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T06 · **Nivel:** CRÍTICO · [Índice](../backlog.md)
 
+**Cuándo:** después del corte (confirmado por José, 2026-12-23).
+
 ## Paquete
 
 Conciliar los movimientos de una cuenta contra el extracto del banco, la billetera o la tarjeta. En el Bloque T se hace **solo si sobra presupuesto**. El v2 no lo tiene: **no es compuerta del corte**.

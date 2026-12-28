@@ -2,6 +2,8 @@
 
 **Estado:** ☐ pendiente · **Bloque:** T · **Depende de:** T05 · **Nivel:** CRÍTICO · [Índice](../backlog.md)
 
+**Cuándo:** después del corte; hasta entonces el comprobante es texto (confirmado por José, 2026-12-23).
+
 ## Paquete
 
 WP-T05 guarda el comprobante de un egreso o de un pago a proveedor como una **referencia de texto** (número de factura, ticket o enlace; `account_movements.reference` y `supplier_payments.reference`). Falta subir el archivo (PDF o imagen) y verlo después.
