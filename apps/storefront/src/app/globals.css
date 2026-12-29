@@ -1355,19 +1355,6 @@ ul.plain,
   align-items: center;
   gap: 1rem;
 }
-.filter-trigger {
-  min-height: 44px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 0 0.5rem;
-  border: 0;
-  background: none;
-  color: var(--color-ink);
-  font-size: 0.875rem;
-  font-weight: 650;
-}
 .filter-count {
   border-radius: 50%;
   background: var(--color-pine);
@@ -1398,45 +1385,12 @@ ul.plain,
   position: absolute;
   right: 0;
 }
-.filter-panel {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem 1.25rem;
-  margin-top: 1rem;
-  padding: 1.25rem;
-  background: var(--color-stone);
-  border-radius: 10px;
-}
-.filter-panel[hidden] {
-  display: none;
-}
-.filter-field {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
-  font-size: 0.8125rem;
-  font-weight: 650;
-}
-.filter-field select {
-  min-height: 44px;
-  padding: 0.5rem;
-  border: 1px solid var(--color-bronze);
-  background: var(--color-porcelain);
-  color: var(--color-ink);
-  border-radius: 6px;
-  font-weight: 400;
-}
-.filter-field select:disabled {
-  color: var(--color-muted);
-  background: var(--color-stone);
-  border-color: var(--color-line);
-}
 .active-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.25rem 1rem;
-  margin-top: 0.75rem;
+  gap: 8px 16px;
+  margin-bottom: 16px;
 }
 .active-filters ul {
   display: flex;
@@ -1447,14 +1401,250 @@ ul.plain,
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  min-height: 44px;
-  padding: 0.25rem 0.875rem;
+  min-height: 40px;
+  padding: 4px 16px;
   border: 0;
   border-radius: 6px;
   background: var(--color-mint);
   color: var(--color-pine);
   font-size: 0.8125rem;
   font-weight: 650;
+}
+/* Filtros a un clic (WP-S20): columna fija en escritorio; hasta 1000px, fila de accesos y panel
+   inferior. Escala de 8 puntos. */
+.catalog-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: start;
+  gap: 32px;
+  margin-top: 24px;
+}
+.catalog-results {
+  min-width: 0;
+}
+/* Al filtrar aparecen etiquetas sobre las tarjetas: sin anclaje, la página y la columna no saltan. */
+body:has(.catalog-layout) {
+  overflow-anchor: none;
+}
+.catalog-results > .product-grid {
+  margin-top: 0;
+}
+.catalog-sidebar {
+  position: sticky;
+  top: 16px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  /* Lugar para el anillo de foco, que si no lo recorta el desplazamiento. */
+  margin: -8px;
+  padding: 8px;
+}
+.facet-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.facet-group {
+  display: flex;
+  flex-direction: column;
+}
+.facet-group h3 {
+  margin: 0 0 8px;
+  font-size: 0.8125rem;
+  font-weight: 750;
+}
+.facet-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.facet-options.is-rows {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+.catalog-sidebar .facet-options:not(.is-rows) .facet-option {
+  padding-inline: 8px;
+}
+.facet-option {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 40px;
+  padding: 4px 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 6px;
+  background: var(--color-porcelain);
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+  font-weight: 650;
+  text-align: left;
+}
+.facet-option:hover {
+  border-color: var(--color-bronze);
+}
+.facet-option[aria-pressed="true"] {
+  border-color: var(--color-pine);
+  box-shadow: inset 0 0 0 1px var(--color-pine);
+  background: var(--color-mint);
+  color: var(--color-pine);
+}
+.facet-count {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.facet-option[aria-pressed="true"] .facet-count {
+  color: var(--color-pine);
+}
+.brand-search {
+  height: 40px;
+  margin-bottom: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--color-bronze);
+  border-radius: 6px;
+  background: var(--color-porcelain);
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+}
+.facet-empty {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.8125rem;
+}
+.facet-more {
+  align-self: flex-start;
+  margin-top: 8px;
+}
+.quick-filters {
+  display: none;
+}
+.filter-sheet {
+  position: fixed;
+  z-index: 40;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  max-width: 640px;
+  max-height: 85dvh;
+  margin-inline: auto;
+  border-radius: 12px 12px 0 0;
+  background: var(--color-porcelain);
+  box-shadow: 0 -8px 48px #19171c26;
+  animation: sheet-in var(--duration-panel) var(--ease-out);
+}
+.sheet-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--color-line);
+}
+.sheet-head h2 {
+  margin: 0;
+  font-size: 1rem;
+}
+.sheet-head .icon-button {
+  min-width: 48px;
+  min-height: 48px;
+}
+.sheet-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  padding-bottom: max(16px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-line);
+}
+.sheet-foot .button {
+  flex: 1;
+}
+.filter-sheet :is(.facet-option, .brand-search, .facet-more, .text-link) {
+  min-height: 48px;
+}
+.filter-sheet .brand-search {
+  font-size: 16px;
+}
+@keyframes sheet-in {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@media (min-width: 1001px) and (max-width: 1199px) {
+  .catalog-results .product-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 1000px) {
+  .catalog-layout {
+    display: block;
+    margin-top: 8px;
+  }
+  .catalog-sidebar {
+    display: none;
+  }
+  /* Se fija recién al llegar arriba: la cabecera se va con la página y nunca queda tapada. */
+  .quick-filters {
+    display: flex;
+    position: sticky;
+    top: 0;
+    /* Debajo de la cabecera (10): el menú y el buscador abiertos quedan por encima. */
+    z-index: 8;
+    gap: 8px;
+    margin: 0 calc(-1 * var(--page-gutter)) 8px;
+    padding: 8px var(--page-gutter);
+    border-bottom: 1px solid var(--color-line);
+    background: var(--color-porcelain);
+  }
+  .quick-filters .facet-option {
+    min-height: 48px;
+  }
+  .quick-scroll {
+    display: flex;
+    gap: 8px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: -8px;
+    padding: 8px;
+  }
+  /* El foco que sube con el teclado no queda detrás de la fila fija. Es margen de lo de abajo y no
+     `scroll-padding` de la página: con eso, enfocar un acceso de la propia fila la desplazaba. */
+  html:has(.quick-filters) {
+    scroll-padding-top: 0;
+  }
+  .catalog-results > :not(.quick-filters) :is(a, button, input) {
+    scroll-margin-top: 80px;
+  }
+}
+/* Filtro activo: 48px al tocar (celular, tableta y pantallas táctiles), 40px con mouse. */
+@media (max-width: 1000px), (pointer: coarse) {
+  .active-filters button {
+    min-height: 48px;
+  }
+}
+/* Sin JavaScript no hay con qué filtrar: quedan las categorías y la lista completa. */
+@media (scripting: none) {
+  .catalog-layout {
+    display: block;
+  }
+  .catalog-sidebar,
+  .quick-filters {
+    display: none;
+  }
 }
 .product-grid {
   display: grid;
@@ -1839,9 +2029,6 @@ ul.plain,
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 1.5rem 1rem;
   }
-  .filter-panel {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
   .product-detail {
     gap: 2rem;
   }
@@ -1886,17 +2073,11 @@ ul.plain,
   .card-price strong {
     font-size: 1rem;
   }
-  .filter-panel {
-    padding: 1rem;
-  }
   .related {
     margin-top: 2.5rem;
   }
 }
 @media (max-width: 480px) {
-  .filter-panel {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .result-count {
     font-size: 0.75rem;
   }

@@ -10,7 +10,7 @@ const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
 const PAGES = [
   ["inicio", "/"],
   ["catálogo", "/catalogo"],
-  ["catálogo filtrado", "/catalogo?categoria=perfumes&filtros=1"],
+  ["catálogo filtrado", "/catalogo?categoria=decants&genero=masculino"],
   ["pedido vacío", "/pedido"],
   ["cómo funcionan los decants", "/como-funcionan-los-decants"],
   ["envíos y pagos", "/envios-y-pagos"],
@@ -62,6 +62,14 @@ test.describe("sin violaciones serias de accesibilidad en las páginas clave (WC
       .getByRole("link", { name: "Finalizar pedido" })
       .click();
     await expect(page.getByRole("heading", { name: "Tu pedido", level: 2 })).toBeVisible();
+    await expectNoSeriousViolations(page);
+  });
+
+  test("panel de filtros del celular abierto", async ({ page, isMobile }) => {
+    test.skip(!isMobile, "El panel inferior es de celular.");
+    await page.goto("/catalogo");
+    await page.getByRole("button", { name: "Más filtros" }).click();
+    await expect(page.getByRole("dialog", { name: "Filtros" })).toBeVisible();
     await expectNoSeriousViolations(page);
   });
 

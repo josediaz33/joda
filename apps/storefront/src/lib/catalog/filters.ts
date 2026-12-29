@@ -284,19 +284,19 @@ export function filterCatalog(
   return entries.map((item) => item.entry);
 }
 
-/** Opciones de cada desplegable del panel de filtros. */
+/** Opciones de cada grupo del panel de filtros, con la cantidad que se ve al aplicarlas. */
 export type CatalogFacets = {
   genders: FacetOption[];
   segments: FacetOption[];
   families: FacetOption[];
   brands: FacetOption[];
-  /** Tamaños (ml), de menor a mayor. */
-  volumes: number[];
-  /** Rangos de precio con al menos un producto. */
-  priceRanges: { id: string; label: string }[];
+  /** Tamaños, de menor a mayor; la clave son los ml. */
+  volumes: FacetOption[];
+  /** Rangos de precio con al menos un producto; la clave es el id de `PRICE_RANGES`. */
+  priceRanges: FacetOption[];
 };
 
-/** Productos que cumplen todos los filtros salvo los indicados (el desplegable que se está armando). */
+/** Productos que cumplen todos los filtros salvo los indicados (el grupo que se está armando). */
 function matching(
   products: Product[],
   filters: CatalogFilters,
@@ -306,8 +306,28 @@ function matching(
   return filterCatalog(products, { ...filters, ...without }, favorites);
 }
 
+/** Marcas que se muestran antes de «Ver más» (WP-S20). */
+export const TOP_BRANDS = 8;
+
 /**
- * Lo que ofrece cada desplegable: solo opciones con resultados, calculadas sobre lo que dejan los
+ * Las marcas a mostrar, las de más productos primero. Con texto buscado, todas las que coinciden;
+ * sin él, las primeras `TOP_BRANDS` (más la elegida, para poder quitarla) o todas si se expandió.
+ */
+export function visibleBrands(
+  brands: FacetOption[],
+  { query, expanded, selected }: { query: string; expanded: boolean; selected: string },
+): FacetOption[] {
+  const ranked = [...brands].sort(
+    (a, b) => b.count - a.count || a.label.localeCompare(b.label, "es"),
+  );
+  const term = normalizeText(query);
+  if (term) return ranked.filter((brand) => brand.key.includes(term));
+  if (expanded) return ranked;
+  return ranked.filter((brand, index) => index < TOP_BRANDS || brand.key === selected);
+}
+
+/**
+ * Lo que ofrece cada grupo: solo opciones con resultados, calculadas sobre lo que dejan los
  * DEMÁS filtros activos (categoría, búsqueda y el resto del panel), de modo que elegir una opción
  * nunca termina en cero productos. Cada faceta ignora su propio filtro para poder cambiar de opción.
  * La opción ya elegida se conserva aunque dé cero (así se puede quitar).
@@ -347,7 +367,9 @@ export function catalogFacets(
   const forBrands = matching(products, filters, { brand: "" }, favorites);
   const forVolumes = matching(products, filters, { volume: null }, favorites);
 
-  const volumes = new Set(forVolumes.flatMap((entry) => entry.options.map((o) => o.volumeMl)));
+  // Un producto cuenta una vez por tamaño, aunque lo tenga en dos formatos.
+  const sizes = forVolumes.flatMap((entry) => [...new Set(entry.options.map((o) => o.volumeMl))]);
+  const volumes = new Set(sizes);
   if (filters.volume !== null) volumes.add(filters.volume);
 
   return {
@@ -371,11 +393,17 @@ export function catalogFacets(
       filters.brand,
       brandFacets(products),
     ),
-    volumes: [...volumes].sort((a, b) => a - b),
-    priceRanges: PRICE_RANGES.filter(
-      (range) =>
-        range.id === filters.price ||
-        matching(products, filters, { price: range.id }, favorites).length > 0,
-    ).map(({ id, label }) => ({ id, label })),
+    volumes: [...volumes]
+      .sort((a, b) => a - b)
+      .map((ml) => ({
+        key: String(ml),
+        label: `${ml} ml`,
+        count: sizes.filter((size) => size === ml).length,
+      })),
+    priceRanges: PRICE_RANGES.map(({ id, label }) => ({
+      key: id,
+      label,
+      count: matching(products, filters, { price: id }, favorites).length,
+    })).filter((range) => range.count > 0 || range.key === filters.price),
   };
 }
