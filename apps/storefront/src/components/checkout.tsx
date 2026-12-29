@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "re
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ArrowLeft, Check, MessageCircle } from "lucide-react";
+import { formatPyg } from "@joda/ui/format/money";
 import { business, whatsappDigits } from "@/config/business";
 import {
   CHECKOUT_STEPS,
@@ -356,6 +357,11 @@ export function Checkout() {
           )}
 
           <div className="checkout-actions">
+            {/* En el celular el resumen queda arriba: el total acompaña a la barra. */}
+            <p className="checkout-bar-total">
+              <span>Total</span>
+              <strong>{formatPyg(total.toString())}</strong>
+            </p>
             {step === 3 && repriced && (
               <p className="form-alert" role="alert">
                 <AlertCircle size={16} aria-hidden="true" />
@@ -375,7 +381,10 @@ export function Checkout() {
                   type="button"
                   className="button button-outline checkout-back"
                   aria-label="Volver"
-                  onClick={() => goBackTo((step - 1) as CheckoutStep)}
+                  onClick={(event) => {
+                    // El segundo clic de un doble clic no retrocede otra vez.
+                    if (event.detail <= 1) goBackTo((step - 1) as CheckoutStep);
+                  }}
                 >
                   <ArrowLeft size={24} aria-hidden="true" />
                   <span>Volver</span>

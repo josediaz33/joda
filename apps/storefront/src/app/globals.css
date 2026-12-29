@@ -1956,6 +1956,7 @@ textarea {
   gap: 8px;
   margin-bottom: 24px;
 }
+#main:focus,
 .checkout h1:focus,
 .confirmation h1:focus,
 .step-title:focus {
@@ -2308,6 +2309,14 @@ textarea {
   flex-direction: column;
   gap: 8px;
 }
+.checkout-bar-total {
+  display: none;
+  justify-content: space-between;
+  gap: 16px;
+  max-width: none;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
 .checkout-buttons {
   display: flex;
   gap: 8px;
@@ -2368,6 +2377,9 @@ textarea {
     border-top: 1px solid var(--color-line);
     background: var(--color-porcelain);
   }
+  .checkout-bar-total {
+    display: flex;
+  }
   .checkout-back {
     width: 48px;
     padding-inline: 0;
@@ -2376,11 +2388,11 @@ textarea {
     display: none;
   }
   body:has(.checkout-actions) {
-    padding-bottom: calc(64px + env(safe-area-inset-bottom));
+    padding-bottom: calc(104px + env(safe-area-inset-bottom));
   }
   /* El campo con foco no queda tapado por la barra. */
   html:has(.checkout-actions) {
-    scroll-padding-bottom: 80px;
+    scroll-padding-bottom: 112px;
   }
 }
 @media (min-width: 640px) {
@@ -2394,6 +2406,11 @@ textarea {
     flex: none;
     width: auto;
     padding-inline: 24px;
+  }
+  /* También es el botón de la confirmación. */
+  .button-whatsapp {
+    width: auto;
+    align-self: flex-start;
   }
 }
 @media (min-width: 960px) {

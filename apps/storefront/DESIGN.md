@@ -370,7 +370,7 @@ Portada de perfume (WP-S10): lienzo blanco de 1080×1080, frasco real a la izqui
 - **Progreso:** tres tramos con barra de 4px (línea arena; bosque en el actual y los hechos), número en círculo de 24px (check en los hechos) y nombre del paso.
 - **Tarjetas de opción:** radio nativo dentro de la tarjeta, ícono de 24px, título y una línea de explicación; 80px de alto mínimo. Seleccionada: menta con borde bosque. Las zonas son tarjetas compactas de 48px (hasta 4; con más, una lista).
 - **Resumen:** miniatura de 64px por producto. En ≥960px es una columna fija de 384px; debajo se pliega y deja el total a la vista.
-- **Acciones:** en ≤700px van en una barra fija abajo (botón principal de 48px y «Volver» como ícono), y `scroll-padding-bottom` evita que tape el campo con foco.
+- **Acciones:** en ≤700px van en una barra fija abajo (total, botón principal de 48px y «Volver» como ícono), y `scroll-padding-bottom` evita que tape el campo con foco.
 - **Pasos e historial:** «atrás» del navegador vuelve al paso anterior; al cambiar de paso el foco va a su título. En el navegador no se guarda ningún dato personal.
 
 ## Do's and Don'ts

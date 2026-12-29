@@ -17,6 +17,8 @@ function stepOf(state: unknown): CheckoutStep {
 export function useCheckoutHistory(reachable: (wanted: CheckoutStep) => CheckoutStep) {
   const [step, setStep] = useState<CheckoutStep>(1);
   const allowed = useRef(reachable);
+  // Hay un retroceso pedido que todavía no llegó: otro pasaría de largo y sacaría de la página.
+  const leaving = useRef(false);
 
   useEffect(() => {
     allowed.current = reachable;
@@ -27,8 +29,22 @@ export function useCheckoutHistory(reachable: (wanted: CheckoutStep) => Checkout
     const saved = stepOf(window.history.state);
     if (saved > 1) window.history.go(1 - saved);
 
+    // Un ancla («Saltar al contenido») sumaría una entrada ajena y la cuenta `paso - 1` dejaría de
+    // valer: se mueve el foco sin tocar el historial.
+    function onAnchorClick(event: MouseEvent) {
+      const link = (event.target as Element).closest?.<HTMLAnchorElement>('a[href^="#"]');
+      const target = link && document.getElementById(link.hash.slice(1));
+      if (!target) return;
+      event.preventDefault();
+      target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      target.scrollIntoView?.();
+    }
+    document.addEventListener("click", onAnchorClick);
+
     function onPopState(event: PopStateEvent) {
-      // `null`: cambió solo el ancla («Saltar al contenido»), no el paso.
+      leaving.current = false;
+      // `null`: cambió solo el ancla escrita en la dirección, no el paso.
       if (!event.state) return;
       const wanted = stepOf(event.state);
       const target = allowed.current(wanted);
@@ -36,7 +52,10 @@ export function useCheckoutHistory(reachable: (wanted: CheckoutStep) => Checkout
       else window.history.go(target - wanted);
     }
     window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
+    return () => {
+      document.removeEventListener("click", onAnchorClick);
+      window.removeEventListener("popstate", onPopState);
+    };
   }, []);
 
   return {
@@ -48,7 +67,9 @@ export function useCheckoutHistory(reachable: (wanted: CheckoutStep) => Checkout
       setStep(next);
     },
     goBackTo(target: CheckoutStep) {
-      if (target < step) window.history.go(target - step);
+      if (target >= step || leaving.current) return;
+      leaving.current = true;
+      window.history.go(target - step);
     },
   };
 }

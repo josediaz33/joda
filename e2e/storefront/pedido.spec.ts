@@ -17,16 +17,14 @@ async function openCheckout(page: Page) {
     };
   });
   await page.goto("/catalogo");
-  await page
-    .locator("article.product-card")
-    .first()
-    .getByRole("button", { name: /Agregar/ })
-    .click();
-  await page
-    .getByRole("button", { name: /Mi bolsa|Ver mi bolsa/ })
-    .first()
-    .click();
-  await page.getByRole("dialog").getByRole("link", { name: "Finalizar pedido" }).click();
+  const add = page.locator("article.product-card").first().locator("button.card-add");
+  // Antes de hidratar el clic se pierde: se repite hasta que la tarjeta confirma.
+  await expect(async () => {
+    await add.click();
+    await expect(add).toContainText("Agregado", { timeout: 1000 });
+  }).toPass();
+  // El paso por la bolsa ya lo cubre el humo.
+  await page.goto("/pedido");
   await expect(step(page, "Entrega")).toBeVisible();
 }
 
@@ -173,6 +171,45 @@ test.describe("el pedido avanza por pasos sin perder datos (WP-S21)", () => {
     await expect(page).toHaveURL(/\/catalogo$/);
   });
 
+  test("«Saltar al contenido» no desordena «Volver» ni «Editar»", async ({ page }) => {
+    await openCheckout(page);
+    await fillDelivery(page);
+    await next(page, "Continuar al pago");
+    const skip = page.getByRole("link", { name: "Saltar al contenido" });
+    await skip.focus();
+    await skip.press("Enter");
+    await expect(page.locator("#main")).toBeFocused();
+    await page.getByRole("button", { name: "Volver" }).click();
+    await expect(step(page, "Entrega")).toBeVisible();
+
+    await next(page, "Continuar al pago");
+    await fillPayment(page);
+    await next(page, "Revisar pedido");
+    await skip.focus();
+    await skip.press("Enter");
+    await page.getByRole("button", { name: "Editar entrega" }).click();
+    await expect(step(page, "Entrega")).toBeVisible();
+    await expect(page.getByLabel("Nombre y apellido")).toHaveValue(NAME);
+  });
+
+  test("dos activaciones seguidas de «Volver» retroceden un solo paso", async ({ page }) => {
+    await openCheckout(page);
+    await fillDelivery(page);
+    await next(page, "Continuar al pago");
+    await page.getByRole("button", { name: "Volver" }).dblclick();
+    await expect(step(page, "Entrega")).toBeVisible();
+
+    await next(page, "Continuar al pago");
+    // Sin «detail»: dos activaciones antes de que el navegador llegue a la entrada anterior.
+    await page.getByRole("button", { name: "Volver" }).evaluate((button: HTMLButtonElement) => {
+      button.click();
+      button.click();
+    });
+    await expect(step(page, "Entrega")).toBeVisible();
+    await expect(page).toHaveURL(/\/pedido$/);
+    await expect(page.getByLabel("Nombre y apellido")).toHaveValue(NAME);
+  });
+
   test("un doble clic en «Continuar» no dispara la validación del paso siguiente", async ({
     page,
   }) => {
@@ -197,5 +234,9 @@ test.describe("el pedido avanza por pasos sin perder datos (WP-S21)", () => {
     await expect(page.getByRole("button", { name: "Editar mi bolsa" })).toBeVisible();
     await expect(page.locator(".summary-photo").first()).toBeVisible();
     await expect(page.getByRole("button", { name: "Continuar al pago" })).toBeInViewport();
+    await toggle.click();
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(page.locator(".checkout-bar-total")).toContainText("Gs.");
+    await expect(page.locator(".checkout-bar-total")).toBeInViewport();
   });
 });

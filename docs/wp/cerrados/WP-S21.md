@@ -18,4 +18,4 @@
 - Pasos en `components/pedido/` y `lib/cart/checkout-steps.ts`; en `history.state` viaja solo el número de paso.
 - El índice público del carrito suma `image` (miniatura propia del sitio) para el resumen.
 - Cubierto por `e2e/storefront/pedido.spec.ts` y pruebas unitarias; DESIGN.md «Checkout».
-- Decisiones: [decisiones/WP-S21.md](../../decisiones/WP-S21.md). PR: rama `feat/s21-checkout`.
+- Decisiones: [decisiones/WP-S21.md](../../decisiones/WP-S21.md). PR: [#197](https://github.com/josediaz33/joda/pull/197).
