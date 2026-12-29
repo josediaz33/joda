@@ -301,7 +301,7 @@ Controles compactos, firmes y con etiqueta explícita.
 
 La selección es visible y conserva semántica nativa.
 
-- **Filtro activo:** menta con texto bosque, radio de control, altura mínima de 44px e icono de quitar. «Limpiar todo» quita la búsqueda y los filtros, no la categoría.
+- **Filtro activo:** menta con texto bosque, radio de control e icono de quitar; altura mínima de 48px en táctil (≤1000px o puntero grueso) y 40px en escritorio. «Limpiar todo» quita la búsqueda y los filtros, no la categoría.
 - **Volumen de tarjeta:** radios nativos dentro de etiquetas, altura mínima de 44px. Disponible: borde arena y texto tierra; hover cambia el borde a bronce. Seleccionado: menta, texto y borde bosque, peso 750. Foco visible en la etiqueta con separación de 3px. No disponible: piedra, texto tachado y radio deshabilitado.
 - **Volumen de detalle:** mínimo 48px, borde bronce y radio de control. Seleccionado: bosque, porcelana y check. Hover de opción disponible no seleccionada: menta. No disponible: piedra, texto tierra, rótulo “Agotado”, radio deshabilitado y cursor no permitido. Foco separado 4px.
 - **Continuidad:** `Catalog` mantiene una variante por producto; `PerfumeCard` y `VariantSelector` reciben ese mismo estado. Abrir/cerrar detalle conserva la elección. “Menor precio” y “Mayor precio” comparan el importe de esa variante; reordenar no reinicia el formato. La bolsa incorpora el id, etiqueta e importe de la variante seleccionada.
@@ -347,6 +347,7 @@ Cada opción es un botón con su cantidad (`aria-pressed`): un clic aplica y otr
 - **Opción:** borde arena, radio de control, cantidad en texto tierra. Elegida: menta, texto y borde bosque de 2px (sin cambiar el peso, para que la fila no se reacomode). Alto 40px en la columna y 48px en móvil; relleno 16px (8px en las opciones en fila de la columna).
 - **Escritorio (>1000px):** columna de 240px a la izquierda, a 32px de la grilla, fija a 16px del borde y con desplazamiento propio. Sin botón ni desplegables. Grilla de cuatro columnas desde 1200px y tres debajo.
 - **Móvil y tableta (≤1000px):** fila deslizable (Más filtros, Masculino, Femenino, Unisex, Árabe, Diseñador, Nicho, 3, 5 y 10 ml) que se fija al llegar arriba, por debajo de la cabecera y del menú. «Más filtros» abre un panel inferior (diálogo, 85dvh, radio de medio) con los mismos grupos y «Ver N productos».
+- **Foco:** si el control usado desaparece, el foco pasa a la etiqueta siguiente, al título de su grupo o a la cantidad de productos; nunca queda en el documento. El buscador de marca se reinicia al cambiar de categoría.
 - **Estabilidad:** al filtrar desde abajo se vuelve al comienzo de la lista; el catálogo no usa anclaje de desplazamiento, para que las etiquetas nuevas no muevan la página.
 - **Sin JavaScript:** la columna y la fila no se muestran (`scripting: none`).
 

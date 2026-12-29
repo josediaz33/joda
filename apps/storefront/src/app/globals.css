@@ -1621,9 +1621,6 @@ body:has(.catalog-layout) {
     margin: -8px;
     padding: 8px;
   }
-  .active-filters button {
-    min-height: 48px;
-  }
   /* El foco que sube con el teclado no queda detrás de la fila fija. Es margen de lo de abajo y no
      `scroll-padding` de la página: con eso, enfocar un acceso de la propia fila la desplazaba. */
   html:has(.quick-filters) {
@@ -1631,6 +1628,12 @@ body:has(.catalog-layout) {
   }
   .catalog-results > :not(.quick-filters) :is(a, button, input) {
     scroll-margin-top: 80px;
+  }
+}
+/* Filtro activo: 48px al tocar (celular, tableta y pantallas táctiles), 40px con mouse. */
+@media (max-width: 1000px), (pointer: coarse) {
+  .active-filters button {
+    min-height: 48px;
   }
 }
 /* Sin JavaScript no hay con qué filtrar: quedan las categorías y la lista completa. */

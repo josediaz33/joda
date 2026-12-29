@@ -21,6 +21,7 @@ import { LocationSearchSync, replaceLocationSearch, useLocationSearch } from "./
 import { useOfferedProducts } from "./offers-provider";
 import { PerfumeCard, WatchCard } from "./product-cards";
 import { useStore } from "./store-provider";
+import { useRefocus } from "./use-refocus";
 
 /** Tarjetas que se dibujan por vez: hidratar las ~100 del catálogo completo bloquea el hilo en un celular (WP-S05). */
 export const PAGE_SIZE = 16;
@@ -55,11 +56,14 @@ function FilterLink({
   href,
   className,
   children,
+  onNavigate,
   ...rest
 }: {
   href: string;
   className?: string;
   children: React.ReactNode;
+  /** Antes de cambiar la URL en el lugar, con el propio enlace. */
+  onNavigate?: (link: HTMLAnchorElement) => void;
   "aria-current"?: "page";
 }) {
   return (
@@ -71,6 +75,7 @@ function FilterLink({
         if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
           return;
         event.preventDefault();
+        onNavigate?.(event.currentTarget);
         replaceLocationSearch(href);
       }}
     >
@@ -94,6 +99,9 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
   const filters = useMemo(() => parseFilters((key) => params.get(key)), [params]);
   const filtersTitle = useId();
   const layout = useRef<HTMLDivElement>(null);
+  const activeList = useRef<HTMLDivElement>(null);
+  const resultCount = useRef<HTMLSpanElement>(null);
+  const refocus = useRefocus();
 
   // Cuántas tarjetas se muestran: vuelve a la primera tanda cuando cambia la lista (filtro, orden, categoría).
   const listKey = serializeFilters(filters);
@@ -212,7 +220,7 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
           ))}
         </nav>
         <div className="catalog-controls">
-          <span className="result-count" role="status">
+          <span ref={resultCount} className="result-count" role="status" tabIndex={-1}>
             {count} {count === 1 ? "producto" : "productos"}
           </span>
           <label className="sort-control">
@@ -245,12 +253,20 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
             onClear={() => filter(cleared)}
           />
           {anyFilter && (
-            <div className="active-filters">
+            <div className="active-filters" ref={activeList}>
               <ul aria-label="Filtros activos">
-                {chips.map((chip) => (
+                {chips.map((chip, index) => (
                   <li key={chip.key}>
                     <button
-                      onClick={() => go(chip.clear)}
+                      onClick={(event) => {
+                        // El foco pasa a la etiqueta que ocupa su lugar, o a la cantidad.
+                        refocus(event.currentTarget, () => {
+                          const rest =
+                            activeList.current?.querySelectorAll<HTMLElement>("li button");
+                          return rest?.[Math.min(index, rest.length - 1)] ?? resultCount.current;
+                        });
+                        go(chip.clear);
+                      }}
                       aria-label={`Quitar filtro ${chip.label}`}
                     >
                       {chip.label}
@@ -259,7 +275,11 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
                   </li>
                 ))}
               </ul>
-              <FilterLink className="text-link" href={catalogHref(cleared)}>
+              <FilterLink
+                className="text-link"
+                href={catalogHref(cleared)}
+                onNavigate={(link) => refocus(link, () => resultCount.current)}
+              >
                 Limpiar todo
               </FilterLink>
             </div>
@@ -334,7 +354,11 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
                     : "Probá con otra búsqueda o quitá algún filtro para ver más."}
               </p>
               {products.length > 0 && (
-                <FilterLink className="button" href="/catalogo">
+                <FilterLink
+                  className="button"
+                  href="/catalogo"
+                  onNavigate={(link) => refocus(link, () => resultCount.current)}
+                >
                   Ver todos los productos
                 </FilterLink>
               )}

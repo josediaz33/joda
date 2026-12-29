@@ -106,6 +106,38 @@ describe("WP-S20 · filtros a un clic", () => {
     expect(marcas()).toEqual(["Zeta 1"]);
   });
 
+  it("el texto de «Buscar marca» no sobrevive al cambio de categoría", () => {
+    show("/catalogo", [...brands, ...sampleCatalog()]);
+    fireEvent.change(group("Marca").getByRole("searchbox", { name: "Buscar marca" }), {
+      target: { value: "zet" },
+    });
+    fireEvent.click(screen.getByRole("link", { name: "Relojes" }));
+    expect(marcas()).toEqual(["Casio 2"]);
+  });
+
+  it("si la marca quitada sale de la lista, el foco queda en el título del grupo", () => {
+    show("/catalogo?marca=zeta", brands);
+    const zeta = group("Marca").getByRole("button", { name: "Zeta 1" });
+    zeta.focus();
+    fireEvent.click(zeta);
+    expect(document.activeElement).toBe(column().getByRole("heading", { name: "Marca" }));
+  });
+
+  it("al quitar una etiqueta el foco pasa a la siguiente y, sin etiquetas, a la cantidad", () => {
+    show("/catalogo?genero=masculino&tipo=arabe");
+    const chip = (name: string) => screen.getByRole("button", { name: `Quitar filtro ${name}` });
+    fireEvent.click(chip("Género: Masculino"));
+    expect(document.activeElement).toBe(chip("Tipo: Árabe"));
+    fireEvent.click(chip("Tipo: Árabe"));
+    expect(document.activeElement).toBe(document.querySelector(".result-count"));
+  });
+
+  it("«Limpiar todo» deja el foco en la cantidad, no en el documento", () => {
+    show("/catalogo?genero=masculino");
+    fireEvent.click(screen.getByRole("link", { name: "Limpiar todo" }));
+    expect(document.activeElement).toBe(document.querySelector(".result-count"));
+  });
+
   it("los accesos rápidos van en el orden pedido y aplican el filtro", () => {
     show("/catalogo");
     const quick = within(screen.getByRole("group", { name: "Accesos rápidos" }));
