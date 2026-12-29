@@ -12,6 +12,7 @@ import {
   serializeFilters,
   type CatalogFilters,
   type CategoryFilter,
+  visibleBrands,
 } from "./filters";
 import { perfume, sampleCatalog, variant, watch } from "./fixtures";
 import type { Product } from "./types";
@@ -218,7 +219,7 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
 
   it("sin filtros ofrece todo el catálogo", () => {
     expect(keys(facets({}).brands)).toEqual(["armaf", "casio", "dior", "lattafa", "otra"]);
-    expect(facets({}).volumes).toEqual([3, 5, 10, 100]);
+    expect(keys(facets({}).volumes)).toEqual(["3", "5", "10", "100"]);
   });
 
   it("«Perfumes» no ofrece una marca que solo tiene decants (Armaf), y los conteos son de lo visible", () => {
@@ -262,12 +263,9 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
   });
 
   it("los tamaños respetan categoría y precio, y los rangos vacíos desaparecen", () => {
-    expect(facets({ category: "perfumes" }).volumes).toEqual([100]);
-    expect(facets({ category: "decants", price: "hasta-50" }).volumes).toEqual([3, 5]);
-    expect(facets({ category: "relojes" }).priceRanges.map((range) => range.id)).toEqual([
-      "150-300",
-      "300-500",
-    ]);
+    expect(keys(facets({ category: "perfumes" }).volumes)).toEqual(["100"]);
+    expect(keys(facets({ category: "decants", price: "hasta-50" }).volumes)).toEqual(["3", "5"]);
+    expect(keys(facets({ category: "relojes" }).priceRanges)).toEqual(["150-300", "300-500"]);
   });
 
   it("la búsqueda también acota las opciones", () => {
@@ -284,8 +282,8 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
     });
     expect(brands).toContainEqual({ key: "armaf", label: "Armaf", count: 0 });
     expect(families).toContainEqual({ key: "amaderada", label: "Amaderada", count: 0 });
-    expect(volumes).toContain(3);
-    expect(priceRanges.map((range) => range.id)).toContain("hasta-50");
+    expect(volumes).toContainEqual({ key: "3", label: "3 ml", count: 0 });
+    expect(keys(priceRanges)).toContain("hasta-50");
   });
 
   it("con favoritos, solo ofrece las marcas de los favoritos", () => {
@@ -374,5 +372,76 @@ describe("WP-S19 · «Perfumes» muestra el frasco, nunca la portada con decants
   it("quien solo se vende en frasco conserva su foto", () => {
     const sealed = perfume("b", { variants: [variant("b", "sealed", 100, 280000)] });
     expect(imageIn("perfumes", sealed)).toEqual(sealed.image);
+  });
+});
+
+describe("WP-S20 · la cantidad de cada opción es la que se ve al aplicarla", () => {
+  const shown = (
+    options: { key: string }[],
+    filters: Partial<CatalogFilters>,
+    apply: (key: string) => Partial<CatalogFilters>,
+  ) => options.map((option) => names({ ...filters, ...apply(option.key) }).length);
+  const counts = (options: { count: number }[]) => options.map((option) => option.count);
+
+  it.each<[string, Partial<CatalogFilters>]>([
+    ["todo", {}],
+    ["decants", { category: "decants" }],
+    ["perfumes", { category: "perfumes" }],
+    ["decants hasta 50.000", { category: "decants", price: "hasta-50" }],
+    ["árabes de 5 ml", { segment: "arabe", volume: 5 }],
+  ])("en %s: género, tipo, tamaño, precio, familia y marca", (_name, base) => {
+    const f = catalogFacets(products, { ...DEFAULT_FILTERS, ...base });
+    expect(shown(f.genders, base, (key) => ({ gender: key as "unisex" }))).toEqual(
+      counts(f.genders),
+    );
+    expect(shown(f.segments, base, (key) => ({ segment: key as "arabe" }))).toEqual(
+      counts(f.segments),
+    );
+    expect(shown(f.volumes, base, (key) => ({ volume: Number(key) }))).toEqual(counts(f.volumes));
+    expect(shown(f.priceRanges, base, (key) => ({ price: key }))).toEqual(counts(f.priceRanges));
+    expect(shown(f.families, base, (key) => ({ family: key }))).toEqual(counts(f.families));
+    expect(shown(f.brands, base, (key) => ({ brand: key }))).toEqual(counts(f.brands));
+  });
+});
+
+describe("WP-S20 · marcas: las 8 con más productos, «Ver más» y buscador", () => {
+  const brand = (key: string, count: number) => ({ key, label: key, count });
+  const brands = [
+    brand("a", 1),
+    brand("b", 9),
+    brand("c", 8),
+    brand("d", 7),
+    brand("e", 6),
+    brand("f", 5),
+    brand("g", 4),
+    brand("h", 3),
+    brand("i", 2),
+    brand("lattafa", 1),
+  ];
+  const show = (state: Partial<{ query: string; expanded: boolean; selected: string }>) =>
+    visibleBrands(brands, { query: "", expanded: false, selected: "", ...state }).map((b) => b.key);
+
+  it("sin más, muestra las 8 con más productos", () => {
+    expect(show({})).toEqual(["b", "c", "d", "e", "f", "g", "h", "i"]);
+  });
+
+  it("la elegida se mantiene a la vista aunque no esté entre las 8", () => {
+    expect(show({ selected: "lattafa" })).toEqual([
+      "b",
+      "c",
+      "d",
+      "e",
+      "f",
+      "g",
+      "h",
+      "i",
+      "lattafa",
+    ]);
+  });
+
+  it("«Ver más» las muestra todas y el buscador no distingue mayúsculas", () => {
+    expect(show({ expanded: true })).toHaveLength(10);
+    expect(show({ query: "LAT" })).toEqual(["lattafa"]);
+    expect(show({ query: "zzz" })).toEqual([]);
   });
 });

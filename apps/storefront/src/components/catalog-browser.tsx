@@ -1,7 +1,7 @@
 "use client";
-import { Suspense, useMemo, useState } from "react";
+import { Suspense, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { SlidersHorizontal, X, ChevronDown } from "lucide-react";
+import { X, ChevronDown } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { formatPyg } from "@joda/ui/format/money";
 import { productPath, startingPrice } from "@/lib/catalog/queries";
@@ -11,13 +11,12 @@ import {
   SEGMENT_LABEL,
   catalogFacets,
   filterCatalog,
-  panelFilterCount,
   parseFilters,
   serializeFilters,
   type CatalogFilters,
   type CategoryFilter,
-  type FacetOption,
 } from "@/lib/catalog/filters";
+import { FilterGroups, QuickFilters } from "./catalog-filters";
 import { LocationSearchSync, replaceLocationSearch, useLocationSearch } from "./location-search";
 import { useOfferedProducts } from "./offers-provider";
 import { PerfumeCard, WatchCard } from "./product-cards";
@@ -80,39 +79,6 @@ function FilterLink({
   );
 }
 
-function SelectField({
-  label,
-  value,
-  onChange,
-  allLabel,
-  options,
-  disabled = false,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  allLabel: string;
-  options: { value: string; label: string }[];
-  disabled?: boolean;
-}) {
-  return (
-    <label className="filter-field">
-      <span>{label}</span>
-      <select value={value} onChange={(event) => onChange(event.target.value)} disabled={disabled}>
-        <option value="">{allLabel}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
-
-const facetOptions = (facets: FacetOption[]) =>
-  facets.map((facet) => ({ value: facet.key, label: `${facet.label} (${facet.count})` }));
-
 /**
  * Catálogo con filtros. Isla de cliente: el HTML exportado ya trae las primeras tarjetas y el estado
  * vive en la URL (`useLocationSearch`, sin Suspense alrededor del contenido); cada cambio de filtro es
@@ -126,9 +92,8 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const { favorites } = useStore();
   const filters = useMemo(() => parseFilters((key) => params.get(key)), [params]);
-  const [manualPanel, setManualPanel] = useState<boolean | null>(null);
-  const activeCount = panelFilterCount(filters);
-  const panelOpen = manualPanel ?? (params.get("filtros") === "1" || activeCount > 0);
+  const filtersTitle = useId();
+  const layout = useRef<HTMLDivElement>(null);
 
   // Cuántas tarjetas se muestran: vuelve a la primera tanda cuando cambia la lista (filtro, orden, categoría).
   const listKey = serializeFilters(filters);
@@ -139,14 +104,21 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
     () => filterCatalog(products, filters, favorites),
     [products, filters, favorites],
   );
-  // Cada desplegable ofrece solo lo que deja resultados con los demás filtros (incluida la categoría).
-  const { genders, segments, families, brands, volumes, priceRanges } = useMemo(
+  // Cada grupo ofrece solo lo que deja resultados con los demás filtros (incluida la categoría).
+  const facets = useMemo(
     () => catalogFacets(products, filters, favorites),
     [products, filters, favorites],
   );
+  const { families, brands } = facets;
 
   function go(next: Partial<CatalogFilters>) {
     replaceLocationSearch(catalogHref({ ...filters, ...next }));
+  }
+  /** Filtrar desde abajo de la lista vuelve a su comienzo: la primera tanda está arriba. */
+  function filter(next: Partial<CatalogFilters>) {
+    go(next);
+    const top = layout.current?.getBoundingClientRect().top ?? 0;
+    if (top < 0) window.scrollTo({ top: window.scrollY + top - 16 });
   }
   function tabHref(category: CategoryFilter): string {
     return catalogHref({
@@ -197,6 +169,16 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
     chips.push({ key: "volumen", label: `Tamaño: ${filters.volume} ml`, clear: { volume: null } });
 
   const anyFilter = chips.length > 0;
+  const cleared: CatalogFilters = {
+    ...filters,
+    query: "",
+    gender: "",
+    segment: "",
+    family: "",
+    brand: "",
+    price: "",
+    volume: null,
+  };
   const count = entries.length;
 
   return (
@@ -230,19 +212,6 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
           ))}
         </nav>
         <div className="catalog-controls">
-          <button
-            className="filter-trigger"
-            onClick={() => setManualPanel(!panelOpen)}
-            aria-expanded={panelOpen}
-            aria-controls="catalog-filters"
-          >
-            <SlidersHorizontal size={17} aria-hidden="true" /> Filtros
-            {activeCount > 0 && (
-              <span className="filter-count" aria-label={`${activeCount} activos`}>
-                {activeCount}
-              </span>
-            )}
-          </button>
           <span className="result-count" role="status">
             {count} {count === 1 ? "producto" : "productos"}
           </span>
@@ -256,163 +225,123 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
               <option value="menor">Menor precio</option>
               <option value="mayor">Mayor precio</option>
             </select>
-            <ChevronDown size={15} aria-hidden="true" />
+            <ChevronDown size={16} aria-hidden="true" />
           </label>
         </div>
       </div>
-      <div id="catalog-filters" className="filter-panel" hidden={!panelOpen}>
-        <SelectField
-          label="Género"
-          value={filters.gender}
-          onChange={(gender) => go({ gender: gender as CatalogFilters["gender"] })}
-          allLabel="Todos los géneros"
-          options={facetOptions(genders)}
-          disabled={filters.category === "relojes"}
-        />
-        <SelectField
-          label="Tipo"
-          value={filters.segment}
-          onChange={(segment) => go({ segment: segment as CatalogFilters["segment"] })}
-          allLabel="Todos los tipos"
-          options={facetOptions(segments)}
-          disabled={filters.category === "relojes"}
-        />
-        <SelectField
-          label="Familia olfativa"
-          value={filters.family}
-          onChange={(family) => go({ family })}
-          allLabel="Todas las familias"
-          options={facetOptions(families)}
-          disabled={filters.category === "relojes"}
-        />
-        <SelectField
-          label="Marca"
-          value={filters.brand}
-          onChange={(brand) => go({ brand })}
-          allLabel="Todas las marcas"
-          options={facetOptions(brands)}
-        />
-        <SelectField
-          label="Rango de precio"
-          value={filters.price}
-          onChange={(price) => go({ price })}
-          allLabel="Cualquier precio"
-          options={priceRanges.map((range) => ({ value: range.id, label: range.label }))}
-        />
-        <SelectField
-          label="Tamaño"
-          value={filters.volume === null ? "" : String(filters.volume)}
-          onChange={(volume) => go({ volume: volume ? Number(volume) : null })}
-          allLabel="Todos los tamaños"
-          options={volumes.map((ml) => ({ value: String(ml), label: `${ml} ml` }))}
-          disabled={filters.category === "relojes"}
-        />
-      </div>
-      {anyFilter && (
-        <div className="active-filters">
-          <ul aria-label="Filtros activos">
-            {chips.map((chip) => (
-              <li key={chip.key}>
-                <button onClick={() => go(chip.clear)} aria-label={`Quitar filtro ${chip.label}`}>
-                  {chip.label}
-                  <X size={14} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-          <FilterLink
-            className="text-link"
-            href={catalogHref({
-              ...filters,
-              query: "",
-              gender: "",
-              segment: "",
-              family: "",
-              brand: "",
-              price: "",
-              volume: null,
-            })}
-          >
-            Limpiar filtros
-          </FilterLink>
-        </div>
-      )}
-      {count ? (
-        <>
-          <div className="product-grid">
-            {entries
-              .slice(0, shownSize)
-              .map(({ product, options, initial }, index) =>
-                product.kind === "perfume" ? (
-                  <PerfumeCard
-                    key={product.id}
-                    product={product}
-                    options={options}
-                    initial={initial}
-                    headingLevel="h2"
-                    eagerImage={index < EAGER_IMAGES}
-                  />
-                ) : (
-                  <WatchCard
-                    key={product.id}
-                    product={product}
-                    headingLevel="h2"
-                    eagerImage={index < EAGER_IMAGES}
-                  />
-                ),
-              )}
-          </div>
-          {count > shownSize && (
-            <div className="catalog-more">
-              <p role="status">
-                Mostrando {shownSize} de {count} productos
-              </p>
-              <button
-                className="button"
-                onClick={() => setExpanded({ key: listKey, size: shownSize + PAGE_SIZE })}
-              >
-                Ver más productos
-              </button>
+      <div className="catalog-layout" ref={layout}>
+        <section id="catalog-filters" className="catalog-sidebar" aria-labelledby={filtersTitle}>
+          <h2 id={filtersTitle} className="sr-only">
+            Filtros
+          </h2>
+          <FilterGroups filters={filters} facets={facets} onChange={filter} />
+        </section>
+        <div className="catalog-results">
+          <QuickFilters
+            filters={filters}
+            facets={facets}
+            onChange={filter}
+            count={count}
+            onClear={() => filter(cleared)}
+          />
+          {anyFilter && (
+            <div className="active-filters">
+              <ul aria-label="Filtros activos">
+                {chips.map((chip) => (
+                  <li key={chip.key}>
+                    <button
+                      onClick={() => go(chip.clear)}
+                      aria-label={`Quitar filtro ${chip.label}`}
+                    >
+                      {chip.label}
+                      <X size={16} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <FilterLink className="text-link" href={catalogHref(cleared)}>
+                Limpiar todo
+              </FilterLink>
             </div>
           )}
-          {/* Sin JavaScript no hay «Ver más»: el resto del catálogo va como lista de enlaces en HTML. */}
-          <noscript>
-            <ul className="catalog-plain-list">
-              {/* Sin JavaScript no hay vencimiento posible: precio de catálogo. */}
-              {listed.slice(PAGE_SIZE).map((product) => (
-                <li key={product.id}>
-                  <Link href={productPath(product)} prefetch={false}>
-                    {product.brand} {product.name}
-                  </Link>{" "}
-                  · desde {formatPyg(startingPrice(product))}
-                </li>
-              ))}
-            </ul>
-          </noscript>
-        </>
-      ) : (
-        <div className="empty-results">
-          <h2>
-            {!products.length
-              ? "Estamos preparando la colección."
-              : filters.category === "favoritos" && !anyFilter
-                ? "Tu selección empieza con un favorito."
-                : "No encontramos productos con esos filtros."}
-          </h2>
-          <p>
-            {!products.length
-              ? "Volvé en unos días para ver perfumes, decants y relojes."
-              : filters.category === "favoritos" && !anyFilter
-                ? "Tocá el corazón de un producto para guardarlo acá."
-                : "Probá con otra búsqueda o quitá algún filtro para ver más."}
-          </p>
-          {products.length > 0 && (
-            <FilterLink className="button" href="/catalogo">
-              Ver todos los productos
-            </FilterLink>
+          {count ? (
+            <>
+              <div className="product-grid">
+                {entries
+                  .slice(0, shownSize)
+                  .map(({ product, options, initial }, index) =>
+                    product.kind === "perfume" ? (
+                      <PerfumeCard
+                        key={product.id}
+                        product={product}
+                        options={options}
+                        initial={initial}
+                        headingLevel="h2"
+                        eagerImage={index < EAGER_IMAGES}
+                      />
+                    ) : (
+                      <WatchCard
+                        key={product.id}
+                        product={product}
+                        headingLevel="h2"
+                        eagerImage={index < EAGER_IMAGES}
+                      />
+                    ),
+                  )}
+              </div>
+              {count > shownSize && (
+                <div className="catalog-more">
+                  <p role="status">
+                    Mostrando {shownSize} de {count} productos
+                  </p>
+                  <button
+                    className="button"
+                    onClick={() => setExpanded({ key: listKey, size: shownSize + PAGE_SIZE })}
+                  >
+                    Ver más productos
+                  </button>
+                </div>
+              )}
+              {/* Sin JavaScript no hay «Ver más»: el resto del catálogo va como lista de enlaces en HTML. */}
+              <noscript>
+                <ul className="catalog-plain-list">
+                  {/* Sin JavaScript no hay vencimiento posible: precio de catálogo. */}
+                  {listed.slice(PAGE_SIZE).map((product) => (
+                    <li key={product.id}>
+                      <Link href={productPath(product)} prefetch={false}>
+                        {product.brand} {product.name}
+                      </Link>{" "}
+                      · desde {formatPyg(startingPrice(product))}
+                    </li>
+                  ))}
+                </ul>
+              </noscript>
+            </>
+          ) : (
+            <div className="empty-results">
+              <h2>
+                {!products.length
+                  ? "Estamos preparando la colección."
+                  : filters.category === "favoritos" && !anyFilter
+                    ? "Tu selección empieza con un favorito."
+                    : "No encontramos productos con esos filtros."}
+              </h2>
+              <p>
+                {!products.length
+                  ? "Volvé en unos días para ver perfumes, decants y relojes."
+                  : filters.category === "favoritos" && !anyFilter
+                    ? "Tocá el corazón de un producto para guardarlo acá."
+                    : "Probá con otra búsqueda o quitá algún filtro para ver más."}
+              </p>
+              {products.length > 0 && (
+                <FilterLink className="button" href="/catalogo">
+                  Ver todos los productos
+                </FilterLink>
+              )}
+            </div>
           )}
         </div>
-      )}
+      </div>
     </section>
   );
 }

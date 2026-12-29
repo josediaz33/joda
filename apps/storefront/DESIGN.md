@@ -253,7 +253,7 @@ El contenedor general tiene ancho máximo de 1320px, centrado, con margen interi
 - **Campaña actual:** el hero es la imagen a todo el ancho del contenido (`object-fit: cover`) con el texto HTML encima, a la izquierda; no hay columnas separadas para texto y foto. Radio de medios y altura mínima `clamp(23rem, 41.6vw - 2rem, 32rem)`, la proporción de la foto (1536 × 640). En ≤1000px quedan la línea superior, el título y el botón principal. En ≤700px la foto es 4:5, el texto va sobre su zona libre (abajo; en decants, arriba) y se ocultan las flechas.
 - **Detalle:** dos columnas 45%/55%, ancho limitado y altura máxima de 90dvh con desplazamiento propio. En ≤700px se apila, usa `calc(100% - 2rem)` de ancho y fotografía de 210px con `object-fit: contain`.
 - **Bolsa:** panel lateral derecho de ancho limitado, altura de ventana y desplazamiento vertical. El padding se reduce a 1.5rem en móvil.
-- **Filtros y orden:** en móvil las categorías ocupan la primera fila; filtro y ordenamiento quedan juntos debajo. Las opciones mantienen controles nativos. El panel tiene género, tipo, familia olfativa, marca, precio y tamaño: tres columnas, dos en ≤1000px y una en ≤480px.
+- **Filtros y orden:** filtros a un clic, ver «Catalog filters». El orden es un selector nativo junto a la cantidad de productos; en móvil las categorías ocupan la primera fila.
 
 **Escala de 8 puntos (WP-S19).** En todo lo nuevo o modificado, espaciados y tamaños salen de 8, 16, 24, 32, 40, 48 o 64px; 4px solo para ajustes internos (halos, separaciones dentro de un control). Lo existente no se reescribe por este motivo.
 
@@ -301,7 +301,7 @@ Controles compactos, firmes y con etiqueta explícita.
 
 La selección es visible y conserva semántica nativa.
 
-- **Filtro activo:** menta con texto bosque, radio de control, altura mínima de 44px e icono de quitar. El disparador anuncia expansión y muestra un contador cuando hay aroma activo.
+- **Filtro activo:** menta con texto bosque, radio de control, altura mínima de 44px e icono de quitar. «Limpiar todo» quita la búsqueda y los filtros, no la categoría.
 - **Volumen de tarjeta:** radios nativos dentro de etiquetas, altura mínima de 44px. Disponible: borde arena y texto tierra; hover cambia el borde a bronce. Seleccionado: menta, texto y borde bosque, peso 750. Foco visible en la etiqueta con separación de 3px. No disponible: piedra, texto tachado y radio deshabilitado.
 - **Volumen de detalle:** mínimo 48px, borde bronce y radio de control. Seleccionado: bosque, porcelana y check. Hover de opción disponible no seleccionada: menta. No disponible: piedra, texto tierra, rótulo “Agotado”, radio deshabilitado y cursor no permitido. Foco separado 4px.
 - **Continuidad:** `Catalog` mantiene una variante por producto; `PerfumeCard` y `VariantSelector` reciben ese mismo estado. Abrir/cerrar detalle conserva la elección. “Menor precio” y “Mayor precio” comparan el importe de esa variante; reordenar no reinicia el formato. La bolsa incorpora el id, etiqueta e importe de la variante seleccionada.
@@ -322,7 +322,7 @@ Búsqueda visible y controles comprensibles.
 
 - **Búsqueda:** campo sobre piedra, borde transparente en reposo. El foco se dibuja en el contenedor, con su mismo radio: borde bronce y un halo suave de 4px; el `<input>` no lleva contorno propio. El botón de buscar conserva su foco. Icono y acción de búsqueda acompañan una etiqueta accesible.
 - **Móvil:** búsqueda de 44px de alto, texto de entrada de 16px y placeholder de 0.75rem. No usar el tamaño pequeño del placeholder para el texto que escribe la persona.
-- **Selectores:** ordenamiento nativo de 44px con flecha decorativa; familia olfativa con borde bronce y superficie porcelana. El filtro de familia se deshabilita en relojería.
+- **Selectores:** ordenamiento nativo de 44px con flecha decorativa. «Buscar marca»: borde bronce y porcelana, 40px en la columna y 48px (texto de 16px) en el panel móvil.
 - **Sin resultados:** explica la ausencia y ofrece ver todos los productos o quitar el filtro activo. Los términos de búsqueda incluyen producto, familia, categoría y formato.
 - **Validación:** no existe aún un patrón de campo con error; no interpretar la presencia de un token de error como implementación terminada.
 
@@ -339,6 +339,16 @@ Detalle y bolsa usan Radix Dialog, título y descripción accesibles, cierre por
 La bolsa muestra nombre, formato, cantidad e importe de línea. Los controles de cantidad son 44×44px, con rango demostrativo de 1 a 9; el extremo deshabilitado reduce opacidad. Agregados de la misma variante se acumulan por id. Un estado accesible anuncia el agregado. Los precios y el subtotal se calculan con strings PYG y BigInt mediante el módulo compartido.
 
 Estas interacciones son de demostración en memoria. La interfaz mantiene avisos de producto/precio ilustrativo en catálogo, detalle y bolsa, y no presenta compra o reserva real como disponible.
+
+## Catalog filters (WP-S20)
+
+Cada opción es un botón con su cantidad (`aria-pressed`): un clic aplica y otro quita. La cantidad es la de productos que se ven al aplicarla con los demás filtros; lo que daría cero no se ofrece. Orden: Género, Tipo, Tamaño, Precio, Familia olfativa y Marca (las 8 con más productos, «Ver más» y un campo para buscar). En Relojes quedan solo Precio y Marca.
+
+- **Opción:** borde arena, radio de control, cantidad en texto tierra. Elegida: menta, texto y borde bosque de 2px (sin cambiar el peso, para que la fila no se reacomode). Alto 40px en la columna y 48px en móvil; relleno 16px (8px en las opciones en fila de la columna).
+- **Escritorio (>1000px):** columna de 240px a la izquierda, a 32px de la grilla, fija a 16px del borde y con desplazamiento propio. Sin botón ni desplegables. Grilla de cuatro columnas desde 1200px y tres debajo.
+- **Móvil y tableta (≤1000px):** fila deslizable (Más filtros, Masculino, Femenino, Unisex, Árabe, Diseñador, Nicho, 3, 5 y 10 ml) que se fija al llegar arriba, por debajo de la cabecera y del menú. «Más filtros» abre un panel inferior (diálogo, 85dvh, radio de medio) con los mismos grupos y «Ver N productos».
+- **Estabilidad:** al filtrar desde abajo se vuelve al comienzo de la lista; el catálogo no usa anclaje de desplazamiento, para que las etiquetas nuevas no muevan la página.
+- **Sin JavaScript:** la columna y la fila no se muestran (`scripting: none`).
 
 ## Home page (WP-S11)
 
