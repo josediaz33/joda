@@ -117,7 +117,7 @@ export type BuildResult = {
   catalog: Catalog;
   /** slug → foto que hay que procesar. */
   imageJobs: Map<string, ImageJob>;
-  /** slug → foto del frasco solo, además de la portada (perfumes en frasco y en decant). */
+  /** slug → foto del frasco solo, además de la portada (la que muestra «Perfumes»). */
   bottleJobs: Map<string, ImageJob>;
   report: CatalogReport;
 };
@@ -470,12 +470,12 @@ export function buildCatalog(
       if (cover.status === "ready") job = { from: "file", path: cover.file };
       if (cover.status === "pending") report.pendingCovers += 1;
       if (cover.status === "none") report.withoutCover.push({ brand, name, reason: cover.reason });
-      // Con frasco y decant, la portada de arriba trae los decants: «Perfumes» usa el frasco solo.
-      if (sellsDecants && list.some((variant) => variant.format !== "decant")) {
-        const bottle = coverFor(group.slug, "sealed");
+      // «Perfumes» muestra el frasco solo: la portada de arriba puede traer decants o la caja.
+      if (list.some((variant) => variant.format !== "decant")) {
+        const bottle = coverFor(group.slug, "bottle");
         if (bottle.status === "ready")
           bottleJobs.set(group.slug, { from: "file", path: bottle.file });
-        else report.withoutBottle.push({ brand, name });
+        else if (sellsDecants) report.withoutBottle.push({ brand, name });
       }
       const concentration = CONCENTRATION_LABEL[text(first.concentration)];
       const family = FAMILY_LABEL[text(first.olfactiveFamily)];

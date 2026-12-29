@@ -248,12 +248,13 @@ function entryFor(product: Product, filters: CatalogFilters): CatalogEntry | nul
 }
 
 /**
- * «Perfumes» muestra el frasco, no la portada con decants (WP-S19). Sin foto del frasco solo queda
- * el placeholder: nunca los decants.
+ * «Perfumes» muestra el frasco solo (WP-S19). Sin esa foto, un sellado o tester conserva la suya y
+ * quien vende decants queda con el placeholder: nunca los decants.
  */
 function withBottlePhoto(product: Perfume): Perfume {
+  if (product.bottleImage) return { ...product, image: product.bottleImage };
   if (!product.variants.some((variant) => variant.format === "decant")) return product;
-  return { ...product, image: product.bottleImage ?? null };
+  return { ...product, image: null };
 }
 
 /**

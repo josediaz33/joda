@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   APPROVED_COVERS,
   COVERS,
+  type CoverKind,
   PENDING_COVERS,
   RESOLVED_SHEET_ITEMS,
 } from "../../src/config/covers.ts";
@@ -12,7 +13,7 @@ import { COVERS_DIR, masterName } from "./paths.ts";
 
 const slugs = [...Object.keys(COVERS), ...Object.keys(PENDING_COVERS)];
 const confirmed = Object.entries(COVERS).flatMap(([slug, cover]) =>
-  Object.keys(cover).map((kind) => masterName(slug, kind as "decant" | "sealed")),
+  Object.keys(cover).map((kind) => masterName(slug, kind as CoverKind)),
 );
 const approved = APPROVED_COVERS.map((slug) =>
   masterName(slug, PENDING_COVERS[slug]?.kind ?? "decant"),

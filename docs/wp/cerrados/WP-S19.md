@@ -18,7 +18,7 @@ Seis correcciones pedidas por José (pulido de la tienda).
 ## Resolución
 
 - `ScheduleGuard` pone el script de vigencias en `<head>` con `useServerInsertedHTML` (export y `next dev`).
-- `Perfume.bottleImage`: 29 fotos de frasco solo compuestas por `storefront:covers`; sin ella, marcador JODA.
-- Sin foto del frasco solo entre los que venden decants: Valentino Born in Roma Intense, Hayaati Black, Tropikalys Karma y Chrome Parfum.
+- `Perfume.bottleImage`: 40 fotos de frasco solo (clave `bottle` de `config/covers.ts`); siete sellados o testers siguen con caja por no tener original.
+- Sin foto del frasco solo: 70 de los 99 con decant; de los que además tienen fila de sellado o tester, Born in Roma Intense, Hayaati Black, Tropikalys Karma y Chrome Parfum.
 - Entre secciones, un solo espacio (`.section:has(+ .section)`). Detalle en [DESIGN.md](../../../apps/storefront/DESIGN.md).
 - Decisiones: [decisiones/WP-S19.md](../../decisiones/WP-S19.md). PR: [rama `feat/s19-correcciones`](https://github.com/josediaz33/joda/pulls?q=head%3Afeat%2Fs19-correcciones).
