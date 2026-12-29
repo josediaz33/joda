@@ -100,5 +100,6 @@ export function comboCartProduct(combo: ResolvedCombo, size: ComboSizeOption): C
     pricePyg: size.pricePyg,
     availability: size.availability,
     detail: combo.items,
+    image: combo.image,
   };
 }

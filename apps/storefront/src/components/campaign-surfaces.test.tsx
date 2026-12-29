@@ -196,8 +196,10 @@ function fillOrder() {
   fireEvent.change(screen.getByLabelText("Teléfono (WhatsApp)"), {
     target: { value: "0981 123 456" },
   });
-  fireEvent.click(screen.getByLabelText("Retiro"));
-  fireEvent.click(screen.getByLabelText("Efectivo contra entrega"));
+  fireEvent.click(screen.getByRole("radio", { name: "Retiro" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continuar al pago" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Efectivo al retirar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Revisar pedido" }));
 }
 
 const send = () =>

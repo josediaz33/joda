@@ -18,6 +18,8 @@ export type CartProduct = {
   availability: Availability;
   /** Combos (WP-S12): los perfumes que incluye. */
   detail?: string[];
+  /** Miniatura para el resumen del pedido (WP-S21); ruta propia del sitio. */
+  image?: string;
 };
 
 export type BagItem = CartProduct & { quantity: number };

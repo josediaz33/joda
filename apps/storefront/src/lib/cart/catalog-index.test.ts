@@ -7,21 +7,32 @@ describe("WP-S03 · índice público del catálogo para el carrito (ADR-027)", (
 
   it("trae un registro por formato de perfume y por reloj, solo con campos públicos", () => {
     expect(index.length).toBeGreaterThan(0);
-    for (const entry of index) {
-      expect(Object.keys(entry).sort()).toEqual([
-        "availability",
-        "id",
-        "label",
-        "name",
-        "pricePyg",
-      ]);
-    }
+    const keys = index.flatMap((entry) => Object.keys(entry));
+    expect([...new Set(keys)].sort()).toEqual([
+      "availability",
+      "id",
+      "image",
+      "label",
+      "name",
+      "pricePyg",
+    ]);
     expect(new Set(index.map((entry) => entry.id)).size).toBe(index.length);
   });
 
   it("el reloj es una «Unidad» con su id de producto", () => {
     const watch = index.find((entry) => entry.id === "casio-mtp");
     expect(watch?.label).toBe("Unidad");
+  });
+
+  it("solo conserva miniaturas servidas por el propio sitio (WP-S21)", () => {
+    const [entry] = index;
+    const parsed = parseCatalogIndex([
+      { ...entry, id: "local", image: "/catalog-img/a-240.webp" },
+      { ...entry, id: "ajena", image: "//otro.example/a.webp" },
+    ]);
+
+    expect(parsed.get("local")?.image).toBe("/catalog-img/a-240.webp");
+    expect(parsed.get("ajena")?.image).toBeUndefined();
   });
 
   it("sobrevive al viaje JSON y descarta registros mal formados", () => {

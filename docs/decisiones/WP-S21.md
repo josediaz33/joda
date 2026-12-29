@@ -1,0 +1,11 @@
+# Decisiones provisionales de WP-S21
+
+Filas abiertas de WP-S21. Cómo se agrega, confirma o retira una fila: [índice](../decisiones-provisionales.md).
+
+| WP  | Pregunta                                                            | Opción elegida                                                                                                  | Alternativa                                             | Cómo revertir                                      |
+| --- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- | -------------------------------------------------- |
+| S21 | ¿Qué línea de explicación lleva cada tarjeta?                       | Solo lo que ya dice `business.ts` (retiro por WhatsApp, zonas, aviso de transferencia y condición de efectivo). | Textos comerciales nuevos escritos por José.            | `components/pedido/options.ts`.                    |
+| S21 | ¿El efectivo se bloquea en las zonas que su condición no menciona?  | No se bloquea (como hoy); la tarjeta muestra la condición tal como está escrita.                                | Ocultar el efectivo según la zona, o corregir el texto. | `payments.cash.terms` o `parseOrderForm`.          |
+| S21 | ¿Con retiro, cómo se llama el pago en efectivo en la tarjeta?       | «Efectivo al retirar», el mismo nombre que ya lleva el mensaje de WhatsApp.                                     | Dejar «Efectivo contra entrega» siempre.                | `paymentTitle` en `components/pedido/options.ts`.  |
+| S21 | ¿Qué pasa con lo cargado al recargar la página o al salir y volver? | Se pierde y se vuelve al primer paso: no se guarda ningún dato personal.                                        | Conservarlo en memoria mientras no se recargue.         | Subir el estado del formulario a `store-provider`. |
+| S21 | ¿Hasta cuántas zonas se muestran como opciones a un clic?           | Hasta 4 (hoy hay 3); con más, una lista.                                                                        | Siempre opciones, o siempre lista.                      | `ZONE_CARDS_MAX` en `components/checkout.tsx`.     |

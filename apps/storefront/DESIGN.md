@@ -320,7 +320,7 @@ Búsqueda visible y controles comprensibles.
 - **Móvil:** búsqueda de 44px de alto, texto de entrada de 16px y placeholder de 0.75rem. No usar el tamaño pequeño del placeholder para el texto que escribe la persona.
 - **Selectores:** ordenamiento nativo de 44px con flecha decorativa; familia olfativa con borde bronce y superficie porcelana. El filtro de familia se deshabilita en relojería.
 - **Sin resultados:** explica la ausencia y ofrece ver todos los productos o quitar el filtro activo. Los términos de búsqueda incluyen producto, familia, categoría y formato.
-- **Validación:** no existe aún un patrón de campo con error; no interpretar la presencia de un token de error como implementación terminada.
+- **Validación:** el patrón de campo con error es el del pedido (ver «Checkout»): borde de error, mensaje con ícono bajo el campo y `aria-describedby`.
 
 ### Navigation
 
@@ -362,6 +362,16 @@ Todo se apaga con `prefers-reduced-motion`.
 ## Product covers
 
 Portada de perfume (WP-S10): lienzo blanco de 1080×1080, frasco real a la izquierda y los tres decants JODA (10, 5 y 3 ml) a la derecha, apoyados en la misma línea base. Un sellado o tester sin decants no usa ese molde: un sellado lleva su foto o el frasco solo, centrado; un tester, el frasco junto a su caja tester real (misma versión y concentración), nunca la caja comercial. Nunca frascos generados con IA. Los relojes conservan su foto.
+
+## Checkout (WP-S21)
+
+`/pedido` tiene tres pasos (Entrega, Pago, Revisar y enviar) con los mismos colores, tipografía y radios del resto. **Escala de 8 puntos:** separaciones y medidas en 8, 16, 24, 32, 48, 64 y 80 px; 4 solo para ajustes internos.
+
+- **Progreso:** tres tramos con barra de 4px (línea arena; bosque en el actual y los hechos), número en círculo de 24px (check en los hechos) y nombre del paso.
+- **Tarjetas de opción:** radio nativo dentro de la tarjeta, ícono de 24px, título y una línea de explicación; 80px de alto mínimo. Seleccionada: menta con borde bosque. Las zonas son tarjetas compactas de 48px (hasta 4; con más, una lista).
+- **Resumen:** miniatura de 64px por producto. En ≥960px es una columna fija de 384px; debajo se pliega y deja el total a la vista.
+- **Acciones:** en ≤700px van en una barra fija abajo (botón principal de 48px y «Volver» como ícono), y `scroll-padding-bottom` evita que tape el campo con foco.
+- **Pasos e historial:** «atrás» del navegador vuelve al paso anterior; al cambiar de paso el foco va a su título. En el navegador no se guarda ningún dato personal.
 
 ## Do's and Don'ts
 
