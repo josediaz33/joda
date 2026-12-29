@@ -387,6 +387,7 @@ Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☐      | [WP-S16](wp/WP-S16.md)          | Fotos e Instagram      | S11, S13   |
 | ☐      | [WP-S17](wp/WP-S17.md)          | Ofertas sin destino    | S12        |
 | ☐      | [WP-S18](wp/WP-S18.md)          | Pendientes menores     | S10        |
+| ☑      | [WP-S21](wp/cerrados/WP-S21.md) | Checkout por pasos     | S03, S13   |
 | ☑      | [WP-S19](wp/cerrados/WP-S19.md) | Correcciones de tienda | S13        |
 | ☑      | [WP-S20](wp/cerrados/WP-S20.md) | Filtros a un clic      | S19        |
 
