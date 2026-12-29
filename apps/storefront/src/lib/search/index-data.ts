@@ -24,12 +24,12 @@ export function buildSearchIndex(
   const ranked = [...decants.slice(0, 3), ...watches.slice(0, 1), ...perfumes, ...decants];
   const suggested = [...new Set(ranked)].filter((slug) => published.has(slug));
   return {
-    products: products.map((product) => ({
-      ...product,
-      description: "",
-      imageAlt: "",
-      image: thumbnail(product.image),
-    })),
+    products: products.map((product) => {
+      // La foto del frasco solo no se usa en el buscador (WP-S19).
+      const slim = { ...product, description: "", imageAlt: "", image: thumbnail(product.image) };
+      if (slim.kind === "perfume") delete slim.bottleImage;
+      return slim;
+    }),
     suggested: (suggested.length ? suggested : products.map((product) => product.slug)).slice(
       0,
       SUGGESTED,

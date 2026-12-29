@@ -57,6 +57,7 @@ export const ALLOWED_KEYS = new Set([
   "brand",
   "image",
   "imageAlt",
+  "bottleImage",
   "description",
   "kind",
   "family",

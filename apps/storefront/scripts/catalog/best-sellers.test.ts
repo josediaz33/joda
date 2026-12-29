@@ -5,13 +5,24 @@ import { extractSnapshot } from "./snapshot.ts";
 import { perfumeRow, sealedRow, watchRow } from "./fixtures.ts";
 
 // Cantidades «canario»: si una aparece en la salida, se filtró lo vendido.
-const UNITS = { khamrahDecant: 7311, khamrahSealed: 7313, yara: 7329, watch: 7337 } as const;
+const UNITS = {
+  khamrahDecant: 7349,
+  khamrahSealed: 7313,
+  yaraDecant: 7311,
+  yaraTester: 7321,
+  soloDecant: 7351,
+  watch: 7337,
+} as const;
 
 const rows = [
   perfumeRow({ id: 10, brand: "Lattafa", name: "Khamrah" }),
   sealedRow({ id: 11, brand: "Lattafa", name: "Khamrah" }),
   perfumeRow({ id: 20, brand: "Lattafa", name: "Yara" }),
+  sealedRow({ id: 21, brand: "Lattafa", name: "Yara" }),
   perfumeRow({ id: 30, brand: "Lattafa", name: "Sin Ventas" }),
+  // Se vende en frasco, pero solo salió en decant: no va en «Perfumes».
+  perfumeRow({ id: 50, brand: "Lattafa", name: "Solo Decant" }),
+  sealedRow({ id: 51, brand: "Lattafa", name: "Solo Decant" }),
   watchRow({ id: 40 }),
 ];
 const line = (saleId: number, productId: number, type: string, quantity: number) => ({
@@ -28,9 +39,10 @@ const tables = {
   sales: [{ id: 1 }, { id: 2 }],
   saleItems: [
     line(1, 10, "decant", UNITS.khamrahDecant),
-    // Sellado y decant del mismo perfume suman en «Perfumes».
     line(1, 11, "sealed", UNITS.khamrahSealed),
-    line(2, 20, "decant", UNITS.yara),
+    line(2, 20, "decant", UNITS.yaraDecant),
+    line(2, 21, "tester", UNITS.yaraTester),
+    line(2, 50, "decant", UNITS.soloDecant),
     line(2, 40, "sealed", UNITS.watch),
     // Insumos y líneas sin su venta (huérfanas) no cuentan.
     line(1, 30, "supply", 9000),
@@ -41,14 +53,18 @@ const { catalog } = buildCatalog(tables);
 const json = JSON.stringify(catalog);
 
 describe("WP-S11 · «Los más vendidos»: solo sale el orden", () => {
-  it("ordena por unidades y agrupa las filas del v2 como el catálogo", () => {
-    expect(catalog.bestSellers.perfumes).toEqual(["lattafa-khamrah", "lattafa-yara"]);
+  it("«Perfumes» cuenta solo sellados y testers, no decants (WP-S19)", () => {
+    // Frascos: Yara 7321, Khamrah 7313; contando decants, Khamrah iría primero.
+    expect(catalog.bestSellers.perfumes).toEqual(["lattafa-yara", "lattafa-khamrah"]);
     expect(catalog.bestSellers.watches).toEqual(["casio-w-218h"]);
   });
 
   it("«Decants» cuenta solo unidades de decant", () => {
-    // Khamrah: 7311 decants; Yara: 7329.
-    expect(catalog.bestSellers.decants).toEqual(["lattafa-yara", "lattafa-khamrah"]);
+    expect(catalog.bestSellers.decants).toEqual([
+      "lattafa-solo-decant",
+      "lattafa-khamrah",
+      "lattafa-yara",
+    ]);
   });
 
   it("los puestos son slugs de texto: ni cantidades ni clientes", () => {
@@ -65,13 +81,13 @@ describe("WP-S11 · «Los más vendidos»: solo sale el orden", () => {
 
   it("publica como máximo los primeros puestos", () => {
     const many = Array.from({ length: 12 }, (_, i) =>
-      perfumeRow({ id: 100 + i, name: `Perfume ${i}` }),
+      sealedRow({ id: 100 + i, name: `Perfume ${i}` }),
     );
     const result = buildCatalog({
       products: many,
       imageIds: new Set<string>(),
       sales: [{ id: 1 }],
-      saleItems: many.map((row, i) => line(1, row.id as number, "decant", i + 1)),
+      saleItems: many.map((row, i) => line(1, row.id as number, "sealed", i + 1)),
     });
     expect(result.catalog.bestSellers.perfumes).toHaveLength(BEST_SELLERS_LIMIT);
   });

@@ -1,18 +1,14 @@
 import Link from "next/link";
 import { ArrowRight, Droplets, MessageCircle, PackageCheck, Truck } from "lucide-react";
 import { PRODUCT_COVERS, STYLE_COVERS, TRUST_POINTS, type HeroSlide } from "@/config/home";
-import { hideInactiveScript } from "@/lib/home/schedule";
 import { CampaignSlider } from "./campaign-slider";
 
 /** Un ícono por punto de `TRUST_POINTS`, en el mismo orden. */
 const TRUST_ICONS = [PackageCheck, Droplets, Truck, MessageCircle];
 
 export function Hero({ slides, buildTime }: { slides: HeroSlide[]; buildTime: number }) {
-  const hideInactive = hideInactiveScript(slides);
   return (
     <div className="campaign-wrap">
-      {/* Antes que las diapositivas: una vencida no llega a verse mientras carga el JavaScript. */}
-      {hideInactive && <script dangerouslySetInnerHTML={{ __html: hideInactive }} />}
       <CampaignSlider slides={slides} buildTime={buildTime} />
       <div className="shopping-guide shopping-guide-four">
         {TRUST_POINTS.map((point, index) => {
@@ -94,10 +90,7 @@ export function StyleCovers() {
                 decoding="async"
               />
             </div>
-            <div className="category-description">
-              <strong>{cover.title}</strong>
-              <ArrowRight size={18} aria-hidden="true" />
-            </div>
+            <strong className="style-cover-title">{cover.title}</strong>
           </Link>
         ))}
       </div>

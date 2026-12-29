@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import { OffersProvider } from "@/components/offers-provider";
+import { ScheduleGuard } from "@/components/schedule-guard";
 import { StoreProvider } from "@/components/store-provider";
 import { ACTIVE_CAMPAIGN } from "@/config/campaign";
 import { loadCampaign } from "@/lib/campaign/load";
-import { hasEnded, hideCampaignScript } from "@/lib/home/schedule";
+import { HERO_SLIDES } from "@/config/home";
+import { hasEnded, hideCampaignScript, hideInactiveScript } from "@/lib/home/schedule";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/seo/metadata";
@@ -25,7 +27,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   // Terminada al construir, la campaña no viaja al navegador.
   const buildTime = Date.now();
   const ended = hasEnded(period, buildTime);
-  const hideExpired = ended ? null : hideCampaignScript(period);
+  // Antes que el contenido: ni un precio de oferta ni una diapositiva vencidos llegan a verse.
+  const guard = [ended ? null : hideCampaignScript(period), hideInactiveScript(HERO_SLIDES)]
+    .filter(Boolean)
+    .join(";");
   return (
     <html lang="es-PY">
       <head>
@@ -38,8 +43,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
         />
       </head>
       <body>
-        {/* Antes que el contenido: un precio de oferta vencido no llega a verse. */}
-        {hideExpired && <script dangerouslySetInnerHTML={{ __html: hideExpired }} />}
+        {guard && <ScheduleGuard script={guard} />}
         <OffersProvider
           data={{
             window: period,

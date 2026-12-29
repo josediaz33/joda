@@ -243,7 +243,18 @@ function entryFor(product: Product, filters: CatalogFilters): CatalogEntry | nul
   const options = optionsFor(product, filters);
   const initial = defaultVariant(options);
   if (!initial) return null;
-  return { product, options, initial, pricePyg: initial.pricePyg };
+  const shown = filters.category === "perfumes" ? withBottlePhoto(product) : product;
+  return { product: shown, options, initial, pricePyg: initial.pricePyg };
+}
+
+/**
+ * «Perfumes» muestra el frasco solo (WP-S19). Sin esa foto, un sellado o tester conserva la suya y
+ * quien vende decants queda con el placeholder: nunca los decants.
+ */
+function withBottlePhoto(product: Perfume): Perfume {
+  if (product.bottleImage) return { ...product, image: product.bottleImage };
+  if (!product.variants.some((variant) => variant.format === "decant")) return product;
+  return { ...product, image: null };
 }
 
 /**
