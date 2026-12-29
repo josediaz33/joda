@@ -76,8 +76,8 @@ export type Perfume = BaseProduct & {
   /** Siempre al menos un formato: sin formatos no hay ficha de perfume. */
   variants: [Variant, ...Variant[]];
   /**
-   * Foto del frasco solo, sin decants: la lleva quien se vende en frasco y en decant (WP-S19). Es la
-   * que se muestra en «Perfumes»; `image` es la portada con los decants.
+   * Foto del frasco solo, sin decants ni caja (WP-S19). Es la que se muestra en «Perfumes»; `image`
+   * es la portada de siempre (con decants, o la del sellado o tester).
    */
   bottleImage?: ProductImage;
 };

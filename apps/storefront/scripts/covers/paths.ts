@@ -17,8 +17,10 @@ export function resolveImagesDir(
   return flag || env.JODA_IMAGES_DIR?.trim() || join(homedir(), "Desktop", "joda-images");
 }
 
+const SUFFIX: Record<CoverKind, string> = { decant: "", sealed: ".sellado", bottle: ".frasco" };
+
 export function masterName(slug: string, kind: CoverKind): string {
-  return kind === "decant" ? `${slug}.webp` : `${slug}.sellado.webp`;
+  return `${slug}${SUFFIX[kind]}.webp`;
 }
 
 /** Portada pendiente tal como la deja `storefront:compose-cover` para que José la apruebe. */

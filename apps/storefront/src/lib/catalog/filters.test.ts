@@ -369,9 +369,11 @@ describe("WP-S19 · «Perfumes» muestra el frasco, nunca la portada con decants
     expect(imageIn("decants", product)).toEqual(product.image);
   });
 
-  it("quien solo se vende en frasco conserva su foto", () => {
-    const sealed = perfume("b", { variants: [variant("b", "sealed", 100, 280000)] });
+  it("un sellado o tester usa la del frasco solo si la tiene, y si no conserva la suya", () => {
+    const sealed = perfume("b", { variants: [variant("b", "tester", 100, 280000)] });
+    expect(imageIn("perfumes", { ...sealed, bottleImage: bottle })).toEqual(bottle);
     expect(imageIn("perfumes", sealed)).toEqual(sealed.image);
+    expect(imageIn("todos", { ...sealed, bottleImage: bottle })).toEqual(sealed.image);
   });
 });
 

@@ -380,7 +380,7 @@ Todo se apaga con `prefers-reduced-motion`.
 
 Portada de perfume (WP-S10): lienzo blanco de 1080×1080, frasco real a la izquierda y los tres decants JODA (10, 5 y 3 ml) a la derecha, apoyados en la misma línea base. Un sellado o tester sin decants no usa ese molde: un sellado lleva su foto o el frasco solo, centrado; un tester, el frasco junto a su caja tester real (misma versión y concentración), nunca la caja comercial. Nunca frascos generados con IA. Los relojes conservan su foto.
 
-«Perfumes» (catálogo y más vendidos) muestra el frasco, nunca la portada con decants (WP-S19): quien se vende en frasco y en decant lleva además la foto del frasco solo, sin fondo, centrada en el mismo molde; sin ella, el marcador «JODA».
+«Perfumes» (catálogo y más vendidos) muestra el frasco solo, sin fondo ni caja y centrado en el mismo molde (WP-S19), también para sellados y testers cuya foto de siempre trae la caja; la ficha, el buscador y «Todos» conservan esa foto. Sin original del frasco solo, un sellado o tester sigue con su foto y quien vende decants lleva el marcador «JODA», nunca la portada con decants.
 
 ## Do's and Don'ts
 

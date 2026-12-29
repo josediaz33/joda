@@ -7,7 +7,7 @@ import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { APPROVED_COVERS, COVERS, PENDING_COVERS, type CoverKind } from "../src/config/covers.ts";
-import { composeCover } from "./covers/compose.ts";
+import { composeCover, DECANT_STRIP } from "./covers/compose.ts";
 import { COVERS_DIR, masterName, pendingSource, resolveImagesDir } from "./covers/paths.ts";
 
 const MASTER_SIZE = 1080;
@@ -20,14 +20,13 @@ if (!existsSync(imagesDir)) {
 }
 
 const jobs = new Map<string, string>();
-// Un perfume con portada de decants y además `sealed` (WP-S19): la segunda es la foto del frasco
-// solo, sin fondo, y se compone centrada en el molde de las portadas.
-const loose = new Set<string>();
+// Las fotos `bottle` (WP-S19) se componen centradas en el molde. `true`: salen de la propia portada
+// de decants y antes se recorta el frasco.
+const loose = new Map<string, boolean>();
 for (const [slug, cover] of Object.entries(COVERS)) {
-  const hasDecantCover = Boolean(cover.decant) || PENDING_COVERS[slug]?.kind === "decant";
   for (const [kind, file] of Object.entries(cover)) {
     jobs.set(masterName(slug, kind as CoverKind), join(imagesDir, file));
-    if (kind === "sealed" && hasDecantCover) loose.add(masterName(slug, kind));
+    if (kind === "bottle") loose.set(masterName(slug, kind), file === cover.decant);
   }
 }
 for (const slug of APPROVED_COVERS) {
@@ -40,13 +39,20 @@ for (const slug of APPROVED_COVERS) {
 }
 
 await mkdir(COVERS_DIR, { recursive: true });
+async function bottleOnly(source: string, fromCover: boolean): Promise<Buffer> {
+  if (!fromCover) return composeCover(await readFile(source));
+  const left = { left: 0, top: 0, width: DECANT_STRIP.left, height: MASTER_SIZE };
+  return composeCover(await sharp(source).resize(MASTER_SIZE).extract(left).png().toBuffer());
+}
+
 const missing: string[] = [];
 for (const [name, source] of jobs) {
   if (!existsSync(source)) {
     missing.push(source);
     continue;
   }
-  await sharp(loose.has(name) ? await composeCover(await readFile(source)) : source)
+  const fromCover = loose.get(name);
+  await sharp(fromCover === undefined ? source : await bottleOnly(source, fromCover))
     .rotate()
     .resize({ width: MASTER_SIZE, height: MASTER_SIZE, fit: "inside", withoutEnlargement: true })
     .flatten({ background: "#ffffff" })
