@@ -8,6 +8,9 @@ export function isActive(window: ScheduleWindow, now: number): boolean {
   return window.endsAt === null || now <= Date.parse(window.endsAt);
 }
 
+/** Id del estilo que oculta diapositivas fuera de vigencia antes de hidratar. */
+export const SLIDES_HIDDEN_ID = "slides-hidden";
+
 /**
  * Script para el HTML estático: antes de hidratar, oculta las diapositivas que a la hora del
  * navegador todavía no empezaron o ya terminaron. `null` si ninguna tiene fechas.
@@ -23,7 +26,7 @@ export function hideInactiveScript(
       slide.endsAt === null ? 0 : Date.parse(slide.endsAt),
     ]);
   if (!windows.length) return null;
-  return `(function(w){var n=Date.now(),c="";w.forEach(function(s){if((s[1]&&n<s[1])||(s[2]&&n>s[2]))c+=".campaign-slide-"+s[0]+"{display:none}"});if(c){var e=document.createElement("style");e.textContent=c;document.head.appendChild(e)}})(${JSON.stringify(windows)})`;
+  return `(function(w){var n=Date.now(),c="";w.forEach(function(s){if((s[1]&&n<s[1])||(s[2]&&n>s[2]))c+=".campaign-slide-"+s[0]+"{display:none}"});if(c){var e=document.createElement("style");e.id="${SLIDES_HIDDEN_ID}";e.textContent=c;document.head.appendChild(e)}})(${JSON.stringify(windows)})`;
 }
 
 /** `true` si ya terminó: no hace falta ni mandarlo al navegador. */

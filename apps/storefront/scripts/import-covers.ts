@@ -3,10 +3,11 @@
 // pendientes SOLO si están en `APPROVED_COVERS`. Solo lee de `joda-images`. `sharp` descarta los
 // metadatos (EXIF, GPS).
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { APPROVED_COVERS, COVERS, PENDING_COVERS, type CoverKind } from "../src/config/covers.ts";
+import { composeCover, DECANT_STRIP } from "./covers/compose.ts";
 import { COVERS_DIR, masterName, pendingSource, resolveImagesDir } from "./covers/paths.ts";
 
 const MASTER_SIZE = 1080;
@@ -19,9 +20,13 @@ if (!existsSync(imagesDir)) {
 }
 
 const jobs = new Map<string, string>();
+// Las fotos `bottle` (WP-S19) se componen centradas en el molde. `true`: salen de la propia portada
+// de decants y antes se recorta el frasco.
+const loose = new Map<string, boolean>();
 for (const [slug, cover] of Object.entries(COVERS)) {
   for (const [kind, file] of Object.entries(cover)) {
     jobs.set(masterName(slug, kind as CoverKind), join(imagesDir, file));
+    if (kind === "bottle") loose.set(masterName(slug, kind), file === cover.decant);
   }
 }
 for (const slug of APPROVED_COVERS) {
@@ -34,13 +39,20 @@ for (const slug of APPROVED_COVERS) {
 }
 
 await mkdir(COVERS_DIR, { recursive: true });
+async function bottleOnly(source: string, fromCover: boolean): Promise<Buffer> {
+  if (!fromCover) return composeCover(await readFile(source));
+  const left = { left: 0, top: 0, width: DECANT_STRIP.left, height: MASTER_SIZE };
+  return composeCover(await sharp(source).resize(MASTER_SIZE).extract(left).png().toBuffer());
+}
+
 const missing: string[] = [];
 for (const [name, source] of jobs) {
   if (!existsSync(source)) {
     missing.push(source);
     continue;
   }
-  await sharp(source)
+  const fromCover = loose.get(name);
+  await sharp(fromCover === undefined ? source : await bottleOnly(source, fromCover))
     .rotate()
     .resize({ width: MASTER_SIZE, height: MASTER_SIZE, fit: "inside", withoutEnlargement: true })
     .flatten({ background: "#ffffff" })

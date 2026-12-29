@@ -9,7 +9,7 @@ import {
   PRODUCT_COVERS,
   STYLE_COVERS,
 } from "@/config/home";
-import { hasEnded, hideInactiveScript, isActive } from "@/lib/home/schedule";
+import { hasEnded, hideInactiveScript, isActive, SLIDES_HIDDEN_ID } from "@/lib/home/schedule";
 
 const publicFile = (path: string) => join(__dirname, "..", "..", "public", path);
 
@@ -46,6 +46,10 @@ describe("WP-S11 · inicio con las secciones de la maqueta", () => {
     expect(hiddenAt(script, "2026-12-01T12:00:00-03:00")).toBe(
       ".campaign-slide-navidad{display:none}",
     );
+  });
+
+  it("el estilo que oculta diapositivas lleva un id para quitarlo al hidratar (WP-S19)", () => {
+    expect(hideInactiveScript(HERO_SLIDES)).toContain(`e.id="${SLIDES_HIDDEN_ID}"`);
   });
 
   it.each(HERO_SLIDES)("$id: las dos imágenes existen con el tamaño declarado", async (slide) => {

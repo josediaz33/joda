@@ -383,11 +383,13 @@ Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S12](wp/cerrados/WP-S12.md) | Ofertas y combos       | S11        |
 | ☑      | [WP-S13](wp/cerrados/WP-S13.md) | Buscador y movimiento  | S11        |
 | ☐      | [WP-S14](wp/WP-S14.md)          | Fichas duplicadas      | S09        |
-| ☐      | [WP-S15](wp/WP-S15.md)          | Estabilizar e2e        | S09        |
+| ☑      | [WP-S15](wp/cerrados/WP-S15.md) | Estabilizar e2e        | S09        |
 | ☐      | [WP-S16](wp/WP-S16.md)          | Fotos e Instagram      | S11, S13   |
 | ☐      | [WP-S17](wp/WP-S17.md)          | Ofertas sin destino    | S12        |
 | ☐      | [WP-S18](wp/WP-S18.md)          | Pendientes menores     | S10        |
 | ☑      | [WP-S21](wp/cerrados/WP-S21.md) | Checkout por pasos     | S03, S13   |
+| ☑      | [WP-S19](wp/cerrados/WP-S19.md) | Correcciones de tienda | S13        |
+| ☑      | [WP-S20](wp/cerrados/WP-S20.md) | Filtros a un clic      | S19        |
 
 ## Bloque G — Storefront
 

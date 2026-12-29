@@ -1,8 +1,11 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { HERO_AUTOPLAY_MS, HERO_SLIDES } from "@/config/home";
+import { renderToStaticMarkup } from "react-dom/server";
+import { CHRISTMAS_WINDOW, HERO_AUTOPLAY_MS, HERO_SLIDES } from "@/config/home";
+import { SLIDES_HIDDEN_ID } from "@/lib/home/schedule";
 import { CampaignSlider } from "./campaign-slider";
+import { OffersProvider } from "./offers-provider";
 
 const DURING_CAMPAIGN = new Date("2026-12-23T12:00:00-03:00");
 const AFTER_CAMPAIGN = new Date("2027-01-01T00:00:05-03:00");
@@ -64,26 +67,17 @@ describe("WP-S11 · el slider del inicio avanza solo hasta que la persona lo fre
     expect(current()).toBe(2);
   });
 
-  it("la pausa frena el avance y reanudar lo vuelve a activar", () => {
+  it("espera 4,5 segundos antes de avanzar", () => {
     renderSlider();
-    fireEvent.click(button("Pausar el avance"));
-    waitOneTurn();
+    act(() => vi.advanceTimersByTime(4499));
     expect(current()).toBe(1);
-    fireEvent.click(button("Reanudar el avance"));
-    waitOneTurn();
+    act(() => vi.advanceTimersByTime(1));
     expect(current()).toBe(2);
   });
 
-  it("en táctil, tocar «Pausar» pausa (el toque no lo revierte)", () => {
+  it("no tiene botón de pausa (WP-S19)", () => {
     renderSlider();
-    const pause = button("Pausar el avance");
-    fireEvent.touchStart(pause);
-    fireEvent.touchEnd(pause);
-    fireEvent.click(pause);
-    waitOneTurn();
-    waitOneTurn();
-    expect(current()).toBe(1);
-    expect(button("Reanudar el avance")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Pausar|Reanudar/ })).toBeNull();
   });
 
   it("el dedo apoyado en las fotos lo detiene y, al soltar (scroll vertical), sigue", () => {
@@ -96,12 +90,12 @@ describe("WP-S11 · el slider del inicio avanza solo hasta que la persona lo fre
     expect(current()).toBe(2);
   });
 
-  it("con «menos movimiento» arranca en pausa y no avanza", () => {
+  it("con «menos movimiento» no avanza solo", () => {
     reducedMotion = true;
     renderSlider();
     waitOneTurn();
+    waitOneTurn();
     expect(current()).toBe(1);
-    expect(button("Reanudar el avance")).toBeTruthy();
   });
 
   it("el mouse encima lo detiene y al salir sigue", () => {
@@ -128,17 +122,42 @@ describe("WP-S11 · el slider del inicio avanza solo hasta que la persona lo fre
     expect(current()).toBe(2);
   });
 
-  it("la pausa es lo primero que alcanza el teclado", () => {
+  it("las flechas son lo primero que alcanza el teclado", () => {
     renderSlider();
     const first = slider().querySelector("a[href], button");
-    expect(first).toBe(button("Pausar el avance"));
+    expect(first).toBe(button("Diapositiva anterior"));
   });
 });
 
 describe("WP-S11 · el navegador vuelve a filtrar las diapositivas por fecha", () => {
+  it("al montarse ya usa la hora que la tienda conoce, sin esperar efectos (WP-S19)", () => {
+    const data = {
+      window: CHRISTMAS_WINDOW,
+      navLabel: "Navidad",
+      buildTime: AFTER_CAMPAIGN.getTime(),
+      offers: [],
+      hasCombos: false,
+    };
+    const html = renderToStaticMarkup(
+      <OffersProvider data={data}>
+        <CampaignSlider slides={[...HERO_SLIDES]} buildTime={DURING_CAMPAIGN.getTime()} />
+      </OffersProvider>,
+    );
+    expect(html).not.toContain("campaign-slide-navidad");
+    expect(html).toContain("campaign-slide-decants");
+  });
+
   it("con el HTML armado en campaña, muestra las tres", () => {
     renderSlider();
     expect(titles()).toBe(3);
+  });
+
+  it("con la hora real pintada, quita el estilo que puso el HTML estático (WP-S19)", () => {
+    const style = document.createElement("style");
+    style.id = SLIDES_HIDDEN_ID;
+    document.head.appendChild(style);
+    renderSlider();
+    expect(document.getElementById(SLIDES_HIDDEN_ID)).toBeNull();
   });
 
   it("vencida la campaña, Navidad no se muestra aunque el build sea anterior", () => {

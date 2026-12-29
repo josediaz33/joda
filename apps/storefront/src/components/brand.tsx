@@ -4,6 +4,7 @@ export function Brand({ large = false }: { large?: boolean }) {
   return (
     <Link
       href="/"
+      prefetch={false}
       className={`brand ${large ? "brand-large" : ""}`}
       aria-label="JODA PARFUMS & DECANTS, inicio"
     >
