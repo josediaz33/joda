@@ -74,11 +74,11 @@ test.describe("el catálogo se muestra por tandas y filtra desde la URL (WP-S05)
     isMobile,
   }) => {
     const requests: string[] = [];
-    // Solo lo que pediría filtrar (`/catalogo…`): la precarga del enlace al inicio puede llegar tarde.
+    // Todo pedido de datos cuenta, salvo la precarga del enlace al inicio, que puede llegar tarde.
     page.on("request", (request) => {
       const { pathname } = new URL(request.url());
-      if (pathname.startsWith("/catalogo") && /_rsc=|\.txt(\?|$)/.test(request.url()))
-        requests.push(request.url());
+      const homePrefetch = pathname.startsWith("/__next.") || pathname === "/index.txt";
+      if (!homePrefetch && /_rsc=|\.txt(\?|$)/.test(request.url())) requests.push(request.url());
     });
     await page.goto("/catalogo?categoria=perfumes");
     // En celular los grupos viven en el panel inferior; en escritorio, en la columna.
