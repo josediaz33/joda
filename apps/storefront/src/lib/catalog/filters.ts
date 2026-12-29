@@ -243,7 +243,17 @@ function entryFor(product: Product, filters: CatalogFilters): CatalogEntry | nul
   const options = optionsFor(product, filters);
   const initial = defaultVariant(options);
   if (!initial) return null;
-  return { product, options, initial, pricePyg: initial.pricePyg };
+  const shown = filters.category === "perfumes" ? withBottlePhoto(product) : product;
+  return { product: shown, options, initial, pricePyg: initial.pricePyg };
+}
+
+/**
+ * «Perfumes» muestra el frasco, no la portada con decants (WP-S19). Sin foto del frasco solo queda
+ * el placeholder: nunca los decants.
+ */
+function withBottlePhoto(product: Perfume): Perfume {
+  if (!product.variants.some((variant) => variant.format === "decant")) return product;
+  return { ...product, image: product.bottleImage ?? null };
 }
 
 /**

@@ -11,8 +11,10 @@ import {
   parseFilters,
   serializeFilters,
   type CatalogFilters,
+  type CategoryFilter,
 } from "./filters";
-import { sampleCatalog, watch } from "./fixtures";
+import { perfume, sampleCatalog, variant, watch } from "./fixtures";
+import type { Product } from "./types";
 
 const products = sampleCatalog();
 const names = (filters: Partial<CatalogFilters>, favorites: string[] = []) =>
@@ -342,5 +344,35 @@ describe("WP-S09 · filtros de género y tipo", () => {
       label: "Nicho",
       count: 0,
     });
+  });
+});
+
+describe("WP-S19 · «Perfumes» muestra el frasco, nunca la portada con decants", () => {
+  const bottle = { src: "/f-480.webp", srcSet: "/f-480.webp 480w", width: 480, height: 480 };
+  const both = (slug: string, overrides = {}) =>
+    perfume(slug, {
+      variants: [variant(slug, "decant", 5, 40000), variant(slug, "sealed", 100, 280000)],
+      ...overrides,
+    });
+  const imageIn = (category: CategoryFilter, product: Product) =>
+    filterCatalog([product], { ...DEFAULT_FILTERS, category })[0]?.product.image;
+
+  it("con foto del frasco solo, la usa en «Perfumes»", () => {
+    expect(imageIn("perfumes", both("a", { bottleImage: bottle }))).toEqual(bottle);
+  });
+
+  it("sin ella queda sin foto, no la de decants", () => {
+    expect(imageIn("perfumes", both("a"))).toBeNull();
+  });
+
+  it("fuera de «Perfumes» sigue la portada", () => {
+    const product = both("a", { bottleImage: bottle });
+    expect(imageIn("todos", product)).toEqual(product.image);
+    expect(imageIn("decants", product)).toEqual(product.image);
+  });
+
+  it("quien solo se vende en frasco conserva su foto", () => {
+    const sealed = perfume("b", { variants: [variant("b", "sealed", 100, 280000)] });
+    expect(imageIn("perfumes", sealed)).toEqual(sealed.image);
   });
 });

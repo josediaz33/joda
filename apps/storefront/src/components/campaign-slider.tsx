@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   HERO_AUTOPLAY_MS,
   HERO_IMAGE_SIZE,
@@ -9,7 +9,8 @@ import {
   type ActionLink,
   type HeroSlide,
 } from "@/config/home";
-import { isActive } from "@/lib/home/schedule";
+import { isActive, SLIDES_HIDDEN_ID } from "@/lib/home/schedule";
+import { useOffers } from "./offers-provider";
 import { useEmblaSlider } from "./use-embla-slider";
 import { useScheduleNow } from "./use-schedule-now";
 
@@ -58,9 +59,11 @@ function Actions({ slide }: { slide: HeroSlide }) {
 export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; buildTime: number }) {
   // El HTML estático se arma con la hora del build; al hidratar se filtra con la real y se vuelve a
   // filtrar cuando algo vence con la pestaña abierta.
-  const { now } = useScheduleNow(slides, buildTime);
+  // Al volver al inicio sin recargar se parte de la hora que la tienda ya conoce: lo vencido no se
+  // pinta ni un instante.
+  const known = useOffers().now;
+  const { now, live } = useScheduleNow(slides, Math.max(buildTime, known));
   const [index, setIndex] = useState(0);
-  const [paused, setPaused] = useState(false);
   // Motivos para no avanzar, cada uno por separado: que termine uno no borra los demás.
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -72,10 +75,13 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
   const current = Math.min(index, Math.max(0, count - 1));
   const { viewport, embla } = useEmblaSlider(count, current, setIndex);
 
+  useEffect(() => setMounted(true), []);
+
+  // Con la hora real ya pintada, el estilo que puso el script del HTML estático sobra (y ocultaría
+  // una diapositiva que empiece con la pestaña abierta).
   useEffect(() => {
-    setMounted(true);
-    setPaused(prefersReducedMotion());
-  }, []);
+    if (live) document.getElementById(SLIDES_HIDDEN_ID)?.remove();
+  }, [live]);
 
   const goTo = useCallback(
     (target: number) => {
@@ -94,10 +100,10 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
   );
 
   useEffect(() => {
-    if (paused || hovered || focused || touching || count < 2) return;
+    if (hovered || focused || touching || count < 2 || prefersReducedMotion()) return;
     const timer = window.setTimeout(() => goTo((current + 1) % count), HERO_AUTOPLAY_MS);
     return () => window.clearTimeout(timer);
-  }, [paused, hovered, focused, touching, count, current, goTo]);
+  }, [hovered, focused, touching, count, current, goTo]);
 
   if (!count) return null;
   return (
@@ -112,21 +118,9 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
     >
-      {/* Va primero en el DOM: la pausa es lo primero que alcanza el teclado. */}
+      {/* Van primero en el DOM: al llegar el teclado, el avance se frena antes de las diapositivas. */}
       {count > 1 && (
         <div className="campaign-nav">
-          <button
-            type="button"
-            className="button button-outline button-icon"
-            aria-label={paused ? "Reanudar el avance" : "Pausar el avance"}
-            onClick={() => setPaused(!paused)}
-          >
-            {paused ? (
-              <Play size={16} aria-hidden="true" />
-            ) : (
-              <Pause size={16} aria-hidden="true" />
-            )}
-          </button>
           <button
             type="button"
             className="button button-outline button-icon campaign-arrow"

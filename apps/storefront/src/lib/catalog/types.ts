@@ -75,6 +75,11 @@ export type Perfume = BaseProduct & {
   segment: Segment | null;
   /** Siempre al menos un formato: sin formatos no hay ficha de perfume. */
   variants: [Variant, ...Variant[]];
+  /**
+   * Foto del frasco solo, sin decants: la lleva quien se vende en frasco y en decant (WP-S19). Es la
+   * que se muestra en «Perfumes»; `image` es la portada con los decants.
+   */
+  bottleImage?: ProductImage;
 };
 
 export type Watch = BaseProduct & {

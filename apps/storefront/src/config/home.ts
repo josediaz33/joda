@@ -98,7 +98,7 @@ export const HERO_SLIDES: readonly HeroSlide[] = [
 ];
 
 /** Cada cuánto avanza solo el slider (no avanza si se pide menos movimiento). */
-export const HERO_AUTOPLAY_MS = 6000;
+export const HERO_AUTOPLAY_MS = 4500;
 
 export const hasHref = (link: ActionLink): link is { label: string; href: string } =>
   link.href !== null;

@@ -255,6 +255,10 @@ El contenedor general tiene ancho máximo de 1320px, centrado, con margen interi
 - **Bolsa:** panel lateral derecho de ancho limitado, altura de ventana y desplazamiento vertical. El padding se reduce a 1.5rem en móvil.
 - **Filtros y orden:** en móvil las categorías ocupan la primera fila; filtro y ordenamiento quedan juntos debajo. Las opciones mantienen controles nativos. El panel tiene género, tipo, familia olfativa, marca, precio y tamaño: tres columnas, dos en ≤1000px y una en ≤480px.
 
+**Escala de 8 puntos (WP-S19).** En todo lo nuevo o modificado, espaciados y tamaños salen de 8, 16, 24, 32, 40, 48 o 64px; 4px solo para ajustes internos (halos, separaciones dentro de un control). Lo existente no se reescribe por este motivo.
+
+**Entre secciones** hay un solo espacio, `section-space`: el de arriba de la siguiente. Una `.section` seguida de otra no lleva relleno inferior, así que ninguna unión queda pegada ni doble, también cuando la campaña vencida se oculta.
+
 Soporte objetivo desde 360px, conforme a PRODUCT.md. Los puntos de adaptación observados son 1000px, 700px y 380px; no sustituirlos por un sistema de breakpoints genérico sin revisar las composiciones.
 
 ## Elevation & Depth
@@ -316,7 +320,7 @@ La tarjeta deja que fotografía y decisión compartan la misma columna.
 
 Búsqueda visible y controles comprensibles.
 
-- **Búsqueda:** campo sobre piedra, borde transparente en reposo; `focus-within` cambia el borde a bronce sin quitar el foco del control. Icono y acción de búsqueda acompañan una etiqueta accesible.
+- **Búsqueda:** campo sobre piedra, borde transparente en reposo. El foco se dibuja en el contenedor, con su mismo radio: borde bronce y un halo suave de 4px; el `<input>` no lleva contorno propio. El botón de buscar conserva su foco. Icono y acción de búsqueda acompañan una etiqueta accesible.
 - **Móvil:** búsqueda de 44px de alto, texto de entrada de 16px y placeholder de 0.75rem. No usar el tamaño pequeño del placeholder para el texto que escribe la persona.
 - **Selectores:** ordenamiento nativo de 44px con flecha decorativa; familia olfativa con borde bronce y superficie porcelana. El filtro de familia se deshabilita en relojería.
 - **Sin resultados:** explica la ausencia y ofrece ver todos los productos o quitar el filtro activo. Los términos de búsqueda incluyen producto, familia, categoría y formato.
@@ -340,8 +344,11 @@ Estas interacciones son de demostración en memoria. La interfaz mantiene avisos
 
 La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qué orden y con qué textos e imágenes; el diseño es el de este documento y los componentes ya existentes (decisión de José). Textos, imágenes y fechas viven en `src/config/home.ts`.
 
-- **Slider:** la foto ocupa todo el hero y el texto HTML va encima, sin caja ni panel de color (un degradado suave cuando la foto es oscura; texto oscuro en la de decants). Avanza cada 6 s, con pausa; se frena con el mouse encima, con foco de teclado o mientras se toca, y no avanza con `prefers-reduced-motion`. En celular la foto es 4:5 y el texto va sobre su zona libre.
+- **Slider:** la foto ocupa todo el hero y el texto HTML va encima, sin caja ni panel de color (un degradado suave cuando la foto es oscura; texto oscuro en la de decants). Avanza cada 4,5 s, sin botón de pausa (pedido de José, WP-S19); se frena con el mouse encima, con foco de teclado o mientras se toca, y no avanza con `prefers-reduced-motion`. En celular la foto es 4:5 y el texto va sobre su zona libre.
 - **Secciones:** reusan franja, galería de categorías, tarjeta de producto, banner de decants y preguntas; las variantes están al final de `globals.css`.
+- **«Elegí tu estilo»:** cinco portadas 4:5 con el título en vertical (de abajo hacia arriba, mayúsculas, porcelana) sobre el costado izquierdo y un degradado lateral carbón para leerlo. Sin texto ni flecha debajo. 24px en escritorio y 16px en celular.
+- **«Los más vendidos» › Perfumes:** solo sellados y testers, ordenados por esas ventas.
+- **Vigencias:** lo vencido del HTML estático lo oculta un script que Next pone en `<head>` al renderizar en el servidor (`ScheduleGuard`); React no lleva ningún `<script>`.
 - **Filas de productos:** una sola línea (flechas en escritorio, deslizar en móvil), con `scroll-snap`. En móvil hay una barra fija de WhatsApp.
 
 ## Live search and motion (WP-S13)
@@ -362,6 +369,8 @@ Todo se apaga con `prefers-reduced-motion`.
 ## Product covers
 
 Portada de perfume (WP-S10): lienzo blanco de 1080×1080, frasco real a la izquierda y los tres decants JODA (10, 5 y 3 ml) a la derecha, apoyados en la misma línea base. Un sellado o tester sin decants no usa ese molde: un sellado lleva su foto o el frasco solo, centrado; un tester, el frasco junto a su caja tester real (misma versión y concentración), nunca la caja comercial. Nunca frascos generados con IA. Los relojes conservan su foto.
+
+«Perfumes» (catálogo y más vendidos) muestra el frasco, nunca la portada con decants (WP-S19): quien se vende en frasco y en decant lleva además la foto del frasco solo, sin fondo, centrada en el mismo molde; sin ella, el marcador «JODA».
 
 ## Do's and Don'ts
 

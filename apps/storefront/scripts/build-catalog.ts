@@ -22,7 +22,7 @@ const snapshotPath = resolveSnapshotPath(process.argv.slice(2), process.env);
 const snapshot = await loadSnapshot(snapshotPath);
 
 const imagesDir = resolveImagesDir(process.argv.slice(2), process.env);
-const { catalog, imageJobs, report } = buildCatalog(
+const { catalog, imageJobs, bottleJobs, report } = buildCatalog(
   {
     products: snapshot.products,
     imageIds: new Set(snapshot.images.keys()),
@@ -42,32 +42,40 @@ const { catalog, imageJobs, report } = buildCatalog(
 
 // Se vacía solo la carpeta de imágenes generadas, para que no queden fotos de productos retirados.
 await rm(imageDir, { recursive: true, force: true });
-const images = new Map<string, NonNullable<Catalog["products"][number]["image"]>>();
 let imageFailures = 0;
-for (const [slug, job] of imageJobs) {
-  try {
-    images.set(
-      slug,
-      await writeImageVariants({
+async function writeAll(jobs: typeof imageJobs, suffix = "") {
+  const written = new Map<string, NonNullable<Catalog["products"][number]["image"]>>();
+  for (const [slug, job] of jobs) {
+    try {
+      written.set(
         slug,
-        bytes:
-          job.from === "snapshot"
-            ? (snapshot.images.get(job.id) as Buffer)
-            : await readFile(job.path),
-        outDir: imageDir,
-        publicBase: "/catalog-img",
-      }),
-    );
-  } catch {
-    imageFailures += 1;
+        await writeImageVariants({
+          slug: `${slug}${suffix}`,
+          bytes:
+            job.from === "snapshot"
+              ? (snapshot.images.get(job.id) as Buffer)
+              : await readFile(job.path),
+          outDir: imageDir,
+          publicBase: "/catalog-img",
+        }),
+      );
+    } catch {
+      imageFailures += 1;
+    }
   }
+  return written;
 }
+const images = await writeAll(imageJobs);
+const bottles = await writeAll(bottleJobs, "-frasco");
 const final: Catalog = {
   bestSellers: catalog.bestSellers,
-  products: catalog.products.map((product) => ({
-    ...product,
-    image: images.get(product.slug) ?? null,
-  })),
+  products: catalog.products.map((product) => {
+    const image = images.get(product.slug) ?? null;
+    const bottleImage = bottles.get(product.slug);
+    return product.kind === "perfume" && bottleImage
+      ? { ...product, image, bottleImage }
+      : { ...product, image };
+  }),
 };
 
 await mkdir(dirname(catalogFile), { recursive: true });
@@ -99,6 +107,14 @@ if (report.withoutCover.length > 0) {
     [
       `AVISO: ${report.withoutCover.length} perfumes salen con placeholder porque no hay portada que les sirva:`,
       ...report.withoutCover.map((item) => `  - ${item.brand} ${item.name}: ${item.reason}`),
+    ].join("\n"),
+  );
+}
+if (report.withoutBottle.length > 0) {
+  console.warn(
+    [
+      `AVISO: ${report.withoutBottle.length} perfumes en frasco y decant sin foto del frasco solo (placeholder en «Perfumes»):`,
+      ...report.withoutBottle.map((item) => `  - ${item.brand} ${item.name}`),
     ].join("\n"),
   );
 }

@@ -33,8 +33,10 @@ export type SnapshotTables = {
 export const BEST_SELLERS_LIMIT = 8;
 /** Tipos de línea que son productos (los insumos, `supply`, no). */
 const SOLD_TYPES = new Set(["sealed", "tester", "decant", "partial"]);
+/** Lo que cuenta para «Perfumes» (WP-S19): el frasco entero, sellado o tester. */
+const BOTTLE_TYPES = new Set(["sealed", "tester"]);
 
-type Units = { all: Map<number, number>; decant: Map<number, number> };
+type Units = { all: Map<number, number>; decant: Map<number, number>; bottle: Map<number, number> };
 
 /**
  * Unidades vendidas por id de producto del v2. No salen del generador: solo ordenan. Una línea sin
@@ -44,7 +46,7 @@ function unitsSold(input: SnapshotTables): Units {
   const saleIds = new Set(
     (input.sales ?? []).flatMap((sale) => (isRow(sale) && int(sale.id) !== null ? [sale.id] : [])),
   );
-  const units: Units = { all: new Map(), decant: new Map() };
+  const units: Units = { all: new Map(), decant: new Map(), bottle: new Map() };
   for (const line of input.saleItems ?? []) {
     if (!isRow(line) || !saleIds.has(line.saleId)) continue;
     const productId = int(line.productId);
@@ -54,6 +56,9 @@ function unitsSold(input: SnapshotTables): Units {
     units.all.set(productId, (units.all.get(productId) ?? 0) + quantity);
     if (line.type === "decant") {
       units.decant.set(productId, (units.decant.get(productId) ?? 0) + quantity);
+    }
+    if (BOTTLE_TYPES.has(text(line.type))) {
+      units.bottle.set(productId, (units.bottle.get(productId) ?? 0) + quantity);
     }
   }
   return units;
@@ -81,6 +86,11 @@ export type CatalogReport = {
   excludedDecants: { brand: string; name: string; reason: string }[];
   /** Perfumes sin foto porque su portada espera la aprobación de José. */
   pendingCovers: number;
+  /**
+   * Perfumes que se venden en frasco y en decant y no tienen foto del frasco solo (WP-S19): en
+   * «Perfumes» salen con placeholder, nunca con la portada de decants.
+   */
+  withoutBottle: { brand: string; name: string }[];
   /** Perfumes emitidos con placeholder porque ninguna portada les sirve, con el motivo. */
   withoutCover: { brand: string; name: string; reason: NoCoverReason }[];
   /** Slugs de perfumes emitidos que faltan en la configuración de categorías. */
@@ -107,6 +117,8 @@ export type BuildResult = {
   catalog: Catalog;
   /** slug → foto que hay que procesar. */
   imageJobs: Map<string, ImageJob>;
+  /** slug → foto del frasco solo, además de la portada (perfumes en frasco y en decant). */
+  bottleJobs: Map<string, ImageJob>;
   report: CatalogReport;
 };
 
@@ -280,6 +292,7 @@ export function buildCatalog(
     decantPerfumes: 0,
     excludedDecants: [],
     pendingCovers: 0,
+    withoutBottle: [],
     withoutCover: [],
     unclassified: [],
     skipped: {
@@ -345,6 +358,7 @@ export function buildCatalog(
     group.rows.reduce((sum, row) => sum + (table.get(rowId(row)) ?? 0), 0);
   const emitted: { group: Group; product: Product }[] = [];
   const imageJobs = new Map<string, ImageJob>();
+  const bottleJobs = new Map<string, ImageJob>();
   const products: Product[] = [];
   for (const group of ordered) {
     const rows = group.rows.filter(isPublished);
@@ -456,6 +470,13 @@ export function buildCatalog(
       if (cover.status === "ready") job = { from: "file", path: cover.file };
       if (cover.status === "pending") report.pendingCovers += 1;
       if (cover.status === "none") report.withoutCover.push({ brand, name, reason: cover.reason });
+      // Con frasco y decant, la portada de arriba trae los decants: «Perfumes» usa el frasco solo.
+      if (sellsDecants && list.some((variant) => variant.format !== "decant")) {
+        const bottle = coverFor(group.slug, "sealed");
+        if (bottle.status === "ready")
+          bottleJobs.set(group.slug, { from: "file", path: bottle.file });
+        else report.withoutBottle.push({ brand, name });
+      }
       const concentration = CONCENTRATION_LABEL[text(first.concentration)];
       const family = FAMILY_LABEL[text(first.olfactiveFamily)];
       const perfume: Perfume = {
@@ -502,6 +523,9 @@ export function buildCatalog(
   report.withoutCover.sort(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
+  report.withoutBottle.sort(
+    (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
+  );
 
   // 6. Más vendidos: el grupo entero (sellado, tester y fuente de decants) es un producto.
   const rank = (table: Map<number, number>, accepts: (product: Product) => boolean): string[] =>
@@ -511,7 +535,12 @@ export function buildCatalog(
         .map(({ group, product }) => ({ slug: product.slug, units: unitsOf(group, table) })),
     );
   const bestSellers: BestSellers = {
-    perfumes: rank(sold.all, (product) => product.kind === "perfume"),
+    // «Perfumes» es el frasco entero: solo ventas de sellados y testers (WP-S19).
+    perfumes: rank(
+      sold.bottle,
+      (product) =>
+        product.kind === "perfume" && product.variants.some((v) => v.format !== "decant"),
+    ),
     decants: rank(
       sold.decant,
       (product) =>
@@ -520,5 +549,5 @@ export function buildCatalog(
     watches: rank(sold.all, (product) => product.kind === "watch"),
   };
 
-  return { catalog: { products, bestSellers }, imageJobs, report };
+  return { catalog: { products, bestSellers }, imageJobs, bottleJobs, report };
 }

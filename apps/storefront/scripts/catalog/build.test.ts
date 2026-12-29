@@ -383,6 +383,35 @@ describe("WP-S10 · la foto de un perfume es su portada, según venda decants o 
   });
 });
 
+describe("WP-S19 · foto del frasco solo para quien se vende en frasco y en decant", () => {
+  const rows = [perfumeRow(), sealedRow()];
+  const run = (coverFor: Parameters<typeof buildCatalog>[2], products = rows) =>
+    buildCatalog({ products, imageIds: new Set<string>() }, {}, coverFor);
+
+  it("pide la portada con decants y, aparte, la del frasco solo", () => {
+    const result = run((_, kind) => ({ status: "ready", file: `${kind}.webp` }));
+    expect(result.imageJobs.get("creed-aventus")).toEqual({ from: "file", path: "decant.webp" });
+    expect(result.bottleJobs.get("creed-aventus")).toEqual({ from: "file", path: "sealed.webp" });
+    expect(result.report.withoutBottle).toEqual([]);
+  });
+
+  it("sin foto del frasco lo informa y no usa la de decants", () => {
+    const result = run((_, kind) =>
+      kind === "decant"
+        ? { status: "ready", file: "decant.webp" }
+        : { status: "none", reason: "sin portada configurada" },
+    );
+    expect(result.bottleJobs.size).toBe(0);
+    expect(result.report.withoutBottle).toEqual([{ brand: "Creed", name: "Aventus" }]);
+  });
+
+  it("con un solo tipo de venta no hace falta otra foto", () => {
+    const coverFor = () => ({ status: "ready" as const, file: "a.webp" });
+    expect(run(coverFor, [perfumeRow()]).bottleJobs.size).toBe(0);
+    expect(run(coverFor, [sealedRow()]).bottleJobs.size).toBe(0);
+  });
+});
+
 describe("WP-S10 · aviso de perfumes sin portada que les sirva", () => {
   it("los cuenta y nombra con el motivo; una pendiente o una lista no figuran", () => {
     const reason = "la portada configurada es para otro tipo de venta";

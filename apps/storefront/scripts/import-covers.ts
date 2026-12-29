@@ -3,10 +3,11 @@
 // pendientes SOLO si están en `APPROVED_COVERS`. Solo lee de `joda-images`. `sharp` descarta los
 // metadatos (EXIF, GPS).
 import { existsSync } from "node:fs";
-import { mkdir, readdir, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
 import { APPROVED_COVERS, COVERS, PENDING_COVERS, type CoverKind } from "../src/config/covers.ts";
+import { composeCover } from "./covers/compose.ts";
 import { COVERS_DIR, masterName, pendingSource, resolveImagesDir } from "./covers/paths.ts";
 
 const MASTER_SIZE = 1080;
@@ -19,9 +20,14 @@ if (!existsSync(imagesDir)) {
 }
 
 const jobs = new Map<string, string>();
+// Un perfume con portada de decants y además `sealed` (WP-S19): la segunda es la foto del frasco
+// solo, sin fondo, y se compone centrada en el molde de las portadas.
+const loose = new Set<string>();
 for (const [slug, cover] of Object.entries(COVERS)) {
+  const hasDecantCover = Boolean(cover.decant) || PENDING_COVERS[slug]?.kind === "decant";
   for (const [kind, file] of Object.entries(cover)) {
     jobs.set(masterName(slug, kind as CoverKind), join(imagesDir, file));
+    if (kind === "sealed" && hasDecantCover) loose.add(masterName(slug, kind));
   }
 }
 for (const slug of APPROVED_COVERS) {
@@ -40,7 +46,7 @@ for (const [name, source] of jobs) {
     missing.push(source);
     continue;
   }
-  await sharp(source)
+  await sharp(loose.has(name) ? await composeCover(await readFile(source)) : source)
     .rotate()
     .resize({ width: MASTER_SIZE, height: MASTER_SIZE, fit: "inside", withoutEnlargement: true })
     .flatten({ background: "#ffffff" })
