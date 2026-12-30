@@ -1,0 +1,11 @@
+# Decisiones provisionales de WP-S26
+
+Filas abiertas de WP-S26. Cómo se agrega, confirma o retira una fila: [índice](../decisiones-provisionales.md).
+
+| WP  | Pregunta                                                                                         | Opción elegida                                                                            | Alternativa                                 | Cómo revertir                                                         |
+| --- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------- |
+| S26 | `AyInicio` no dibuja la barra de aviso y `ESTRUCTURA.md` sí                                      | Se conserva (manda en la estructura), con «Pedidos por WhatsApp · Envíos a todo el país». | Quitarla: el banner arranca arriba de todo. | `.utility-bar` en `header.tsx` y `--utility-h: 0px` en `globals.css`. |
+| S26 | La barra nueva no muestra «Todos los productos», envíos, cambios, contacto ni la guía de decants | En el menú (celular y tableta) y en el pie.                                               | Una segunda fila en escritorio.             | `header.tsx` (`helpLinks`, `allProducts`).                            |
+| S26 | La maqueta escribe «Favoritos» y «Mi bolsa (0)» sin íconos                                       | Ícono, texto y contador (el agregar de S27 vuela hasta el ícono).                         | Solo texto.                                 | `.header-action` en `globals.css`.                                    |
+| S26 | La fila de categorías del celular no está en `ESTRUCTURA.md`                                     | Se quita: los enlaces van en el menú.                                                     | Fila deslizable bajo el buscador.           | `header.tsx`.                                                         |
+| S26 | El logo del encabezado tenía «Parfums & Decants»                                                 | Monograma y «JODA», como la maqueta; el pie lo conserva.                                  | Marca completa.                             | `.header-inner .brand-wordmark`.                                      |

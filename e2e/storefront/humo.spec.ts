@@ -135,9 +135,15 @@ test.describe("filtros a un clic en celular (WP-S20)", () => {
     await expect(page.locator("#catalog-filters")).toBeHidden();
 
     await page.mouse.wheel(0, 2000);
+    // Fija justo debajo de la cabecera compacta, con el buscador a la vista (WP-S26).
     await expect
-      .poll(async () => Math.round((await page.locator(".quick-filters").boundingBox())!.y))
-      .toBe(0);
+      .poll(async () => {
+        const bar = (await page.locator(".header-bar").boundingBox())!;
+        const filters = (await page.locator(".quick-filters").boundingBox())!;
+        return [Math.round(bar.y), Math.round(bar.height), Math.round(filters.y)];
+      })
+      .toEqual([0, 64, 64]);
+    await expect(page.locator("#site-search")).toBeInViewport();
 
     await more.click();
     const sheet = page.getByRole("dialog", { name: "Filtros" });

@@ -13,20 +13,20 @@ export const SLIDES_HIDDEN_ID = "slides-hidden";
 
 /**
  * Script para el HTML estático: antes de hidratar, oculta las diapositivas que a la hora del
- * navegador todavía no empezaron o ya terminaron. `null` si ninguna tiene fechas.
+ * navegador todavía no empezaron o ya terminaron, y deja en `<html data-hero-tone>` el color de
+ * texto de la primera que queda (el encabezado va encima, WP-S26). `null` si ninguna tiene fechas.
  */
 export function hideInactiveScript(
-  slides: readonly (ScheduleWindow & { id: string })[],
+  slides: readonly (ScheduleWindow & { id: string; tone?: "light" | "dark" })[],
 ): string | null {
-  const windows = slides
-    .filter((slide) => slide.startsAt !== null || slide.endsAt !== null)
-    .map((slide) => [
-      slide.id,
-      slide.startsAt === null ? 0 : Date.parse(slide.startsAt),
-      slide.endsAt === null ? 0 : Date.parse(slide.endsAt),
-    ]);
-  if (!windows.length) return null;
-  return `(function(w){var n=Date.now(),c="";w.forEach(function(s){if((s[1]&&n<s[1])||(s[2]&&n>s[2]))c+=".campaign-slide-"+s[0]+"{display:none}"});if(c){var e=document.createElement("style");e.id="${SLIDES_HIDDEN_ID}";e.textContent=c;document.head.appendChild(e)}})(${JSON.stringify(windows)})`;
+  if (!slides.some((slide) => slide.startsAt !== null || slide.endsAt !== null)) return null;
+  const windows = slides.map((slide) => [
+    slide.id,
+    slide.startsAt === null ? 0 : Date.parse(slide.startsAt),
+    slide.endsAt === null ? 0 : Date.parse(slide.endsAt),
+    slide.tone ?? "",
+  ]);
+  return `(function(w){var n=Date.now(),c="",t="";w.forEach(function(s){if((s[1]&&n<s[1])||(s[2]&&n>s[2]))c+=".campaign-slide-"+s[0]+"{display:none}";else t=t||s[3]});if(t)document.documentElement.setAttribute("data-hero-tone",t);if(c){var e=document.createElement("style");e.id="${SLIDES_HIDDEN_ID}";e.textContent=c;document.head.appendChild(e)}})(${JSON.stringify(windows)})`;
 }
 
 /** `true` si ya terminó: no hace falta ni mandarlo al navegador. */

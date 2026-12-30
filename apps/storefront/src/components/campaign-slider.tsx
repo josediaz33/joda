@@ -1,7 +1,7 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   HERO_AUTOPLAY_MS,
   HERO_IMAGE_SIZE,
@@ -44,7 +44,7 @@ function Actions({ slide }: { slide: HeroSlide }) {
           href={primary.href}
           className={`button ${slide.tone === "light" ? "button-light" : ""}`}
         >
-          {primary.label} <ArrowRight size={20} aria-hidden="true" />
+          {primary.label}
         </Link>
       )}
       {secondary && (
@@ -82,6 +82,13 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
   useEffect(() => {
     if (live) document.getElementById(SLIDES_HIDDEN_ID)?.remove();
   }, [live]);
+
+  // El encabezado transparente toma el color de texto de la diapositiva que tiene debajo. Antes de
+  // conocer la hora real vale lo que puso el HTML (o el script de vigencias).
+  const tone = visible[current]?.tone;
+  useLayoutEffect(() => {
+    if (live && tone) document.documentElement.dataset.heroTone = tone;
+  }, [live, tone]);
 
   const goTo = useCallback(
     (target: number) => {

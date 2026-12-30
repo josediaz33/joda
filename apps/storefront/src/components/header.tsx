@@ -1,25 +1,52 @@
 "use client";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
-import { Menu, X, ShoppingBag, Heart, ChevronRight, MapPin } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { Menu, X, ShoppingBag, Heart, ChevronRight } from "lucide-react";
 import { Brand } from "./brand";
 import { HeaderSearch } from "./header-search";
 import { useOffers } from "./offers-provider";
 import { useStore } from "./store-provider";
 import { COUNT_BUMP, useChangeMotion } from "./use-change-motion";
 const links = [
-  { label: "Todos los productos", href: "/catalogo" },
   { label: "Perfumes", href: "/catalogo?categoria=perfumes" },
   { label: "Decants", href: "/catalogo?categoria=decants" },
   { label: "Relojes", href: "/catalogo?categoria=relojes" },
 ];
+/** La barra de escritorio no lo muestra: va en el menú de celular y en el pie. */
+const allProducts = { label: "Todos los productos", href: "/catalogo" };
 const helpLinks = [
   { label: "Envíos y pagos", href: "/envios-y-pagos" },
   { label: "Cambios y devoluciones", href: "/cambios-y-devoluciones" },
   { label: "Contacto", href: "/contacto" },
 ];
+/**
+ * `true` al bajar más que el centinela; `null` mientras no se sabe (sin JavaScript o antes de
+ * hidratar). Un observador, sin escuchar el desplazamiento.
+ */
+function useScrolled() {
+  const sentinel = useRef<HTMLSpanElement>(null);
+  const [scrolled, setScrolled] = useState<boolean | null>(null);
+  useEffect(() => {
+    const node = sentinel.current;
+    if (!node || !("IntersectionObserver" in window)) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setScrolled(!entry.isIntersecting);
+    });
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return { sentinel, scrolled };
+}
+
+/**
+ * Encabezado (WP-S26): en el inicio va transparente sobre el banner, con el color de texto de la
+ * diapositiva (`html[data-hero-tone]`); al bajar, y en las demás páginas, fijo y sólido.
+ */
 export function Header() {
   const [menuOpen, setMenuOpen] = useState(false);
+  const overlay = usePathname() === "/";
+  const { sentinel, scrolled } = useScrolled();
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const { count, hydrated, favorites, openBag } = useStore();
   // Solo al sumar: leer la bolsa guardada al entrar no es un agregado.
@@ -36,126 +63,100 @@ export function Header() {
     ...(active ? [{ label: navLabel, href: "/#ofertas", campaign: true }] : []),
   ];
   return (
-    <header className="site-header">
-      <div className="utility-bar">
-        <div className="utility-inner">
-          <span>Perfumes, decants y relojes. Encontrá tu próxima elección.</span>
-          <span>
-            <MapPin size={16} aria-hidden="true" /> Encarnación, Paraguay
-          </span>
+    <>
+      <span ref={sentinel} className="header-sentinel" aria-hidden="true" />
+      <header
+        className="site-header"
+        data-overlay={overlay ? "" : undefined}
+        data-ready={scrolled === null ? undefined : ""}
+        data-scrolled={scrolled ? "" : undefined}
+      >
+        <div className="utility-bar">Pedidos por WhatsApp · Envíos a todo el país</div>
+        <div className="header-bar">
+          <div className="header-inner">
+            <button
+              ref={menuTrigger}
+              className="icon-button mobile-menu-trigger"
+              aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
+              aria-expanded={menuOpen}
+              aria-controls="mobile-nav"
+              onClick={() => setMenuOpen(!menuOpen)}
+            >
+              {menuOpen ? <X size={24} /> : <Menu size={24} />}
+            </button>
+            <Brand />
+            <nav className="desktop-nav" aria-label="Navegación principal">
+              {menu.map((link) => (
+                <Link
+                  prefetch={false}
+                  key={link.label}
+                  href={link.href}
+                  data-campaign-only={link.campaign ? "" : undefined}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+            <HeaderSearch />
+            <div className="header-actions">
+              <Link
+                className="header-action"
+                href="/catalogo?categoria=favoritos"
+                prefetch={false}
+                aria-label={`Favoritos ${favorites.length > 0 ? `${favorites.length} ` : ""}guardados`}
+              >
+                <Heart size={24} />
+                <span>Favoritos</span>
+                {favorites.length > 0 && (
+                  <>
+                    {" "}
+                    <b>{favorites.length}</b>
+                  </>
+                )}
+              </Link>
+              <button
+                className="header-action"
+                onClick={openBag}
+                aria-label={`Mi bolsa ${count} ${count === 1 ? "artículo" : "artículos"}, abrir`}
+              >
+                <ShoppingBag size={24} />
+                <span>Mi bolsa</span> <b ref={counter}>{count}</b>
+              </button>
+            </div>
+          </div>
+          {menuOpen && (
+            <nav
+              id="mobile-nav"
+              className="mobile-nav"
+              aria-label="Navegación móvil"
+              onKeyDown={(event) => {
+                if (event.key === "Escape") {
+                  setMenuOpen(false);
+                  menuTrigger.current?.focus();
+                }
+              }}
+            >
+              {[
+                allProducts,
+                ...menu,
+                { label: "Cómo funcionan los decants", href: "/como-funcionan-los-decants" },
+                ...helpLinks,
+              ].map((link) => (
+                <Link
+                  prefetch={false}
+                  key={link.href}
+                  href={link.href}
+                  data-campaign-only={"campaign" in link && link.campaign ? "" : undefined}
+                  onClick={() => setMenuOpen(false)}
+                >
+                  {link.label}
+                  <ChevronRight size={16} />
+                </Link>
+              ))}
+            </nav>
+          )}
         </div>
-      </div>
-      <div className="header-inner">
-        <button
-          ref={menuTrigger}
-          className="icon-button mobile-menu-trigger"
-          aria-label={menuOpen ? "Cerrar menú" : "Abrir menú"}
-          aria-expanded={menuOpen}
-          aria-controls="mobile-nav"
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          {menuOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
-        <Brand />
-        <HeaderSearch />
-        <div className="header-actions">
-          <Link
-            className="header-action"
-            href="/catalogo?categoria=favoritos"
-            prefetch={false}
-            aria-label={`Favoritos ${favorites.length > 0 ? `${favorites.length} ` : ""}guardados`}
-          >
-            <Heart size={24} />
-            <span>Favoritos</span>
-            {favorites.length > 0 && (
-              <>
-                {" "}
-                <b>{favorites.length}</b>
-              </>
-            )}
-          </Link>
-          <button
-            className="header-action"
-            onClick={openBag}
-            aria-label={`Mi bolsa ${count} ${count === 1 ? "artículo" : "artículos"}, abrir`}
-          >
-            <ShoppingBag size={24} />
-            <span>Mi bolsa</span> <b ref={counter}>{count}</b>
-          </button>
-        </div>
-      </div>
-      <div className="nav-row">
-        <nav className="desktop-nav" aria-label="Navegación principal">
-          {menu.map((link) => (
-            <Link
-              prefetch={false}
-              key={link.label}
-              href={link.href}
-              data-campaign-only={link.campaign ? "" : undefined}
-            >
-              {link.label === "Todos los productos" ? (
-                <>
-                  <Menu size={16} />
-                  <span className="nav-all-long">Todos los productos</span>
-                  <span className="nav-all-short">Todo</span>
-                </>
-              ) : (
-                link.label
-              )}
-            </Link>
-          ))}
-        </nav>
-        <nav className="help-nav" aria-label="Información y ayuda">
-          <Link prefetch={false} className="guide-nav" href="/como-funcionan-los-decants">
-            ¿Primera vez con decants? <ChevronRight size={16} />
-          </Link>
-          {helpLinks.map((link) => (
-            <Link prefetch={false} className="help-link" key={link.href} href={link.href}>
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-      </div>
-      {menuOpen && (
-        <nav
-          id="mobile-nav"
-          className="mobile-nav"
-          aria-label="Navegación móvil"
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              setMenuOpen(false);
-              menuTrigger.current?.focus();
-            }
-          }}
-        >
-          {menu.map((link) => (
-            <Link
-              prefetch={false}
-              key={link.label}
-              href={link.href}
-              data-campaign-only={link.campaign ? "" : undefined}
-              onClick={() => setMenuOpen(false)}
-            >
-              {link.label}
-              <ChevronRight size={16} />
-            </Link>
-          ))}
-          {[
-            { label: "Cómo funcionan los decants", href: "/como-funcionan-los-decants" },
-            ...helpLinks,
-          ].map((link) => (
-            <Link
-              prefetch={false}
-              key={link.href}
-              href={link.href}
-              onClick={() => setMenuOpen(false)}
-            >
-              {link.label}
-              <ChevronRight size={16} />
-            </Link>
-          ))}
-        </nav>
-      )}
-    </header>
+      </header>
+    </>
   );
 }

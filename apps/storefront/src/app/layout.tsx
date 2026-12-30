@@ -6,7 +6,7 @@ import { whatsappDigits } from "@/config/business";
 import { ACTIVE_CAMPAIGN } from "@/config/campaign";
 import { loadCampaign } from "@/lib/campaign/load";
 import { HERO_SLIDES } from "@/config/home";
-import { hasEnded, hideCampaignScript, hideInactiveScript } from "@/lib/home/schedule";
+import { hasEnded, hideCampaignScript, hideInactiveScript, isActive } from "@/lib/home/schedule";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { HOME_DESCRIPTION, HOME_TITLE } from "@/lib/seo/metadata";
@@ -32,8 +32,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const guard = [ended ? null : hideCampaignScript(period), hideInactiveScript(HERO_SLIDES)]
     .filter(Boolean)
     .join(";");
+  // Color del encabezado sobre el banner del inicio, hasta que el slider diga otra cosa (WP-S26).
+  const heroTone = HERO_SLIDES.find((slide) => isActive(slide, buildTime))?.tone ?? "light";
   return (
-    <html lang="es-PY">
+    <html lang="es-PY" data-hero-tone={heroTone} suppressHydrationWarning>
       <head>
         <link
           rel="preload"

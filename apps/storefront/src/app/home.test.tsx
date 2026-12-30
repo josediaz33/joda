@@ -13,16 +13,24 @@ import { hasEnded, hideInactiveScript, isActive, SLIDES_HIDDEN_ID } from "@/lib/
 
 const publicFile = (path: string) => join(__dirname, "..", "..", "public", path);
 
-/** Ejecuta el script del HTML estático con un reloj fijo y devuelve el CSS que agrega. */
-function hiddenAt(script: string, instant: string): string {
+/** Ejecuta el script del HTML estático con un reloj fijo y devuelve lo que deja en la página. */
+function runAt(script: string, instant: string) {
   const added: string[] = [];
+  let tone = "";
   const document = {
     createElement: () => ({ textContent: "" }),
     head: { appendChild: (node: { textContent: string }) => added.push(node.textContent) },
+    documentElement: {
+      setAttribute: (name: string, value: string) => {
+        if (name === "data-hero-tone") tone = value;
+      },
+    },
   };
   new Function("document", "Date", script)(document, { now: () => Date.parse(instant) });
-  return added.join("");
+  return { css: added.join(""), tone };
 }
+
+const hiddenAt = (script: string, instant: string) => runAt(script, instant).css;
 
 describe("WP-S11 · inicio con las secciones de la maqueta", () => {
   it("tiene como máximo tres slides: Navidad, decants y relojes, en ese orden", () => {
@@ -46,6 +54,12 @@ describe("WP-S11 · inicio con las secciones de la maqueta", () => {
     expect(hiddenAt(script, "2026-12-01T12:00:00-03:00")).toBe(
       ".campaign-slide-navidad{display:none}",
     );
+  });
+
+  it("el script deja en <html> el color de texto de la primera diapositiva vigente (WP-S26)", () => {
+    const script = hideInactiveScript(HERO_SLIDES) ?? "";
+    expect(runAt(script, "2026-12-23T12:00:00-03:00").tone).toBe("light");
+    expect(runAt(script, "2027-01-02T00:00:00-03:00").tone).toBe("dark");
   });
 
   it("el estilo que oculta diapositivas lleva un id para quitarlo al hidratar (WP-S19)", () => {
