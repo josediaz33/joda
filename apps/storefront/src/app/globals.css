@@ -11,7 +11,6 @@
 }
 html {
   scroll-behavior: auto;
-  scroll-padding-top: 1.5rem;
   scrollbar-color: var(--color-line-strong) var(--color-surface);
 }
 body {
@@ -239,42 +238,420 @@ legend {
 .skip-link:focus {
   transform: translateY(0);
 }
+/* ===== Encabezado (WP-S26, MEJORAS-UI §4, AyInicio): inicio del bloque =====
+   El alto en la página es constante (`--header-h`) y al compactar cambia solo la barra de adentro:
+   nada salta. El aviso sube con la página (`top` negativo) y la barra queda fija. */
+:root {
+  --utility-h: 32px;
+  --header-h: 88px;
+  --header-compact: 64px;
+}
+/* Anclas y foco del contenido dejan el alto de la cabecera fija. Es margen de ellos y no
+   `scroll-padding` de la página: con eso, enfocar la propia cabecera la hacía saltar. */
+main,
+:is(main, .site-footer) :is(form, [id], a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: calc(var(--header-compact) + 16px);
+}
+/* Lo pegado arriba no se corre al enfocarlo: ya está a la vista. */
+:is(.quick-filters, .catalog-sidebar) :is([id], a, button, input, summary, [tabindex]) {
+  scroll-margin-top: 0;
+}
+@media (min-width: 761px) {
+  .product-gallery :is(a, button, [tabindex]) {
+    scroll-margin-top: 0;
+  }
+}
+@media (min-width: 960px) {
+  .order-summary :is(a, button, [tabindex]) {
+    scroll-margin-top: 0;
+  }
+}
+/* Centinela del observador: al salir de la pantalla, el encabezado compacta. */
+.header-sentinel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: calc(var(--utility-h) + 40px);
+  visibility: hidden;
+}
 .site-header {
-  position: relative;
-  background: var(--color-page);
-  border-bottom: 1px solid var(--color-line);
+  position: sticky;
+  top: calc(-1 * var(--utility-h));
   z-index: 10;
+  height: calc(var(--utility-h) + var(--header-h));
+  /* La caja es más alta que la barra compacta: el hueco no tapa los clics. */
+  pointer-events: none;
+}
+.utility-bar,
+.header-bar {
+  pointer-events: auto;
 }
 .utility-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--utility-h);
+  padding-inline: 8px;
+  overflow: hidden;
   background: var(--color-ink);
   color: var(--color-on-dark);
   font-size: 0.75rem;
-}
-.utility-inner {
-  max-width: var(--content-width);
-  margin: auto;
-  padding: 0.5rem var(--page-gutter);
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 1rem;
-}
-.utility-inner span:last-child {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
   white-space: nowrap;
 }
+.header-bar {
+  --header-fg: var(--color-ink);
+  --header-muted: var(--color-muted);
+  --header-hover: var(--color-pine);
+  --header-ring: var(--color-pine);
+  --header-field-bg: var(--color-surface);
+  --header-field-border: transparent;
+  --header-badge-bg: var(--color-ink);
+  --header-badge-fg: var(--color-page);
+  position: relative;
+  height: var(--header-h);
+  border-bottom: 1px solid var(--color-line);
+  background: var(--color-page);
+  color: var(--header-fg);
+  transition:
+    height 250ms var(--ease-out),
+    background-color 250ms,
+    box-shadow 250ms;
+}
+.site-header[data-scrolled] .header-bar {
+  height: var(--header-compact);
+  box-shadow: 0 6px 20px #0000000f;
+}
+/* El color cambia de golpe junto con el velo: a media transición no habría contraste. */
+.header-bar :is(a, button, input) {
+  transition:
+    background-color var(--duration-fast),
+    border-color var(--duration-fast);
+}
+.header-bar :focus-visible {
+  outline-color: var(--header-ring);
+}
 .header-inner {
-  max-width: var(--content-width);
-  margin: auto;
-  padding: 1rem var(--page-gutter);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 2.5rem;
-  min-height: 94px;
+  gap: 16px;
+  max-width: var(--content-width);
+  height: 100%;
+  margin: auto;
+  padding-inline: var(--page-gutter);
 }
+.header-inner .brand {
+  gap: 8px;
+}
+.header-inner .brand-logo {
+  width: 40px;
+  height: 40px;
+  border-radius: 6px;
+}
+.header-inner .brand-logo img {
+  width: 92px;
+  height: 92px;
+  top: -12px;
+  left: -26px;
+}
+.header-inner .brand-wordmark {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+.header-inner .brand-wordmark > span {
+  display: none;
+}
+.desktop-nav {
+  display: flex;
+  gap: 24px;
+  margin-left: 24px;
+}
+.desktop-nav a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 0.875rem;
+  font-weight: 700;
+  white-space: nowrap;
+  text-underline-offset: 6px;
+}
+.desktop-nav a:hover {
+  color: var(--header-hover);
+  text-decoration: underline;
+}
+.header-inner .search-box {
+  flex: 0 1 288px;
+  min-width: 0;
+  margin-left: auto;
+}
+.header-inner .search-box:not(.is-open) .header-search {
+  border-color: var(--header-field-border);
+  background: var(--header-field-bg);
+  color: var(--header-muted);
+}
+.header-inner .header-search {
+  height: 44px;
+  gap: 8px;
+  padding-left: 16px;
+  border-radius: 24px;
+}
+.header-inner .search-box:not(.is-open) .header-search input {
+  color: var(--header-fg);
+}
+.header-inner .search-box:not(.is-open) .header-search input::placeholder {
+  color: var(--header-muted);
+}
+.header-inner .header-search button {
+  color: inherit;
+}
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.header-action {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.header-action:hover {
+  color: var(--header-hover);
+}
+.header-action b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--header-badge-bg);
+  color: var(--header-badge-fg);
+  font-size: 0.75rem;
+}
+.mobile-menu-trigger,
+.mobile-nav {
+  display: none;
+}
+.header-bar .icon-button {
+  color: inherit;
+}
+.header-bar .icon-button:hover {
+  background: none;
+  color: var(--header-hover);
+}
+.mobile-nav {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  z-index: 12;
+  flex-direction: column;
+  max-height: calc(100dvh - var(--header-h) - var(--utility-h));
+  overflow-y: auto;
+  padding: 8px 16px 16px;
+  background: var(--color-page);
+  box-shadow: 0 12px 24px #18181b1c;
+}
+.mobile-nav a {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: space-between;
+  align-items: center;
+  min-height: 48px;
+  padding-inline: 8px;
+  font-size: 0.875rem;
+}
+/* Transparente solo sobre el banner del inicio, hasta bajar, abrir el menú o el buscador. Sin
+   `scripting` (sin JavaScript no habría cómo volverlo sólido) queda sólido arriba del banner. */
+@media (scripting: enabled) {
+  .site-header[data-overlay] {
+    margin-bottom: calc(-1 * var(--header-h));
+  }
+  /* Antes de hidratar se va con la página: transparente y fijo sobre el contenido no se leería. */
+  .site-header[data-overlay]:not([data-ready]) {
+    position: relative;
+    top: 0;
+  }
+  .site-header[data-overlay]:not([data-scrolled])
+    .header-bar:not(:has(.search-box.is-open, .mobile-nav)) {
+    --header-fg: var(--color-page);
+    --header-muted: var(--color-page);
+    --header-hover: var(--color-page);
+    --header-ring: var(--color-champagne);
+    --header-field-bg: transparent;
+    --header-field-border: #ffffff99;
+    --header-badge-bg: var(--color-page);
+    --header-badge-fg: var(--color-ink);
+    border-bottom-color: transparent;
+    background: transparent;
+  }
+  /* Velo detrás del texto, con contraste AA sobre cualquiera de las fotos, también a mitad del
+     cambio de diapositiva. */
+  .site-header[data-overlay]:not([data-scrolled])
+    .header-bar:not(:has(.search-box.is-open, .mobile-nav))::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -32px;
+    background: linear-gradient(180deg, #14040673 0%, #14040673 calc(100% - 56px), #14040600);
+    pointer-events: none;
+  }
+  html[data-hero-tone="dark"]
+    .site-header[data-overlay]:not([data-scrolled])
+    .header-bar:not(:has(.search-box.is-open, .mobile-nav)) {
+    --header-fg: var(--color-ink);
+    --header-muted: var(--color-ink);
+    --header-hover: var(--color-ink);
+    --header-ring: var(--color-pine);
+    --header-field-border: #18181b80;
+    --header-badge-bg: var(--color-ink);
+    --header-badge-fg: var(--color-page);
+  }
+  html[data-hero-tone="dark"]
+    .site-header[data-overlay]:not([data-scrolled])
+    .header-bar:not(:has(.search-box.is-open, .mobile-nav))::before {
+    background: linear-gradient(180deg, #ffffff80 0%, #ffffff80 calc(100% - 56px), #ffffff00);
+  }
+}
+@media (min-width: 1001px) {
+  /* En reposo, como en la maqueta: la flecha de enviar aparece al escribir o al llegar con teclado. */
+  .header-inner .header-search input:placeholder-shown ~ button:not(:focus-visible) {
+    width: 0;
+    overflow: hidden;
+    opacity: 0;
+  }
+  .header-inner .header-search input:placeholder-shown {
+    padding-right: 16px;
+  }
+  .header-inner .search-panel {
+    left: auto;
+    width: 26rem;
+  }
+}
+@media (min-width: 1001px) and (max-width: 1150px) {
+  .header-action > span {
+    display: none;
+  }
+  .desktop-nav {
+    gap: 16px;
+    margin-left: 8px;
+  }
+}
+@media (max-width: 1000px) {
+  :root {
+    --header-h: 80px;
+  }
+  .desktop-nav,
+  .header-action > span {
+    display: none;
+  }
+  /* El trazo del ícono, y no su área de toque, cae en el eje de la página. */
+  .mobile-menu-trigger {
+    display: inline-flex;
+    flex-shrink: 0;
+    margin-left: -14px;
+  }
+  .mobile-nav {
+    display: flex;
+    padding-inline: var(--page-gutter);
+  }
+  .mobile-nav a {
+    padding-inline: 0;
+  }
+  .header-inner .search-box {
+    flex: 1;
+    max-width: none;
+  }
+  .header-actions {
+    gap: 8px;
+  }
+  .header-action {
+    justify-content: center;
+  }
+  .header-action b {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+@media (max-width: 700px) {
+  :root {
+    --header-h: 104px;
+  }
+  /* Dos filas arriba; al bajar, una sola con el buscador siempre a la vista. */
+  .header-inner {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: 44px 44px;
+    align-content: center;
+    gap: 4px 8px;
+    padding-block: 0;
+  }
+  .header-inner .brand {
+    justify-self: start;
+  }
+  .header-actions {
+    grid-column: 3;
+    grid-row: 1;
+    gap: 0;
+  }
+  .header-inner .search-box {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 44px;
+    margin: 0;
+  }
+  .header-inner .header-search {
+    border-radius: 24px;
+  }
+  .header-inner .header-search input {
+    font-size: 16px;
+  }
+  .header-inner .header-search input::placeholder {
+    font-size: 0.875rem;
+  }
+  .site-header[data-scrolled] .header-inner {
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
+    grid-template-rows: 44px;
+    column-gap: 4px;
+  }
+  .site-header[data-scrolled] .brand-wordmark {
+    display: none;
+  }
+  .site-header[data-scrolled] .search-box {
+    grid-column: 3;
+    grid-row: 1;
+  }
+  .site-header[data-scrolled] .header-actions {
+    grid-column: 4;
+  }
+  .site-header[data-scrolled] .search-box:not(.is-open) .header-search {
+    padding-inline: 12px;
+  }
+  .site-header[data-scrolled] .search-box:not(.is-open) input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .site-header[data-scrolled] .search-box:not(.is-open) .header-search > svg,
+  .site-header[data-scrolled] .search-box:not(.is-open) .header-search > button {
+    display: none;
+  }
+  .site-header[data-scrolled] .search-box:not(.is-open) input::placeholder {
+    font-size: 0.75rem;
+  }
+}
+/* ===== Encabezado (WP-S26): fin del bloque ===== */
 .brand {
   display: inline-flex;
   align-items: center;
@@ -298,9 +675,6 @@ legend {
   max-width: none;
   left: -31px;
   top: -12px;
-}
-.nav-all-short {
-  display: none;
 }
 .brand-wordmark {
   display: flex;
@@ -358,86 +732,6 @@ legend {
   border: 0;
   background: none;
   color: var(--color-ink);
-}
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 1.125rem;
-}
-.header-action {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 44px;
-  min-width: 44px;
-  background: none;
-  color: var(--color-ink);
-  border: 0;
-  padding: 0;
-  position: relative;
-  font-size: 0.75rem;
-  font-weight: 650;
-  white-space: nowrap;
-}
-.header-action:hover {
-  color: var(--color-pine);
-}
-.header-action b {
-  font-size: 0.75rem;
-  min-width: 19px;
-  height: 19px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--color-ink);
-  color: var(--color-page);
-}
-.nav-row {
-  max-width: var(--content-width);
-  margin: auto;
-  padding: 0 var(--page-gutter);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-.desktop-nav {
-  display: flex;
-  gap: 2.25rem;
-  align-items: center;
-}
-.desktop-nav a {
-  min-height: 46px;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  white-space: nowrap;
-}
-.desktop-nav a:first-child {
-  color: var(--color-pine);
-}
-.desktop-nav a:hover,
-.guide-nav:hover {
-  color: var(--color-pine);
-}
-.guide-nav {
-  font-size: 0.75rem;
-  color: var(--color-muted);
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  min-height: 44px;
-}
-.mobile-menu-trigger,
-.mobile-nav {
-  display: none;
-}
-.campaign-wrap {
-  max-width: var(--content-width);
-  margin: auto;
-  padding: 1.5rem var(--page-gutter) 0;
 }
 .campaign {
   display: grid;
@@ -539,42 +833,6 @@ legend {
   font-size: 0.8125rem;
   font-weight: 650;
   color: var(--color-on-dark);
-}
-.shopping-guide {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin-top: 1rem;
-  padding: 1rem 1.5rem;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  background: var(--color-page);
-}
-.shopping-guide a {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.875rem;
-  color: var(--color-pine);
-  min-height: 44px;
-}
-.shopping-guide a + a {
-  border-left: 1px solid var(--color-line);
-}
-.shopping-guide a span {
-  display: flex;
-  flex-direction: column;
-}
-.shopping-guide strong {
-  font-size: 0.8125rem;
-  color: var(--color-ink);
-  font-weight: 650;
-}
-.shopping-guide small {
-  font-size: 0.75rem;
-  color: var(--color-muted);
-}
-.shopping-guide a:hover strong {
-  color: var(--color-pine);
 }
 .section-heading {
   display: flex;
@@ -955,21 +1213,6 @@ legend {
   }
 }
 @media (max-width: 1000px) {
-  .header-inner {
-    gap: 1.5rem;
-  }
-  .header-action > span {
-    display: none;
-  }
-  .header-actions {
-    gap: 0.75rem;
-  }
-  .header-action {
-    gap: 0.2rem;
-  }
-  .desktop-nav {
-    gap: 1.5rem;
-  }
   .campaign {
     grid-template-columns: 49% 51%;
   }
@@ -998,24 +1241,6 @@ legend {
   }
 }
 @media (max-width: 700px) {
-  .utility-inner {
-    justify-content: center;
-    font-size: 0.75rem;
-  }
-  .utility-inner span:last-child {
-    display: none;
-  }
-  .header-inner {
-    display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
-    gap: 0.75rem 0.5rem;
-    padding: 0.75rem 1rem;
-  }
-  .mobile-menu-trigger {
-    display: inline-flex;
-    min-width: 44px;
-    padding: 0;
-  }
   .brand {
     gap: 0.4rem;
   }
@@ -1029,30 +1254,12 @@ legend {
     left: -28px;
     top: -11px;
   }
-  .nav-all-short {
-    display: none;
-  }
   .brand-wordmark {
     font-size: 1.4rem;
   }
   .brand-wordmark > span {
     font-size: 0.39rem;
     margin-top: 0.25rem;
-  }
-  .header-actions {
-    gap: 0.375rem;
-  }
-  .header-action {
-    min-width: 44px;
-    justify-content: center;
-  }
-  .header-action b {
-    position: absolute;
-    top: 0;
-    right: -1px;
-    min-width: 18px;
-    height: 18px;
-    font-size: 0.75rem;
   }
   .header-search {
     grid-row: 2;
@@ -1066,53 +1273,6 @@ legend {
   }
   .header-search input::placeholder {
     font-size: 0.75rem;
-  }
-  .nav-row {
-    padding: 0 1rem;
-    overflow: auto;
-  }
-  .desktop-nav {
-    justify-content: space-between;
-    gap: 1.4rem;
-    width: 100%;
-  }
-  .desktop-nav a {
-    font-size: 0.75rem;
-    min-height: 44px;
-  }
-  .desktop-nav a:first-child {
-    font-size: 0;
-    gap: 0;
-  }
-  .desktop-nav a:first-child svg {
-    width: 20px;
-    height: 20px;
-  }
-  .guide-nav {
-    display: none;
-  }
-  .mobile-nav {
-    display: flex;
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: 12;
-    padding: 0.75rem 1rem;
-    background: var(--color-page);
-    box-shadow: 0 12px 24px #18181b1c;
-    flex-direction: column;
-  }
-  .mobile-nav a {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    min-height: 48px;
-    padding-inline: 0.5rem;
-    font-size: 0.875rem;
-  }
-  .campaign-wrap {
-    padding-top: 1rem;
   }
   .campaign {
     display: flex;
@@ -1147,32 +1307,6 @@ legend {
   }
   .campaign-aside {
     height: 120px;
-  }
-  .shopping-guide {
-    padding: 0.875rem 0.75rem;
-    gap: 0.625rem;
-    margin-top: 0.75rem;
-  }
-  .shopping-guide a {
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 0.5rem;
-    text-align: center;
-    min-height: 65px;
-  }
-  .shopping-guide a + a {
-    border-left: 0;
-  }
-  .shopping-guide strong {
-    font-size: 0.75rem;
-    font-weight: 700;
-  }
-  .shopping-guide small {
-    display: none;
-  }
-  .shopping-guide svg {
-    width: 24px;
-    height: 24px;
   }
   .section-heading {
     gap: 1rem;
@@ -1255,9 +1389,6 @@ legend {
   .footer-main nav a {
     min-height: 44px;
   }
-  .footer-brand .nav-all-short {
-    display: none;
-  }
   .brand-wordmark {
     font-size: 1.75rem;
   }
@@ -1294,18 +1425,6 @@ legend {
 
 .brand-logo img {
   clip-path: inset(0 0 42% 0);
-}
-@media (max-width: 700px) {
-  .desktop-nav .nav-all-long {
-    display: none;
-  }
-  .desktop-nav .nav-all-short {
-    display: inline;
-    font-size: 0.75rem;
-  }
-  .desktop-nav a:first-child svg {
-    display: none;
-  }
 }
 @media (max-width: 380px) {
   .campaign-copy {
@@ -1465,8 +1584,8 @@ body:has(.catalog-layout) {
 }
 .catalog-sidebar {
   position: sticky;
-  top: 16px;
-  max-height: calc(100dvh - 32px);
+  top: calc(var(--header-compact) + 16px);
+  max-height: calc(100dvh - var(--header-compact) - 32px);
   overflow-y: auto;
   scrollbar-width: thin;
   /* Lugar para el anillo de foco, que si no lo recorta el desplazamiento. */
@@ -1630,11 +1749,11 @@ body:has(.catalog-layout) {
   .catalog-sidebar {
     display: none;
   }
-  /* Se fija recién al llegar arriba: la cabecera se va con la página y nunca queda tapada. */
+  /* Se fija justo debajo de la cabecera compacta, que queda siempre arriba (WP-S26). */
   .quick-filters {
     display: flex;
     position: sticky;
-    top: 0;
+    top: var(--header-compact);
     /* Debajo de la cabecera (10): el menú y el buscador abiertos quedan por encima. */
     z-index: 8;
     gap: 8px;
@@ -1655,13 +1774,9 @@ body:has(.catalog-layout) {
     margin: -8px;
     padding: 8px;
   }
-  /* El foco que sube con el teclado no queda detrás de la fila fija. Es margen de lo de abajo y no
-     `scroll-padding` de la página: con eso, enfocar un acceso de la propia fila la desplazaba. */
-  html:has(.quick-filters) {
-    scroll-padding-top: 0;
-  }
+  /* El foco que sube con el teclado no queda detrás de la cabecera y la fila fija. */
   .catalog-results > :not(.quick-filters) :is(a, button, input) {
-    scroll-margin-top: 80px;
+    scroll-margin-top: calc(var(--header-compact) + 80px);
   }
 }
 /* Filtro activo: 48px al tocar (celular, tableta y pantallas táctiles), 40px con mouse. */
@@ -2160,7 +2275,7 @@ a.card-add:hover {
 }
 .product-gallery {
   position: sticky;
-  top: 1rem;
+  top: calc(var(--header-compact) + 16px);
   overflow: hidden;
   border-radius: 12px;
   background: var(--photo-frame);
@@ -2373,13 +2488,6 @@ a.card-add:hover {
 /* Objetivos táctiles de 44 px y lectura (WP-S02): corrige la navegación y el pie del prototipo. */
 .brand {
   min-height: 44px;
-}
-.desktop-nav a {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 44px;
-  min-width: 44px;
 }
 .category-tabs a {
   min-width: 44px;
@@ -2924,8 +3032,8 @@ textarea {
     grid-column: 2;
     grid-row: 1;
     position: sticky;
-    top: 24px;
-    max-height: calc(100vh - 48px);
+    top: calc(var(--header-compact) + 24px);
+    max-height: calc(100vh - var(--header-compact) - 48px);
     overflow-y: auto;
     padding: 16px;
   }
@@ -3056,21 +3164,6 @@ textarea {
   background: var(--color-surface);
   color: var(--color-ink);
 }
-.help-nav {
-  display: flex;
-  align-items: center;
-  gap: 1.5rem;
-}
-.help-link {
-  display: none;
-  align-items: center;
-  min-height: 44px;
-  font-size: 0.75rem;
-  color: var(--color-muted);
-}
-.help-link:hover {
-  color: var(--color-pine);
-}
 .footer-main .footer-social {
   margin-top: 0.5rem;
   flex-direction: row;
@@ -3082,16 +3175,6 @@ textarea {
 }
 .question-list details .text-link {
   margin-bottom: 0.75rem;
-}
-@media (min-width: 1100px) {
-  .help-link {
-    display: inline-flex;
-  }
-}
-@media (max-width: 700px) {
-  .help-nav {
-    display: none;
-  }
 }
 @media (min-width: 640px) {
   .data-row {
@@ -3154,25 +3237,41 @@ textarea {
 /* La foto ocupa todo el hero y el texto va encima; `.campaign` pone la tipografía y la columna. */
 .campaign-slider {
   position: relative;
+  /* Margen del texto, alineado con el contenido de la página (WP-S26: el banner va a todo el ancho). */
+  --hero-inset: max(
+    var(--page-gutter),
+    calc((100% - var(--content-width)) / 2 + var(--page-gutter))
+  );
 }
 .campaign-slide {
   position: relative;
-  /* La proporción de la foto (1536 × 640) como altura mínima: el texto nunca queda cortado. */
-  min-height: clamp(23rem, 41.6vw - 2rem, 32rem);
+  grid-template-columns: minmax(0, 1fr);
+  border-radius: 0;
+  /* El encabezado va encima: el texto se centra en lo que queda debajo. */
+  padding-top: var(--header-h);
+  min-height: clamp(30rem, 44.4vw, 46rem);
 }
-/* Lugar para los puntos y los controles. */
 .campaign-slide .campaign-copy {
-  padding-bottom: 3.25rem;
+  max-width: calc(var(--hero-inset) + 40rem);
+  /* Lugar para los puntos y los controles. */
+  padding: 40px 24px 64px var(--hero-inset);
 }
-/* Color de fondo de cada foto mientras carga. */
+/* Color de fondo de cada foto mientras carga: el de su borde de arriba; en decants, gris (no beige). */
 .campaign-slide-navidad {
-  background: #9c2f32;
+  background: #ab2d32;
 }
 .campaign-slide-decants {
-  background: #c9c2b6;
+  background: linear-gradient(90deg, #928e89, #bdbbb7 40%, #c4c2bf 70%, #b4b2ae);
 }
 .campaign-slide-relojes {
-  background: #64472a;
+  background: linear-gradient(90deg, #614325, #795630 70%, #77552f);
+}
+/* Relojes y decants empiezan alto: la foto arranca más abajo para que el encabezado no los tape. */
+.campaign-slide.campaign-slide-relojes .campaign-image img,
+.campaign-slide.campaign-slide-decants .campaign-image img {
+  top: 48px;
+  height: calc(100% - 48px);
+  mask-image: linear-gradient(transparent, #000 48px);
 }
 .campaign-image img {
   position: absolute;
@@ -3189,8 +3288,37 @@ textarea {
   inset: 0;
   background: linear-gradient(90deg, #18181b80 0%, #18181b40 35%, #18181b00 60%);
 }
-.campaign-slide.campaign-tone-light .campaign-copy > p {
+/* Más anchas que la foto: no se recorta arriba ni abajo; queda a la derecha y se funde con el fondo. */
+@media (min-width: 1601px) {
+  .campaign-slide .campaign-image img {
+    left: auto;
+    width: 100rem;
+    mask-image: linear-gradient(90deg, transparent, #000 160px);
+  }
+  .campaign-slide.campaign-slide-relojes .campaign-image img,
+  .campaign-slide.campaign-slide-decants .campaign-image img {
+    mask-image:
+      linear-gradient(transparent, #000 48px), linear-gradient(90deg, transparent, #000 160px);
+    mask-composite: intersect;
+  }
+}
+
+/* Texto claro: blanco entero, como en la maqueta. */
+.campaign-slide.campaign-tone-light .campaign-copy > p,
+.campaign-slide.campaign-tone-light h2 span {
   color: var(--color-page);
+}
+.campaign-slide .campaign-eyebrow {
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+.campaign-slide.campaign-tone-light .campaign-eyebrow {
+  color: #ffe2b0;
+}
+.campaign-slide .campaign-actions .button {
+  min-height: 48px;
+  font-weight: 800;
 }
 .campaign-slide.campaign-tone-dark {
   color: var(--color-ink);
@@ -3218,21 +3346,32 @@ textarea {
 .campaign-nav {
   position: absolute;
   z-index: 2;
-  right: 1rem;
-  bottom: 1rem;
+  right: var(--hero-inset);
+  bottom: 16px;
   display: flex;
-  gap: 0.5rem;
+  gap: 8px;
 }
 .campaign-nav .button {
-  background: var(--color-page);
   border-color: var(--color-page);
+  border-radius: 50%;
+  background: var(--color-page);
+  color: var(--color-ink);
 }
 .campaign-dots {
   position: absolute;
   z-index: 2;
-  left: 2rem;
-  bottom: 0.25rem;
+  left: calc(var(--hero-inset) - 4px);
+  bottom: 16px;
   display: flex;
+  isolation: isolate;
+}
+.campaign-dots::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 10px 4px;
+  border-radius: 12px;
+  background: var(--dots-bg);
 }
 .campaign-dots button {
   display: grid;
@@ -3250,16 +3389,18 @@ textarea {
   height: 4px;
   border-radius: 2px;
   background: currentcolor;
-  opacity: 0.5;
+  opacity: 0.75;
 }
 .campaign-dots button[aria-current]::before {
   width: 22px;
   opacity: 1;
 }
 .campaign-dots.campaign-tone-light {
+  --dots-bg: #18181bbf;
   color: var(--color-champagne);
 }
 .campaign-dots.campaign-tone-dark {
+  --dots-bg: #ffffffd9;
   color: var(--color-ink);
 }
 .button-icon {
@@ -3267,23 +3408,31 @@ textarea {
   min-height: 44px;
   padding: 0;
 }
-.shopping-guide-four {
+/* Franja de confianza (WP-S26): texto centrado, sin íconos ni recuadro; en celular, dos por fila. */
+.trust-strip {
+  display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin: 0;
+  padding: 24px
+    max(var(--page-gutter), calc((100% - var(--content-width)) / 2 + var(--page-gutter)));
+  border-bottom: 1px solid var(--color-line);
+  list-style: none;
+  text-align: center;
 }
-.shopping-guide-four > div {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 0.875rem;
-  min-height: 44px;
-  color: var(--color-pine);
-}
-.shopping-guide-four > div + div {
-  border-left: 1px solid var(--color-line);
-}
-.shopping-guide-four > div > span {
+.trust-strip li {
   display: flex;
   flex-direction: column;
+  min-width: 0;
+}
+.trust-strip strong {
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.4;
+}
+.trust-strip small {
+  color: var(--color-muted);
+  font-size: 0.75rem;
 }
 .category-gallery-three {
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -3323,6 +3472,13 @@ textarea {
   letter-spacing: 0.02em;
   text-transform: uppercase;
 }
+/* Con los cinco en fila y angostos, el nombre más largo tiene que entrar en el alto de la tapa. */
+@media (min-width: 701px) and (max-width: 1000px) {
+  .style-cover-title {
+    font-size: 1rem;
+    line-height: 24px;
+  }
+}
 .category-gallery-row > a:hover .style-cover-title {
   color: var(--color-champagne);
 }
@@ -3340,6 +3496,16 @@ textarea {
   color: var(--color-pine);
   font-size: 0.75rem;
   font-weight: 650;
+}
+@media (min-width: 701px) and (max-width: 1000px) {
+  .category-gallery-three .category-description {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .category-gallery-three .category-more {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 8px;
+  }
 }
 .section-heading-wrap,
 .row-actions {
@@ -3415,14 +3581,25 @@ textarea {
   .campaign-slide .campaign-secondary {
     display: none;
   }
-  .shopping-guide-four > div {
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 0.5rem;
-    text-align: center;
-  }
   .campaign h2 {
     font-size: 2.5rem;
+  }
+  .campaign-slide {
+    min-height: calc(var(--header-h) + clamp(23rem, 41.6vw - 2rem, 32rem));
+  }
+  .campaign-slide .campaign-copy {
+    max-width: 52%;
+    padding-inline: var(--page-gutter) 0;
+  }
+  .campaign-slide.campaign-slide-navidad {
+    background: linear-gradient(90deg, #3a5e4e, #b64145 16%, #d4343b 34%, #b31421 67%, #a8111b);
+  }
+  .campaign-slide .campaign-image img,
+  .campaign-slide.campaign-slide-relojes .campaign-image img,
+  .campaign-slide.campaign-slide-decants .campaign-image img {
+    top: var(--header-h);
+    height: calc(100% - var(--header-h));
+    mask-image: linear-gradient(transparent, #000 32px);
   }
   .product-row {
     grid-auto-columns: calc((100% - 32px) / 3);
@@ -3433,10 +3610,30 @@ textarea {
     font-size: clamp(1.875rem, 6.6vw, 2.75rem);
   }
   /* En celular la foto es 4:5: el texto va abajo (en decants, arriba, donde la foto está libre). */
+  /* Foto 4:5 bajo el encabezado; el hueco de arriba lleva su mismo color. */
   .campaign-slide {
-    aspect-ratio: 4 / 5;
-    min-height: min-content;
+    min-height: calc(var(--header-h) + 125vw);
     justify-content: flex-end;
+  }
+  .campaign-slide .campaign-copy {
+    max-width: none;
+    padding-inline: var(--page-gutter);
+  }
+  .campaign-slide.campaign-slide-navidad {
+    background: linear-gradient(90deg, #cf2830, #a9101b);
+  }
+  .campaign-slide.campaign-slide-relojes {
+    background: linear-gradient(90deg, #72512d, #805d36 35%, #805d36 65%, #72512d);
+  }
+  .campaign-slide.campaign-slide-decants {
+    background: #9e9c99;
+  }
+  .campaign-slide .campaign-image img,
+  .campaign-slide.campaign-slide-relojes .campaign-image img,
+  .campaign-slide.campaign-slide-decants .campaign-image img {
+    top: var(--header-h);
+    height: calc(100% - var(--header-h));
+    mask-image: linear-gradient(transparent, #000 32px);
   }
   .campaign-slide-decants {
     justify-content: flex-start;
@@ -3460,21 +3657,15 @@ textarea {
   .campaign-tone-light .campaign-image::after {
     background: linear-gradient(0deg, #18181b99 0%, #18181b4d 30%, #18181b00 55%);
   }
-  .campaign-nav {
-    right: 0.5rem;
-    bottom: 0.25rem;
-  }
   .campaign-nav .campaign-arrow {
     display: none;
   }
   .campaign-dots {
-    left: 0.75rem;
+    left: calc(var(--page-gutter) - 4px);
+    bottom: 0;
   }
-  .shopping-guide-four {
+  .trust-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .shopping-guide-four > div + div {
-    border-left: 0;
   }
   .category-gallery-three {
     grid-template-columns: minmax(0, 1fr);
@@ -3629,9 +3820,6 @@ textarea {
     height: auto;
   }
   /* El menú suma «Combos» y la campaña: entran sin desplazarse desde 360 px. */
-  .nav-row .desktop-nav {
-    gap: 0.75rem;
-  }
   .countdown span {
     min-width: 3.5rem;
   }

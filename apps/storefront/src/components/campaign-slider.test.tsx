@@ -160,6 +160,15 @@ describe("WP-S11 · el navegador vuelve a filtrar las diapositivas por fecha", (
     expect(document.getElementById(SLIDES_HIDDEN_ID)).toBeNull();
   });
 
+  it("deja en <html> el color del encabezado de la diapositiva que se ve (WP-S26)", () => {
+    renderSlider();
+    expect(document.documentElement.dataset.heroTone).toBe("light");
+    fireEvent.click(button("Ir a la diapositiva 2"));
+    expect(document.documentElement.dataset.heroTone).toBe("dark");
+    fireEvent.click(button("Ir a la diapositiva 3"));
+    expect(document.documentElement.dataset.heroTone).toBe("light");
+  });
+
   it("vencida la campaña, Navidad no se muestra aunque el build sea anterior", () => {
     vi.setSystemTime(AFTER_CAMPAIGN);
     renderSlider();

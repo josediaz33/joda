@@ -201,7 +201,7 @@ La elección de volumen es parte de la tarjeta y continúa en la ficha, el preci
 
 Fuentes normativas: `packages/ui/src/styles/storefront-tokens.css` (solo la tienda; el admin usa `tokens.css`), `src/app/globals.css` y `src/components`; contexto factual: `PRODUCT.md`; diseño aprobado: `joda-images/03-maqueta/MEJORAS-UI.md` (30/12/2026). `src/app/design-tokens.test.ts` comprueba el contraste AA y que no vuelvan los colores anteriores.
 
-**Todavía no está en el código** (diseño aprobado, con su WP; en el texto va como «pendiente»): tarjetas, etiquetas, puestos y carga de fotos (S25); encabezado sobre el banner e inicio (S26); formato deslizante, barra fija y aviso al agregar (S27); buscador nuevo (S28); filtros múltiples y «Solo ofertas» (S29); ofertas y confirmación (S30).
+**Todavía no está en el código** (diseño aprobado, con su WP; en el texto va como «pendiente»): tarjetas, etiquetas, puestos y carga de fotos (S25); formato deslizante, barra fija y aviso al agregar (S27); buscador nuevo (S28); filtros múltiples y «Solo ofertas» (S29); ofertas y confirmación (S30).
 
 ## Colors
 
@@ -261,8 +261,8 @@ Contenedor de 1320px como máximo, con margen interior fluido y separación de s
 - **Catálogo:** cuatro columnas sobre 1000px y tres hasta 700px, separadas 16px. En ≤700px, dos columnas con 12px entre filas y 8px entre columnas.
 - **Categorías fotográficas:** tres en escritorio y una en móvil («Conocé todos nuestros productos»), con borde `line`.
 - **Tarjeta:** fotografía cuadrada; información debajo, selector de volumen, precio y agregado a ancho completo.
-- **Cabecera:** búsqueda de hasta 580px; en ≤700px pasa a una segunda fila. Menú, favoritos y bolsa con áreas de 44×44px.
-- **Campaña:** foto a todo el ancho con el texto HTML encima; altura mínima `clamp(23rem, 41.6vw - 2rem, 32rem)`. En ≤1000px quedan la línea superior, el título y el botón. En ≤700px la foto es 4:5 y el texto va sobre su zona libre.
+- **Cabecera (WP-S26):** ver «Header».
+- **Campaña:** banner a todo el ancho, sin esquinas, con el texto HTML encima y alineado al contenido; altura mínima `clamp(30rem, 44.4vw, 46rem)`. En ≤1000px quedan la línea superior, el título y el botón, y la foto va bajo el encabezado. En ≤700px la foto es 4:5.
 - **Sin campaña:** el slider empieza por decants, no hay enlace ni sección de ofertas y todos los precios son los de catálogo; nada deja un hueco.
 - **Ficha:** dos columnas iguales; en ≤760px se apila con la foto 5:4.
 - **Bolsa:** panel lateral derecho, altura de ventana; padding 1.5rem en móvil.
@@ -336,9 +336,18 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 - **Selectores y campos:** borde `line-strong`, fondo blanco.
 - **Sin resultados:** explica la ausencia y ofrece quitar el filtro o ver todo.
 
+### Header
+
+- **Alto:** 88px (80px en ≤1000px; dos filas de 104px en ≤700px) y 64px al bajar. El alto en la página no cambia: compacta la barra de adentro. Sobre ella, el aviso de 32px, que sube con la página.
+- **Sobre el banner (solo el inicio):** transparente, con texto blanco o carbón según la diapositiva (`html[data-hero-tone]`) y un velo del color contrario que da AA también a mitad del cambio. El color cambia sin transición. Con el menú o el buscador abiertos, sólido.
+- **Al bajar y en las demás páginas:** fijo, blanco, con borde `line` y sombra `0 6px 20px #0000000f`. Sin JavaScript, sólido y arriba del banner.
+- **Contenido:** monograma de 40px y «JODA», categorías, buscador en píldora, favoritos y bolsa. En ≤1000px las categorías van al menú; en ≤700px el buscador va en una segunda fila y al bajar pasa a la única fila, sin la palabra «JODA».
+- **Lo pegado arriba** (filtros, columna, foto de la ficha, resumen) se ubica bajo la cabecera compacta. Para que no tape anclas ni foco, el contenido lleva `scroll-margin-top`; la página no usa `scroll-padding-top` (haría saltar al enfocar la propia cabecera).
+- **Eje:** menú, marca, buscador, texto del banner, puntos y títulos arrancan en `--page-gutter`; la insignia de la bolsa termina en él.
+
 ### Navigation
 
-La cabecera mantiene marca, búsqueda, categorías, favoritos y bolsa; el contador de la bolsa es un círculo carbón con número blanco. En el catálogo, la categoría elegida combina color bosque, peso 750, borde inferior de 2px y `aria-current="page"`. El menú móvil comunica `aria-expanded`, se cierra al navegar y devuelve el foco con Escape. Conservar el enlace de salto al contenido.
+El contador de la bolsa es un círculo carbón con número blanco (invertido sobre fondo oscuro). En el catálogo, la categoría elegida combina color bosque, peso 750, borde inferior de 2px y `aria-current="page"`. El menú móvil comunica `aria-expanded`, se cierra al navegar y devuelve el foco con Escape. Conservar el enlace de salto al contenido.
 
 ### Bag
 
@@ -358,7 +367,9 @@ Cada opción es un botón con su cantidad (`aria-pressed`): un clic aplica y otr
 
 La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qué orden y con qué textos e imágenes; el diseño es el de este documento. Textos, imágenes y fechas viven en `src/config/home.ts`.
 
-- **Slider:** la foto ocupa todo el hero y el texto HTML va encima (degradado suave sobre foto oscura; texto oscuro sobre la de decants). Avanza cada 4,5 s; se frena con el mouse, el foco o al tocar, y no avanza con `prefers-reduced-motion`.
+- **Slider:** la foto ocupa todo el hero y el texto HTML va encima (degradado suave sobre foto oscura; texto oscuro sobre la de decants). Titular blanco en las oscuras, línea superior en mayúsculas, flechas circulares. Avanza cada 4,5 s; se frena con el mouse, el foco o al tocar, y no avanza con `prefers-reduced-motion`.
+- **Puntos del banner:** sobre una pastilla (clara o carbón según la diapositiva) para dar 3:1 sobre cualquier foto.
+- **Franja de confianza:** cuatro textos centrados sin íconos, con borde inferior `line`; dos por fila en celular.
 - **«Elegí tu estilo»:** cinco portadas 4:5 con el título en vertical y un degradado lateral.
 - **«Los más vendidos» › Perfumes:** solo sellados y testers, ordenados por ventas reales; muestra los puestos.
 - **Vigencias:** lo vencido del HTML estático lo oculta un script en `<head>` (`ScheduleGuard`).

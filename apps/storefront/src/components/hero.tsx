@@ -1,29 +1,20 @@
 import Link from "next/link";
-import { ArrowRight, Droplets, MessageCircle, PackageCheck, Truck } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import { PRODUCT_COVERS, STYLE_COVERS, TRUST_POINTS, type HeroSlide } from "@/config/home";
 import { CampaignSlider } from "./campaign-slider";
-
-/** Un ícono por punto de `TRUST_POINTS`, en el mismo orden. */
-const TRUST_ICONS = [PackageCheck, Droplets, Truck, MessageCircle];
 
 export function Hero({ slides, buildTime }: { slides: HeroSlide[]; buildTime: number }) {
   return (
     <div className="campaign-wrap">
       <CampaignSlider slides={slides} buildTime={buildTime} />
-      <div className="shopping-guide shopping-guide-four">
-        {TRUST_POINTS.map((point, index) => {
-          const Icon = TRUST_ICONS[index] ?? PackageCheck;
-          return (
-            <div key={point.title}>
-              <Icon size={24} aria-hidden="true" />
-              <span>
-                <strong>{point.title}</strong>
-                <small>{point.detail}</small>
-              </span>
-            </div>
-          );
-        })}
-      </div>
+      <ul className="trust-strip">
+        {TRUST_POINTS.map((point) => (
+          <li key={point.title}>
+            <strong>{point.title}</strong>
+            <small>{point.detail}</small>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

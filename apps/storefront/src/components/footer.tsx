@@ -22,6 +22,9 @@ export function Footer() {
         <div>
           <h2>Explorá la tienda</h2>
           <nav aria-label="Navegación de pie de página">
+            <Link prefetch={false} href="/catalogo">
+              Todos los productos
+            </Link>
             <Link prefetch={false} href="/catalogo?categoria=perfumes">
               Perfumes
             </Link>

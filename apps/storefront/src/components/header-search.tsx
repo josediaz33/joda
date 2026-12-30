@@ -219,7 +219,7 @@ function SearchForm({ initial }: { initial: string }) {
               if (!open) show();
             }}
             onKeyDown={onKeyDown}
-            placeholder="Buscá un perfume, un aroma, un reloj…"
+            placeholder="Buscar perfume o reloj…"
           />
           {/* En iOS tocar un botón no le da el foco: sin esto el campo lo pierde antes del envío. */}
           <button
