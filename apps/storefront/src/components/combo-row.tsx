@@ -76,7 +76,7 @@ function ComboCard({ combo }: { combo: ResolvedCombo }) {
             setAddedId(size.id);
           }}
         >
-          {added ? <Check size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}
+          {added ? <Check size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
           {added ? "Agregado" : COMBOS_TEXT.button}
           <span className="sr-only">
             {" "}

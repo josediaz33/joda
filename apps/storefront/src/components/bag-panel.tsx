@@ -38,7 +38,7 @@ export function BagPanel({
           <div className="panel-heading">
             <Dialog.Title>Tu bolsa</Dialog.Title>
             <Dialog.Close className="icon-button" aria-label="Cerrar bolsa">
-              <X size={22} />
+              <X size={24} />
             </Dialog.Close>
           </div>
           <Dialog.Description className="muted small">
@@ -47,7 +47,7 @@ export function BagPanel({
           <CartNotices />
           {empty ? (
             <div className="empty-bag">
-              <ShoppingBag size={38} strokeWidth={1} />
+              <ShoppingBag size={24} aria-hidden="true" />
               <h3>Tu próxima elección empieza acá.</h3>
               <p>Explorá la colección y probá los formatos.</p>
               <Dialog.Close className="button">Seguir explorando</Dialog.Close>
@@ -77,7 +77,7 @@ export function BagPanel({
                         aria-label={`Eliminar ${item.name} ${item.label}`}
                         onClick={() => remove(item.id)}
                       >
-                        <Trash2 size={18} />
+                        <Trash2 size={20} />
                       </button>
                     </div>
                     <div className="bag-line-bottom">

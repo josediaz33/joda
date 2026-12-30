@@ -23,7 +23,7 @@ function BagButton({ added, onAdd }: { added: boolean; onAdd: () => void }) {
       <button className="button purchase-add" onClick={onAdd}>
         {added ? (
           <>
-            <Check size={18} aria-hidden="true" /> Agregado a tu bolsa
+            <Check size={20} aria-hidden="true" /> Agregado a tu bolsa
           </>
         ) : (
           "Agregar a la bolsa"

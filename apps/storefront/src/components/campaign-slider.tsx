@@ -42,9 +42,9 @@ function Actions({ slide }: { slide: HeroSlide }) {
         <Link
           prefetch={false}
           href={primary.href}
-          className={`button ${slide.tone === "light" ? "button-gold" : ""}`}
+          className={`button ${slide.tone === "light" ? "button-light" : ""}`}
         >
-          {primary.label} <ArrowRight size={18} aria-hidden="true" />
+          {primary.label} <ArrowRight size={20} aria-hidden="true" />
         </Link>
       )}
       {secondary && (
@@ -127,7 +127,7 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
             aria-label="Diapositiva anterior"
             onClick={() => goTo((current - 1 + count) % count)}
           >
-            <ChevronLeft size={18} aria-hidden="true" />
+            <ChevronLeft size={20} aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -135,7 +135,7 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
             aria-label="Diapositiva siguiente"
             onClick={() => goTo((current + 1) % count)}
           >
-            <ChevronRight size={18} aria-hidden="true" />
+            <ChevronRight size={20} aria-hidden="true" />
           </button>
         </div>
       )}

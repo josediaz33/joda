@@ -61,7 +61,7 @@ export function Rail({
                 disabled={rail.atStart}
                 onClick={() => rail.move(-1)}
               >
-                <ChevronLeft size={18} aria-hidden="true" />
+                <ChevronLeft size={20} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -70,7 +70,7 @@ export function Rail({
                 disabled={rail.atEnd}
                 onClick={() => rail.move(1)}
               >
-                <ChevronRight size={18} aria-hidden="true" />
+                <ChevronRight size={20} aria-hidden="true" />
               </button>
             </div>
           </div>

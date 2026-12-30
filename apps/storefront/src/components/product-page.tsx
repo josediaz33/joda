@@ -28,13 +28,13 @@ export function ProductPage({ product, all }: { product: Product; all: Product[]
             </Link>
           </li>
           <li>
-            <ChevronRight size={14} aria-hidden="true" />
+            <ChevronRight size={16} aria-hidden="true" />
             <Link prefetch={false} href={section.href}>
               {section.label}
             </Link>
           </li>
           <li aria-current="page">
-            <ChevronRight size={14} aria-hidden="true" />
+            <ChevronRight size={16} aria-hidden="true" />
             {product.name}
           </li>
         </ol>

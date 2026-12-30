@@ -129,6 +129,16 @@ Poné esta lista en el prompt cuando pidas diseño. Es la advertencia que más r
 
 Adaptativo hasta 360 px, foco de teclado visible, `prefers-reduced-motion` respetado, contraste accesible. No se negocia y no se menciona en la interfaz.
 
+### 3.5 Tienda: sistema aprobado el 30/12/2026
+
+Aspecto y movimiento en `joda-images/03-maqueta/MEJORAS-UI.md`; el detalle vigente, en `apps/storefront/DESIGN.md`.
+
+- Los tokens nuevos van **solo** en `packages/ui/src/styles/storefront-tokens.css`; el admin no cambia.
+- Fondo blanco y grises neutros; el dorado es un detalle (nunca texto sobre blanco), el naranja es solo de «Los más vendidos» y el rojo, solo de precios rebajados, errores y botones de borrar.
+- Íconos Lucide con trazo 1,75 y tamaños 16, 20 y 24. Los avisos llevan siempre ícono y texto.
+- Todo tiene que verse bien **con campaña y sin campaña** activa: sin enlaces ni secciones de una campaña vencida, y la ficha a precio normal.
+- Los precios y ofertas publicados están confirmados: el diseño no los cambia.
+
 ---
 
 ## 4. `packages/ui`
@@ -396,9 +406,13 @@ Bajo pedido         made_to_order con granel disponible
 
 El escalón de "últimas unidades" es honesto y es el mensaje de urgencia real que necesita ADR-019 cuando dos personas compiten por el último frasco.
 
+**Tienda (30/12/2026).** La ficha muestra siempre el estado. La tarjeta **no** muestra «Disponible»: solo «Últimas unidades», «Consultar disponibilidad» (gris y chico) y «Consultar precio».
+
 ### 8.2 Selector de variante
 
 Un perfume tiene sellado de 125 ml y decants de 2, 5 y 10 ml. El selector debe mostrar simultáneamente tamaño, precio y **precio por mililitro** — que es exactamente lo que compara un comprador de decants, y no mostrarlo lo obliga a hacer la cuenta.
+
+En la tienda, el precio por mililitro se mantiene en la ficha y en la tarjeta (30/12/2026).
 
 ```
 ○  2 ml     Gs.  58.000      Gs. 29.000/ml
@@ -410,8 +424,10 @@ Un perfume tiene sellado de 125 ml y decants de 2, 5 y 10 ml. El selector debe m
 
 Un perfume y un reloj no muestran los mismos atributos. La tarjeta se compone según `product_kind`:
 
-- **Perfume:** marca, nombre, familia olfativa, desde qué precio, disponibilidad de decant.
-- **Reloj:** marca, nombre, movimiento, diámetro, precio.
+- **Perfume:** marca, nombre, formato, precio y precio por mililitro; la disponibilidad, según 8.1. La familia olfativa queda en la ficha.
+- **Reloj:** marca, modelo y precio (30/12/2026). Movimiento y diámetro quedan en la ficha.
+
+En «Los más vendidos» la tarjeta muestra el puesto: el orden sale de ventas reales (WP-S11).
 
 Un componente por vertical, no uno genérico con campos opcionales — es el mismo criterio de segregación de interfaces que aplica el backend a los DTO.
 
@@ -436,6 +452,12 @@ Al cargar flete y despacho, la tabla recalcula el costo puesto y el margen proye
 **Precedente: WP-C16 (vista previa de escenarios de sourcing), anticipado por la trampa de WP-E09** ("reusá `allocateFreight` y `computeLandedCost` de `packages/domain` para la vista previa en el navegador; el dominio es puro y puede ejecutarse allí" — `docs/runbooks/prompts-playbook.md`, Sesión E09). No había quedado anotado en ningún documento normativo hasta la revisión cruzada de WP-C16; esta sección lo registra.
 
 `apps/admin` puede depender de `@joda/domain` (no solo de `@joda/contracts`) para recalcular costo puesto, margen y cualquier otra proyección puramente aritmética **en vivo, antes de confirmar** — el mismo patrón de 8.7. El dominio no hace I/O, así que ejecutarlo en el cliente no abre ningún camino de escritura nuevo; el servidor sigue siendo la única fuente de verdad y recalcula al confirmar. Esto NO autoriza que `apps/admin` reimplemente una regla de negocio por su cuenta — siempre reusa la función exportada por `packages/domain`, nunca una copia.
+
+### 8.9 Tienda: filtros del catálogo (30/12/2026)
+
+- **Selección múltiple** en género, tipo, tamaño, marca y familia olfativa; el **precio** admite un solo valor.
+- **«Solo ofertas»** se oculta si no hay campaña activa.
+- Las URL de filtros que ya existen siguen funcionando. Las facetas combinadas siguen `noindex` (§6.3).
 
 ---
 

@@ -53,8 +53,8 @@ export function OfferCampaign({
             <Countdown endsAt={endsAt} label={banner.countdownLabel} initialNow={now} />
           )}
           <div className="campaign-actions">
-            <a className="button button-gold" href="#ofertas-lista">
-              {banner.button} <ArrowRight size={18} aria-hidden="true" />
+            <a className="button button-light" href="#ofertas-lista">
+              {banner.button} <ArrowRight size={20} aria-hidden="true" />
             </a>
           </div>
         </div>

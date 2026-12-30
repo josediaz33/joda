@@ -15,7 +15,7 @@ export function Hero({ slides, buildTime }: { slides: HeroSlide[]; buildTime: nu
           const Icon = TRUST_ICONS[index] ?? PackageCheck;
           return (
             <div key={point.title}>
-              <Icon size={23} aria-hidden="true" />
+              <Icon size={24} aria-hidden="true" />
               <span>
                 <strong>{point.title}</strong>
                 <small>{point.detail}</small>

@@ -25,7 +25,7 @@ function Favorite({ id, name }: { id: string; name: string }) {
       aria-pressed={active}
       onClick={() => toggleFavorite(id)}
     >
-      <Heart size={19} fill={active ? "currentColor" : "none"} strokeWidth={1.6} />
+      <Heart size={20} fill={active ? "currentColor" : "none"} />
     </button>
   );
 }
@@ -42,7 +42,7 @@ function AddButton({
 }) {
   return (
     <button className={`card-add ${added ? "added" : ""}`} onClick={onAdd}>
-      {added ? <Check size={17} aria-hidden="true" /> : <Plus size={17} aria-hidden="true" />}
+      {added ? <Check size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
       {added ? "Agregado" : "Agregar"}
       <span className="sr-only"> {name} a la bolsa</span>
     </button>

@@ -392,6 +392,7 @@ Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S20](wp/cerrados/WP-S20.md) | Filtros a un clic      | S19        |
 | ☑      | [WP-S22](wp/cerrados/WP-S22.md) | Productos estáticos    | S12        |
 | ☑      | [WP-S23](wp/cerrados/WP-S23.md) | Fotos que faltan       | S22        |
+| ☑      | [WP-S24](wp/cerrados/WP-S24.md) | Tokens, íconos, avisos | S23        |
 
 ## Bloque G — Storefront
 

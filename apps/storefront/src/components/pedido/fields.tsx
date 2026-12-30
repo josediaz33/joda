@@ -1,12 +1,12 @@
 import type { ReactNode } from "react";
-import { AlertCircle, type LucideIcon } from "lucide-react";
+import { CircleAlert, type LucideIcon } from "lucide-react";
 import type { OrderField } from "@/lib/cart/order";
 
 export function FieldError({ name, error }: { name: OrderField; error?: string }) {
   if (!error) return null;
   return (
     <p id={`error-${name}`} className="field-error">
-      <AlertCircle size={16} aria-hidden="true" /> {error}
+      <CircleAlert size={16} aria-hidden="true" /> {error}
     </p>
   );
 }

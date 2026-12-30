@@ -87,7 +87,7 @@ export function ContentPage({
             </Link>
           </li>
           <li aria-current="page">
-            <ChevronRight size={14} aria-hidden="true" />
+            <ChevronRight size={16} aria-hidden="true" />
             {title}
           </li>
         </ol>

@@ -41,7 +41,7 @@ export function Header() {
         <div className="utility-inner">
           <span>Perfumes, decants y relojes. Encontrá tu próxima elección.</span>
           <span>
-            <MapPin size={13} /> Encarnación, Paraguay
+            <MapPin size={16} aria-hidden="true" /> Encarnación, Paraguay
           </span>
         </div>
       </div>
@@ -54,7 +54,7 @@ export function Header() {
           aria-controls="mobile-nav"
           onClick={() => setMenuOpen(!menuOpen)}
         >
-          {menuOpen ? <X size={22} /> : <Menu size={22} />}
+          {menuOpen ? <X size={24} /> : <Menu size={24} />}
         </button>
         <Brand />
         <HeaderSearch />
@@ -65,7 +65,7 @@ export function Header() {
             prefetch={false}
             aria-label={`Favoritos ${favorites.length > 0 ? `${favorites.length} ` : ""}guardados`}
           >
-            <Heart size={22} strokeWidth={1.6} />
+            <Heart size={24} />
             <span>Favoritos</span>
             {favorites.length > 0 && (
               <>
@@ -79,7 +79,7 @@ export function Header() {
             onClick={openBag}
             aria-label={`Mi bolsa ${count} ${count === 1 ? "artículo" : "artículos"}, abrir`}
           >
-            <ShoppingBag size={22} strokeWidth={1.6} />
+            <ShoppingBag size={24} />
             <span>Mi bolsa</span> <b ref={counter}>{count}</b>
           </button>
         </div>
@@ -107,7 +107,7 @@ export function Header() {
         </nav>
         <nav className="help-nav" aria-label="Información y ayuda">
           <Link prefetch={false} className="guide-nav" href="/como-funcionan-los-decants">
-            ¿Primera vez con decants? <ChevronRight size={15} />
+            ¿Primera vez con decants? <ChevronRight size={16} />
           </Link>
           {helpLinks.map((link) => (
             <Link prefetch={false} className="help-link" key={link.href} href={link.href}>
