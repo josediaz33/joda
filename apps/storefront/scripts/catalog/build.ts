@@ -93,7 +93,7 @@ export type CatalogReport = {
   static: StaticNotices & {
     /** Fichas que no están en el v2. */
     onlyStatic: string[];
-    /** Fichas cargadas a mano que se parecen a una del v2 con otro nombre. */
+    /** Fichas cargadas a mano que se parecen a otra ficha publicada. */
     possibleDuplicates: string[];
   };
   /** Fuentes de decant del v2 que no ofrecen decant, con el motivo. Solo nombres: nunca cantidades. */
@@ -301,6 +301,32 @@ function noteExcludedDecant(group: Group, report: CatalogReport): void {
   report.excludedDecants.push({ brand: text(first.brand), name: text(first.name), reason });
 }
 
+/**
+ * Gemelos: cada línea cargada a mano contra TODAS las fichas publicadas, exista o no su ficha en el
+ * v2 (dos fichas del mismo perfume se unen en `config/merged-slugs.ts`).
+ */
+function noteTwins(
+  products: readonly Product[],
+  curated: StaticProducts,
+  report: CatalogReport,
+): void {
+  const published = products.flatMap((product) =>
+    product.kind === "perfume"
+      ? [{ slug: product.slug, key: looseKey(product.brand, product.name) }]
+      : [],
+  );
+  const seen = new Set<string>();
+  for (const own of published) {
+    if (!Object.hasOwn(curated, own.slug)) continue;
+    for (const other of published) {
+      if (other.slug === own.slug || other.key !== own.key) continue;
+      if (seen.has(`${other.slug}|${own.slug}`)) continue;
+      seen.add(`${own.slug}|${other.slug}`);
+      report.static.possibleDuplicates.push(`${own.slug} se parece a ${other.slug}`);
+    }
+  }
+}
+
 export function buildCatalog(
   input: SnapshotTables,
   classification: PerfumeCategories = PERFUME_CATEGORIES,
@@ -319,7 +345,14 @@ export function buildCatalog(
     consultDecants: 0,
     sealedFormats: 0,
     testerFormats: 0,
-    static: { deletable: [], overridden: [], hidden: [], onlyStatic: [], possibleDuplicates: [] },
+    static: {
+      deletable: [],
+      overridden: [],
+      hidden: [],
+      attention: [],
+      onlyStatic: [],
+      possibleDuplicates: [],
+    },
     excludedDecants: [],
     pendingCovers: 0,
     withoutBottle: [],
@@ -404,12 +437,6 @@ export function buildCatalog(
   }
 
   // 4. Productos cargados a mano: completan la ficha del mismo slug; si no existe, la crean.
-  const v2Keys = new Map(
-    ordered.map((group) => {
-      const sample = group.rows[0] as Row;
-      return [looseKey(text(sample.brand), text(sample.name)), group.slug];
-    }),
-  );
   for (const [slug, curated] of Object.entries(curation.products)) {
     const existing = bySlug.get(slug);
     if (existing) {
@@ -418,8 +445,6 @@ export function buildCatalog(
       existing.curated = curated;
       continue;
     }
-    const twin = v2Keys.get(looseKey(curated.brand, curated.name));
-    if (twin) report.static.possibleDuplicates.push(`${slug} se parece a ${twin} (v2)`);
     report.static.onlyStatic.push(slug);
     bySlug.set(slug, {
       key: `perfume|${slug}`,
@@ -536,7 +561,12 @@ export function buildCatalog(
         }
       }
       if (group.curated) {
-        applyStatic(variants, group.curated, { slug: group.slug, rows: group.rows }, report.static);
+        const context = {
+          slug: group.slug,
+          rows: group.rows,
+          concentration: text(first?.concentration),
+        };
+        applyStatic(variants, group.curated, context, report.static);
       }
       const list = [...variants.values()].sort(
         (a, b) => a.volumeMl - b.volumeMl || (a.id < b.id ? -1 : 1),
@@ -595,6 +625,8 @@ export function buildCatalog(
     report.emitted += 1;
   }
 
+  noteTwins(products, curation.products, report);
+
   // 6. Orden «nuestra selección» determinista: con foto primero, luego marca y nombre.
   products.sort((a, b) => {
     const photo = Number(imageJobs.has(b.slug)) - Number(imageJobs.has(a.slug));
@@ -610,6 +642,7 @@ export function buildCatalog(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
   report.unclassified.sort();
+  report.static.possibleDuplicates.sort();
   report.withoutCover.sort(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );

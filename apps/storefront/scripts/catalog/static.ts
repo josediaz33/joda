@@ -1,6 +1,6 @@
 // Aplica los productos cargados a mano (`config/static-products.ts`, WP-S22) sobre los formatos que
 // salieron del v2. Puro. Devuelve avisos para el comando del catálogo: qué línea ya se puede borrar,
-// dónde la lista de ofertas le gana al v2 y qué no se agregó.
+// dónde la lista de ofertas le gana al v2, qué no se agregó y qué hay que corregir en el v2.
 import type { StaticFormat, StaticProduct } from "../../src/config/static-products.ts";
 import { pricePerMl } from "../../src/lib/catalog/price-per-ml.ts";
 import type { Variant } from "../../src/lib/catalog/types.ts";
@@ -12,12 +12,16 @@ export type StaticNotices = {
   overridden: string[];
   /** Decants sin precio que no se agregan porque el v2 oculta sus decants. */
   hidden: string[];
+  /** Lo que no se resuelve solo: conviene corregirlo en el v2 antes de tocar la línea. */
+  attention: string[];
 };
 
 type Context = {
   slug: string;
   /** Todas las filas del v2 de la ficha, visibles o no. */
   rows: readonly Record<string, unknown>[];
+  /** Concentración («EDP», «EDT»…) que publicaría el v2 sin la línea; vacía si no la dice. */
+  concentration: string;
 };
 
 const WORD = { sealed: "Sellado", tester: "Tester" } as const;
@@ -45,34 +49,102 @@ function applyConsult(variants: Map<string, Variant>, context: Context, notices:
   });
 }
 
+type Priced = Exclude<StaticFormat, { format: "decant" }>;
+type Row = Record<string, unknown>;
+
+const rowMl = (row: Row) => Number(row.sizeML);
+const saysMl = (name: unknown, ml: number) =>
+  new RegExp(`\\b${ml}\\s*ml\\b`, "i").test(String(name));
+const sizes = (variants: readonly Variant[]) => variants.map((v) => `${v.volumeMl} ml`).join(" y ");
+
+/**
+ * El formato del v2 que es el mismo de la línea. `skip`: no se puede saber cuál es.
+ * `renamed`: el v2 guarda otro tamaño que el que dice su propio nombre («105 ML» con 100 ml).
+ */
+function matchV2(
+  same: readonly Variant[],
+  format: Priced,
+  rows: readonly Row[],
+  where: string,
+  notices: StaticNotices,
+): { existing: Variant | undefined; renamed?: boolean } | "skip" {
+  const ml = format.volumeMl;
+  if (ml === null) {
+    // Sin tamaño en la lista, vale el único del v2: no se crea un segundo formato igual.
+    if (same.length <= 1) return { existing: same[0] };
+    const priced = same.find((variant) => variant.pricePyg === format.pricePyg);
+    if (priced) return { existing: priced };
+    notices.attention.push(
+      `${where}: el v2 trae varios tamaños (${sizes(same)}) y la lista no dice cuál: no se aplica; ponele el tamaño a la línea y a la oferta`,
+    );
+    return "skip";
+  }
+  const exact = same.find((variant) => variant.volumeMl === ml);
+  if (exact) return { existing: exact };
+  const renamed = same.find((variant) =>
+    rows.some((row) => rowMl(row) === variant.volumeMl && saysMl(row.name, ml)),
+  );
+  if (renamed) {
+    notices.attention.push(
+      `${where}: el v2 guarda ${renamed.volumeMl} ml y su nombre dice ${ml} ml: se publica ${ml} ml; corregí el tamaño en el v2`,
+    );
+    return { existing: renamed, renamed: true };
+  }
+  if (same.length > 0) {
+    notices.attention.push(
+      `${where}: el v2 trae ${sizes(same)} y la lista ${ml} ml: salen los dos formatos; revisá el tamaño en el v2 o en la línea`,
+    );
+  }
+  return { existing: undefined };
+}
+
 function applyPriced(
   variants: Map<string, Variant>,
-  format: Exclude<StaticFormat, { format: "decant" }>,
+  format: Priced,
+  listConcentration: string | undefined,
   context: Context,
   notices: StaticNotices,
 ) {
-  const { slug } = context;
-  // Sin tamaño en la lista, vale el del v2 (sea cual sea): no se crea un segundo formato igual.
-  const existing = [...variants.values()].find(
-    (variant) =>
-      variant.format === format.format &&
-      (format.volumeMl === null || variant.volumeMl === format.volumeMl),
-  );
+  const { slug, concentration } = context;
   const where = `${slug} · ${format.format}`;
-  if (existing && existing.pricePyg !== format.pricePyg) {
+  const rows = context.rows.filter((row) => row.type === format.format);
+  const same = [...variants.values()].filter((variant) => variant.format === format.format);
+  const match = matchV2(same, format, rows, where, notices);
+  if (match === "skip") return;
+  const { existing, renamed = false } = match;
+  const volumeMl = format.volumeMl ?? existing?.volumeMl ?? 0;
+
+  // Todas las filas del v2, se publiquen o no: un precio distinto sin stock también importa.
+  const others = rows
+    .filter(
+      (row) =>
+        format.volumeMl === null || rowMl(row) === volumeMl || rowMl(row) === existing?.volumeMl,
+    )
+    .map((row) => row.sellingPricePYG)
+    .filter((price) => typeof price === "number" && price > 0 && String(price) !== format.pricePyg);
+  if (others.length > 0) {
     notices.overridden.push(
-      `${where}: la lista (${format.pricePyg}) le gana al v2 (${existing.pricePyg ?? "sin precio"})`,
+      `${where}: la lista (${format.pricePyg}) le gana al v2 (${[...new Set(others)].join(", ")})`,
     );
-  } else if (existing && existing.availability !== "consult") {
-    notices.deletable.push(`${where}: el v2 ya trae el mismo precio y stock`);
+  } else if (existing && !renamed && existing.availability !== "consult") {
+    // Borrable solo si al borrarla se publica lo mismo: la oferta puede exigir la concentración.
+    if (listConcentration && listConcentration !== concentration) {
+      notices.attention.push(
+        `${where}: precio y stock ya coinciden, pero el v2 dice ${concentration || "sin concentración"} y la lista ${listConcentration}: corregilo en el v2 antes de borrar la línea`,
+      );
+    } else {
+      notices.deletable.push(`${where}: el v2 ya trae el mismo precio y stock`);
+    }
   }
-  const volumeMl = existing?.volumeMl ?? format.volumeMl ?? 0;
+
+  if (existing && renamed) variants.delete(existing.id);
+  const kept = renamed ? undefined : existing;
   const word = WORD[format.format];
-  const id = existing?.id ?? `${slug}-${format.format}${volumeMl ? `-${volumeMl}` : ""}`;
+  const id = kept?.id ?? `${slug}-${format.format}${volumeMl ? `-${volumeMl}` : ""}`;
   variants.set(id, {
     id,
     format: format.format,
-    label: format.label ?? existing?.label ?? (volumeMl ? `${word} ${volumeMl} ml` : word),
+    label: format.label ?? kept?.label ?? (volumeMl ? `${word} ${volumeMl} ml` : word),
     volumeMl,
     pricePyg: format.pricePyg,
     pricePerMlPyg:
@@ -90,7 +162,7 @@ export function applyStatic(
 ): void {
   for (const format of curated.formats) {
     if (format.format === "decant") applyConsult(variants, context, notices);
-    else applyPriced(variants, format, context, notices);
+    else applyPriced(variants, format, curated.concentration, context, notices);
   }
 }
 
@@ -101,7 +173,7 @@ export function looseKey(brand: string, name: string): string {
     .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/\b\d+\s*ml\b/g, " ")
-    .replace(/\b(edp|edt|edc|extrait|eau|de|parfum|toilette|tester)\b/g, " ")
+    .replace(/\b(edp|edt|edc|extrait|eau|de|parfum|toilette|tester|sellado)\b/g, " ")
     .split(/[^a-z0-9]+/)
     .filter(Boolean)
     .sort()

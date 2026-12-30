@@ -5,11 +5,13 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { ACTIVE_CAMPAIGN } from "../src/config/campaign.ts";
 import { APPROVED_COVERS, COVERS, PENDING_COVERS } from "../src/config/covers.ts";
 import { MERGED_SLUGS } from "../src/config/merged-slugs.ts";
 import { NAME_OVERRIDES } from "../src/config/name-overrides.ts";
 import { STATIC_PRODUCTS } from "../src/config/static-products.ts";
 import { PERFUME_CATEGORIES } from "../src/config/perfume-categories.ts";
+import { resolveOffers } from "../src/lib/campaign/offers.ts";
 import type { Catalog } from "../src/lib/catalog/types.ts";
 import { buildCatalog } from "./catalog/build.ts";
 import { writeImageVariants } from "./catalog/images.ts";
@@ -107,10 +109,15 @@ const notices: [string, string[]][] = [
   ["La lista de ofertas le gana al v2 en estos precios", report.static.overridden],
   ["Fichas que solo existen en static-products.ts", report.static.onlyStatic],
   [
-    "AVISO: posibles duplicados (mismo producto con otro nombre en el v2)",
+    "AVISO: posibles duplicados (unilos en config/merged-slugs.ts si son el mismo perfume)",
     report.static.possibleDuplicates,
   ],
   ["Decants sin precio que no se agregan", report.static.hidden],
+  ["AVISO: revisar en el v2 (no se resuelve solo)", report.static.attention],
+  [
+    "AVISO: ofertas de la campaña que no se aplican (detalle: campaign-check)",
+    resolveOffers(final.products, ACTIVE_CAMPAIGN.offers).skipped.map(({ offer }) => offer.name),
+  ],
 ];
 for (const [title, lines] of notices) {
   if (lines.length === 0) continue;

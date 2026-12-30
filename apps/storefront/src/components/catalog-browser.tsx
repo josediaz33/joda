@@ -20,14 +20,14 @@ import { FilterGroups, QuickFilters } from "./catalog-filters";
 import { LocationSearchSync, replaceLocationSearch, useLocationSearch } from "./location-search";
 import { useOfferedProducts } from "./offers-provider";
 import { PerfumeCard, WatchCard } from "./product-cards";
+import { useStore } from "./store-provider";
+import { useRefocus } from "./use-refocus";
 
 /** «desde Gs. X», o «Consultar precio» si ningún formato lo tiene (WP-S22). */
 function priceFrom(product: Product): string {
   const price = startingPrice(product);
   return price === null ? CONSULT_PRICE_LABEL : `desde ${formatPyg(price)}`;
 }
-import { useStore } from "./store-provider";
-import { useRefocus } from "./use-refocus";
 
 /** Tarjetas que se dibujan por vez: hidratar las ~100 del catálogo completo bloquea el hilo en un celular (WP-S05). */
 export const PAGE_SIZE = 16;

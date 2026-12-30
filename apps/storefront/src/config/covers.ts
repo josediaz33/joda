@@ -43,11 +43,11 @@ export const APPROVED_COVERS: readonly string[] = [
   "xerjoff-coro-edp",
   "yves-saint-laurent-myslf-l-absolut-parfum",
   "ariana-grande-moonlight",
-  // Testers con su caja (ítems 28 a 31).
+  // Testers con su caja (ítems 28 y 31).
   "antonio-banderas-tester-blue-seduction-edt-100-ml",
   "antonio-banderas-tester-power-of-seduction-edt-100-ml",
-  "carolina-herrera-tester-good-girl-edp-80-ml",
-  "dior-tester-homme-sport-edt-125-ml",
+  // Decant compuesto al unir la ficha con su tester (ítem 32).
+  "azzaro-forever-wanted-elixir",
 ];
 
 export const PENDING_COVERS: PendingCovers = {
@@ -117,20 +117,15 @@ export const PENDING_COVERS: PendingCovers = {
     kind: "sealed",
     note: "Frasco y caja tester juntos (internet). La foto es chica.",
   },
-  "carolina-herrera-tester-good-girl-edp-80-ml": {
-    item: 29,
-    kind: "sealed",
-    note: "Frasco y caja tester juntos (internet).",
-  },
-  "dior-tester-homme-sport-edt-125-ml": {
-    item: 30,
-    kind: "sealed",
-    note: "Frasco y caja tester juntos (internet). La caja tester de Dior es blanca y lisa.",
-  },
   "antonio-banderas-tester-blue-seduction-edt-100-ml": {
     item: 31,
     kind: "sealed",
     note: "Frasco con tapa, de frente, y la caja tester real (dos fotos de internet).",
+  },
+  "azzaro-forever-wanted-elixir": {
+    item: 32,
+    kind: "decant",
+    note: "Compuesta con el frasco de «Fotos Catalogo Joda» (ficha unida con el tester).",
   },
 };
 
@@ -194,6 +189,16 @@ export const RESOLVED_SHEET_ITEMS: readonly ResolvedSheetItem[] = [
     note: "El frasco salía sin tapa y sin su frente. Ver el ítem 31.",
     replacedBy: 31,
   },
+  {
+    item: 29,
+    slug: "carolina-herrera-tester-good-girl-edp-80-ml",
+    note: "La ficha se unió al sellado (WP-S14): ya no se publica aparte.",
+  },
+  {
+    item: 30,
+    slug: "dior-tester-homme-sport-edt-125-ml",
+    note: "La ficha se unió a la del decant (WP-S14): ya no se publica aparte.",
+  },
 ];
 
 export const COVERS: Covers = {
@@ -223,10 +228,6 @@ export const COVERS: Covers = {
     decant: "Catalogo/Al Haramain Gold Edition.png",
     bottle: "Fotos Catalogo Joda/Al Haramain Gold Edition.png",
   },
-  "al-haramain-tester-amber-oud-gold-edition": {
-    sealed: "Catalogo/SELLADOS/amber oud gold edition tester.jpg",
-    bottle: "Fotos Catalogo Joda/Al Haramain Gold Edition.png",
-  },
   "armaf-club-de-nuit-maleka-edp": { sealed: "Catalogo/SELLADOS/Club de Nuit Maleka.jpg" },
   "armaf-club-de-nuit-precieux": {
     decant: "Catalogo/PRECIEUX.png",
@@ -236,7 +237,6 @@ export const COVERS: Covers = {
   "armaf-club-de-nuit-urban-man-elixir": { decant: "Catalogo/URBAN MAN ELIXIR.png" },
   "armaf-eter-arabian-sky": { sealed: "Catalogo/SELLADOS/Armaf Arabian Sky.png" },
   "armaf-kit-odyssey-mandarin-sky": { sealed: "Catalogo/SELLADOS/kit-mandarin.jpg" },
-  "armaf-odyssey-aqua": { sealed: "Catalogo/SELLADOS/Odyssey aqua.webp" },
   // Con la ficha del sellado unida (WP-S14), su foto del frasco es la de esta.
   "armaf-odyssey-aqua-edp": {
     decant: "Catalogo/Odyssey Aqua.png",
@@ -253,8 +253,7 @@ export const COVERS: Covers = {
     bottle: "Fotos Catalogo Joda/Odyssey Mandarin Sky.png",
   },
   "armaf-odyssey-mega": { sealed: "Catalogo/SELLADOS/Odyssey Mega.png" },
-  "azzaro-tester-forever-wanted-elixir": {
-    sealed: "Catalogo/SELLADOS/azzaro wanted elixir.jpg",
+  "azzaro-forever-wanted-elixir": {
     bottle: "Fotos Catalogo Joda/forever_wanted_elixir-removebg-preview.png",
   },
   "azzaro-the-most-wanted-edp-intense": {
@@ -276,13 +275,9 @@ export const COVERS: Covers = {
   "carolina-herrera-212-vip-black-edp": { decant: "Catalogo/212 Vip Black.png" },
   "carolina-herrera-good-girl-blush-elixir": { decant: "Catalogo/CH GOOD GIRL BLUSH ELIXIR.png" },
   "carolina-herrera-la-bomba-edp-80-ml": { decant: "Catalogo/CH La Bomba.png" },
-  "carolina-herrera-tester-212-nyc-men": { sealed: "Campaña Navidad/productos/212 Nyc men tester" },
   "carolina-herrera-tester-212-vip-black-edp": {
     sealed: "Catalogo/SELLADOS/tester 212 vip black.jpg",
     bottle: "Fotos Catalogo Joda/212 Vip Black EDP.png",
-  },
-  "carolina-herrera-tester-good-girl-edp-80-ml": {
-    bottle: "Catalogo/_nuevas/carolina-herrera-good-girl-edp-80-ml.png",
   },
   "chanel-bleu-de-chanel-edt": { decant: "Catalogo/Bleu de Chanel EDT.png" },
   "creed-aventus-edp": { decant: "Catalogo/Creed Aventus Pura.png" },
@@ -343,9 +338,6 @@ export const COVERS: Covers = {
   },
   "jean-paul-gaultier-scandal-le-parfum": { decant: "Catalogo/SCANDAL LE PARFUM MAS.png" },
   "jean-paul-gaultier-scandal-le-parfum-fem": { decant: "Catalogo/SCANDAL LE PARFUM FEM.png" },
-  "jean-paul-gaultier-tester-le-male-elixir-parfum": {
-    sealed: "Catalogo/SELLADOS/TESTER Le Male Elixir EDP.jpeg",
-  },
   "jean-paul-gaultier-tester-scandal-le-parfum-m": {
     sealed: "Catalogo/SELLADOS/TESTER JPG Scandal Le Parfum M.jpeg",
     bottle: "Fotos Catalogo Joda/Scandal Le Parfum Mas.png",
@@ -473,10 +465,6 @@ export const COVERS: Covers = {
   "yves-saint-laurent-libre-edp-90-ml": { decant: "Catalogo/YSL LIBRE EDP.png" },
   "yves-saint-laurent-myslf-edp": { decant: "Catalogo/YSL Myslf.png" },
   "yves-saint-laurent-myslf-le-parfum": { decant: "Catalogo/YSL Myslf Le Parfum.png" },
-  "yves-saint-laurent-tester-y-edp": {
-    sealed: "Catalogo/SELLADOS/TESTER YSL Y EDP.jpeg",
-    bottle: "Fotos Catalogo Joda/ysl y edp.png",
-  },
   "yves-saint-laurent-y-edp": {
     decant: "Catalogo/YSL Y EDP.png",
     bottle: "Fotos Catalogo Joda/ysl y edp.png",

@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { ACTIVE_CAMPAIGN } from "../../src/config/campaign.ts";
+import { ACTIVE_CAMPAIGN, type OfferEntry } from "../../src/config/campaign.ts";
+import { APPROVED_COVERS, COVERS, PENDING_COVERS } from "../../src/config/covers.ts";
 import { MERGED_SLUGS } from "../../src/config/merged-slugs.ts";
 import { PERFUME_CATEGORIES } from "../../src/config/perfume-categories.ts";
 import { STATIC_PRODUCTS, type StaticProducts } from "../../src/config/static-products.ts";
+import { resolveOffers } from "../../src/lib/campaign/offers.ts";
 import type { Perfume } from "../../src/lib/catalog/types.ts";
 import { buildCatalog, slugify, type Curation } from "./build.ts";
 import { perfumeRow, sealedRow, type Row } from "./fixtures.ts";
@@ -114,10 +116,75 @@ describe("WP-S22 · en los productos de la lista de ofertas la lista le gana al 
     expect(alone.report.static.onlyStatic).toEqual([SLUG]);
   });
 
+  const listEntry: OfferEntry = {
+    key: "aventus",
+    name: "Aventus",
+    beforePyg: "250000",
+    offerPyg: "200000",
+    target: { slug: SLUG, format: "sealed", volumeMl: 0, concentration: "Eau de Toilette" },
+    photo: null,
+  };
+  const listEdt: StaticProducts = {
+    [SLUG]: { ...offer(null, "250000")[SLUG]!, concentration: "EDT" },
+  };
+
+  it("una oferta sin tamaño sigue aplicando cuando el v2 carga el tamaño", () => {
+    const result = build([sealedRow({ sellingPricePYG: 300000 })], listEdt);
+    const { applied } = resolveOffers(result.catalog.products, [listEntry]);
+    expect(applied.map((o) => [o.id, o.offerPyg])).toEqual([[`${SLUG}-sealed-100`, "200000"]]);
+  });
+
+  it("no dice que se puede borrar si al borrarla cambia la concentración que exige la oferta", () => {
+    const result = build([sealedRow({ sellingPricePYG: 250000 })], listEdt);
+    expect(result.report.static.deletable).toEqual([]);
+    expect(result.report.static.attention).toEqual([
+      `${SLUG} · sealed: precio y stock ya coinciden, pero el v2 dice EDP y la lista EDT: corregilo en el v2 antes de borrar la línea`,
+    ]);
+  });
+
+  it("si el nombre del v2 dice el tamaño de la lista, es el mismo formato y sale una sola vez", () => {
+    const sealed = sealedRow({ id: 6, name: "Aventus 105 ML", sizeML: "100" });
+    const result = build([perfumeRow(), sealed], offer(105, "250000"), {
+      "creed-aventus-105-ml": SLUG,
+    });
+    const bottles = perfume(result).variants.filter((v) => v.format === "sealed");
+    expect(bottles.map((v) => [v.id, v.volumeMl, v.pricePyg])).toEqual([
+      [`${SLUG}-sealed-105`, 105, "250000"],
+    ]);
+    expect(result.report.static.attention).toHaveLength(1);
+    expect(result.report.static.deletable).toEqual([]);
+  });
+
+  it("avisa cuando el v2 trae otro tamaño y salen dos formatos", () => {
+    const result = build([sealedRow({ sizeML: 50 })], offer(100, "250000"));
+    expect(perfume(result).variants.map((v) => v.volumeMl)).toEqual([50, 100]);
+    expect(result.report.static.attention).toEqual([
+      `${SLUG} · sealed: el v2 trae 50 ml y la lista 100 ml: salen los dos formatos; revisá el tamaño en el v2 o en la línea`,
+    ]);
+  });
+
+  it("sin tamaño en la lista y con varios en el v2, no pisa ninguno y avisa", () => {
+    const rows = [sealedRow({ sizeML: 50 }), sealedRow({ id: 7, sizeML: 100 })];
+    const result = build(rows, offer(null, "250000"));
+    expect(perfume(result).variants.map((v) => v.pricePyg)).toEqual(["1200000", "1200000"]);
+    expect(result.report.static.attention).toHaveLength(1);
+    expect(resolveOffers(result.catalog.products, [listEntry]).applied).toEqual([]);
+  });
+
+  it("compara cada línea con todas las fichas publicadas, aunque su ficha ya esté en el v2", () => {
+    const tester = sealedRow({ id: 5, type: "tester", name: "TESTER Aventus" });
+    const rows = [perfumeRow(NO_PRICE), tester];
+    expect(build(rows, consult).report.static.possibleDuplicates).toEqual([
+      `${SLUG} se parece a creed-tester-aventus`,
+    ]);
+    const merged = build(rows, consult, { "creed-tester-aventus": SLUG });
+    expect(merged.report.static.possibleDuplicates).toEqual([]);
+  });
+
   it("avisa un posible duplicado si el v2 lo tiene con la concentración en el nombre", () => {
     const result = build([sealedRow({ name: "Aventus EDP" })], offer(100, "250000"));
     expect(result.report.static.possibleDuplicates).toEqual([
-      `${SLUG} se parece a creed-aventus-edp (v2)`,
+      `${SLUG} se parece a creed-aventus-edp`,
     ]);
   });
 });
@@ -146,24 +213,23 @@ describe("WP-S14 · el tester es un formato más de la misma ficha", () => {
 });
 
 describe("WP-S22 · la configuración real es consistente", () => {
-  it("cada oferta de la campaña tiene su formato cargado al precio «antes»", () => {
-    const missing = ACTIVE_CAMPAIGN.offers.filter((entry) => {
-      const target = entry.target;
-      if (!target) return true;
-      const format = STATIC_PRODUCTS[target.slug]?.formats.find(
-        (candidate) =>
-          candidate.format === target.format &&
-          (candidate.format === "decant" || (candidate.volumeMl ?? 0) === target.volumeMl),
-      );
-      return format?.pricePyg !== entry.beforePyg;
-    });
-    expect(missing).toEqual([]);
-  });
-
-  it("hay 32 formatos de oferta y 15 decants sin precio", () => {
-    const formats = Object.values(STATIC_PRODUCTS).flatMap((product) => product.formats);
-    expect(formats.filter((format) => format.format !== "decant")).toHaveLength(32);
-    expect(formats.filter((format) => format.format === "decant")).toHaveLength(15);
+  // Las líneas se borran a medida que el v2 las cubre: no se exige una cantidad.
+  it("cada línea con precio es una oferta de la campaña al precio «antes»", () => {
+    const stray = Object.entries(STATIC_PRODUCTS).flatMap(([slug, product]) =>
+      product.formats.flatMap((format) =>
+        format.format === "decant" ||
+        ACTIVE_CAMPAIGN.offers.some(
+          (entry) =>
+            entry.beforePyg === format.pricePyg &&
+            entry.target?.slug === slug &&
+            entry.target.format === format.format &&
+            entry.target.volumeMl === (format.volumeMl ?? 0),
+        )
+          ? []
+          : [`${slug} · ${format.format}`],
+      ),
+    );
+    expect(stray).toEqual([]);
   });
 
   it("cada clave es el slug de su marca y nombre, y tiene género y tipo", () => {
@@ -180,6 +246,11 @@ describe("WP-S22 · la configuración real es consistente", () => {
     const gone = Object.keys(MERGED_SLUGS);
     expect(gone.filter((slug) => slug in STATIC_PRODUCTS)).toEqual([]);
     expect(Object.values(MERGED_SLUGS).filter((slug) => gone.includes(slug))).toEqual([]);
+  });
+
+  it("no quedan portadas de fichas que ya se unieron a otra", () => {
+    const covers = [...Object.keys(COVERS), ...Object.keys(PENDING_COVERS), ...APPROVED_COVERS];
+    expect(covers.filter((slug) => slug in MERGED_SLUGS)).toEqual([]);
   });
 
   it("cada ficha unida redirige su dirección vieja en Cloudflare Pages", () => {

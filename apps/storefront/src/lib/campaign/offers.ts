@@ -50,9 +50,14 @@ function findTarget(
       ? { id: product.slug, catalogPyg: product.pricePyg, volumeMl: 0 }
       : "sin-formato";
   }
-  const variant = product.variants.find(
-    (candidate) => candidate.format === target.format && candidate.volumeMl === target.volumeMl,
-  );
+  const sameFormat = product.variants.filter((candidate) => candidate.format === target.format);
+  // 0 = la lista no dice el tamaño: vale el único de ese formato, lo traiga o no el v2.
+  const variant =
+    target.volumeMl === 0
+      ? sameFormat.length === 1
+        ? sameFormat[0]
+        : undefined
+      : sameFormat.find((candidate) => candidate.volumeMl === target.volumeMl);
   // Un decant «Consultar precio» no se oferta.
   if (!variant || variant.pricePyg === null) return "sin-formato";
   if (target.concentration && product.family.split("·")[0]?.trim() !== target.concentration) {

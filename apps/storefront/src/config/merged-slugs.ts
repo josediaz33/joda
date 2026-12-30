@@ -13,4 +13,6 @@ export const MERGED_SLUGS: Readonly<Record<string, string>> = {
   // Sin ficha publicada antes: se unen para que las ofertas no creen un duplicado nuevo.
   "armaf-club-de-nuit-urban-man-elixir-105-ml": "armaf-club-de-nuit-urban-man-elixir",
   "carolina-herrera-tester-212-nyc-men": "carolina-herrera-212-nyc-men-edt",
+  // El decant sin precio de la lista completa una ficha del v2 distinta de la del tester.
+  "azzaro-tester-forever-wanted-elixir": "azzaro-forever-wanted-elixir",
 };
