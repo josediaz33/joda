@@ -46,6 +46,25 @@ export const APPROVED_COVERS: readonly string[] = [
   // Testers con su caja (ítems 28 y 31).
   "antonio-banderas-tester-blue-seduction-edt-100-ml",
   "antonio-banderas-tester-power-of-seduction-edt-100-ml",
+  // WP-S23: versión verificada; José autorizó publicarlas sin aprobación previa (ítems 33 a 50).
+  "armaf-club-de-nuit-iconic-edp",
+  "armaf-odyssey-artisto",
+  "armaf-odyssey-limoni",
+  "armaf-odyssey-mandarin-sky-elixir",
+  "armaf-odyssey-pink-pop",
+  "carolina-herrera-212-vip-rose-elixir",
+  "carolina-herrera-good-girl-blush-edp-80-ml",
+  "dolce-y-gabbana-kit-light-blue-fem-100-ml-10-ml-10-ml",
+  "giorgio-armani-acqua-di-gioia",
+  "giorgio-armani-set-acqua-di-gio-edt",
+  "jimmy-choo-i-want-choo-le-parfum",
+  "l-affair-alora-edp",
+  "lattafa-asad-elixir",
+  "lattafa-jouri-edp",
+  "lattafa-khamrah-waha",
+  "lattafa-rave-now-women",
+  "lattafa-yara-elixir",
+  "maison-alhambra-your-touch-intense",
 ];
 
 export const PENDING_COVERS: PendingCovers = {
@@ -119,6 +138,72 @@ export const PENDING_COVERS: PendingCovers = {
     item: 31,
     kind: "sealed",
     note: "Frasco con tapa, de frente, y la caja tester real (dos fotos de internet).",
+  },
+  "armaf-club-de-nuit-iconic-edp": {
+    item: 33,
+    kind: "decant",
+    note: "Compuesta (Fotos Catalogo Joda).",
+  },
+  "armaf-odyssey-artisto": { item: 34, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "armaf-odyssey-limoni": {
+    item: 35,
+    kind: "sealed",
+    note: "Frasco solo, recortado de la foto de campaña.",
+  },
+  "armaf-odyssey-mandarin-sky-elixir": {
+    item: 36,
+    kind: "sealed",
+    note: "Frasco solo (foto de campaña).",
+  },
+  "armaf-odyssey-pink-pop": { item: 37, kind: "sealed", note: "Frasco solo (foto de campaña)." },
+  "carolina-herrera-212-vip-rose-elixir": {
+    item: 38,
+    kind: "sealed",
+    note: "Frasco solo, recortado de la foto de campaña.",
+  },
+  "carolina-herrera-good-girl-blush-edp-80-ml": {
+    item: 39,
+    kind: "sealed",
+    note: "Frasco solo, recortado de la foto de campaña.",
+  },
+  "dolce-y-gabbana-kit-light-blue-fem-100-ml-10-ml-10-ml": {
+    item: 40,
+    kind: "sealed",
+    note: "El set completo (foto de campaña).",
+  },
+  "giorgio-armani-acqua-di-gioia": {
+    item: 41,
+    kind: "sealed",
+    note: "Frasco solo (foto de campaña).",
+  },
+  "giorgio-armani-set-acqua-di-gio-edt": {
+    item: 42,
+    kind: "sealed",
+    note: "El set completo (foto de campaña).",
+  },
+  "jimmy-choo-i-want-choo-le-parfum": { item: 43, kind: "sealed", note: "Frasco solo (internet)." },
+  "l-affair-alora-edp": { item: 44, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "lattafa-asad-elixir": { item: 45, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "lattafa-jouri-edp": {
+    item: 46,
+    kind: "sealed",
+    note: "Frasco solo, recortado de la foto de campaña.",
+  },
+  "lattafa-khamrah-waha": { item: 47, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "lattafa-rave-now-women": {
+    item: 48,
+    kind: "sealed",
+    note: "Frasco solo, recortado de la foto de campaña.",
+  },
+  "lattafa-yara-elixir": {
+    item: 49,
+    kind: "decant",
+    note: "Compuesta (frasco recortado de la foto de campaña).",
+  },
+  "maison-alhambra-your-touch-intense": {
+    item: 50,
+    kind: "decant",
+    note: "Compuesta (frasco de internet).",
   },
 };
 
@@ -195,7 +280,7 @@ export const RESOLVED_SHEET_ITEMS: readonly ResolvedSheetItem[] = [
   {
     item: 32,
     slug: "azzaro-forever-wanted-elixir",
-    note: "PENDIENTE DE VERIFICAR la versión del frasco: no se publica. Va la foto de la caja tester.",
+    note: "Verificado (material oficial de Azzaro): se publica «Azzaro forever wanted.png».",
   },
 ];
 
@@ -232,7 +317,10 @@ export const COVERS: Covers = {
     bottle: "Fotos Catalogo Joda/Club de Nuit Precieux.png",
   },
   "armaf-club-de-nuit-sillage": { decant: "Catalogo/CLUB DE NUIT SILLAGE.png" },
-  "armaf-club-de-nuit-urban-man-elixir": { decant: "Catalogo/URBAN MAN ELIXIR.png" },
+  "armaf-club-de-nuit-urban-man-elixir": {
+    decant: "Catalogo/URBAN MAN ELIXIR.png",
+    bottle: "Catalogo/URBAN MAN ELIXIR.png",
+  },
   "armaf-eter-arabian-sky": { sealed: "Catalogo/SELLADOS/Armaf Arabian Sky.png" },
   "armaf-kit-odyssey-mandarin-sky": { sealed: "Catalogo/SELLADOS/kit-mandarin.jpg" },
   // Con la ficha del sellado unida (WP-S14), su foto del frasco es la de esta.
@@ -251,10 +339,9 @@ export const COVERS: Covers = {
     bottle: "Fotos Catalogo Joda/Odyssey Mandarin Sky.png",
   },
   "armaf-odyssey-mega": { sealed: "Catalogo/SELLADOS/Odyssey Mega.png" },
-  // Excepción hasta verificar el frasco (WP-S23): la ficha, ya unida con su tester, muestra la foto
-  // de la caja tester que mostraba antes, sin los tres decants.
+  // Frasco de base ámbar translúcida: es el del material oficial de Azzaro (WP-S23).
   "azzaro-forever-wanted-elixir": {
-    decant: "Catalogo/SELLADOS/azzaro wanted elixir.jpg",
+    decant: "Catalogo/Azzaro forever wanted.png",
     bottle: "Fotos Catalogo Joda/forever_wanted_elixir-removebg-preview.png",
   },
   "azzaro-the-most-wanted-edp-intense": {
@@ -274,7 +361,10 @@ export const COVERS: Covers = {
   },
   "carolina-herrera-212-nyc-men-edt": { sealed: "Campaña Navidad/productos/212 nyc man.jpeg" },
   "carolina-herrera-212-vip-black-edp": { decant: "Catalogo/212 Vip Black.png" },
-  "carolina-herrera-good-girl-blush-elixir": { decant: "Catalogo/CH GOOD GIRL BLUSH ELIXIR.png" },
+  "carolina-herrera-good-girl-blush-elixir": {
+    decant: "Catalogo/CH GOOD GIRL BLUSH ELIXIR.png",
+    bottle: "Catalogo/CH GOOD GIRL BLUSH ELIXIR.png",
+  },
   "carolina-herrera-la-bomba-edp-80-ml": { decant: "Catalogo/CH La Bomba.png" },
   "carolina-herrera-tester-212-vip-black-edp": {
     sealed: "Catalogo/SELLADOS/tester 212 vip black.jpg",
@@ -363,15 +453,19 @@ export const COVERS: Covers = {
     bottle: "Fotos Catalogo Joda/Musaman Black Intense.png",
   },
   "lattafa-nebras-elixir-edp": {
-    sealed: "Catalogo/SELLADOS/nebras elixir.jpg",
+    decant: "Catalogo/Lattafa Nebras Elixir.png",
     bottle: "Fotos Catalogo Joda/Lattafa Nebras Elixir.png",
   },
   "lattafa-pride-art-of-universe": { decant: "Catalogo/Lattafa Art Of Universe.png" },
   "lattafa-teriaq-intense-edp-100-ml": { sealed: "Catalogo/SELLADOS/Teriaq Intense Lattafa.jpg" },
   "lattafa-the-kingdom-woman-edp-100-ml": { sealed: "Catalogo/SELLADOS/The Kingdom Woman.jpg" },
   "lattafa-vintage-radio": { decant: "Catalogo/Lattafa Vintage Radio.png" },
-  "lattafa-yara-candy-edp": { decant: "Catalogo/Yara Candy.png" },
-  "lattafa-yara-elixir": { sealed: "Campaña Navidad/productos/lattafa yara elixir.webp" },
+  "lattafa-yara-candy-edp": {
+    decant: "Catalogo/Yara Candy.png",
+    bottle: "Catalogo/Yara Candy.png",
+  },
+  // Su portada de decants está en `_nuevas` (ítem 49): de ella se recorta el frasco.
+  "lattafa-yara-elixir": { bottle: "Catalogo/_nuevas/lattafa-yara-elixir.png" },
   "lattafa-yara-rosa": { decant: "Catalogo/Yara Rosa.png" },
   "lattafa-yara-rosa-edp": { decant: "Catalogo/Yara Rosa.png" },
   "le-babo-santal-33": { decant: "Catalogo/Santal 33.png" },

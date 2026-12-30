@@ -8,7 +8,13 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { APPROVED_COVERS, COVERS, PENDING_COVERS, type CoverKind } from "../src/config/covers.ts";
 import { composeCover, DECANT_STRIP } from "./covers/compose.ts";
-import { COVERS_DIR, masterName, pendingSource, resolveImagesDir } from "./covers/paths.ts";
+import {
+  COVERS_DIR,
+  isDecantCover,
+  masterName,
+  pendingSource,
+  resolveImagesDir,
+} from "./covers/paths.ts";
 
 const MASTER_SIZE = 1080;
 const MASTER_QUALITY = 84;
@@ -26,7 +32,8 @@ const loose = new Map<string, boolean>();
 for (const [slug, cover] of Object.entries(COVERS)) {
   for (const [kind, file] of Object.entries(cover)) {
     jobs.set(masterName(slug, kind as CoverKind), join(imagesDir, file));
-    if (kind === "bottle") loose.set(masterName(slug, kind), file === cover.decant);
+    if (kind === "bottle")
+      loose.set(masterName(slug, kind), isDecantCover(slug, file, cover.decant));
   }
 }
 for (const slug of APPROVED_COVERS) {
