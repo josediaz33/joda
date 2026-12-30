@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 // Tarjetas y carga de fotos (WP-S25, MEJORAS-UI §5.5) sobre el export estático. No depende de qué
 // productos haya.
@@ -6,36 +6,66 @@ import { expect, test, type Page } from "@playwright/test";
 const PHOTOS = "**/catalog-img/**";
 
 /** Las fotos tardan: así se ve la silueta. */
-async function slowPhotos(page: Page, delay = 1500) {
+async function slowPhotos(page: Page, delay = 3000) {
   await page.route(PHOTOS, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, delay));
     await route.continue();
   });
 }
 
-const pending = (page: Page) => page.locator(".product-card [data-foto]");
+/** Cuenta los fundidos de fotos que de verdad se lanzan (Web Animations sobre una imagen). */
+async function countFades(page: Page) {
+  await page.addInitScript(() => {
+    const animate = Element.prototype.animate;
+    const state = window as unknown as { fades: number };
+    state.fades = 0;
+    Element.prototype.animate = function (...args) {
+      if (this.tagName === "IMG") state.fades += 1;
+      return animate.apply(this, args);
+    };
+  });
+}
+
+const fades = (page: Page) => page.evaluate(() => (window as unknown as { fades: number }).fades);
+
+/** El brillo de la silueta es la animación de su `::after`. */
+const sheen = (frame: Locator) =>
+  frame.evaluate((element) => getComputedStyle(element, "::after").animationName);
 
 test.describe("las fotos cargan sin huecos (WP-S25, Mj5)", () => {
-  test("silueta del mismo tamaño; lo visible al entrar no se funde", async ({ page }) => {
-    await slowPhotos(page, 3000);
+  test("lo visible al entrar: silueta con brillo, sin fundido y del mismo tamaño", async ({
+    page,
+  }) => {
+    await countFades(page);
+    await slowPhotos(page);
     await page.goto("/catalogo", { waitUntil: "domcontentloaded" });
     const first = page.locator(".product-card .product-image-link").first();
-    await expect(first).toBeVisible();
-    // Las cuatro primeras son prioritarias o visibles: nunca se ocultan.
-    await expect(page.locator('.product-card:nth-child(-n + 2) [data-foto="fade"]')).toHaveCount(0);
+    await expect(first).toHaveAttribute("data-foto", "skeleton");
+    await expect(first).toHaveAttribute("data-brillo", "");
+    expect(await sheen(first)).toBe("foto-sheen");
     const before = await first.boundingBox();
-    await expect(pending(page)).toHaveCount(0, { timeout: 30_000 });
+    await expect(first).not.toHaveAttribute("data-foto", /.*/, { timeout: 30_000 });
     expect(await first.boundingBox()).toEqual(before);
   });
 
-  test("debajo de la pantalla: silueta y fundido; al terminar no queda nada", async ({ page }) => {
-    await slowPhotos(page, 3000);
+  test("debajo de la pantalla: sin brillo hasta que se ve, y la foto entra con fundido", async ({
+    page,
+  }) => {
+    await countFades(page);
+    await slowPhotos(page, 5000);
     await page.goto("/catalogo", { waitUntil: "domcontentloaded" });
-    const faded = page.locator('.product-card [data-foto="fade"]');
-    await expect(faded.first()).toBeAttached();
-    await faded.first().scrollIntoViewIfNeeded();
-    await expect(pending(page)).toHaveCount(0, { timeout: 30_000 });
-    await expect(page.locator(".product-card img").first()).toHaveCSS("opacity", "1");
+    await expect(page.locator('.product-card [data-foto="fade"]').first()).toBeAttached();
+    // La última marcada es la que seguro está lejos de la pantalla.
+    const last = page.locator(".product-card .product-image-link").last();
+    await expect(last).toHaveAttribute("data-foto", "fade");
+    await expect(last).not.toHaveAttribute("data-brillo", "");
+    expect(await sheen(last)).toBe("none");
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toHaveAttribute("data-brillo", "");
+    expect(await sheen(last)).toBe("foto-sheen");
+    await expect(last).not.toHaveAttribute("data-foto", /.*/, { timeout: 30_000 });
+    expect(await fades(page)).toBeGreaterThan(0);
+    await expect(last.locator("img")).toHaveCSS("opacity", "1");
   });
 
   test("sin JavaScript las fotos se ven", async ({ browser, baseURL }) => {
@@ -51,10 +81,15 @@ test.describe("las fotos cargan sin huecos (WP-S25, Mj5)", () => {
 
   test("con menos movimiento hay silueta, sin fundido ni brillo", async ({ page }) => {
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await slowPhotos(page, 3000);
+    await countFades(page);
+    await slowPhotos(page);
     await page.goto("/catalogo", { waitUntil: "domcontentloaded" });
-    await expect(pending(page).first()).toBeAttached();
-    await expect(page.locator('[data-foto="fade"]')).toHaveCount(0);
+    const last = page.locator(".product-card .product-image-link").last();
+    await expect(last).toHaveAttribute("data-foto", "skeleton");
+    await last.scrollIntoViewIfNeeded();
+    expect(await sheen(last)).toBe("none");
+    await expect(last).not.toHaveAttribute("data-foto", /.*/, { timeout: 30_000 });
+    expect(await fades(page)).toBe(0);
   });
 });
 

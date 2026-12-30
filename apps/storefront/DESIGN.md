@@ -310,16 +310,16 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 ### Chips and format controls
 
 - **Filtro activo:** bosque suave con texto bosque e icono de quitar; 48px en táctil y 40px en escritorio.
-- **Volumen de tarjeta:** radios nativos dentro de etiquetas, 40px (44px en ≤700px). Borde `line`; elegido en bosque suave con borde bosque y peso 750.
+- **Volumen de tarjeta:** radios nativos dentro de etiquetas, 44px. Borde `line`; elegido en bosque suave con borde bosque y peso 750.
 - **Volumen de ficha:** mínimo 44px, borde `line`; elegido en bosque suave con borde bosque de 2px y check.
 - **Continuidad:** la tarjeta y la ficha comparten la variante elegida; ordenar no reinicia el formato.
 
 ### Cards / Containers
 
-- **Tarjeta (WP-S25):** borde `line`, radio de 10px y padding de 16px (8px en ≤700px). Foto, marca, nombre (una línea; dos en ≤700px), tamaño, precio y agregar. Sin elevación al pasar el cursor.
+- **Tarjeta (WP-S25):** borde `line`, radio de 10px y padding de 16px (8px en ≤700px). Foto, marca, nombre (dos líneas reservadas), tamaño, precio y agregar. Sin elevación al pasar el cursor.
 - **Perfume:** el precio por ml va debajo del precio («Gs. … por ml»). La familia queda en la ficha.
 - **Reloj:** marca, modelo y precio (decisión del 30/12/2026, `frontend-spec.md` §8.3).
-- **Tamaños:** con varios formatos, selector (40px; 44px en ≤700px) que cambia precio y precio por ml; con uno solo, un chip sin selección.
+- **Tamaños:** con varios formatos, selector (44px) que cambia precio y precio por ml; con uno solo, un chip sin selección con tamaño y formato («100 ml, sellado»).
 - **Etiqueta:** una sola sobre la foto, arriba a la izquierda. La oferta (`-N%`, rojo, calculado del precio vigente) gana sobre el puesto. Puestos solo en «Los más vendidos»: #1 a #3 naranja con llama (#1 dice «más vendido» en escritorio), #4 en adelante con borde.
 - **Oferta:** precio en rojo, anterior tachado al lado y «Ahorrás Gs. …» debajo (`sale-strong` sobre `sale-soft`).
 - **Disponibilidad:** en la tarjeta solo «Últimas unidades» (etiqueta de atención), «Consultar disponibilidad» (gris, chico) y «Consultar precio»; la ficha muestra siempre el estado, como etiqueta sobre `success-soft`, `warning-soft` o `surface`.

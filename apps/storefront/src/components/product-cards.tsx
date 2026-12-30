@@ -50,11 +50,19 @@ function AddButton({
   );
 }
 
-/** Texto corto del chip: el tamaño; el tester se distingue del sellado del mismo tamaño. */
-function chipLabel(variant: Variant): string {
+/** En el selector: el tamaño; el tester se distingue del sellado del mismo tamaño. */
+function optionLabel(variant: Variant): string {
   // Sin tamaño (decant sin precio, set): el nombre del formato.
   if (variant.volumeMl === 0) return variant.label;
   return variant.format === "tester" ? `Tester ${variant.volumeMl} ml` : `${variant.volumeMl} ml`;
+}
+
+const FORMAT_WORD = { sealed: "sellado", tester: "tester", decant: "decant" } as const;
+
+/** Con un solo formato, tamaño y formato como en DsOfertas: «100 ml, sellado». */
+function sizeLabel(variant: Variant): string {
+  if (variant.volumeMl === 0) return variant.label;
+  return `${variant.volumeMl} ml, ${FORMAT_WORD[variant.format]}`;
 }
 
 type CardProps = {
@@ -121,13 +129,13 @@ export function PerfumeCard({
                   checked={variant.id === option.id}
                   onChange={() => setSelectedId(option.id)}
                 />
-                <span>{chipLabel(option)}</span>
+                <span>{optionLabel(option)}</span>
               </label>
             ))}
           </fieldset>
         ) : (
           <p className="card-size">
-            <span>{chipLabel(variant)}</span>
+            <span>{sizeLabel(variant)}</span>
           </p>
         )}
         <div
