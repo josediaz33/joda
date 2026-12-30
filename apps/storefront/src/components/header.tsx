@@ -3,7 +3,9 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X, ShoppingBag, Heart, ChevronRight } from "lucide-react";
+import { AddedToast } from "./added-toast";
 import { Brand } from "./brand";
+import { flightDelay } from "./celebrate-add";
 import { HeaderSearch } from "./header-search";
 import { useOffers } from "./offers-provider";
 import { useStore } from "./store-provider";
@@ -54,6 +56,7 @@ export function Header() {
     hydrated ? count : null,
     COUNT_BUMP,
     (before, after) => after > before,
+    flightDelay,
   );
   const { active, hasCombos, navLabel } = useOffers();
   // «Combos» y la campaña llevan a su sección del inicio; la de la campaña se va al vencer.
@@ -119,7 +122,7 @@ export function Header() {
                 onClick={openBag}
                 aria-label={`Mi bolsa ${count} ${count === 1 ? "artículo" : "artículos"}, abrir`}
               >
-                <ShoppingBag size={24} />
+                <ShoppingBag size={24} data-bag-target="" />
                 <span>Mi bolsa</span> <b ref={counter}>{count}</b>
               </button>
             </div>
@@ -155,6 +158,7 @@ export function Header() {
               ))}
             </nav>
           )}
+          <AddedToast />
         </div>
       </header>
     </>

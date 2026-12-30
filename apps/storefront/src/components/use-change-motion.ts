@@ -23,6 +23,8 @@ export function useChangeMotion<T extends HTMLElement, V extends string | number
   value: V | null,
   motion: Motion,
   when: (before: V, after: V) => boolean = () => true,
+  /** Espera antes de moverse (el contador salta cuando la foto llega a la bolsa, WP-S27). */
+  delay: () => number = () => 0,
 ) {
   const ref = useRef<T>(null);
   const previous = useRef(value);
@@ -33,9 +35,10 @@ export function useChangeMotion<T extends HTMLElement, V extends string | number
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     ref.current?.animate?.(motion.keyframes, {
       duration: motion.duration,
+      delay: delay(),
       easing: "cubic-bezier(0.16, 1, 0.3, 1)",
     });
-    // Solo el cambio de `value` anima: `motion` y `when` son constantes de quien llama.
+    // Solo el cambio de `value` anima: `motion`, `when` y `delay` son constantes de quien llama.
   }, [value]);
   return ref;
 }
