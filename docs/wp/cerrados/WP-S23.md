@@ -19,3 +19,5 @@ Dar foto a todo lo que sale con placeholder, con fotos reales (nunca IA) y la ve
 - Azzaro Forever Wanted Elixir verificado: el frasco de base ámbar es el oficial; se publica la portada de «Catalogo».
 - Cajas en fotos ya publicadas: [WP-S18](../WP-S18.md).
 - Decisiones: [decisiones/WP-S23.md](../../decisiones/WP-S23.md).
+
+**PR:** [#203](https://github.com/josediaz33/joda/pull/203)

@@ -19,3 +19,5 @@ Sumar al catálogo del snapshot productos cargados a mano: las 32 ofertas de Nav
 - `storefront:catalog` informa visibles, líneas borrables, precios donde gana la lista, qué corregir en el v2 y posibles duplicados.
 - Resultado: 114 decants (15 a consultar), 43 sellados, 16 testers, 25 relojes, 32/32 ofertas.
 - Cierra [S14](WP-S14.md) y [S17](WP-S17.md). Fotos: S23. Decisiones: [decisiones/WP-S22.md](../../decisiones/WP-S22.md).
+
+**PR:** [#202](https://github.com/josediaz33/joda/pull/202)

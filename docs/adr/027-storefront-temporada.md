@@ -45,3 +45,7 @@ Lo que se construye ahora se **reutiliza**, no se tira:
 - **Esperar al bloque G.** No llega antes de Reyes.
 - **Tienda hospedada de terceros (Shopify, Tiendanube).** Otro catálogo que mantener a mano, cuota mensual y diseño ajeno; se pierde el trabajo de diseño ya aprobado.
 - **Next con servidor y la API actual.** Exige desplegar y operar API, base y secretos para una tienda que solo lee un snapshot.
+
+## Addendum (2026-12-29)
+
+El catálogo público suma productos cargados a mano en el repo (`config/static-products.ts`) y decants sin precio, que se muestran como «Consultar precio» con un enlace a WhatsApp. Sigue siendo lectura de un snapshot, sin base de datos.

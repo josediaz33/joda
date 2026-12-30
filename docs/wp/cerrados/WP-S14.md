@@ -21,3 +21,5 @@ Respeta [ADR-027](../../adr/027-storefront-temporada.md) (sitio estático, repo 
 - Los 6 pares confirmados contra el snapshot y unidos en `config/merged-slugs.ts` (con [S22](WP-S22.md)); el tester es un formato de la misma ficha.
 - El stock sellado cuenta para el decant y las ventas suman en «Los más vendidos».
 - `public/_redirects` manda la dirección vieja a la nueva (301 en Cloudflare Pages).
+
+**PR:** [#202](https://github.com/josediaz33/joda/pull/202)
