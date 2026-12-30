@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent, type MouseEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ArrowLeft, Check, MessageCircle } from "lucide-react";
+import { ArrowLeft, Check, MessageCircle } from "lucide-react";
 import { formatPyg } from "@joda/ui/format/money";
 import { business, whatsappDigits } from "@/config/business";
 import {
@@ -27,6 +27,7 @@ import {
   type Payment,
 } from "@/lib/cart/order";
 import { CartNotices } from "./cart-notices";
+import { Notice } from "./notice";
 import { useOffers } from "./offers-provider";
 import { Field, OptionCards } from "./pedido/fields";
 import { FULFILLMENT_OPTIONS, paymentOptions } from "./pedido/options";
@@ -211,12 +212,15 @@ export function Checkout() {
             {STEP_TITLE[step]}
           </h2>
           {errorCount > 0 && (
-            <p className="form-alert" role="alert">
-              <AlertCircle size={16} aria-hidden="true" />
-              {errorCount === 1
-                ? "Hay 1 dato para revisar."
-                : `Hay ${errorCount} datos para revisar.`}
-            </p>
+            <Notice
+              tone="error"
+              role="alert"
+              title={
+                errorCount === 1
+                  ? "Hay 1 dato para revisar."
+                  : `Hay ${errorCount} datos para revisar.`
+              }
+            />
           )}
 
           {step === 1 && (
@@ -363,17 +367,15 @@ export function Checkout() {
               <strong>{formatPyg(total.toString())}</strong>
             </p>
             {step === 3 && repriced && (
-              <p className="form-alert" role="alert">
-                <AlertCircle size={16} aria-hidden="true" />
-                Los precios de tu pedido cambiaron. Revisá el total y volvé a enviarlo.
-              </p>
+              <Notice tone="warning" role="alert" title="Los precios de tu pedido cambiaron.">
+                Revisá el total y volvé a enviarlo.
+              </Notice>
             )}
             {step === 3 && !whatsapp && (
-              <p className="form-alert" role="alert" id="whatsapp-missing">
-                <AlertCircle size={16} aria-hidden="true" />
+              <Notice tone="error" role="alert" id="whatsapp-missing">
                 El número de WhatsApp de la tienda todavía no está cargado, así que no se puede
                 enviar el pedido.
-              </p>
+              </Notice>
             )}
             <div className="checkout-buttons">
               {step > 1 && (
@@ -399,7 +401,7 @@ export function Checkout() {
                   aria-describedby={!whatsapp ? "whatsapp-missing" : undefined}
                   onClick={ignoreDoubleClick}
                 >
-                  <MessageCircle size={24} aria-hidden="true" />
+                  <MessageCircle size={20} aria-hidden="true" />
                   {whatsapp ? "Enviar pedido por WhatsApp" : "WhatsApp no disponible"}
                 </button>
               ) : (

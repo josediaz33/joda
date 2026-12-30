@@ -14,13 +14,13 @@ export function WhatsappClosing() {
             <h2 id="closing-title">{CLOSING.title}</h2>
             <p>{CLOSING.copy}</p>
           </div>
-          <a className="button button-gold" href={href} rel="noopener noreferrer" target="_blank">
+          <a className="button" href={href} rel="noopener noreferrer" target="_blank">
             {CLOSING.button}
           </a>
         </div>
       </section>
       <div className="whatsapp-bar">
-        <a className="button button-gold" href={href} rel="noopener noreferrer" target="_blank">
+        <a className="button" href={href} rel="noopener noreferrer" target="_blank">
           {CLOSING.mobileButton}
         </a>
       </div>

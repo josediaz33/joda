@@ -1,4 +1,5 @@
 "use client";
+import { Notice } from "./notice";
 import { useStore } from "./store-provider";
 
 /** Avisos del carrito guardado; los comparten la bolsa y la pantalla del pedido. */
@@ -8,29 +9,39 @@ export function CartNotices() {
   return (
     <>
       {removedCount > 0 && (
-        <div className="notice" role="status">
-          <p>
-            {removedCount === 1
-              ? "Quitamos de tu bolsa 1 producto que ya no está en el catálogo."
-              : `Quitamos de tu bolsa ${removedCount} productos que ya no están en el catálogo.`}
-          </p>
-          <button type="button" className="text-link" onClick={dismissRemoved}>
-            Entendido
-          </button>
-        </div>
+        <Notice
+          tone="info"
+          title="Actualizamos tu bolsa"
+          role="status"
+          action={
+            <button type="button" className="text-link" onClick={dismissRemoved}>
+              Entendido
+            </button>
+          }
+        >
+          {removedCount === 1
+            ? "Quitamos de tu bolsa 1 producto que ya no está en el catálogo."
+            : `Quitamos de tu bolsa ${removedCount} productos que ya no están en el catálogo.`}
+        </Notice>
       )}
       {catalogStatus === "error" && unverified > 0 && (
-        <div className="notice notice-warning" role="alert">
-          <p>No pudimos verificar los precios de tu bolsa guardada.</p>
-          <button type="button" className="text-link" onClick={retryCatalog}>
-            Reintentar
-          </button>
-        </div>
+        <Notice
+          tone="error"
+          title="Precios sin verificar"
+          role="alert"
+          action={
+            <button type="button" className="text-link" onClick={retryCatalog}>
+              Reintentar
+            </button>
+          }
+        >
+          No pudimos verificar los precios de tu bolsa guardada.
+        </Notice>
       )}
       {!storageOk && (
-        <p className="notice notice-warning small" role="status">
+        <Notice tone="warning" title="Tu bolsa no se guarda" role="status">
           Tu navegador no deja guardar la bolsa: si recargás la página se vacía.
-        </p>
+        </Notice>
       )}
     </>
   );

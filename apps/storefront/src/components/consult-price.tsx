@@ -23,7 +23,7 @@ export function ConsultPriceLink({
       target="_blank"
       rel="noopener noreferrer"
     >
-      <MessageCircle size={17} aria-hidden="true" />
+      <MessageCircle size={20} aria-hidden="true" />
       Consultar precio
       <span className="sr-only"> de {name} por WhatsApp</span>
     </a>

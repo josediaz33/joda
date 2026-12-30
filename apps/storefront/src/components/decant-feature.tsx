@@ -7,11 +7,11 @@ export function DecantFeature() {
     <section className="decant-section section" id="decants" aria-labelledby="decants-title">
       <div className="decant-banner">
         <div className="decant-intro">
-          <Droplets size={32} strokeWidth={1.5} aria-hidden="true" />
+          <Droplets size={24} aria-hidden="true" />
           <h2 id="decants-title">{DECANTS_GUIDE.title}</h2>
           <p>{DECANTS_GUIDE.copy}</p>
           <Link prefetch={false} href={DECANTS_GUIDE.link.href} className="button">
-            {DECANTS_GUIDE.link.label} <ArrowRight size={18} aria-hidden="true" />
+            {DECANTS_GUIDE.link.label} <ArrowRight size={20} aria-hidden="true" />
           </Link>
         </div>
         <div className="size-guide">
@@ -26,7 +26,7 @@ export function DecantFeature() {
                   <b>{step.title}</b>
                   <p>{step.detail}</p>
                 </div>
-                <ArrowRight size={18} aria-hidden="true" />
+                <ArrowRight size={20} aria-hidden="true" />
               </Link>
             ))}
           </div>

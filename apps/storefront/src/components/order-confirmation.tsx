@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { MessageCircle } from "lucide-react";
+import { MessageCircle, Trash2 } from "lucide-react";
 import { useStore } from "./store-provider";
 
 /** Próximos pasos después de armar el pedido; el pedido se confirma por WhatsApp. */
@@ -54,12 +54,13 @@ export function OrderConfirmation() {
             {hydrated && count > 0 && (
               <button
                 type="button"
-                className="button button-outline"
+                className="button button-danger"
                 onClick={() => {
                   clear();
                   setCleared(true);
                 }}
               >
+                <Trash2 size={20} aria-hidden="true" />
                 Vaciar mi bolsa
               </button>
             )}

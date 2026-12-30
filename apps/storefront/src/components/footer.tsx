@@ -16,7 +16,7 @@ export function Footer() {
             Un lugar para encontrar lo que va con vos.
           </p>
           <span>
-            <MapPin size={15} /> Encarnación, Paraguay
+            <MapPin size={16} aria-hidden="true" /> Encarnación, Paraguay
           </span>
         </div>
         <div>
@@ -63,7 +63,7 @@ export function Footer() {
             puede estar acá.
           </h2>
           <Link prefetch={false} href="/catalogo" className="text-link">
-            Volver a la colección <ArrowRight size={16} />
+            Volver a la colección <ArrowRight size={16} aria-hidden="true" />
           </Link>
           {(whatsapp || instagram) && (
             <nav aria-label="Redes y contacto" className="footer-social">

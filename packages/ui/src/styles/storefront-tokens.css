@@ -1,23 +1,48 @@
 @import "tailwindcss";
 
-/* Source: original JODA logo. Sample positions and derivations: docs/logo-analysis.md. */
+/*
+ * Tokens de la tienda (WP-S24, `joda-images/03-maqueta/MEJORAS-UI.md` §3). Solo los usa el
+ * storefront; el admin tiene los suyos en `tokens.css`. El dorado es un detalle, nunca un color de
+ * texto sobre blanco (no cumple AA).
+ */
 @theme {
-  --color-ink: #19171c;
-  --color-ink-raised: #262229;
-  --color-bronze: #8e7149;
-  --color-gold: #c59d60;
-  --color-champagne: #f6c381;
-  --color-porcelain: #fbfaf7;
-  --color-stone: #f0ede7;
+  /* Neutros. */
+  --color-page: #ffffff;
+  --color-surface: #f5f5f5;
+  --color-line: #e6e6e6;
+  /* Borde de controles (campos, formatos): 3:1 sobre blanco (WCAG 1.4.11). */
+  --color-line-strong: #8b8b93;
+  --color-ink: #18181b;
+  --color-muted: #5f5f66;
+  /* Texto y detalles sobre fondo oscuro (pie, banners). */
+  --color-on-dark: #d4d4d8;
+
+  /* Acción. */
   --color-pine: #153d31;
   --color-pine-dark: #0d2b22;
-  --color-mint: #dce8dd;
-  --color-line: #d6ccc0;
-  --color-muted: #6b6058;
-  --color-on-dark: #cfc4b8;
-  --color-accent-text: #745837;
-  --color-success: #385c47;
-  --color-error: #9b3e42;
+  /* Fondo de lo elegido (formato, filtro, opción). */
+  --color-pine-soft: #e7f1ea;
+
+  /* Acentos, cada uno con un solo uso. */
+  --color-gold: #c59d60; /* solo detalles */
+  --color-champagne: #f6c381; /* acento del banner */
+  --color-orange: #ff8a1f; /* solo más vendidos, con texto oscuro */
+  --color-sale: #b4151c; /* solo precios rebajados */
+  /* Texto del ahorro sobre fondo rosado (DsEtiquetas). */
+  --color-sale-strong: #8f1a15;
+  --color-sale-soft: #fdecea;
+
+  /* Avisos: texto sobre su fondo (≥ 6:1). */
+  --color-success: #17693f;
+  --color-success-soft: #e8f5ee;
+  --color-warning: #8a4b00;
+  --color-warning-soft: #fff2dc;
+  --color-error: #a8201a;
+  --color-error-strong: #7d1813;
+  --color-error-soft: #fdecea;
+  --color-info: #1b5793;
+  --color-info-soft: #e9f1fb;
+
   --font-display: "Manrope", system-ui, sans-serif;
   --font-body: "Manrope", system-ui, sans-serif;
   --text-caption: 0.8125rem;
@@ -48,6 +73,6 @@
   --section-space: clamp(2.5rem, 4vw, 3.5rem);
   --duration-fast: 160ms;
   --duration-panel: 360ms;
-  --focus-ring: 2px solid var(--color-accent-text);
-  --shadow-panel: -12px 0 48px #19171c26;
+  --focus-ring: 2px solid var(--color-pine);
+  --shadow-panel: -12px 0 48px #18181b26;
 }
