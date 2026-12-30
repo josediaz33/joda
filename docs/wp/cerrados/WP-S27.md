@@ -24,4 +24,4 @@ Mejoras de interfaz aprobadas (`joda-images/03-maqueta/MEJORAS-UI.md`); el siste
 - `celebrate-add.ts` y `added-toast.tsx`: hundido, vuelo y aviso; el contador espera el vuelo sin cambiar `COUNT_BUMP`.
 - Verifica `e2e/storefront/ficha.spec.ts`. Decisiones: [decisiones/WP-S27.md](../../decisiones/WP-S27.md).
 
-**PR:** pendiente
+**PR:** [#208](https://github.com/josediaz33/joda/pull/208)
