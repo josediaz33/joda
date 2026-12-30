@@ -23,6 +23,14 @@ export function masterName(slug: string, kind: CoverKind): string {
   return `${slug}${SUFFIX[kind]}.webp`;
 }
 
+/**
+ * Si la foto `bottle` es la propia portada de decants del producto (confirmada o pendiente en
+ * `_nuevas`): hay que recortarle el frasco antes de componerla.
+ */
+export function isDecantCover(slug: string, file: string, decant: string | undefined): boolean {
+  return file === (decant ?? `Catalogo/_nuevas/${slug}.png`);
+}
+
 /** Portada pendiente tal como la deja `storefront:compose-cover` para que José la apruebe. */
 export function pendingSource(imagesDir: string, slug: string): string {
   return join(imagesDir, "Catalogo", "_nuevas", `${slug}.png`);

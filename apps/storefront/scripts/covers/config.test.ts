@@ -9,7 +9,8 @@ import {
 } from "../../src/config/covers.ts";
 import { NAME_OVERRIDES } from "../../src/config/name-overrides.ts";
 import { PERFUME_CATEGORIES } from "../../src/config/perfume-categories.ts";
-import { COVERS_DIR, masterName } from "./paths.ts";
+import { STATIC_PRODUCTS } from "../../src/config/static-products.ts";
+import { COVERS_DIR, isDecantCover, masterName } from "./paths.ts";
 
 const slugs = [...Object.keys(COVERS), ...Object.keys(PENDING_COVERS)];
 const confirmed = Object.entries(COVERS).flatMap(([slug, cover]) =>
@@ -52,5 +53,37 @@ describe("WP-S10 · configuración de portadas", () => {
     const versioned = readdirSync(COVERS_DIR);
     expect(confirmed.filter((name) => !versioned.includes(name))).toEqual([]);
     expect(versioned.filter((name) => ![...confirmed, ...approved].includes(name))).toEqual([]);
+  });
+});
+
+describe("WP-S23 · ningún producto sin foto", () => {
+  const publishedKinds = (slug: string) => [
+    ...Object.keys(COVERS[slug] ?? {}),
+    ...(APPROVED_COVERS.includes(slug) ? [PENDING_COVERS[slug]?.kind] : []),
+  ];
+
+  /** Sin foto hasta que José responda (decisiones/WP-S23.md). */
+  const WAITING = ["l-affair-alora-edp"];
+  const loaded = Object.entries(STATIC_PRODUCTS).filter(([slug]) => !WAITING.includes(slug));
+
+  it("cada producto cargado a mano tiene portada de tarjeta", () => {
+    const missing = loaded.filter(
+      ([slug]) => !publishedKinds(slug).some((kind) => kind === "decant" || kind === "sealed"),
+    );
+    expect(missing).toEqual([]);
+  });
+
+  it("el que vende decants cargado a mano tiene la portada con decants", () => {
+    const missing = loaded
+      .filter(([, product]) => product.formats.some(({ format }) => format === "decant"))
+      .filter(([slug]) => !publishedKinds(slug).includes("decant"));
+    expect(missing).toEqual([]);
+  });
+
+  it("al frasco que sale de su portada de decants se lo recorta", () => {
+    expect(isDecantCover("a", "Catalogo/A.png", "Catalogo/A.png")).toBe(true);
+    expect(isDecantCover("a", "Catalogo/_nuevas/a.png", undefined)).toBe(true);
+    expect(isDecantCover("a", "Fotos Catalogo Joda/A.png", "Catalogo/A.png")).toBe(false);
+    expect(isDecantCover("a", "Fotos Catalogo Joda/A.png", undefined)).toBe(false);
   });
 });

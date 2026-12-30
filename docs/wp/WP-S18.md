@@ -11,7 +11,7 @@ Cabos sueltos de las portadas e imágenes de la tienda.
 - La portada de Creed Silver Mountain Water deja el fondo celeste, o José la acepta así.
 - En el v2, «Nautica Voyage EDT» y «TESTER Sauvage EDT» dejan de figurar como Eau de Parfum, y «Black Opium Red Velvet» queda con el nombre corregido (hoy solo en la tienda).
 - Las fotos de sellados y testers con fondo gris o beige, o poca resolución, se reemplazan en `Catalogo\SELLADOS` o `Campaña Navidad\productos`.
-- `Azzaro forever wanted.png` se mapea a la versión que José confirme.
+- Las portadas de sellados y testers ya publicadas y las fotos de la sección de ofertas que muestran la caja pasan a frasco solo sobre blanco, si José lo quiere (WP-S23 solo lo hizo en las nuevas).
 - Los webp de `apps/storefront/public/images` se publican sin metadatos: los 3 de `portadas/` conservan EXIF y C2PA, y los 15 de `categorias/`, C2PA.
 
 ## Contexto del bloque
