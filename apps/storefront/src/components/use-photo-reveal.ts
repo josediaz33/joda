@@ -46,19 +46,13 @@ export function usePhotoReveal(
   useEffect(() => {
     const element = frame.current;
     const image = element?.querySelector("img");
-    if (!element || !image) return;
+    if (!element || !image || image.complete || !("IntersectionObserver" in window)) return;
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? true;
-    const plan = photoPlan({
-      loaded: image.complete,
-      priority,
-      reduced,
-      box: element.getBoundingClientRect(),
-      viewport: { width: window.innerWidth, height: window.innerHeight },
-    });
-    if (plan === "none") return;
-    element.dataset.foto = plan;
+    let plan: PhotoPlan | null = null;
     const done = () => {
+      observer.disconnect();
       delete element.dataset.foto;
+      delete element.dataset.brillo;
       if (plan !== "fade" || !image.naturalWidth) return;
       const { left, width } = element.getBoundingClientRect();
       image.animate?.(
@@ -74,12 +68,33 @@ export function usePhotoReveal(
         },
       );
     };
+    // El observador entrega la posición sin forzar el layout: con decenas de tarjetas, medir y marcar
+    // una por una en el efecto recalcula la página en cada una.
+    // Sigue observando hasta que llega la foto: el brillo solo corre mientras la silueta está a la
+    // vista (decenas de animaciones fuera de pantalla cuestan cuadros en un celular).
+    const observer = new IntersectionObserver((entries) => {
+      const entry = entries.at(-1);
+      if (!entry) return;
+      plan ??= photoPlan({
+        loaded: image.complete,
+        priority,
+        reduced,
+        box: entry.boundingClientRect,
+        viewport: { width: window.innerWidth, height: window.innerHeight },
+      });
+      if (plan === "none") return;
+      element.dataset.foto = plan;
+      element.toggleAttribute("data-brillo", entry.isIntersecting);
+    });
+    observer.observe(element);
     image.addEventListener("load", done, { once: true });
     image.addEventListener("error", done, { once: true });
     return () => {
+      observer.disconnect();
       image.removeEventListener("load", done);
       image.removeEventListener("error", done);
       delete element.dataset.foto;
+      delete element.dataset.brillo;
     };
   }, [frame, src, priority]);
 }

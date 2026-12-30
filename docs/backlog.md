@@ -393,7 +393,7 @@ Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S22](wp/cerrados/WP-S22.md) | Productos estáticos    | S12        |
 | ☑      | [WP-S23](wp/cerrados/WP-S23.md) | Fotos que faltan       | S22        |
 | ☑      | [WP-S24](wp/cerrados/WP-S24.md) | Tokens, íconos, avisos | S23        |
-| ☐      | [WP-S25](wp/WP-S25.md)          | Tarjetas y etiquetas   | S24        |
+| ☑      | [WP-S25](wp/cerrados/WP-S25.md) | Tarjetas y etiquetas   | S24        |
 | ☐      | [WP-S26](wp/WP-S26.md)          | Encabezado e inicio    | S25        |
 | ☐      | [WP-S27](wp/WP-S27.md)          | Ficha y agregar        | S26        |
 | ☐      | [WP-S28](wp/WP-S28.md)          | Buscador               | S27        |

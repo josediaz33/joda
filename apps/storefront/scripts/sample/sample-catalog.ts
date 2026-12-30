@@ -17,6 +17,9 @@ import { writeImageVariants } from "../catalog/images.ts";
 
 export const SAMPLE_PREFIX = SAMPLE_ID_PREFIX;
 
+/** Apunta a una oferta de `config/campaign.ts`. */
+export const SAMPLE_OFFER_SLUG = "rasasi-hawas-ice";
+
 const GENDERS: readonly Gender[] = ["masculino", "femenino", "unisex"];
 const SEGMENTS: readonly Segment[] = ["nicho", "disenador", "arabe"];
 
@@ -111,6 +114,33 @@ export function buildSampleCatalog(): { catalog: Catalog; withPhoto: Set<string>
     };
     products.push(watch);
   }
+  // Un sellado con el slug y el «antes» de una oferta de la campaña (WP-S25): sin él, el CI no ejercita
+  // precios rebajados. El nombre, la marca y la foto siguen siendo de muestra.
+  withPhoto.add(SAMPLE_OFFER_SLUG);
+  products.push({
+    id: `${SAMPLE_PREFIX}oferta`,
+    slug: SAMPLE_OFFER_SLUG,
+    kind: "perfume",
+    name: "Perfume de muestra en oferta",
+    brand: "Marca de muestra A",
+    gender: "unisex",
+    segment: "arabe",
+    family: "Eau de Parfum · Floral",
+    image: null,
+    imageAlt: "Perfume de muestra en oferta",
+    description: "Producto de muestra para pruebas automáticas. No es un producto real.",
+    variants: [
+      {
+        id: `${SAMPLE_PREFIX}oferta-sealed-100`,
+        format: "sealed",
+        label: "Sellado 100 ml",
+        volumeMl: 100,
+        pricePyg: "235000",
+        pricePerMlPyg: "2350",
+        availability: "available",
+      },
+    ],
+  });
   const top = (kind: Product["kind"]) =>
     products
       .filter((product) => product.kind === kind)

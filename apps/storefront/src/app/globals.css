@@ -1725,8 +1725,10 @@ body:has(.catalog-layout) {
   inset: 0;
   background: linear-gradient(90deg, #ffffff00 20%, #ffffffb3 50%, #ffffff00 80%);
   transform: translateX(-100%);
-  animation: foto-sheen 1200ms linear infinite;
   pointer-events: none;
+}
+[data-brillo]::after {
+  animation: foto-sheen 1200ms linear infinite;
 }
 /* El color de fondo de cada foto va en línea: mientras carga, deja ver la silueta. */
 [data-foto] img {
@@ -2285,6 +2287,11 @@ a.card-add:hover {
   /* En 136px de ancho: sin íconos y el aviso gris más chico, para no partir las frases. */
   .product-info .availability-consult {
     font-size: 0.6875rem;
+  }
+  .product-info .availability-low {
+    padding: 4px;
+    font-size: 0.6875rem;
+    white-space: nowrap;
   }
   .product-info .availability-consult svg,
   a.card-add svg {
