@@ -14,7 +14,8 @@ Dar foto a todo lo que sale con placeholder, con fotos reales (nunca IA) y la ve
 
 ## Resolución
 
-- 19 sin foto y 4 sin frasco solo → 0 y 0 (176 productos con foto).
-- 18 portadas nuevas (ítems 33 a 50): 1 de «Fotos Catalogo Joda», 11 de fotos de campaña y 6 de internet (origen en `_nuevas/_origenes.md`). Nebras y 3 frascos solos salen de `Catalogo`.
+- 19 sin foto y 4 sin frasco solo → 1 y 0. Queda L'Affair Alora: la caja dice «Extrait de Parfum» y la ficha, EDP; lo responde José.
+- 17 portadas nuevas (ítems 33 a 50, sin el 44): 1 de «Fotos Catalogo Joda», 10 de fotos de campaña y 6 de internet (origen en `_nuevas/_origenes.md`). Nebras y 3 frascos solos salen de `Catalogo`.
 - Azzaro Forever Wanted Elixir verificado: el frasco de base ámbar es el oficial; se publica la portada de «Catalogo».
+- Cajas en fotos ya publicadas: [WP-S18](../WP-S18.md).
 - Decisiones: [decisiones/WP-S23.md](../../decisiones/WP-S23.md).

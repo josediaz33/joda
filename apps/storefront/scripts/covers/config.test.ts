@@ -62,15 +62,19 @@ describe("WP-S23 · ningún producto sin foto", () => {
     ...(APPROVED_COVERS.includes(slug) ? [PENDING_COVERS[slug]?.kind] : []),
   ];
 
+  /** Sin foto hasta que José responda (decisiones/WP-S23.md). */
+  const WAITING = ["l-affair-alora-edp"];
+  const loaded = Object.entries(STATIC_PRODUCTS).filter(([slug]) => !WAITING.includes(slug));
+
   it("cada producto cargado a mano tiene portada de tarjeta", () => {
-    const missing = Object.keys(STATIC_PRODUCTS).filter(
-      (slug) => !publishedKinds(slug).some((kind) => kind === "decant" || kind === "sealed"),
+    const missing = loaded.filter(
+      ([slug]) => !publishedKinds(slug).some((kind) => kind === "decant" || kind === "sealed"),
     );
     expect(missing).toEqual([]);
   });
 
   it("el que vende decants cargado a mano tiene la portada con decants", () => {
-    const missing = Object.entries(STATIC_PRODUCTS)
+    const missing = loaded
       .filter(([, product]) => product.formats.some(({ format }) => format === "decant"))
       .filter(([slug]) => !publishedKinds(slug).includes("decant"));
     expect(missing).toEqual([]);

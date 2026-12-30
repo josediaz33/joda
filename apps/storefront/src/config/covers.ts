@@ -46,7 +46,7 @@ export const APPROVED_COVERS: readonly string[] = [
   // Testers con su caja (ítems 28 y 31).
   "antonio-banderas-tester-blue-seduction-edt-100-ml",
   "antonio-banderas-tester-power-of-seduction-edt-100-ml",
-  // WP-S23: versión verificada; José autorizó publicarlas sin aprobación previa (ítems 33 a 50).
+  // WP-S23 (ítems 33 a 50, sin el 44): aprobadas por criterio del pedido, sin que José las haya visto.
   "armaf-club-de-nuit-iconic-edp",
   "armaf-odyssey-artisto",
   "armaf-odyssey-limoni",
@@ -58,7 +58,6 @@ export const APPROVED_COVERS: readonly string[] = [
   "giorgio-armani-acqua-di-gioia",
   "giorgio-armani-set-acqua-di-gio-edt",
   "jimmy-choo-i-want-choo-le-parfum",
-  "l-affair-alora-edp",
   "lattafa-asad-elixir",
   "lattafa-jouri-edp",
   "lattafa-khamrah-waha",
@@ -66,6 +65,8 @@ export const APPROVED_COVERS: readonly string[] = [
   "lattafa-yara-elixir",
   "maison-alhambra-your-touch-intense",
 ];
+
+const UNSEEN = "Aprobada por criterio del pedido; José no la vio.";
 
 export const PENDING_COVERS: PendingCovers = {
   "ariana-grande-cloud-edp": {
@@ -142,68 +143,92 @@ export const PENDING_COVERS: PendingCovers = {
   "armaf-club-de-nuit-iconic-edp": {
     item: 33,
     kind: "decant",
-    note: "Compuesta (Fotos Catalogo Joda).",
+    note: `Compuesta (Fotos Catalogo Joda). ${UNSEEN}`,
   },
-  "armaf-odyssey-artisto": { item: 34, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "armaf-odyssey-artisto": {
+    item: 34,
+    kind: "decant",
+    note: `Compuesta (frasco de internet). ${UNSEEN}`,
+  },
   "armaf-odyssey-limoni": {
     item: 35,
     kind: "sealed",
-    note: "Frasco solo, recortado de la foto de campaña.",
+    note: `Frasco solo, recortado de la foto de campaña. ${UNSEEN}`,
   },
   "armaf-odyssey-mandarin-sky-elixir": {
     item: 36,
     kind: "sealed",
-    note: "Frasco solo (foto de campaña).",
+    note: `Frasco solo (foto de campaña). ${UNSEEN}`,
   },
-  "armaf-odyssey-pink-pop": { item: 37, kind: "sealed", note: "Frasco solo (foto de campaña)." },
+  "armaf-odyssey-pink-pop": {
+    item: 37,
+    kind: "sealed",
+    note: `Frasco solo (foto de campaña). ${UNSEEN}`,
+  },
   "carolina-herrera-212-vip-rose-elixir": {
     item: 38,
     kind: "sealed",
-    note: "Frasco solo, recortado de la foto de campaña.",
+    note: `Frasco solo, recortado de la foto de campaña. ${UNSEEN}`,
   },
   "carolina-herrera-good-girl-blush-edp-80-ml": {
     item: 39,
     kind: "sealed",
-    note: "Frasco solo, recortado de la foto de campaña.",
+    note: `Frasco solo, recortado de la foto de campaña. ${UNSEEN}`,
   },
   "dolce-y-gabbana-kit-light-blue-fem-100-ml-10-ml-10-ml": {
     item: 40,
     kind: "sealed",
-    note: "El set completo (foto de campaña).",
+    note: `El set completo (foto de campaña). ${UNSEEN}`,
   },
   "giorgio-armani-acqua-di-gioia": {
     item: 41,
     kind: "sealed",
-    note: "Frasco solo (foto de campaña).",
+    note: `Frasco solo (foto de campaña). ${UNSEEN}`,
   },
   "giorgio-armani-set-acqua-di-gio-edt": {
     item: 42,
     kind: "sealed",
-    note: "El set completo (foto de campaña).",
+    note: `El set completo (foto de campaña). ${UNSEEN}`,
   },
-  "jimmy-choo-i-want-choo-le-parfum": { item: 43, kind: "sealed", note: "Frasco solo (internet)." },
-  "l-affair-alora-edp": { item: 44, kind: "decant", note: "Compuesta (frasco de internet)." },
-  "lattafa-asad-elixir": { item: 45, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "jimmy-choo-i-want-choo-le-parfum": {
+    item: 43,
+    kind: "sealed",
+    note: `Frasco solo (internet). ${UNSEEN}`,
+  },
+  "l-affair-alora-edp": {
+    item: 44,
+    kind: "decant",
+    note: "PENDIENTE: la caja dice Extrait de Parfum y la ficha, EDP. No se publica.",
+  },
+  "lattafa-asad-elixir": {
+    item: 45,
+    kind: "decant",
+    note: `Compuesta (frasco de internet). ${UNSEEN}`,
+  },
   "lattafa-jouri-edp": {
     item: 46,
     kind: "sealed",
-    note: "Frasco solo, recortado de la foto de campaña.",
+    note: `Frasco solo, recortado de la foto de campaña. ${UNSEEN}`,
   },
-  "lattafa-khamrah-waha": { item: 47, kind: "decant", note: "Compuesta (frasco de internet)." },
+  "lattafa-khamrah-waha": {
+    item: 47,
+    kind: "decant",
+    note: `Compuesta (frasco de internet). ${UNSEEN}`,
+  },
   "lattafa-rave-now-women": {
     item: 48,
     kind: "sealed",
-    note: "Frasco solo, recortado de la foto de campaña.",
+    note: `Frasco solo, recortado de la foto de campaña. ${UNSEEN}`,
   },
   "lattafa-yara-elixir": {
     item: 49,
     kind: "decant",
-    note: "Compuesta (frasco recortado de la foto de campaña).",
+    note: `Compuesta (frasco de internet). ${UNSEEN}`,
   },
   "maison-alhambra-your-touch-intense": {
     item: 50,
     kind: "decant",
-    note: "Compuesta (frasco de internet).",
+    note: `Compuesta (frasco de internet). ${UNSEEN}`,
   },
 };
 
