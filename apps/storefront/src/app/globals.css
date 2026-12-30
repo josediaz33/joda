@@ -1681,18 +1681,33 @@ body:has(.catalog-layout) {
   }
 }
 .product-grid {
+  --card-gap: 16px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1.75rem 1.25rem;
-  margin-top: 1.5rem;
+  /* Sin separación entre pistas: cada tarjeta ocupa diez (ver «Alineación entre tarjetas»). */
+  gap: 0 16px;
+  margin-top: 24px;
+}
+.product-grid:not(.product-row) {
+  margin-bottom: calc(-1 * var(--card-gap));
+}
+.product-grid:not(.product-row) > * {
+  margin-bottom: var(--card-gap);
 }
 .section-heading + .product-grid {
   margin-top: 0;
 }
+/* Tarjetas separadas (WP-S25, AyCards): foto, marca, nombre, tamaño, precio y agregar. */
 .product-card {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 10;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  background: var(--color-page);
 }
 /* Marco de las fotos (WP-S02b): casi todas están sobre blanco, y el sobrante lo pinta cada foto con su fondo. */
 :root {
@@ -1701,11 +1716,42 @@ body:has(.catalog-layout) {
 .product-media {
   position: relative;
   overflow: hidden;
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--photo-frame);
 }
 .product-image-link {
   display: block;
+}
+/* Carga de fotos (WP-S25, Mj5): la silueta ocupa el mismo marco; sin JavaScript no se marca nada. */
+[data-foto] {
+  position: relative;
+  overflow: hidden;
+  border-radius: 8px;
+  background: var(--color-surface);
+}
+[data-foto]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #ffffff00 20%, #ffffffb3 50%, #ffffff00 80%);
+  transform: translateX(-100%);
+  pointer-events: none;
+}
+[data-brillo]::after {
+  animation: foto-sheen 1200ms linear infinite;
+}
+/* El color de fondo de cada foto va en línea: mientras carga, deja ver la silueta. */
+[data-foto] img {
+  color: transparent;
+  background-color: transparent !important;
+}
+[data-foto="fade"] img {
+  opacity: 0;
+}
+@keyframes foto-sheen {
+  to {
+    transform: translateX(100%);
+  }
 }
 /* La foto se muestra entera: las que no son cuadradas no se recortan. */
 .product-image-link img,
@@ -1716,48 +1762,148 @@ body:has(.catalog-layout) {
   /* Sin fondo muestreado, el del marco (el color propio de la foto va en línea). */
   background-color: var(--photo-frame);
 }
+/* Círculo de 36px dentro de un área de toque de 44px. */
 .favorite-button {
   position: absolute;
-  top: 0.25rem;
-  right: 0.25rem;
+  z-index: 2;
+  top: 0;
+  right: 0;
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
-  background: #f5f5f5e6;
+  padding: 4px;
+  background: #f5f5f5e6 content-box;
   border-radius: 50%;
   color: var(--color-ink);
   border: 0;
 }
 .favorite-button:hover {
-  background: var(--color-pine-soft);
+  background: var(--color-pine-soft) content-box;
+}
+.favorite-button:focus-visible {
+  outline-offset: -2px;
+}
+/* Una sola etiqueta sobre la foto (DsEtiquetas). */
+.product-badge {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 16px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.badge-sale {
+  background: var(--color-sale);
+  color: var(--color-page);
+}
+.badge-top {
+  background: var(--color-orange);
+  color: var(--color-ink);
+}
+.badge-rank {
+  background: var(--color-page);
+  color: var(--color-ink);
+  box-shadow: inset 0 0 0 1px var(--color-on-dark);
 }
 .favorite-button.is-favorite {
   color: var(--color-pine);
 }
+/* Alineación entre tarjetas (WP-S25): las vecinas comparten las pistas de la fila (subgrid), así cada
+   dato queda a la misma altura aunque a una le falte o le ocupe más. Pistas: foto, marca (o lista del
+   combo), nombre, tamaño, precio, detalle, por separado, ahorro, disponibilidad y botón. */
+.product-card > .product-media {
+  grid-row: 1;
+}
 .product-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 0.75rem 0.125rem 0;
+  display: grid;
+  grid-row: 2 / span 9;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+}
+.product-info > * {
+  margin-top: 8px;
+}
+.product-info > .product-brand,
+.product-info > .product-meta {
+  grid-row: 1;
+}
+.product-info > :is(h2, h3) {
+  grid-row: 2;
+}
+.product-info > .card-sizes,
+.product-info > .card-size {
+  grid-row: 3;
+  align-self: start;
+  margin-top: 8px;
+}
+.product-info > .card-price {
+  display: grid;
+  grid-row: 4 / span 4;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+}
+.card-price > .card-amount {
+  grid-row: 1;
+  align-self: start;
+}
+.card-price > small {
+  grid-row: 2;
+  align-self: start;
+}
+.card-price > .offer-before {
+  grid-row: 3;
+  align-self: start;
+}
+.card-price > .offer-saving {
+  grid-row: 4;
+  justify-self: start;
+  align-self: start;
+}
+.product-info > .availability {
+  grid-row: 8;
+  justify-self: start;
+}
+.product-info > .card-add {
+  grid-row: 9;
+  align-self: end;
 }
 .product-brand {
-  margin-bottom: -0.25rem;
   font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-weight: 600;
   color: var(--color-muted);
 }
 .product-info :is(h2, h3) {
-  font-size: 1rem;
+  font-size: 0.9375rem;
   font-weight: 700;
-  line-height: 1.3;
+  line-height: 20px;
+  letter-spacing: -0.01em;
+  /* Dos líneas reservadas: los precios quedan alineados. */
+  min-height: 40px;
+  position: relative;
 }
+/* En una línea, dos concentraciones del mismo perfume se leían igual. */
 .product-info :is(h2, h3) a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
   color: inherit;
+}
+/* El toque del nombre ocupa las dos líneas reservadas. Se ancla al título, así el recorte del
+   enlace no lo alcanza; con padding asomaría una tercera línea. */
+.product-info :is(h2, h3) a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 .product-info :is(h2, h3) a:hover {
   text-decoration: underline;
@@ -1810,20 +1956,60 @@ body:has(.catalog-layout) {
 .card-format:not(.selected):hover {
   background: var(--color-surface);
 }
+/* Tarjetas: selector de tamaño (AyDecants) o, con un solo formato, su chip. */
+.card-sizes {
+  gap: 4px;
+  margin-top: 0;
+}
+.card-sizes .card-format {
+  min-width: 48px;
+  min-height: 44px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.card-size {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.card-size span {
+  display: inline-block;
+  padding: 0 8px;
+  border: 1px solid var(--color-on-dark);
+  border-radius: 4px;
+  line-height: 24px;
+}
 .card-price {
-  display: flex;
-  flex-direction: column;
-  margin: 0.75rem 0 0.375rem;
   font-variant-numeric: tabular-nums;
+}
+.card-amount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 8px;
 }
 .card-price strong {
   font-size: 1.125rem;
-  font-weight: 750;
+  font-weight: 800;
+  line-height: 24px;
   letter-spacing: -0.02em;
+}
+.card-price[data-offer-price] strong {
+  color: var(--color-sale);
 }
 .card-price small {
   font-size: 0.75rem;
+  line-height: 16px;
   color: var(--color-muted);
+}
+.card-price .offer-before {
+  font-size: 0.8125rem;
+}
+.card-price del {
+  white-space: nowrap;
+}
+.card-price .offer-saving {
+  margin-top: 4px;
 }
 .availability {
   display: inline-flex;
@@ -1845,8 +2031,21 @@ body:has(.catalog-layout) {
 .availability-consult {
   color: var(--color-muted);
 }
+/* En la tarjeta: «Últimas unidades» como aviso; «Consultar disponibilidad», gris y chico. */
 .product-info .availability {
-  margin-bottom: 0.75rem;
+  align-self: flex-start;
+  gap: 4px;
+  font-size: 0.75rem;
+  line-height: 16px;
+}
+.product-info .availability-low {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--color-warning-soft);
+  font-weight: 800;
+}
+.product-info .availability-consult {
+  font-weight: 500;
 }
 /* En la ficha el estado va como etiqueta (DsEtiquetas). */
 .variant-selector .availability {
@@ -1868,24 +2067,33 @@ body:has(.catalog-layout) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 0.375rem;
-  margin-top: auto;
+  gap: 8px;
   border: 1px solid var(--color-pine);
   border-radius: 6px;
   min-height: 44px;
   width: 100%;
-  background: var(--color-page);
-  color: var(--color-pine);
+  background: var(--color-pine);
+  color: var(--color-page);
   font-size: 0.875rem;
   font-weight: 700;
 }
 .card-add:hover {
-  background: var(--color-pine);
-  color: var(--color-page);
+  background: var(--color-pine-dark);
+  border-color: var(--color-pine-dark);
+}
+/* «Consultar precio» no agrega: es un enlace a WhatsApp, con contorno. */
+a.card-add {
+  background: var(--color-page);
+  color: var(--color-pine);
+}
+a.card-add:hover {
+  background: var(--color-pine-soft);
+  border-color: var(--color-pine);
 }
 .card-add.added {
   background: var(--color-pine-soft);
   border-color: var(--color-pine-soft);
+  color: var(--color-pine);
 }
 .product-placeholder {
   display: grid;
@@ -2077,7 +2285,6 @@ body:has(.catalog-layout) {
 @media (max-width: 1000px) {
   .product-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1.5rem 1rem;
   }
   .product-detail {
     gap: 2rem;
@@ -2114,14 +2321,44 @@ body:has(.catalog-layout) {
     margin-top: 0.25rem;
   }
   .product-grid {
+    --card-gap: 12px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1.5rem 0.75rem;
+    column-gap: 8px;
+  }
+  .product-card {
+    padding: 8px;
   }
   .product-info :is(h2, h3) {
-    font-size: 0.9375rem;
+    font-size: 0.875rem;
+  }
+  /* Tres tamaños entran en una línea, con 44px de toque. */
+  .card-sizes .card-format {
+    flex: 1 0 44px;
+    min-width: 44px;
+    padding: 0 4px;
   }
   .card-price strong {
     font-size: 1rem;
+  }
+  /* En 142px de ancho: sin ícono en lo gris y menos aire, para no partir las frases. */
+  .product-info .availability-low {
+    padding: 4px;
+    white-space: nowrap;
+  }
+  .product-info .availability-consult svg,
+  a.card-add svg {
+    display: none;
+  }
+  a.card-add {
+    font-size: 0.8125rem;
+  }
+  /* Sin lugar para «más vendido» junto al corazón: queda el número. */
+  .badge-extra {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
   .related {
     margin-top: 2.5rem;
@@ -3120,35 +3357,44 @@ textarea {
 .product-row {
   grid-template-columns: none;
   grid-auto-flow: column;
-  grid-auto-columns: calc((100% - 3.75rem) / 4);
+  grid-auto-columns: calc((100% - 48px) / 4);
+  column-gap: 16px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
-  margin: -0.25rem;
-  padding: 0.25rem;
-  scroll-padding-inline: 0.25rem;
+  margin: -4px;
+  padding: 4px;
+  scroll-padding-inline: 4px;
   list-style: none;
+  /* Sin barra visible (WP-S25): flechas en escritorio, deslizar en celular. */
+  scrollbar-width: none;
+}
+.product-row::-webkit-scrollbar,
+.category-gallery-row::-webkit-scrollbar {
+  display: none;
+}
+.row-arrows .button-icon {
+  border-color: var(--color-line);
+  border-radius: 50%;
+  background: var(--color-page);
+  color: var(--color-ink);
+}
+.row-arrows .button-icon:not(:disabled):hover {
+  background: var(--color-surface);
+}
+.row-arrows .button-icon:disabled {
+  opacity: 0.4;
 }
 .product-rank {
   position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 10;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
   min-width: 0;
   scroll-snap-align: start;
 }
 .product-rank > .product-card {
-  flex: 1;
-}
-.product-rank-number {
-  position: absolute;
-  z-index: 1;
-  top: 0.5rem;
-  left: 0.5rem;
-  padding: 0.125rem 0.5rem;
-  border-radius: 6px;
-  background: var(--color-pine);
-  color: var(--color-page);
-  font-size: 0.75rem;
-  font-weight: 700;
+  grid-row: 1 / -1;
 }
 .closing-banner {
   align-items: center;
@@ -3179,7 +3425,7 @@ textarea {
     font-size: 2.5rem;
   }
   .product-row {
-    grid-auto-columns: calc((100% - 2rem) / 3);
+    grid-auto-columns: calc((100% - 32px) / 3);
   }
 }
 @media (max-width: 700px) {
@@ -3234,6 +3480,7 @@ textarea {
     grid-template-columns: minmax(0, 1fr);
   }
   .category-gallery-row {
+    scrollbar-width: none;
     grid-template-columns: none;
     grid-auto-flow: column;
     grid-auto-columns: 42%;
@@ -3248,8 +3495,13 @@ textarea {
     font-size: 1rem;
     line-height: 24px;
   }
+  /* La fila llega al borde de la pantalla: la tarjeta que asoma avisa que se desliza. */
   .product-row {
-    grid-auto-columns: 46%;
+    grid-auto-columns: max(160px, 45%);
+    column-gap: 8px;
+    margin-inline: calc(-1 * var(--page-gutter));
+    padding-inline: var(--page-gutter);
+    scroll-padding-inline: var(--page-gutter);
   }
   .row-arrows {
     display: none;
@@ -3291,13 +3543,13 @@ textarea {
 }
 .offer-saving {
   align-self: flex-start;
-  margin-top: 0.25rem;
-  padding: 0.125rem 0.5rem;
-  border-radius: var(--radius-control);
+  padding: 4px 8px;
+  border-radius: 4px;
   background: var(--color-sale-soft);
   color: var(--color-sale-strong);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 800;
+  line-height: 16px;
 }
 .variant-price > .offer-saving {
   align-self: center;
@@ -3346,6 +3598,7 @@ textarea {
 }
 .combo-title {
   position: absolute;
+  z-index: 1;
   inset: 0 0 auto;
   padding: var(--spacing-3) var(--spacing-2) var(--spacing-8);
   background: linear-gradient(180deg, #18181bb3, #18181b00);
@@ -3362,7 +3615,7 @@ textarea {
   line-height: 1.1;
 }
 .combo-card .product-meta {
-  margin-top: var(--spacing-1);
+  font-size: 0.75rem;
 }
 @media (max-width: 700px) {
   /* La foto entera arriba y el texto debajo, sobre su mismo verde. */
@@ -3382,8 +3635,12 @@ textarea {
   .countdown span {
     min-width: 3.5rem;
   }
+  .combo-title {
+    padding-top: var(--spacing-2);
+    font-size: 0.75rem;
+  }
   .combo-title span {
-    font-size: var(--text-lead);
+    font-size: var(--text-body);
   }
 }
 

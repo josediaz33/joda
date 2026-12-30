@@ -5,9 +5,9 @@ import type { Product } from "@/lib/catalog/types";
 import { familyLabel } from "@/lib/catalog/filters";
 import { photoTransition, relatedProducts } from "@/lib/catalog/queries";
 import { ProductImage } from "./product-image";
-import { ProductTileGrid } from "./product-tile";
 import { PerfumePurchase, WatchPurchase } from "./purchase-panel";
 import { ProductJsonLd } from "./product-json-ld";
+import { RelatedGrid } from "./related-grid";
 
 /** Ficha de producto (componente de servidor): se genera una página por producto. */
 export function ProductPage({ product, all }: { product: Product; all: Product[] }) {
@@ -61,7 +61,7 @@ export function ProductPage({ product, all }: { product: Product; all: Product[]
       {related.length > 0 && (
         <section className="related" aria-labelledby="related-title">
           <h2 id="related-title">También te puede interesar</h2>
-          <ProductTileGrid products={related} />
+          <RelatedGrid products={related} />
         </section>
       )}
     </main>

@@ -1,8 +1,8 @@
 "use client";
 // Sección 06 del inicio (WP-S12): combos de decants. Es la tarjeta del catálogo con la foto del combo,
 // su nombre encima (en HTML), la lista de perfumes, el tamaño y el precio por separado.
-import { useId, useState } from "react";
-import { Check, Plus } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { Check } from "lucide-react";
 import { formatPyg } from "@joda/ui/format/money";
 import { COMBOS_TEXT } from "@/config/combos";
 import {
@@ -11,10 +11,11 @@ import {
   type ComboSizeOption,
   type ResolvedCombo,
 } from "@/lib/campaign/combos";
-import { AvailabilityBadge } from "./availability";
+import { CardAvailability } from "./availability";
 import { Rail } from "./product-row";
 import { useStore } from "./store-provider";
 import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
+import { usePhotoReveal } from "./use-photo-reveal";
 
 function ComboCard({ combo }: { combo: ResolvedCombo }) {
   const [ml, setMl] = useState(combo.sizes[0]!.ml);
@@ -24,9 +25,11 @@ function ComboCard({ combo }: { combo: ResolvedCombo }) {
   const size: ComboSizeOption = combo.sizes.find((option) => option.ml === ml) ?? combo.sizes[0]!;
   const added = addedId === size.id;
   const price = useChangeMotion<HTMLDivElement>(size.id, PRICE_SWAP);
+  const media = useRef<HTMLDivElement>(null);
+  usePhotoReveal(media, combo.image);
   return (
     <article className="product-card combo-card">
-      <div className="product-media">
+      <div className="product-media" ref={media}>
         <img
           src={combo.image}
           alt=""
@@ -41,7 +44,7 @@ function ComboCard({ combo }: { combo: ResolvedCombo }) {
       </div>
       <div className="product-info">
         <p className="product-meta">{combo.items.join(" · ")}</p>
-        <fieldset className="card-formats">
+        <fieldset className="card-formats card-sizes">
           <legend className="sr-only">Tamaño del combo {combo.name}</legend>
           {combo.sizes.map((option) => (
             <label
@@ -59,16 +62,18 @@ function ComboCard({ combo }: { combo: ResolvedCombo }) {
           ))}
         </fieldset>
         <div ref={price} className="card-price" aria-live="polite">
-          <span className="offer-before">
-            {COMBOS_TEXT.separate} <del>{formatPyg(size.separatePyg)}</del>
-          </span>
-          <strong>{formatPyg(size.pricePyg)}</strong>
+          <p className="card-amount">
+            <strong>{formatPyg(size.pricePyg)}</strong>
+          </p>
           <small>
             {combo.items.length} decants de {size.ml} ml
           </small>
+          <span className="offer-before">
+            {COMBOS_TEXT.separate} <del>{formatPyg(size.separatePyg)}</del>
+          </span>
           <span className="offer-saving">Ahorrás {formatPyg(size.savingPyg)}</span>
         </div>
-        <AvailabilityBadge state={size.availability} />
+        <CardAvailability state={size.availability} />
         <button
           className={`card-add ${added ? "added" : ""}`}
           onClick={() => {
@@ -76,7 +81,7 @@ function ComboCard({ combo }: { combo: ResolvedCombo }) {
             setAddedId(size.id);
           }}
         >
-          {added ? <Check size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
+          {added && <Check size={20} aria-hidden="true" />}
           {added ? "Agregado" : COMBOS_TEXT.button}
           <span className="sr-only">
             {" "}

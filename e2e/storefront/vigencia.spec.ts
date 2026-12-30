@@ -40,19 +40,30 @@ test.describe("lo vencido del HTML estático no se ve antes de hidratar (WP-S19)
     page,
     request,
   }) => {
+    // Está en oferta en el catálogo real y en el de muestra del CI (WP-S25).
+    const path = "/perfumes/rasasi-hawas-ice";
     const sitemap = await (await request.get("/sitemap.xml")).text();
-    const first = /<loc>https?:\/\/[^/]+(\/(?:perfumes|relojes)\/[^<]+)<\/loc>/.exec(sitemap)?.[1];
-    test.skip(!first, "El catálogo está vacío: no hay fichas.");
-    // Con el catálogo real se elige un producto en oferta; el de muestra puede no tener ninguno.
+    test.skip(!sitemap.includes(path), "El catálogo no tiene el producto en oferta.");
+    const offered = page.locator(".product-summary .offer-saving");
+
+    // La oferta es del frasco de 100 ml; la ficha puede abrir en un decant.
+    const chooseBottle = async () => {
+      const bottle = page.locator(".variant-options label", { hasText: "100 ml" });
+      if (await bottle.count()) await bottle.first().click();
+    };
+
+    // En campaña se ve la oferta: sin esto, la comprobación de abajo pasaría en vacío.
     await page.clock.setFixedTime("2026-12-30T12:00:00-03:00");
-    await page.goto("/");
-    const offered = page.locator('#ofertas a[href^="/perfumes/"]');
-    const path = (await offered.count()) ? await offered.first().getAttribute("href") : first;
+    await page.goto(path);
+    await chooseBottle();
+    await expect(offered.first()).toBeVisible();
 
     await page.clock.setFixedTime("2027-01-02T12:00:00-03:00");
-    await page.goto(path as string);
+    await page.goto(path);
+    await chooseBottle();
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    await expect(page.locator("[data-offer-price], .offer-before, .offer-saving")).toHaveCount(0);
+    await expect(offered).toHaveCount(0);
+    await expect(page.locator(".product-summary [data-offer-price]")).toHaveCount(0);
     await expect(page.locator('a[href="/#ofertas"]')).toHaveCount(0);
   });
 

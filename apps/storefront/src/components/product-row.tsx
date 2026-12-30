@@ -123,15 +123,15 @@ export function ProductRow({
     >
       {entries.map(({ product, options, initial }, position) => (
         <li key={`${category}-${product.id}`} className="product-rank">
-          {ranked && (
-            <span className="product-rank-number">
-              <span className="sr-only">Puesto </span>#{position + 1}
-            </span>
-          )}
           {product.kind === "perfume" ? (
-            <PerfumeCard product={product} options={options} initial={initial} />
+            <PerfumeCard
+              product={product}
+              options={options}
+              initial={initial}
+              rank={ranked ? position + 1 : undefined}
+            />
           ) : (
-            <WatchCard product={product} />
+            <WatchCard product={product} rank={ranked ? position + 1 : undefined} />
           )}
         </li>
       ))}

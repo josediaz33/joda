@@ -258,7 +258,7 @@ Correspondencia: buscar `search`, bolsa `shopping-bag`, favoritos `heart`, menú
 
 Contenedor de 1320px como máximo, con margen interior fluido y separación de sección definidos en el frontmatter. El pie limita sus filas internas a 1224px.
 
-- **Catálogo:** cuatro columnas sobre 700px (separación de 1.25rem; 1rem en ≤1000px). En ≤700px, dos columnas con 1.5rem entre filas y 0.75rem entre columnas.
+- **Catálogo:** cuatro columnas sobre 1000px y tres hasta 700px, separadas 16px. En ≤700px, dos columnas con 12px entre filas y 8px entre columnas.
 - **Categorías fotográficas:** tres en escritorio y una en móvil («Conocé todos nuestros productos»), con borde `line`.
 - **Tarjeta:** fotografía cuadrada; información debajo, selector de volumen, precio y agregado a ancho completo.
 - **Cabecera:** búsqueda de hasta 580px; en ≤700px pasa a una segunda fila. Menú, favoritos y bolsa con áreas de 44×44px.
@@ -316,11 +316,17 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 
 ### Cards / Containers
 
-- **Perfume:** marca, nombre, formatos, importe, precio/ml y agregado (pendiente, S25: hoy muestra además la familia).
-- **Reloj:** marca, modelo y precio (decisión del 30/12/2026, `frontend-spec.md` §8.3; pendiente, S25).
-- **Disponibilidad:** en la tarjeta solo «Últimas unidades», «Consultar disponibilidad» (gris, chico) y «Consultar precio» (pendiente en la tarjeta, S25); la ficha muestra siempre el estado, como etiqueta sobre `success-soft`, `warning-soft` o `surface`.
-- **Favorito:** corazón en un círculo gris; `aria-pressed` y nombre accesible. Elegido se rellena en bosque.
-- **Agregado:** botón de contorno bosque a ancho completo; confirmación en bosque suave con check y «Agregado».
+- **Tarjeta (WP-S25):** borde `line`, radio de 10px y padding de 16px (8px en ≤700px). Foto, marca, nombre (dos líneas reservadas), tamaño, precio y agregar. Sin elevación al pasar el cursor.
+- **Alineación entre tarjetas (regla de José, 30/12/2026):** en una misma fila, cada dato empieza a la misma altura: foto, marca o lista del combo, nombre, tamaño, precio, detalle, «Por separado», ahorro, disponibilidad y botón. Las tarjetas comparten las pistas de la fila con CSS `subgrid` (diez pistas); lo que a una le falta deja su hueco y lo que le ocupa más empuja a todas. Un dato nuevo en la tarjeta va en su pista, nunca suelto. Lo verifica `e2e/storefront/alineacion.spec.ts`. Vale para cualquier fila o grilla de la tienda: componentes vecinos, alineados.
+- **Perfume:** el precio por ml va debajo del precio («Gs. … por ml»). La familia queda en la ficha.
+- **Reloj:** marca, modelo y precio (decisión del 30/12/2026, `frontend-spec.md` §8.3).
+- **Tamaños:** con varios formatos, selector (44px) que cambia precio y precio por ml; con uno solo, un chip sin selección con tamaño y formato («100 ml, sellado»).
+- **Etiqueta:** una sola sobre la foto, arriba a la izquierda. La oferta (`-N%`, rojo, calculado del precio vigente) gana sobre el puesto. Puestos solo en «Los más vendidos»: #1 a #3 naranja con llama (#1 dice «más vendido» en escritorio), #4 en adelante con borde.
+- **Oferta:** precio en rojo, anterior tachado al lado y «Ahorrás Gs. …» debajo (`sale-strong` sobre `sale-soft`).
+- **Disponibilidad:** en la tarjeta solo «Últimas unidades» (etiqueta de atención), «Consultar disponibilidad» (gris, chico) y «Consultar precio»; la ficha muestra siempre el estado, como etiqueta sobre `success-soft`, `warning-soft` o `surface`.
+- **Favorito:** corazón en un círculo gris de 36px con 44px de toque; `aria-pressed` y nombre accesible. Elegido se rellena en bosque.
+- **Agregado:** botón bosque a ancho completo; confirmación en bosque suave con check y «Agregado». «Consultar precio» va con contorno.
+- **Carga de fotos (Mj5):** silueta del mismo tamaño hasta que llega la foto, con un brillo que corre solo mientras está a la vista; fuera de la pantalla, además, fundido escalonado de izquierda a derecha. Nada en lo ya cargado, sin fundido en lo prioritario o visible al entrar ni con menos movimiento; sin JavaScript las fotos se ven.
 - **Categoría fotográfica:** medio recortado y descriptor con borde `line`; al hover la base pasa a bosque suave.
 
 ### Inputs / Fields
@@ -356,7 +362,7 @@ La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qu
 - **«Elegí tu estilo»:** cinco portadas 4:5 con el título en vertical y un degradado lateral.
 - **«Los más vendidos» › Perfumes:** solo sellados y testers, ordenados por ventas reales; muestra los puestos.
 - **Vigencias:** lo vencido del HTML estático lo oculta un script en `<head>` (`ScheduleGuard`).
-- **Filas de productos:** una sola línea (flechas en escritorio, deslizar en móvil). En móvil hay una barra fija de WhatsApp.
+- **Filas de productos:** una sola línea, sin barra de desplazamiento visible (flechas circulares en escritorio; en móvil se desliza y la fila llega al borde de la pantalla). En móvil hay una barra fija de WhatsApp.
 
 ## Live search and motion (WP-S13)
 
