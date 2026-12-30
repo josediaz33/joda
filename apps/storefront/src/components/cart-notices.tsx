@@ -11,6 +11,7 @@ export function CartNotices() {
       {removedCount > 0 && (
         <Notice
           tone="info"
+          title="Actualizamos tu bolsa"
           role="status"
           action={
             <button type="button" className="text-link" onClick={dismissRemoved}>
@@ -26,6 +27,7 @@ export function CartNotices() {
       {catalogStatus === "error" && unverified > 0 && (
         <Notice
           tone="error"
+          title="Precios sin verificar"
           role="alert"
           action={
             <button type="button" className="text-link" onClick={retryCatalog}>
@@ -37,7 +39,7 @@ export function CartNotices() {
         </Notice>
       )}
       {!storageOk && (
-        <Notice tone="warning" role="status">
+        <Notice tone="warning" title="Tu bolsa no se guarda" role="status">
           Tu navegador no deja guardar la bolsa: si recargás la página se vacía.
         </Notice>
       )}

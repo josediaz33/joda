@@ -39,7 +39,8 @@ describe("WP-S24 · los colores de la tienda cumplen AA", () => {
     ["pine", "page"],
     ["pine", "pine-soft"],
     ["sale", "page"],
-    ["sale-ink", "sale-soft"],
+    ["sale-strong", "sale-soft"],
+    ["page", "error-strong"],
     ["page", "sale"],
     ["ink", "orange"],
     ["success", "success-soft"],
@@ -57,6 +58,16 @@ describe("WP-S24 · los colores de la tienda cumplen AA", () => {
 
   it("el dorado nunca es color de texto en la hoja de estilos", () => {
     expect(globals).not.toMatch(/[^-]color:\s*var\(--color-gold\)/);
+  });
+
+  it("el dorado solo es fondo de la selección de texto y de la barra de carga", () => {
+    const rules = globals.replace(/\/\*[\s\S]*?\*\//g, "");
+    const selectors = [...rules.matchAll(/([^{}]+)\{[^{}]*background[^;{}]*var\(--color-gold\)/g)];
+    expect(selectors.map((match) => match[1]?.trim())).toEqual(["::selection", ".loading-line"]);
+  });
+
+  it("el champagne nunca es un fondo", () => {
+    expect(globals).not.toMatch(/background[^;{}]*var\(--color-champagne\)/);
   });
 });
 
