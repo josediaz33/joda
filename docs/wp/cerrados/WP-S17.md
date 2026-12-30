@@ -21,3 +21,5 @@ Sale de [S12](WP-S12.md). Publicación: [runbook](../../runbooks/publicar-tienda
 
 - Resuelto por [S22](WP-S22.md): los 9 productos se cargan en `config/static-products.ts` con el «antes» de la lista y las 32 ofertas se aplican.
 - Si José los carga en el v2 con el mismo nombre, se completan sin duplicar.
+
+**PR:** [#202](https://github.com/josediaz33/joda/pull/202)
