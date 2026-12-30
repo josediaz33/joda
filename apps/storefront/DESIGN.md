@@ -342,7 +342,8 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 - **Sobre el banner (solo el inicio):** transparente, con texto blanco o carbón según la diapositiva (`html[data-hero-tone]`) y un velo del color contrario que da AA también a mitad del cambio. El color cambia sin transición. Con el menú o el buscador abiertos, sólido.
 - **Al bajar y en las demás páginas:** fijo, blanco, con borde `line` y sombra `0 6px 20px #0000000f`. Sin JavaScript, sólido y arriba del banner.
 - **Contenido:** monograma de 40px y «JODA», categorías, buscador en píldora, favoritos y bolsa. En ≤1000px las categorías van al menú; en ≤700px el buscador va en una segunda fila y al bajar pasa a la única fila, sin la palabra «JODA».
-- **Lo pegado arriba** (filtros, columna, foto de la ficha, resumen) se ubica bajo la cabecera compacta, y `scroll-padding-top` evita que tape anclas y foco.
+- **Lo pegado arriba** (filtros, columna, foto de la ficha, resumen) se ubica bajo la cabecera compacta. Para que no tape anclas ni foco, el contenido lleva `scroll-margin-top`; la página no usa `scroll-padding-top` (haría saltar al enfocar la propia cabecera).
+- **Eje:** menú, marca, buscador, texto del banner, puntos y títulos arrancan en `--page-gutter`; la insignia de la bolsa termina en él.
 
 ### Navigation
 
@@ -367,6 +368,7 @@ Cada opción es un botón con su cantidad (`aria-pressed`): un clic aplica y otr
 La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qué orden y con qué textos e imágenes; el diseño es el de este documento. Textos, imágenes y fechas viven en `src/config/home.ts`.
 
 - **Slider:** la foto ocupa todo el hero y el texto HTML va encima (degradado suave sobre foto oscura; texto oscuro sobre la de decants). Titular blanco en las oscuras, línea superior en mayúsculas, flechas circulares. Avanza cada 4,5 s; se frena con el mouse, el foco o al tocar, y no avanza con `prefers-reduced-motion`.
+- **Puntos del banner:** sobre una pastilla (clara o carbón según la diapositiva) para dar 3:1 sobre cualquier foto.
 - **Franja de confianza:** cuatro textos centrados sin íconos, con borde inferior `line`; dos por fila en celular.
 - **«Elegí tu estilo»:** cinco portadas 4:5 con el título en vertical y un degradado lateral.
 - **«Los más vendidos» › Perfumes:** solo sellados y testers, ordenados por ventas reales; muestra los puestos.

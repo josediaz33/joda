@@ -19,6 +19,7 @@ Encabezado e inicio según `AyInicio` (`MEJORAS-UI.md` §4; `ESTRUCTURA.md` mand
 - `header.tsx`: alto constante en la página y barra de adentro que compacta; un `IntersectionObserver`, sin escuchar el desplazamiento.
 - El slider deja su color en `html[data-hero-tone]` (el script de vigencias lo pone antes de hidratar); velo AA también a mitad del cambio.
 - Banner a todo el ancho, franja sin íconos; lo pegado arriba (filtros, columna, foto, resumen) va bajo la cabecera.
+- El lugar bajo la cabecera es `scroll-margin-top` del contenido; contraste y puntos del banner quedan cubiertos por `encabezado.spec.ts`.
 - De paso: el nombre cortado en las tapas de «Elegí tu estilo» entre 701 y 1000 px (venía de antes).
 - Decisiones: [decisiones/WP-S26.md](../../decisiones/WP-S26.md).
 
