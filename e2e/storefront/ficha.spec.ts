@@ -70,11 +70,8 @@ test.describe("ficha: formatos y barra fija (WP-S27)", () => {
     // El aviso no tapa la cabecera ni la barra.
     const toast = page.locator(".added-toast");
     await expect(toast).toBeVisible();
-    // Con el mouse encima no se va mientras se mide. Sin `hover()`: Playwright desplazaría la página
-    // para «ver» un elemento de la cabecera fija.
-    await page.waitForTimeout(300);
-    const middle = await box(toast);
-    await page.mouse.move(middle.x + middle.width / 2, middle.y + middle.height / 2);
+    // Con el mouse encima no se va mientras se mide.
+    await toast.hover();
     await page.waitForTimeout(400);
     const header = await box(page.locator(".header-bar"));
     const toastBox = await box(toast);

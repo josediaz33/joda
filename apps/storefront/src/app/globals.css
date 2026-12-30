@@ -2417,7 +2417,7 @@ a.card-add:hover {
 .variant-option > .variant-tag {
   position: absolute;
   top: -12px;
-  right: -4px;
+  right: -1px;
   pointer-events: none;
 }
 /* Columna angosta: tres por fila, o dos cuando son cuatro. */
@@ -2595,9 +2595,10 @@ a.card-add:hover {
   min-height: 44px;
   min-width: 44px;
 }
+/* El texto arranca en el eje de la página; el área de toque crece hacia adentro. */
 .breadcrumb a {
   min-width: 44px;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 /* Pedido por WhatsApp (WP-S03) */
@@ -4210,8 +4211,12 @@ textarea {
 body:has(.buy-bar[data-visible]) {
   padding-bottom: calc(var(--buy-bar-h) + env(safe-area-inset-bottom));
 }
-html:has(.buy-bar[data-visible]) {
-  scroll-padding-bottom: var(--buy-bar-h);
+/* El foco que baja con el teclado no queda detrás de la barra. Margen del contenido y no
+   `scroll-padding` de la página, como con la cabecera: enfocar la propia barra la haría saltar. */
+body:has(.buy-bar[data-visible])
+  :is(main, .site-footer)
+  :is(form, [id], a, button, input, summary, [tabindex]):not(.buy-bar *) {
+  scroll-margin-bottom: calc(var(--buy-bar-h) + 16px);
 }
 .buy-bar-inner {
   display: grid;
@@ -4317,8 +4322,8 @@ html:has(.buy-bar[data-visible]) {
   }
   .added-toast {
     top: calc(100% + 8px);
-    right: 16px;
-    left: 16px;
+    right: var(--page-gutter);
+    left: var(--page-gutter);
     width: auto;
   }
   /* En el catálogo, debajo de la fila de filtros fija (65px). */

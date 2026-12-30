@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { celebrateAdd, FLIGHT_MS, flightDelay } from "./celebrate-add";
 
-const animate = vi.fn((_keyframes: Keyframe[], _options: KeyframeAnimationOptions) => ({}));
+const animate = vi.fn<(keyframes: Keyframe[], options: KeyframeAnimationOptions) => object>(
+  () => ({}),
+);
 let reduced = false;
 let button: HTMLButtonElement;
 
