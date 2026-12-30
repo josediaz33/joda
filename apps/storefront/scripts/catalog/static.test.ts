@@ -171,6 +171,37 @@ describe("WP-S22 · en los productos de la lista de ofertas la lista le gana al 
     expect(resolveOffers(result.catalog.products, [listEntry]).applied).toEqual([]);
   });
 
+  it("sin tamaño en la lista y con varios en el v2, aplica al que está al precio de la lista", () => {
+    const rows = [
+      sealedRow({ sizeML: 50 }),
+      sealedRow({ id: 7, sizeML: 100, sellingPricePYG: 250000 }),
+    ];
+    const result = build(rows, listEdt);
+    const { applied } = resolveOffers(result.catalog.products, [listEntry]);
+    expect(applied.map((o) => o.id)).toEqual([`${SLUG}-sealed-100`]);
+    expect(result.report.static.overridden).toEqual([]);
+  });
+
+  it("no dice que se puede borrar si sin la línea pasaría a «Últimas unidades»", () => {
+    const result = build(
+      [sealedRow({ sellingPricePYG: 250000, stockSealed: 1 })],
+      offer(100, "250000"),
+    );
+    expect(result.report.static.deletable).toEqual([]);
+  });
+
+  it("no dice que se puede borrar un set: sin la línea dejaría de decir «Set»", () => {
+    const set: StaticProducts = {
+      [SLUG]: {
+        brand: "Creed",
+        name: "Aventus",
+        formats: [{ format: "sealed", volumeMl: null, label: "Set", pricePyg: "250000" }],
+      },
+    };
+    const result = build([sealedRow({ sellingPricePYG: 250000 })], set);
+    expect(result.report.static.deletable).toEqual([]);
+  });
+
   it("compara cada línea con todas las fichas publicadas, aunque su ficha ya esté en el v2", () => {
     const tester = sealedRow({ id: 5, type: "tester", name: "TESTER Aventus" });
     const rows = [perfumeRow(NO_PRICE), tester];

@@ -46,8 +46,6 @@ export const APPROVED_COVERS: readonly string[] = [
   // Testers con su caja (ítems 28 y 31).
   "antonio-banderas-tester-blue-seduction-edt-100-ml",
   "antonio-banderas-tester-power-of-seduction-edt-100-ml",
-  // Decant compuesto al unir la ficha con su tester (ítem 32).
-  "azzaro-forever-wanted-elixir",
 ];
 
 export const PENDING_COVERS: PendingCovers = {
@@ -122,11 +120,6 @@ export const PENDING_COVERS: PendingCovers = {
     kind: "sealed",
     note: "Frasco con tapa, de frente, y la caja tester real (dos fotos de internet).",
   },
-  "azzaro-forever-wanted-elixir": {
-    item: 32,
-    kind: "decant",
-    note: "Compuesta con el frasco de «Fotos Catalogo Joda» (ficha unida con el tester).",
-  },
 };
 
 /** `replacedBy`: la portada se rehízo y ahora es ese ítem. */
@@ -199,6 +192,11 @@ export const RESOLVED_SHEET_ITEMS: readonly ResolvedSheetItem[] = [
     slug: "dior-tester-homme-sport-edt-125-ml",
     note: "La ficha se unió a la del decant (WP-S14): ya no se publica aparte.",
   },
+  {
+    item: 32,
+    slug: "azzaro-forever-wanted-elixir",
+    note: "PENDIENTE DE VERIFICAR la versión del frasco: no se publica. Va la foto de la caja tester.",
+  },
 ];
 
 export const COVERS: Covers = {
@@ -253,7 +251,10 @@ export const COVERS: Covers = {
     bottle: "Fotos Catalogo Joda/Odyssey Mandarin Sky.png",
   },
   "armaf-odyssey-mega": { sealed: "Catalogo/SELLADOS/Odyssey Mega.png" },
+  // Excepción hasta verificar el frasco (WP-S23): la ficha, ya unida con su tester, muestra la foto
+  // de la caja tester que mostraba antes, sin los tres decants.
   "azzaro-forever-wanted-elixir": {
+    decant: "Catalogo/SELLADOS/azzaro wanted elixir.jpg",
     bottle: "Fotos Catalogo Joda/forever_wanted_elixir-removebg-preview.png",
   },
   "azzaro-the-most-wanted-edp-intense": {

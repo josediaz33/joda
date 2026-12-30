@@ -98,6 +98,17 @@ function matchV2(
   return { existing: undefined };
 }
 
+/** Si la ficha se vería igual sin la línea. */
+function samePublished(v2: Variant, line: Variant): boolean {
+  return (
+    v2.label === line.label &&
+    v2.volumeMl === line.volumeMl &&
+    v2.pricePyg === line.pricePyg &&
+    v2.pricePerMlPyg === line.pricePerMlPyg &&
+    v2.availability === line.availability
+  );
+}
+
 function applyPriced(
   variants: Map<string, Variant>,
   format: Priced,
@@ -114,20 +125,36 @@ function applyPriced(
   const { existing, renamed = false } = match;
   const volumeMl = format.volumeMl ?? existing?.volumeMl ?? 0;
 
-  // Todas las filas del v2, se publiquen o no: un precio distinto sin stock también importa.
+  // Todas las filas del v2 de este tamaño, se publiquen o no: un precio distinto sin stock también
+  // importa.
   const others = rows
-    .filter(
-      (row) =>
-        format.volumeMl === null || rowMl(row) === volumeMl || rowMl(row) === existing?.volumeMl,
+    .filter((row) =>
+      existing || format.volumeMl !== null
+        ? rowMl(row) === volumeMl || rowMl(row) === existing?.volumeMl
+        : true,
     )
     .map((row) => row.sellingPricePYG)
     .filter((price) => typeof price === "number" && price > 0 && String(price) !== format.pricePyg);
+  const kept = renamed ? undefined : existing;
+  const word = WORD[format.format];
+  const next: Variant = {
+    id: kept?.id ?? `${slug}-${format.format}${volumeMl ? `-${volumeMl}` : ""}`,
+    format: format.format,
+    label: format.label ?? kept?.label ?? (volumeMl ? `${word} ${volumeMl} ml` : word),
+    volumeMl,
+    pricePyg: format.pricePyg,
+    pricePerMlPyg:
+      volumeMl && !format.label ? String(pricePerMl(Number(format.pricePyg), volumeMl)) : null,
+    availability: "available",
+  };
+
   if (others.length > 0) {
     notices.overridden.push(
       `${where}: la lista (${format.pricePyg}) le gana al v2 (${[...new Set(others)].join(", ")})`,
     );
-  } else if (existing && !renamed && existing.availability !== "consult") {
-    // Borrable solo si al borrarla se publica lo mismo: la oferta puede exigir la concentración.
+  } else if (kept && samePublished(kept, next)) {
+    // Borrable solo si al borrarla se publica lo mismo (también «Set» y «Últimas unidades»), y la
+    // oferta puede exigir además la concentración.
     if (listConcentration && listConcentration !== concentration) {
       notices.attention.push(
         `${where}: precio y stock ya coinciden, pero el v2 dice ${concentration || "sin concentración"} y la lista ${listConcentration}: corregilo en el v2 antes de borrar la línea`,
@@ -138,19 +165,7 @@ function applyPriced(
   }
 
   if (existing && renamed) variants.delete(existing.id);
-  const kept = renamed ? undefined : existing;
-  const word = WORD[format.format];
-  const id = kept?.id ?? `${slug}-${format.format}${volumeMl ? `-${volumeMl}` : ""}`;
-  variants.set(id, {
-    id,
-    format: format.format,
-    label: format.label ?? kept?.label ?? (volumeMl ? `${word} ${volumeMl} ml` : word),
-    volumeMl,
-    pricePyg: format.pricePyg,
-    pricePerMlPyg:
-      volumeMl && !format.label ? String(pricePerMl(Number(format.pricePyg), volumeMl)) : null,
-    availability: "available",
-  });
+  variants.set(next.id, next);
 }
 
 /** Completa (nunca duplica) los formatos de una ficha con lo cargado a mano. */

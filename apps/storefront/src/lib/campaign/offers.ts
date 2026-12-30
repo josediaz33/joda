@@ -42,6 +42,7 @@ const AMOUNT = /^[1-9]\d*$/;
 function findTarget(
   products: readonly Product[],
   target: OfferTarget,
+  beforePyg: string,
 ): { id: string; catalogPyg: string; volumeMl: number } | SkipReason {
   const product = products.find((candidate) => candidate.slug === target.slug);
   if (!product) return "no-publicado";
@@ -51,11 +52,14 @@ function findTarget(
       : "sin-formato";
   }
   const sameFormat = product.variants.filter((candidate) => candidate.format === target.format);
-  // 0 = la lista no dice el tamaño: vale el único de ese formato, lo traiga o no el v2.
+  // 0 = la lista no dice el tamaño: vale el único de ese formato, lo traiga o no el v2; con varios,
+  // el único que está al «antes» de la lista.
+  const atList = sameFormat.filter((candidate) => candidate.pricePyg === beforePyg);
+  const unsized = sameFormat.length === 1 ? sameFormat : atList;
   const variant =
     target.volumeMl === 0
-      ? sameFormat.length === 1
-        ? sameFormat[0]
+      ? unsized.length === 1
+        ? unsized[0]
         : undefined
       : sameFormat.find((candidate) => candidate.volumeMl === target.volumeMl);
   // Un decant «Consultar precio» no se oferta.
@@ -92,7 +96,7 @@ export function resolveOffers(
       skip("no-cargado");
       continue;
     }
-    const found = findTarget(products, target);
+    const found = findTarget(products, target, beforePyg);
     if (typeof found === "string") {
       skip(found);
       continue;
