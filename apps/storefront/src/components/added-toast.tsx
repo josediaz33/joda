@@ -1,7 +1,7 @@
 "use client";
 // «Agregado a tu bolsa · Ver bolsa» (WP-S27, Mj3 y DsEstados). Un solo aviso que se va solo y espera
 // con el mouse o el foco encima. No lleva `role="status"`: el agregado ya lo anuncia el de la tienda.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CircleCheck } from "lucide-react";
 import { flightDelay } from "./celebrate-add";
 import { useStore } from "./store-provider";
@@ -9,7 +9,9 @@ import { useStore } from "./store-provider";
 export const TOAST_MS = 4000;
 
 export function AddedToast() {
-  const { added, openBag } = useStore();
+  const { added, openBag, bagOpen } = useStore();
+  /** Hasta qué agregado ya se vio la bolsa: esos no necesitan aviso. */
+  const seen = useRef(0);
   const [visible, setVisible] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -17,7 +19,9 @@ export function AddedToast() {
   // Sale cuando la foto llega a la bolsa; otro agregado renueva el mismo aviso.
   useEffect(() => {
     if (!added.count) return;
-    const timer = setTimeout(() => setVisible(true), flightDelay());
+    const timer = setTimeout(() => {
+      if (seen.current < added.count) setVisible(true);
+    }, flightDelay());
     return () => clearTimeout(timer);
   }, [added.count]);
 
@@ -26,6 +30,13 @@ export function AddedToast() {
     setHovered(false);
     setFocused(false);
   };
+
+  // Con la bolsa abierta el aviso sobra, también el que todavía venía volando.
+  useEffect(() => {
+    if (!bagOpen) return;
+    seen.current = added.count;
+    hide();
+  }, [bagOpen, added.count]);
 
   useEffect(() => {
     if (!visible || hovered || focused) return;
@@ -47,10 +58,8 @@ export function AddedToast() {
       <button
         type="button"
         onClick={() => {
-          // Al cerrar la bolsa, el foco vuelve al botón con el que se agregó.
-          added.trigger?.focus();
-          openBag();
-          hide();
+          // Al cerrar la bolsa, el foco vuelve al botón con el que se agregó (no a este, que se va).
+          openBag(added.trigger ?? document.body);
         }}
       >
         Ver bolsa

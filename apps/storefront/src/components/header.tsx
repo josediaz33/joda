@@ -119,6 +119,7 @@ export function Header() {
               </Link>
               <button
                 className="header-action"
+                data-bag-button=""
                 onClick={openBag}
                 aria-label={`Mi bolsa ${count} ${count === 1 ? "artículo" : "artículos"}, abrir`}
               >

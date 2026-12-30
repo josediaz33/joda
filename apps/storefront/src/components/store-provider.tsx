@@ -62,7 +62,9 @@ type Store = {
   changeQuantity: (id: string, amount: number) => void;
   remove: (id: string) => void;
   clear: () => void;
-  openBag: () => void;
+  /** `returnTo`: a dónde vuelve el foco al cerrar; si no es un elemento, el que lo tiene ahora. */
+  openBag: (returnTo?: unknown) => void;
+  bagOpen: boolean;
   /**
    * Las líneas al precio de AHORA MISMO (WP-S12): relee la hora antes de armar el pedido, por si la
    * campaña venció con la pantalla abierta.
@@ -83,6 +85,19 @@ export function useStore() {
   const value = useContext(StoreContext);
   if (!value) throw new Error("Missing store provider");
   return value;
+}
+
+/**
+ * Devuelve el foco al botón con el que se abrió la bolsa, sin mover la página. Si ya no está, quedó
+ * inerte (la barra fija escondida) o nunca tuvo el foco (Safari no lo da al hacer clic), va al botón
+ * de la bolsa de la cabecera.
+ */
+function focusBack(target: HTMLElement | null) {
+  const usable =
+    target && target !== document.body && target.isConnected && !target.closest("[inert]");
+  (usable ? target : document.querySelector<HTMLElement>("[data-bag-button]"))?.focus({
+    preventScroll: true,
+  });
 }
 
 export function StoreProvider({
@@ -190,8 +205,10 @@ export function StoreProvider({
       setLines([]);
       setNotice("Tu bolsa quedó vacía.");
     },
-    openBag: () => {
-      returnFocus.current = document.activeElement as HTMLElement;
+    bagOpen: open,
+    openBag: (returnTo) => {
+      returnFocus.current =
+        returnTo instanceof HTMLElement ? returnTo : (document.activeElement as HTMLElement | null);
       setBagMounted(true);
       setOpen(true);
     },
@@ -221,7 +238,7 @@ export function StoreProvider({
         <BagPanel
           open={open}
           onOpenChange={setOpen}
-          onCloseFocus={() => returnFocus.current?.focus()}
+          onCloseFocus={() => focusBack(returnFocus.current)}
         />
       )}
     </StoreContext.Provider>

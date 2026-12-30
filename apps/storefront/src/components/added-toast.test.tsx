@@ -5,7 +5,7 @@ import { AddedToast, TOAST_MS } from "./added-toast";
 import { StoreProvider, useStore } from "./store-provider";
 
 function Buttons() {
-  const { add } = useStore();
+  const { add, openBag } = useStore();
   const product = {
     id: "nueve:decant:5",
     name: "9PM",
@@ -13,7 +13,12 @@ function Buttons() {
     pricePyg: "30000",
     availability: "available" as const,
   };
-  return <button onClick={() => add(product)}>Agregar</button>;
+  return (
+    <>
+      <button onClick={() => add(product)}>Agregar</button>
+      <button onClick={() => openBag()}>Abrir bolsa</button>
+    </>
+  );
 }
 
 const toast = () => document.querySelector<HTMLElement>(".added-toast")!;
@@ -76,6 +81,14 @@ describe("WP-S27 · aviso «Agregado a tu bolsa»", () => {
     await wait(TOAST_MS - 100);
     expect(visible()).toBe(true);
     expect(document.querySelectorAll(".added-toast")).toHaveLength(1);
+  });
+
+  it("con la bolsa abierta se va", async () => {
+    await addOne();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Abrir bolsa" }));
+    });
+    expect(visible()).toBe(false);
   });
 
   it("no roba el foco ni anuncia: el agregado lo dice un solo estado", async () => {

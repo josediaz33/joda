@@ -2277,8 +2277,13 @@ a.card-add:hover {
   position: sticky;
   top: calc(var(--header-compact) + 16px);
   overflow: hidden;
+  padding: 16px;
+  border: 1px solid var(--color-line);
   border-radius: 12px;
   background: var(--photo-frame);
+}
+.product-gallery :is(img, .product-placeholder) {
+  border-radius: 8px;
 }
 .product-summary h1 {
   font-size: clamp(1.625rem, 3vw, 2.25rem);
@@ -2300,8 +2305,13 @@ a.card-add:hover {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   column-gap: 8px;
-  margin-bottom: -8px;
-  padding-top: 8px;
+  margin-bottom: -16px;
+  padding-top: 12px;
+}
+.variant-field legend {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 .variant-option {
   position: relative;
@@ -2314,7 +2324,7 @@ a.card-add:hover {
   justify-items: start;
   align-content: start;
   min-height: 44px;
-  margin-bottom: 8px;
+  margin-bottom: 16px;
   padding: 12px 8px;
   background: var(--color-page);
   border: 1px solid var(--color-line);
@@ -2378,6 +2388,13 @@ a.card-add:hover {
   line-height: 24px;
   font-variant-numeric: tabular-nums;
 }
+.variant-option :is(.variant-amount, .offer-before, .variant-per-ml) {
+  white-space: nowrap;
+}
+.variant-option .variant-amount.is-consult {
+  font-size: 0.8125rem;
+  white-space: normal;
+}
 .variant-amount[data-offer-price] {
   color: var(--color-sale);
 }
@@ -2430,6 +2447,12 @@ a.card-add:hover {
   }
   .variant-amount {
     font-size: 0.8125rem;
+  }
+}
+/* Por debajo de 328px tres recuadros ya no alojan «disponibilidad» ni el precio por ml. */
+@container (max-width: 327px) {
+  .variant-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .variant-price {
@@ -2508,6 +2531,7 @@ a.card-add:hover {
   }
   .product-gallery {
     position: static;
+    padding: 8px;
   }
   .product-gallery img,
   .product-gallery .product-placeholder {
@@ -4182,8 +4206,9 @@ textarea {
   outline-color: var(--color-champagne);
 }
 :root {
-  /* Alto de la barra fija: su foto de 56px, 8px arriba y abajo y la línea. */
-  --buy-bar-h: 73px;
+  /* Alto de la barra fija: 56px de contenido, 8px arriba y abajo y la línea. Es su alto real (la
+     barra lo fija) y lo que la página reserva al final; en rem, crece con el tamaño de letra. */
+  --buy-bar-h: calc(3.5rem + 17px);
 }
 .buy-bar {
   position: fixed;
@@ -4192,6 +4217,7 @@ textarea {
   right: 0;
   bottom: 0;
   left: 0;
+  height: calc(var(--buy-bar-h) + env(safe-area-inset-bottom));
   padding: 8px var(--page-gutter) calc(8px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--color-line);
   background: var(--color-page);
@@ -4224,7 +4250,7 @@ body:has(.buy-bar[data-visible])
   align-items: center;
   column-gap: 16px;
   max-width: calc(var(--content-width) - 2 * var(--page-gutter));
-  min-height: 56px;
+  height: 100%;
   margin-inline: auto;
 }
 .buy-bar-inner > img {
@@ -4258,16 +4284,19 @@ body:has(.buy-bar[data-visible])
   justify-items: end;
   font-variant-numeric: tabular-nums;
 }
+.buy-bar-price :is(strong, del) {
+  white-space: nowrap;
+}
 .buy-bar-price strong {
   font-size: 1.125rem;
   font-weight: 800;
-  line-height: 24px;
+  line-height: 1.5rem;
 }
 .buy-bar-price[data-offer-price] strong {
   color: var(--color-sale);
 }
 .buy-bar-price .offer-before {
-  line-height: 16px;
+  line-height: 1rem;
 }
 .buy-bar-inner > .purchase-add {
   grid-column: 4;
@@ -4275,7 +4304,10 @@ body:has(.buy-bar[data-visible])
   padding-block: 8px;
 }
 @media (max-width: 700px) {
-  /* En celular el precio va bajo el nombre y el botón dice «Agregar». */
+  /* En celular el precio va bajo el nombre (el anterior, debajo) y el botón dice «Agregar». */
+  :root {
+    --buy-bar-h: calc(4rem + 17px);
+  }
   .buy-bar-inner {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: auto auto;
@@ -4290,17 +4322,22 @@ body:has(.buy-bar[data-visible])
   .buy-bar-text {
     grid-row: 1;
   }
+  .buy-bar-text strong {
+    font-size: 0.8125rem;
+    line-height: 1rem;
+  }
+  .buy-bar-text span {
+    line-height: 1rem;
+  }
   .buy-bar-price {
     grid-column: 2;
     grid-row: 2;
-    display: flex;
-    align-items: baseline;
-    gap: 8px;
     justify-self: start;
+    justify-items: start;
   }
   .buy-bar-price strong {
     font-size: 0.875rem;
-    line-height: 20px;
+    line-height: 1rem;
   }
   .buy-bar-inner > .purchase-add {
     grid-column: 3;
@@ -4329,6 +4366,12 @@ body:has(.buy-bar[data-visible])
   /* En el catálogo, debajo de la fila de filtros fija (65px). */
   body:has(.quick-filters) .added-toast {
     top: calc(100% + 73px);
+  }
+}
+@media (max-width: 359px) {
+  .buy-bar-inner > img {
+    width: 40px;
+    height: 40px;
   }
 }
 /* Tarjeta → ficha: la foto viaja hasta su lugar; el resto cambia sin animación. */

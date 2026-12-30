@@ -121,7 +121,10 @@ export function PerfumePurchase({ product: listed }: { product: Perfume }) {
                 onChange={() => setSelectedId(variant.id)}
               />
               <span className="variant-name">{variant.label}</span>
-              <span className="variant-amount" data-offer-price={variant.offer ? "" : undefined}>
+              <span
+                className={`variant-amount ${variant.pricePyg === null ? "is-consult" : ""}`}
+                data-offer-price={variant.offer ? "" : undefined}
+              >
                 {variant.pricePyg === null ? CONSULT_PRICE_LABEL : formatPyg(variant.pricePyg)}
               </span>
               <OfferBefore offer={variant.offer} />
