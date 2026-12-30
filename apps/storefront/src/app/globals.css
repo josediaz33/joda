@@ -1826,6 +1826,7 @@ body:has(.catalog-layout) {
   letter-spacing: -0.01em;
   /* Dos líneas reservadas: los precios quedan alineados. */
   min-height: 40px;
+  position: relative;
 }
 /* En una línea, dos concentraciones del mismo perfume se leían igual. */
 .product-info :is(h2, h3) a {
@@ -1834,6 +1835,13 @@ body:has(.catalog-layout) {
   -webkit-line-clamp: 2;
   overflow: hidden;
   color: inherit;
+}
+/* El toque del nombre ocupa las dos líneas reservadas. Se ancla al título, así el recorte del
+   enlace no lo alcanza; con padding asomaría una tercera línea. */
+.product-info :is(h2, h3) a::after {
+  content: "";
+  position: absolute;
+  inset: 0;
 }
 .product-info :is(h2, h3) a:hover {
   text-decoration: underline;

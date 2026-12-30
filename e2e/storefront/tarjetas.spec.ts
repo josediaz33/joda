@@ -93,6 +93,21 @@ test.describe("las fotos cargan sin huecos (WP-S25, Mj5)", () => {
   });
 });
 
+test.describe("nombre de la tarjeta (WP-S25)", () => {
+  test("el toque del enlace llega al final del título, aunque el nombre use una línea", async ({
+    page,
+  }) => {
+    await page.goto("/catalogo");
+    const title = page.locator(".product-card :is(h2, h3)").first();
+    await title.scrollIntoViewIfNeeded();
+    const hit = await title.evaluate((heading) => {
+      const box = heading.getBoundingClientRect();
+      return document.elementFromPoint(box.left + 8, box.bottom - 2)?.tagName;
+    });
+    expect(hit).toBe("A");
+  });
+});
+
 test.describe("filas de productos (WP-S25)", () => {
   test("sin barra de desplazamiento visible ni desborde de la página", async ({ page }) => {
     await page.goto("/");
