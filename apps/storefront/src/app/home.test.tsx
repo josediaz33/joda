@@ -29,8 +29,8 @@ describe("WP-S11 · inicio con las secciones de la maqueta", () => {
     expect(HERO_SLIDES.map((slide) => slide.id)).toEqual(["navidad", "decants", "relojes"]);
   });
 
-  it("Navidad vence el 31/12/2026 23:59 de Paraguay y lo vencido no se muestra", () => {
-    const last = Date.parse("2026-12-31T23:59:59-03:00");
+  it("Navidad vence el 01/01/2027 23:59 de Paraguay y lo vencido no se muestra", () => {
+    const last = Date.parse("2027-01-01T23:59:59-03:00");
     expect(isActive(CHRISTMAS_WINDOW, last)).toBe(true);
     expect(isActive(CHRISTMAS_WINDOW, last + 1000)).toBe(false);
     expect(hasEnded(CHRISTMAS_WINDOW, last + 1000)).toBe(true);
@@ -40,7 +40,7 @@ describe("WP-S11 · inicio con las secciones de la maqueta", () => {
   it("antes de hidratar, un script oculta lo vencido o no empezado y nada más", () => {
     const script = hideInactiveScript(HERO_SLIDES) ?? "";
     expect(hiddenAt(script, "2026-12-23T12:00:00-03:00")).toBe("");
-    expect(hiddenAt(script, "2027-01-01T00:00:00-03:00")).toBe(
+    expect(hiddenAt(script, "2027-01-02T00:00:00-03:00")).toBe(
       ".campaign-slide-navidad{display:none}",
     );
     expect(hiddenAt(script, "2026-12-01T12:00:00-03:00")).toBe(

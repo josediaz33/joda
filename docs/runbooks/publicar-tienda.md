@@ -163,11 +163,15 @@ Cuando cambien productos, precios o stock en el sistema viejo:
 
 Si cambian textos de negocio, editá `business.ts` y publicá de nuevo. Cada publicación es un sitio completo nuevo; el anterior queda guardado para volver atrás.
 
+**Productos cargados a mano.** `apps/storefront/src/config/static-products.ts` suma al snapshot lo que el v2 todavía no tiene (solo datos públicos: el repositorio es público). Si el producto ya está en el v2 se completa, nunca se duplica. Un decant sin precio sale como «Consultar precio», con botón de WhatsApp, y no entra a la bolsa. En los formatos con precio (las ofertas de la campaña) el precio de este archivo le gana al del v2, así que un cambio de precio de esos productos se hace acá. El comando avisa qué líneas ya se pueden borrar, en qué precios le gana al v2 y si hay un posible duplicado.
+
+**Fichas unidas.** `apps/storefront/src/config/merged-slugs.ts` junta dos fichas del v2 en una. Cada línea lleva su redirección en `apps/storefront/public/_redirects` (un test verifica que coincidan).
+
 ## Ofertas de campaña
 
 `pnpm --filter @joda/storefront campaign-check` (con el catálogo ya generado) dice qué ofertas y combos se publican y por qué no los demás. Una oferta sin destino en `config/campaign.ts` (`target: null`) no se activa sola: después de cargar el producto en el v2 hay que escribirle el destino.
 
-**Al terminar la campaña, republicá** (la de Navidad vence el 31/12 a las 23:59: publicá de nuevo el 1/1 con `pnpm storefront:publish`). El navegador ya oculta lo vencido y vuelve al precio de catálogo, pero el HTML publicado durante la campaña sigue llevando las ofertas: quien entra sin JavaScript las ve hasta que se republica.
+**Al terminar la campaña, republicá** (la de Navidad vence el 01/01/2027 a las 23:59, hora de Paraguay: publicá de nuevo el 2/1 con `pnpm storefront:publish`; los productos de oferta quedan al precio «antes»). El navegador ya oculta lo vencido y vuelve al precio de catálogo, pero el HTML publicado durante la campaña sigue llevando las ofertas: quien entra sin JavaScript las ve hasta que se republica.
 
 ## Portadas de producto
 

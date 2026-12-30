@@ -236,11 +236,12 @@ export const COVERS: Covers = {
   "armaf-club-de-nuit-urban-man-elixir": { decant: "Catalogo/URBAN MAN ELIXIR.png" },
   "armaf-eter-arabian-sky": { sealed: "Catalogo/SELLADOS/Armaf Arabian Sky.png" },
   "armaf-kit-odyssey-mandarin-sky": { sealed: "Catalogo/SELLADOS/kit-mandarin.jpg" },
-  "armaf-odyssey-aqua": {
-    sealed: "Catalogo/SELLADOS/Odyssey aqua.webp",
+  "armaf-odyssey-aqua": { sealed: "Catalogo/SELLADOS/Odyssey aqua.webp" },
+  // Con la ficha del sellado unida (WP-S14), su foto del frasco es la de esta.
+  "armaf-odyssey-aqua-edp": {
+    decant: "Catalogo/Odyssey Aqua.png",
     bottle: "Fotos Catalogo Joda/Aqua Odyssey.png",
   },
-  "armaf-odyssey-aqua-edp": { decant: "Catalogo/Odyssey Aqua.png" },
   "armaf-odyssey-bahamas": { sealed: "Campaña Navidad/productos/Odyssey Bahamas.jpg" },
   "armaf-odyssey-candee": {
     sealed: "Catalogo/SELLADOS/Odyssey Candee.png",
@@ -283,12 +284,14 @@ export const COVERS: Covers = {
   "carolina-herrera-tester-good-girl-edp-80-ml": {
     bottle: "Catalogo/_nuevas/carolina-herrera-good-girl-edp-80-ml.png",
   },
-  "dior-tester-homme-sport-edt-125-ml": { bottle: "Fotos Catalogo Joda/Dior Homme Sport.png" },
   "chanel-bleu-de-chanel-edt": { decant: "Catalogo/Bleu de Chanel EDT.png" },
   "creed-aventus-edp": { decant: "Catalogo/Creed Aventus Pura.png" },
   "creed-silver-mountain-water": { decant: "Catalogo/Creed Silver Mountain Water.png" },
   "dior-homme-intense-edp": { decant: "Catalogo/DIOR HOMME INTENSE.png" },
-  "dior-homme-sport-edt": { decant: "Catalogo/DIOR HOMME SPORT.png" },
+  "dior-homme-sport-edt": {
+    decant: "Catalogo/DIOR HOMME SPORT.png",
+    bottle: "Fotos Catalogo Joda/Dior Homme Sport.png",
+  },
   "dior-miss-dior-parfum": { decant: "Catalogo/MISS DIOR PARFUM.png" },
   "dior-sauvage-edt": { decant: "Catalogo/DIOR SAUVAGE EDT.png" },
   "dior-sauvage-elixir": { decant: "Catalogo/DIOR SAUVAGE ELIXIR.png" },
@@ -330,7 +333,10 @@ export const COVERS: Covers = {
   "jean-paul-gaultier-le-male-elixir-absolu-parfum": {
     decant: "Catalogo/Le Male Elixir Absolu.png",
   },
-  "jean-paul-gaultier-le-male-elixir-parfum": { decant: "Catalogo/LE MALE ELIXIR.png" },
+  "jean-paul-gaultier-le-male-elixir-parfum": {
+    decant: "Catalogo/LE MALE ELIXIR.png",
+    bottle: "Fotos Catalogo Joda/Le Male Elixir.png",
+  },
   "jean-paul-gaultier-le-male-le-parfum": {
     decant: "Catalogo/LE MALE LE PARFUM.png",
     bottle: "Fotos Catalogo Joda/Le Male Le Parfum.png",
@@ -339,7 +345,6 @@ export const COVERS: Covers = {
   "jean-paul-gaultier-scandal-le-parfum-fem": { decant: "Catalogo/SCANDAL LE PARFUM FEM.png" },
   "jean-paul-gaultier-tester-le-male-elixir-parfum": {
     sealed: "Catalogo/SELLADOS/TESTER Le Male Elixir EDP.jpeg",
-    bottle: "Fotos Catalogo Joda/Le Male Elixir.png",
   },
   "jean-paul-gaultier-tester-scandal-le-parfum-m": {
     sealed: "Catalogo/SELLADOS/TESTER JPG Scandal Le Parfum M.jpeg",

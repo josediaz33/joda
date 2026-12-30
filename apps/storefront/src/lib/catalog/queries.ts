@@ -23,12 +23,16 @@ export const AVAILABILITY_LABEL: Record<Availability, string> = {
   consult: "Consultar disponibilidad",
 };
 
+/** Lo que se dice en lugar del precio de un decant que no lo tiene (WP-S22). */
+export const CONSULT_PRICE_LABEL = "Consultar precio";
+
 /** Formato preseleccionado y precio «desde» de una ficha o tarjeta sin filtros. */
 export function startingVariant(product: Perfume): Variant {
   return defaultVariant(sortedVariants(product)) ?? product.variants[0];
 }
 
-export function startingPrice(product: Product): string {
+/** `null` = «Consultar precio»: la ficha no tiene ningún formato con precio. */
+export function startingPrice(product: Product): string | null {
   return product.kind === "perfume" ? startingVariant(product).pricePyg : product.pricePyg;
 }
 

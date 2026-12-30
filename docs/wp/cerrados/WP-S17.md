@@ -1,6 +1,6 @@
 # WP-S17 — Ofertas sin producto en el v2
 
-**Estado:** ☐ pendiente · **Bloque:** S · **Depende de:** S12 · **Nivel:** CRÍTICO (precios) · [Índice](../backlog.md)
+**Estado:** ☑ hecho · **Bloque:** S · **Depende de:** S12 · **Nivel:** CRÍTICO (precios) · [Índice](../../backlog.md)
 
 ## Paquete
 
@@ -15,4 +15,9 @@ Claves: `odyssey-limoni`, `odyssey-pink-pop`, `212-vip-rose-elixir-tester`, `goo
 
 ## Contexto del bloque
 
-Sale de [S12](cerrados/WP-S12.md). Publicación: [runbook](../runbooks/publicar-tienda.md).
+Sale de [S12](WP-S12.md). Publicación: [runbook](../../runbooks/publicar-tienda.md).
+
+## Resolución
+
+- Resuelto por [S22](WP-S22.md): los 9 productos se cargan en `config/static-products.ts` con el «antes» de la lista y las 32 ofertas se aplican.
+- Si José los carga en el v2 con el mismo nombre, se completan sin duplicar.

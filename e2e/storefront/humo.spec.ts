@@ -18,7 +18,11 @@ test.describe("la clienta llega al pedido desde el inicio (ADR-027, WP-S05)", ()
       page.getByRole("heading", { name: /Perfumes|Relojes|Toda la colección/, level: 1 }),
     ).toBeVisible();
 
-    const card = page.locator("article.product-card").first();
+    // Hay decants «Consultar precio» sin botón de agregar (WP-S22): la primera tarjeta que se puede agregar.
+    const card = page
+      .locator("article.product-card")
+      .filter({ has: page.locator("button.card-add") })
+      .first();
     await expect(card).toBeVisible();
     const productName = (await card.getByRole("heading").first().innerText()).trim();
     await card.getByRole("heading").first().getByRole("link").click();
@@ -42,8 +46,9 @@ test.describe("la clienta llega al pedido desde el inicio (ADR-027, WP-S05)", ()
     await page.goto("/catalogo");
     await page
       .locator("article.product-card")
+      .filter({ has: page.locator("button.card-add") })
       .first()
-      .getByRole("button", { name: /Agregar/ })
+      .locator("button.card-add")
       .click();
     await page.goto("/pedido");
     await expect(page.getByRole("heading", { name: "Tu pedido", level: 2 })).toBeVisible();

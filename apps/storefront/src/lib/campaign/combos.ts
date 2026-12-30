@@ -54,7 +54,10 @@ export function resolveCombos(
         const product = bySlug.get(item.slug);
         const variant =
           product?.kind === "perfume"
-            ? product.variants.find((v) => v.format === "decant" && v.volumeMl === ml)
+            ? product.variants.find(
+                // Un decant «Consultar precio» no tiene tamaño ni precio: no entra a un combo.
+                (v) => v.format === "decant" && v.volumeMl === ml && v.pricePyg !== null,
+              )
             : undefined;
         if (variant) variants.push(variant);
         else missing.push(item.label);
@@ -64,7 +67,8 @@ export function resolveCombos(
         continue;
       }
       const pricePyg = combo.pricesPyg[ml];
-      const separate = variants.reduce((sum, variant) => sum + BigInt(variant.pricePyg), 0n);
+      // Los formatos de combo tienen tamaño, así que nunca son un «Consultar precio».
+      const separate = variants.reduce((sum, variant) => sum + BigInt(variant.pricePyg ?? "0"), 0n);
       if (!/^[1-9]\d*$/.test(pricePyg) || BigInt(pricePyg) >= separate) {
         resolution.skipped.push({ id: combo.id, ml, detail: "no es más barato que por separado" });
         continue;

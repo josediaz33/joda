@@ -73,7 +73,7 @@ describe("WP-S13 · con Embla el slider da la vuelta sin rebobinar y conserva su
     await renderEnhanced();
     api.selected = 2;
     act(() => api.onSelect());
-    vi.setSystemTime(new Date("2027-01-01T00:00:05-03:00"));
+    vi.setSystemTime(new Date("2027-01-02T00:00:05-03:00"));
     act(() => void window.dispatchEvent(new Event("focus")));
     // Quedan dos: Embla se rearma en la última y esa es la que se marca y la única no inerte.
     await vi.waitFor(() => expect(api.starts).toEqual([0, 1]));

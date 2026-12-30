@@ -74,7 +74,7 @@ describe("WP-S12 · el máximo descuento se calcula y nunca se redondea hacia ar
 });
 
 describe("WP-S12 · vigencia de la campaña, hora de Paraguay", () => {
-  const last = Date.parse("2026-12-31T23:59:59-03:00");
+  const last = Date.parse("2027-01-01T23:59:59-03:00");
 
   it("incluye el último segundo y el próximo cambio es justo después", () => {
     expect(isActive(CHRISTMAS_WINDOW, last)).toBe(true);

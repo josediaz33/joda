@@ -17,7 +17,12 @@ async function openCheckout(page: Page) {
     };
   });
   await page.goto("/catalogo");
-  const add = page.locator("article.product-card").first().locator("button.card-add");
+  // Hay decants «Consultar precio» sin botón de agregar (WP-S22): la primera tarjeta que se puede agregar.
+  const add = page
+    .locator("article.product-card")
+    .filter({ has: page.locator("button.card-add") })
+    .first()
+    .locator("button.card-add");
   // Antes de hidratar el clic se pierde: se repite hasta que la tarjeta confirma.
   await expect(async () => {
     await add.click();

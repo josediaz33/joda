@@ -59,7 +59,11 @@ test.describe("la CSP del sitio no rompe ninguna pantalla (WP-S06)", () => {
     seen.push(...(await violationsOf(page)));
 
     await page.goto("/catalogo");
-    const card = page.locator("article.product-card").first();
+    // Hay decants «Consultar precio» sin botón de agregar (WP-S22): la primera tarjeta que se puede agregar.
+    const card = page
+      .locator("article.product-card")
+      .filter({ has: page.locator("button.card-add") })
+      .first();
     await expect(card).toBeVisible();
     seen.push(...(await violationsOf(page)));
 

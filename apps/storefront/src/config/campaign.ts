@@ -6,7 +6,8 @@
 // «Antes» y «ahora» son los de la lista de la campaña, en guaraníes enteros como string. Una oferta
 // se aplica solo si su `target` coincide EXACTO con el catálogo (slug, formato, tamaño y, si la lista
 // la dice, concentración) y el precio de catálogo es mayor que el «ahora». Al vencer vuelve el precio
-// de catálogo. `target: null` = el producto no está cargado en el v2: no se aplica.
+// de catálogo, que en estos productos es el «antes» (`config/static-products.ts`, WP-S22: la lista le
+// gana al v2). `target: null` = sin producto: no se aplica.
 import { CHRISTMAS_WINDOW, type ScheduleWindow } from "./home";
 
 export type OfferFormat = "decant" | "sealed" | "tester" | "watch";
@@ -16,7 +17,7 @@ export type Concentration = "Eau de Parfum" | "Eau de Toilette" | "Parfum";
 export type OfferTarget = {
   slug: string;
   format: OfferFormat;
-  /** 0 en relojes. */
+  /** 0 en relojes, sets y formatos cuyo tamaño la lista no dice. */
   volumeMl: number;
   /** Solo cuando la lista la dice: el catálogo tiene que decir la misma. */
   concentration?: Concentration;
@@ -79,7 +80,7 @@ const ROWS: readonly Row[] = [
     "Armaf Club de Nuit Urban Man Elixir 105 ml sellado",
     "240000",
     "204000",
-    sealed("armaf-club-de-nuit-urban-man-elixir-105-ml", 105),
+    sealed("armaf-club-de-nuit-urban-man-elixir", 105),
     "club de nuit urban man elixir sellado.jpeg",
   ],
   [
@@ -87,7 +88,7 @@ const ROWS: readonly Row[] = [
     "Armaf Odyssey Aqua EDP sellado",
     "250000",
     "207000",
-    sealed("armaf-odyssey-aqua", 100, EDP),
+    sealed("armaf-odyssey-aqua-edp", 100, EDP),
     "odyssey aqua.webp",
   ],
   [
@@ -111,7 +112,7 @@ const ROWS: readonly Row[] = [
     "Armaf Odyssey Limoni EDP sellado",
     "180000",
     "122000",
-    null,
+    sealed("armaf-odyssey-limoni", 0, EDP),
     "Odyssey Limoni.jpg",
   ],
   [
@@ -127,7 +128,7 @@ const ROWS: readonly Row[] = [
     "Armaf Odyssey Pink Pop EDP sellado",
     "200000",
     "146000",
-    null,
+    sealed("armaf-odyssey-pink-pop", 0, EDP),
     "ODYSSEYPINKPOPEDP-1.avif",
   ],
   [
@@ -151,7 +152,7 @@ const ROWS: readonly Row[] = [
     "Carolina Herrera 212 Men NYC EDT 100 ml tester",
     "400000",
     "350000",
-    tester("carolina-herrera-tester-212-nyc-men", 100, EDT),
+    tester("carolina-herrera-212-nyc-men-edt", 100, EDT),
     "212 Nyc men tester",
   ],
   [
@@ -167,7 +168,7 @@ const ROWS: readonly Row[] = [
     "Carolina Herrera 212 VIP Rosé Elixir 80 ml tester",
     "440000",
     "390000",
-    null,
+    tester("carolina-herrera-212-vip-rose-elixir", 80),
     "212 vip rose elixir 80 ml tester.jpeg",
   ],
   [
@@ -175,7 +176,7 @@ const ROWS: readonly Row[] = [
     "Carolina Herrera Good Girl Blush EDP 80 ml tester",
     "560000",
     "485000",
-    null,
+    tester("carolina-herrera-good-girl-blush-edp-80-ml", 80, EDP),
     "tester Blush.jpeg",
   ],
   [
@@ -191,7 +192,7 @@ const ROWS: readonly Row[] = [
     "Dolce & Gabbana Kit Light Blue EDT (set de 3 piezas)",
     "580000",
     "455000",
-    sealed("dolce-y-gabbana-kit-light-blue-fem-100-ml-10-ml-10-ml", 100, EDT),
+    sealed("dolce-y-gabbana-kit-light-blue-fem-100-ml-10-ml-10-ml", 0, EDT),
     "KIT Light Blue EDT 100 ML + 10 ML + BL.jpeg",
   ],
   [
@@ -199,7 +200,7 @@ const ROWS: readonly Row[] = [
     "Giorgio Armani Acqua di Gioia EDP sellado",
     "605000",
     "530000",
-    null,
+    sealed("giorgio-armani-acqua-di-gioia", 0, EDP),
     "acqua di gioia femenino.jpg",
   ],
   [
@@ -207,7 +208,7 @@ const ROWS: readonly Row[] = [
     "Giorgio Armani Set Acqua di Giò EDT",
     "780000",
     "655000",
-    null,
+    sealed("giorgio-armani-set-acqua-di-gio-edt", 0, EDT),
     "Set Acqua Di Gio EDT.webp",
   ],
   [
@@ -218,14 +219,28 @@ const ROWS: readonly Row[] = [
     tester("halloween-tester-halloween-man-edt-125-ml", 125, EDT),
     "halloween man edt tester.jpeg",
   ],
-  ["i-want-choo", "Jimmy Choo I Want Choo Le Parfum 100 ml", "670000", "570000", null, null],
-  ["jouri", "Lattafa Jouri EDP 100 ml sellado", "195000", "153000", null, "lattafa jouri edp.jpg"],
+  [
+    "i-want-choo",
+    "Jimmy Choo I Want Choo Le Parfum 100 ml",
+    "670000",
+    "570000",
+    sealed("jimmy-choo-i-want-choo-le-parfum", 100),
+    null,
+  ],
+  [
+    "jouri",
+    "Lattafa Jouri EDP 100 ml sellado",
+    "195000",
+    "153000",
+    sealed("lattafa-jouri-edp", 100, EDP),
+    "lattafa jouri edp.jpg",
+  ],
   [
     "rave-now-women",
     "Lattafa Rave Now Women EDP sellado",
     "170000",
     "129000",
-    null,
+    sealed("lattafa-rave-now-women", 0, EDP),
     "lattafa rave now woman.webp",
   ],
   [
@@ -325,7 +340,7 @@ export const ACTIVE_CAMPAIGN: Campaign = {
   banner: {
     eyebrow: "Oferta de Navidad",
     titlePrefix: "¡Apurate!",
-    copy: "Perfumes con precio navideño hasta el 31 de diciembre. Envíos a todo el país.",
+    copy: "Perfumes con precio navideño hasta el 1 de enero. Envíos a todo el país.",
     countdownLabel: "La oferta termina en:",
     button: "Comprar ahora",
     image: {

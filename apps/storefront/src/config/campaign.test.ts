@@ -24,8 +24,8 @@ describe("WP-S12 · la campaña de Navidad, como la mandó José", () => {
     expect(inverted).toEqual([]);
   });
 
-  it("vence el 31/12/2026 23:59 de Paraguay", () => {
-    expect(ACTIVE_CAMPAIGN.window.endsAt).toBe("2026-12-31T23:59:59-03:00");
+  it("vence el 01/01/2027 23:59 de Paraguay", () => {
+    expect(ACTIVE_CAMPAIGN.window.endsAt).toBe("2027-01-01T23:59:59-03:00");
   });
 
   // «Por separado» usa precios de catálogo: con un decant de un combo en oferta, el combo diría que

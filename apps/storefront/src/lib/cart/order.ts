@@ -203,6 +203,11 @@ export function buildOrderMessage({
   return lines.join("\n");
 }
 
+/** Consulta del precio de un decant que la lista no tiene (WP-S22). */
+export function consultPriceMessage(name: string, brand: string): string {
+  return `Hola, quiero consultar el precio del decant de ${name} (${brand}).`;
+}
+
 /** Enlace `wa.me` con el mensaje codificado. */
 export function buildWhatsappUrl(digits: string, message: string): string {
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;

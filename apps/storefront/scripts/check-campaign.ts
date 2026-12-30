@@ -14,7 +14,7 @@ import {
 import { getCatalogSource } from "../src/lib/catalog/source.ts";
 
 const REASON: Record<SkipReason, string> = {
-  "no-cargado": "no está cargado en el v2",
+  "no-cargado": "no tiene producto cargado",
   "no-publicado": "no está en el catálogo publicado",
   "sin-formato": "el catálogo no tiene ese formato y tamaño",
   concentracion: "la concentración del catálogo no coincide",

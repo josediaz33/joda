@@ -22,14 +22,21 @@ export function buildCatalogIndex(
 ): CartProduct[] {
   const entries = products.flatMap((product): CartProduct[] =>
     product.kind === "perfume"
-      ? product.variants.map((variant) => ({
-          id: variant.id,
-          name: product.name,
-          label: variant.label,
-          pricePyg: variant.pricePyg,
-          availability: variant.availability,
-          ...thumbnail(product.image),
-        }))
+      ? // Sin precio no entra a la bolsa: ni siquiera figura en el índice.
+        product.variants.flatMap(({ id, label, pricePyg, availability }) =>
+          pricePyg === null
+            ? []
+            : [
+                {
+                  id,
+                  name: product.name,
+                  label,
+                  pricePyg,
+                  availability,
+                  ...thumbnail(product.image),
+                },
+              ],
+        )
       : [
           {
             id: product.id,

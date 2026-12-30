@@ -53,7 +53,8 @@ function findTarget(
   const variant = product.variants.find(
     (candidate) => candidate.format === target.format && candidate.volumeMl === target.volumeMl,
   );
-  if (!variant) return "sin-formato";
+  // Un decant «Consultar precio» no se oferta.
+  if (!variant || variant.pricePyg === null) return "sin-formato";
   if (target.concentration && product.family.split("·")[0]?.trim() !== target.concentration) {
     return "concentracion";
   }
@@ -145,9 +146,15 @@ export function offerMap(offers: readonly ResolvedOffer[]): OfferMap {
 }
 
 /** La oferta que baja este precio, si la hay. Aplicarla dos veces no hace nada. */
-function offerFor(offers: OfferMap, id: string, pricePyg: string): ResolvedOffer | undefined {
+function offerFor(
+  offers: OfferMap,
+  id: string,
+  pricePyg: string | null,
+): ResolvedOffer | undefined {
   const offer = offers.get(id);
-  return offer && BigInt(pricePyg) > BigInt(offer.offerPyg) ? offer : undefined;
+  return offer && pricePyg !== null && BigInt(pricePyg) > BigInt(offer.offerPyg)
+    ? offer
+    : undefined;
 }
 
 /**
@@ -171,11 +178,15 @@ export function withOffer(product: Product, offers: OfferMap): Product {
   }
   const [head, ...rest] = product.variants.map((variant) => {
     const offer = offerFor(offers, variant.id, variant.pricePyg);
-    return offer
+    return offer && variant.pricePyg !== null
       ? {
           ...variant,
           pricePyg: offer.offerPyg,
-          pricePerMlPyg: offer.offerPricePerMlPyg ?? variant.pricePerMlPyg,
+          // Sin precio por ml en catálogo (set o sin tamaño), tampoco con la oferta.
+          pricePerMlPyg:
+            variant.pricePerMlPyg === null
+              ? null
+              : (offer.offerPricePerMlPyg ?? variant.pricePerMlPyg),
           offer: { beforePyg: offer.beforePyg, catalogPyg: variant.pricePyg },
         }
       : variant;
