@@ -16,11 +16,14 @@ colors:
   champagne: "#f6c381"
   orange: "#ff8a1f"
   sale: "#b4151c"
+  sale-strong: "#8f1a15"
+  sale-soft: "#fdecea"
   success: "#17693f"
   success-soft: "#e8f5ee"
   warning: "#8a4b00"
   warning-soft: "#fff2dc"
   error: "#a8201a"
+  error-strong: "#7d1813"
   error-soft: "#fdecea"
   info: "#1b5793"
   info-soft: "#e9f1fb"
@@ -198,6 +201,8 @@ La elección de volumen es parte de la tarjeta y continúa en la ficha, el preci
 
 Fuentes normativas: `packages/ui/src/styles/storefront-tokens.css` (solo la tienda; el admin usa `tokens.css`), `src/app/globals.css` y `src/components`; contexto factual: `PRODUCT.md`; diseño aprobado: `joda-images/03-maqueta/MEJORAS-UI.md` (30/12/2026). `src/app/design-tokens.test.ts` comprueba el contraste AA y que no vuelvan los colores anteriores.
 
+**Todavía no está en el código** (diseño aprobado, con su WP; en el texto va como «pendiente»): tarjetas, etiquetas, puestos y carga de fotos (S25); encabezado sobre el banner e inicio (S26); formato deslizante, barra fija y aviso al agregar (S27); buscador nuevo (S28); filtros múltiples y «Solo ofertas» (S29); ofertas y confirmación (S30).
+
 ## Colors
 
 ### Neutral
@@ -220,8 +225,8 @@ Fuentes normativas: `packages/ui/src/styles/storefront-tokens.css` (solo la tien
 
 - **Dorado** (`gold`): solo detalles (selección de texto, barra de carga). **Nunca** como texto sobre blanco ni como fondo de botón.
 - **Champagne** (`champagne`): énfasis del titular sobre un banner oscuro.
-- **Naranja** (`orange`): solo los puestos de «Los más vendidos», con texto oscuro.
-- **Rojo de oferta** (`sale`): solo precios rebajados.
+- **Naranja** (`orange`): solo los puestos de «Los más vendidos», con texto oscuro (pendiente, S25).
+- **Rojo de oferta** (`sale`): solo precios rebajados (pendiente en el precio y en la etiqueta de porcentaje, S25 y S30). El «Ahorrás» ya va en `sale-strong` sobre `sale-soft`.
 
 ### Estados
 
@@ -291,7 +296,7 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 - **Principal:** bosque con texto blanco, altura mínima de 48px. Hover en bosque profundo y active en carbón. Es la acción sobre fondos claros, incluido el cierre por WhatsApp y el slide de decants.
 - **Claro** (`button-light`): blanco con texto oscuro, para ir sobre una foto oscura o de color (banners). No hay botón dorado.
 - **Contorno:** transparente con texto y borde bosque; hover bosque suave.
-- **Borrar** (`button-danger`): rojo con texto blanco y `trash-2`. Es el único uso del rojo en botones.
+- **Borrar** (`button-danger`): rojo con texto blanco y `trash-2`; hover `error-strong`. Es el único uso del rojo en botones.
 - **Enlace de acción:** subrayado fino, área mínima de 44px; hover bosque profundo.
 - **Deshabilitado:** superficie, texto suave y línea.
 - **Icono:** área mínima de 44×44px, fondo transparente y hover superficie.
@@ -311,9 +316,9 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 
 ### Cards / Containers
 
-- **Perfume:** marca, nombre, formatos, importe, precio/ml y agregado.
-- **Reloj:** marca, modelo y precio (decisión del 30/12/2026, `frontend-spec.md` §8.3).
-- **Disponibilidad:** en la tarjeta solo «Últimas unidades», «Consultar disponibilidad» (gris, chico) y «Consultar precio»; la ficha muestra siempre el estado.
+- **Perfume:** marca, nombre, formatos, importe, precio/ml y agregado (pendiente, S25: hoy muestra además la familia).
+- **Reloj:** marca, modelo y precio (decisión del 30/12/2026, `frontend-spec.md` §8.3; pendiente, S25).
+- **Disponibilidad:** en la tarjeta solo «Últimas unidades», «Consultar disponibilidad» (gris, chico) y «Consultar precio» (pendiente en la tarjeta, S25); la ficha muestra siempre el estado, como etiqueta sobre `success-soft`, `warning-soft` o `surface`.
 - **Favorito:** corazón en un círculo gris; `aria-pressed` y nombre accesible. Elegido se rellena en bosque.
 - **Agregado:** botón de contorno bosque a ancho completo; confirmación en bosque suave con check y «Agregado».
 - **Categoría fotográfica:** medio recortado y descriptor con borde `line`; al hover la base pasa a bosque suave.

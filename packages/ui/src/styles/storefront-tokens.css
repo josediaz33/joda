@@ -28,6 +28,9 @@
   --color-champagne: #f6c381; /* acento del banner */
   --color-orange: #ff8a1f; /* solo más vendidos, con texto oscuro */
   --color-sale: #b4151c; /* solo precios rebajados */
+  /* Texto del ahorro sobre fondo rosado (DsEtiquetas). */
+  --color-sale-strong: #8f1a15;
+  --color-sale-soft: #fdecea;
 
   /* Avisos: texto sobre su fondo (≥ 6:1). */
   --color-success: #17693f;
@@ -35,6 +38,7 @@
   --color-warning: #8a4b00;
   --color-warning-soft: #fff2dc;
   --color-error: #a8201a;
+  --color-error-strong: #7d1813;
   --color-error-soft: #fdecea;
   --color-info: #1b5793;
   --color-info-soft: #e9f1fb;

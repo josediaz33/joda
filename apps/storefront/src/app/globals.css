@@ -183,8 +183,8 @@ legend {
 }
 .button-danger:hover,
 .button-danger:active {
-  background: var(--color-error);
-  border-color: var(--color-ink);
+  background: var(--color-error-strong);
+  border-color: var(--color-error-strong);
 }
 .button-outline {
   background: transparent;
@@ -545,8 +545,9 @@ legend {
   grid-template-columns: repeat(3, minmax(0, 1fr));
   margin-top: 1rem;
   padding: 1rem 1.5rem;
+  border: 1px solid var(--color-line);
   border-radius: 8px;
-  background: var(--color-surface);
+  background: var(--color-page);
 }
 .shopping-guide a {
   display: flex;
@@ -720,10 +721,25 @@ legend {
   border-bottom: 1px solid var(--color-line);
 }
 .question-list summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  list-style: none;
   min-height: 60px;
-  padding: 1rem 1.25rem 1rem 0;
+  padding: 1rem 0;
   font-size: 0.8125rem;
   font-weight: 650;
+}
+.question-list summary::-webkit-details-marker {
+  display: none;
+}
+.question-list summary svg {
+  flex: none;
+  transition: transform var(--duration-fast);
+}
+.question-list details[open] summary svg {
+  transform: rotate(180deg);
 }
 .question-list details p {
   font-size: 0.8125rem;
@@ -1831,6 +1847,22 @@ body:has(.catalog-layout) {
 }
 .product-info .availability {
   margin-bottom: 0.75rem;
+}
+/* En la ficha el estado va como etiqueta (DsEtiquetas). */
+.variant-selector .availability {
+  align-self: flex-start;
+  justify-self: start;
+  padding: 0.25rem 0.5rem;
+  border-radius: var(--radius-control);
+}
+.variant-selector .availability-available {
+  background: var(--color-success-soft);
+}
+.variant-selector .availability-low {
+  background: var(--color-warning-soft);
+}
+.variant-selector .availability-consult {
+  background: var(--color-surface);
 }
 .card-add {
   display: inline-flex;
@@ -2940,7 +2972,8 @@ textarea {
   color: var(--color-ink);
 }
 .campaign-slide.campaign-tone-dark .campaign-formats a:hover {
-  background: var(--color-gold);
+  background: var(--color-pine-soft);
+  border-color: var(--color-pine);
 }
 .campaign-slide.campaign-tone-dark :focus-visible {
   outline-color: var(--color-pine);
@@ -3261,14 +3294,14 @@ textarea {
   margin-top: 0.25rem;
   padding: 0.125rem 0.5rem;
   border-radius: var(--radius-control);
-  background: var(--color-champagne);
-  color: var(--color-ink);
+  background: var(--color-sale-soft);
+  color: var(--color-sale-strong);
   font-size: 0.75rem;
   font-weight: 700;
 }
 .variant-price > .offer-saving {
   align-self: center;
-  color: var(--color-ink);
+  color: var(--color-sale-strong);
   font-size: 0.75rem;
 }
 .variant-price > .offer-before {

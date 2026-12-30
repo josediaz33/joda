@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ChevronDown } from "lucide-react";
 import { BusinessText } from "@/components/content-page";
 import { buildFaqs } from "@/content/faq";
 
@@ -13,7 +14,10 @@ export function Questions() {
       <div className="question-list">
         {buildFaqs().map((faq) => (
           <details key={faq.id}>
-            <summary>{faq.question}</summary>
+            <summary>
+              {faq.question}
+              <ChevronDown size={20} aria-hidden="true" />
+            </summary>
             {faq.answer.map((paragraph) => (
               <BusinessText key={paragraph} text={paragraph} />
             ))}
