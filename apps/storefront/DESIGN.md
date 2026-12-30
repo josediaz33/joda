@@ -255,7 +255,7 @@ El contenedor general tiene ancho máximo de 1320px, centrado, con margen interi
 - **Bolsa:** panel lateral derecho de ancho limitado, altura de ventana y desplazamiento vertical. El padding se reduce a 1.5rem en móvil.
 - **Filtros y orden:** filtros a un clic, ver «Catalog filters». El orden es un selector nativo junto a la cantidad de productos; en móvil las categorías ocupan la primera fila.
 
-**Escala de 8 puntos (WP-S19).** En todo lo nuevo o modificado, espaciados y tamaños salen de 8, 16, 24, 32, 40, 48 o 64px; 4px solo para ajustes internos (halos, separaciones dentro de un control). Lo existente no se reescribe por este motivo.
+**Escala de 8 puntos (WP-S19).** En todo lo nuevo o modificado, espaciados y tamaños salen de 8, 16, 24, 32, 40, 48, 64 u 80px; 4px solo para ajustes internos (halos, separaciones dentro de un control). Lo existente no se reescribe por este motivo.
 
 **Entre secciones** hay un solo espacio, `section-space`: el de arriba de la siguiente. Una `.section` seguida de otra no lleva relleno inferior, así que ninguna unión queda pegada ni doble, también cuando la campaña vencida se oculta.
 
@@ -381,16 +381,17 @@ Todo se apaga con `prefers-reduced-motion`.
 
 Portada de perfume (WP-S10): lienzo blanco de 1080×1080, frasco real a la izquierda y los tres decants JODA (10, 5 y 3 ml) a la derecha, apoyados en la misma línea base. Un sellado o tester sin decants no usa ese molde: un sellado lleva su foto o el frasco solo, centrado; un tester, el frasco junto a su caja tester real (misma versión y concentración), nunca la caja comercial. Nunca frascos generados con IA. Los relojes conservan su foto.
 
+«Perfumes» (catálogo y más vendidos) muestra el frasco solo, sin fondo ni caja y centrado en el mismo molde (WP-S19), también para sellados y testers cuya foto de siempre trae la caja; la ficha, el buscador y «Todos» conservan esa foto. Sin original del frasco solo, un sellado o tester sigue con su foto y quien vende decants lleva el marcador «JODA», nunca la portada con decants.
+
 ## Checkout (WP-S21)
 
-`/pedido` tiene tres pasos (Entrega, Pago, Revisar y enviar) con los mismos colores, tipografía y radios del resto. **Escala de 8 puntos:** separaciones y medidas en 8, 16, 24, 32, 48, 64 y 80 px; 4 solo para ajustes internos.
+`/pedido` tiene tres pasos (Entrega, Pago, Revisar y enviar) con los mismos colores, tipografía y radios del resto. **Escala de 8 puntos:** separaciones y medidas en 8, 16, 24, 32, 40, 48, 64 u 80px; 4 solo para ajustes internos.
 
 - **Progreso:** tres tramos con barra de 4px (línea arena; bosque en el actual y los hechos), número en círculo de 24px (check en los hechos) y nombre del paso.
 - **Tarjetas de opción:** radio nativo dentro de la tarjeta, ícono de 24px, título y una línea de explicación; 80px de alto mínimo. Seleccionada: menta con borde bosque. Las zonas son tarjetas compactas de 48px (hasta 4; con más, una lista).
 - **Resumen:** miniatura de 64px por producto. En ≥960px es una columna fija de 384px; debajo se pliega y deja el total a la vista.
 - **Acciones:** en ≤700px van en una barra fija abajo (total, botón principal de 48px y «Volver» como ícono), y `scroll-padding-bottom` evita que tape el campo con foco.
 - **Pasos e historial:** «atrás» del navegador vuelve al paso anterior; al cambiar de paso el foco va a su título. En el navegador no se guarda ningún dato personal.
-  «Perfumes» (catálogo y más vendidos) muestra el frasco solo, sin fondo ni caja y centrado en el mismo molde (WP-S19), también para sellados y testers cuya foto de siempre trae la caja; la ficha, el buscador y «Todos» conservan esa foto. Sin original del frasco solo, un sellado o tester sigue con su foto y quien vende decants lleva el marcador «JODA», nunca la portada con decants.
 
 ## Do's and Don'ts
 
