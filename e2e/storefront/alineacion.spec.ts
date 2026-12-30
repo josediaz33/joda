@@ -28,9 +28,9 @@ async function measure(page: Page) {
   return page.evaluate((parts) => {
     const off: string[] = [];
     let compared = 0;
-    for (const list of document.querySelectorAll(".product-grid")) {
+    for (const list of Array.from(document.querySelectorAll(".product-grid"))) {
       const rows = new Map<number, Element[]>();
-      for (const card of list.querySelectorAll<HTMLElement>(".product-card")) {
+      for (const card of Array.from(list.querySelectorAll<HTMLElement>(".product-card"))) {
         if (!card.offsetParent) continue;
         const top = Math.round(card.getBoundingClientRect().top);
         rows.set(top, [...(rows.get(top) ?? []), card]);
