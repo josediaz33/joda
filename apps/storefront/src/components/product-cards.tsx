@@ -1,15 +1,16 @@
 "use client";
 import { useId, useState } from "react";
 import Link from "next/link";
-import { Heart, Plus, Check } from "lucide-react";
+import { Heart, Check } from "lucide-react";
 import type { Perfume, Variant, Watch } from "@/lib/catalog/types";
 import { CONSULT_PRICE_LABEL, productPath } from "@/lib/catalog/queries";
 import { catalogPrice } from "@/lib/campaign/offers";
 import { formatPyg } from "@joda/ui/format/money";
-import { AvailabilityBadge } from "./availability";
+import { CardAvailability } from "./availability";
 import { CardPhoto } from "./card-photo";
 import { ConsultPriceLink } from "./consult-price";
 import { OfferBefore, OfferSaving } from "./offer-price";
+import { ProductBadge } from "./product-badge";
 import { useStore } from "./store-provider";
 import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
 
@@ -42,7 +43,7 @@ function AddButton({
 }) {
   return (
     <button className={`card-add ${added ? "added" : ""}`} onClick={onAdd}>
-      {added ? <Check size={20} aria-hidden="true" /> : <Plus size={20} aria-hidden="true" />}
+      {added && <Check size={20} aria-hidden="true" />}
       {added ? "Agregado" : "Agregar"}
       <span className="sr-only"> {name} a la bolsa</span>
     </button>
@@ -60,11 +61,14 @@ type CardProps = {
   headingLevel?: "h2" | "h3";
   /** Primeras tarjetas del catálogo: su foto es el LCP y no puede cargarse en diferido (WP-S05). */
   eagerImage?: boolean;
+  /** Puesto en «Los más vendidos». */
+  rank?: number;
 };
 
 export function PerfumeCard({
   headingLevel = "h3",
   eagerImage = false,
+  rank,
   product,
   options,
   initial,
@@ -93,6 +97,7 @@ export function PerfumeCard({
     <article className="product-card">
       <div className="product-media">
         <CardPhoto product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
+        <ProductBadge offer={variant.offer} pricePyg={pricePyg} rank={rank} />
         <Favorite id={product.id} name={product.name} />
       </div>
       <div className="product-info">
@@ -102,39 +107,45 @@ export function PerfumeCard({
             {product.name}
           </Link>
         </Heading>
-        <p className="product-meta">{product.family}</p>
-        <fieldset className="card-formats">
-          <legend className="sr-only">Formato de {product.name}</legend>
-          {options.map((option) => (
-            <label
-              key={option.id}
-              className={`card-format ${variant.id === option.id ? "selected" : ""}`}
-            >
-              <input
-                type="radio"
-                name={`card-${group}-${product.id}`}
-                checked={variant.id === option.id}
-                onChange={() => setSelectedId(option.id)}
-              />
-              <span>{chipLabel(option)}</span>
-            </label>
-          ))}
-        </fieldset>
+        {options.length > 1 ? (
+          <fieldset className="card-formats card-sizes">
+            <legend className="sr-only">Formato de {product.name}</legend>
+            {options.map((option) => (
+              <label
+                key={option.id}
+                className={`card-format ${variant.id === option.id ? "selected" : ""}`}
+              >
+                <input
+                  type="radio"
+                  name={`card-${group}-${product.id}`}
+                  checked={variant.id === option.id}
+                  onChange={() => setSelectedId(option.id)}
+                />
+                <span>{chipLabel(option)}</span>
+              </label>
+            ))}
+          </fieldset>
+        ) : (
+          <p className="card-size">
+            <span>{chipLabel(variant)}</span>
+          </p>
+        )}
         <div
           ref={price}
           className="card-price"
           aria-live="polite"
           data-offer-price={variant.offer ? "" : undefined}
         >
-          <OfferBefore offer={variant.offer} />
-          <strong>{pricePyg === null ? CONSULT_PRICE_LABEL : formatPyg(pricePyg)}</strong>
-          <small>
-            {variant.label}
-            {variant.pricePerMlPyg !== null && ` · ${formatPyg(variant.pricePerMlPyg)} / ml`}
-          </small>
+          <p className="card-amount">
+            <strong>{pricePyg === null ? CONSULT_PRICE_LABEL : formatPyg(pricePyg)}</strong>
+            <OfferBefore offer={variant.offer} />
+          </p>
+          {variant.pricePerMlPyg !== null && (
+            <small>{formatPyg(variant.pricePerMlPyg)} por ml</small>
+          )}
           {pricePyg !== null && <OfferSaving offer={variant.offer} pricePyg={pricePyg} />}
         </div>
-        <AvailabilityBadge state={variant.availability} />
+        <CardAvailability state={variant.availability} />
         {pricePyg === null ? (
           <ConsultPriceLink name={product.name} brand={product.brand} className="card-add" />
         ) : (
@@ -162,6 +173,7 @@ export function WatchCard({
   product,
   headingLevel = "h3",
   eagerImage = false,
+  rank,
 }: CardProps & { product: Watch }) {
   const Heading = headingLevel;
   const { add } = useStore();
@@ -171,6 +183,7 @@ export function WatchCard({
     <article className="product-card">
       <div className="product-media">
         <CardPhoto product={product} sizes={IMAGE_SIZES} eager={eagerImage} />
+        <ProductBadge offer={product.offer} pricePyg={product.pricePyg} rank={rank} />
         <Favorite id={product.id} name={product.name} />
       </div>
       <div className="product-info">
@@ -180,14 +193,14 @@ export function WatchCard({
             {product.name}
           </Link>
         </Heading>
-        <p className="product-meta">Reloj</p>
         <div className="card-price" data-offer-price={product.offer ? "" : undefined}>
-          <OfferBefore offer={product.offer} />
-          <strong>{formatPyg(product.pricePyg)}</strong>
-          <small>Por unidad</small>
+          <p className="card-amount">
+            <strong>{formatPyg(product.pricePyg)}</strong>
+            <OfferBefore offer={product.offer} />
+          </p>
           <OfferSaving offer={product.offer} pricePyg={product.pricePyg} />
         </div>
-        <AvailabilityBadge state={product.availability} />
+        <CardAvailability state={product.availability} />
         <AddButton
           added={added}
           name={product.name}

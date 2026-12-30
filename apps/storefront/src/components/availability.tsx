@@ -14,3 +14,8 @@ export function AvailabilityBadge({ state }: { state: Availability }) {
     </span>
   );
 }
+
+/** En la tarjeta no se dice «Disponible» (30/12/2026): solo lo que conviene saber antes de agregar. */
+export function CardAvailability({ state }: { state: Availability }) {
+  return state === "available" ? null : <AvailabilityBadge state={state} />;
+}

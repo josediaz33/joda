@@ -28,6 +28,9 @@
   --color-champagne: #f6c381; /* acento del banner */
   --color-orange: #ff8a1f; /* solo más vendidos, con texto oscuro */
   --color-sale: #b4151c; /* solo precios rebajados */
+  /* «Ahorrás Gs. …»: texto sobre su fondo. */
+  --color-sale-ink: #8f1a15;
+  --color-sale-soft: #fdecea;
 
   /* Avisos: texto sobre su fondo (≥ 6:1). */
   --color-success: #17693f;

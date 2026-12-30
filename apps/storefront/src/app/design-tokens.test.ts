@@ -39,6 +39,8 @@ describe("WP-S24 · los colores de la tienda cumplen AA", () => {
     ["pine", "page"],
     ["pine", "pine-soft"],
     ["sale", "page"],
+    ["sale-ink", "sale-soft"],
+    ["page", "sale"],
     ["ink", "orange"],
     ["success", "success-soft"],
     ["warning", "warning-soft"],

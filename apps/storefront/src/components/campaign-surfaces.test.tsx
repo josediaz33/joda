@@ -17,8 +17,8 @@ import { OfferCampaign } from "./offer-campaign";
 import { OffersProvider } from "./offers-provider";
 import { OrderConfirmation } from "./order-confirmation";
 import { ProductRow } from "./product-row";
-import { ProductTile } from "./product-tile";
 import { PerfumePurchase } from "./purchase-panel";
+import { RelatedGrid } from "./related-grid";
 import { StoreProvider } from "./store-provider";
 
 vi.mock("next/navigation", () => ({
@@ -106,7 +106,7 @@ const SURFACES = [
     />,
   ],
   ["ficha", <PerfumePurchase key="p" product={product} />],
-  ["relacionados", <ProductTile key="t" product={product} />],
+  ["relacionados", <RelatedGrid key="t" products={[product]} />],
   ["catálogo y buscador", <CatalogBrowser key="c" products={[product]} />],
 ] as const;
 

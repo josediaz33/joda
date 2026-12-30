@@ -7,6 +7,7 @@ import Link from "next/link";
 import { photoTransition, productPath } from "@/lib/catalog/queries";
 import type { Product } from "@/lib/catalog/types";
 import { ProductImage } from "./product-image";
+import { usePhotoReveal } from "./use-photo-reveal";
 
 export function CardPhoto({
   product,
@@ -20,6 +21,7 @@ export function CardPhoto({
   const href = productPath(product);
   const link = useRef<HTMLAnchorElement>(null);
   const [leaving, setLeaving] = useState(false);
+  usePhotoReveal(link, product.image?.src, eager);
 
   useEffect(() => {
     // La foto y el nombre de la tarjeta llevan a la misma ficha.
