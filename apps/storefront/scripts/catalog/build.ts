@@ -8,6 +8,8 @@ import { pricePerMl } from "../../src/lib/catalog/price-per-ml.ts";
 import type { CoverResolution, NoCoverReason } from "../covers/resolve.ts";
 import { NAME_OVERRIDES } from "../../src/config/name-overrides.ts";
 import { PERFUME_CATEGORIES, type PerfumeCategories } from "../../src/config/perfume-categories.ts";
+import type { StaticProduct, StaticProducts } from "../../src/config/static-products.ts";
+import { applyStatic, looseKey, type StaticNotices } from "./static.ts";
 import type {
   Availability,
   BestSellers,
@@ -82,6 +84,18 @@ export type CatalogReport = {
   variants: number;
   /** Perfumes con al menos un formato de decant. */
   decantPerfumes: number;
+  /** De esos, cuántos dicen «Consultar precio». */
+  consultDecants: number;
+  /** Formatos sellados y testers publicados. */
+  sealedFormats: number;
+  testerFormats: number;
+  /** Avisos de los productos cargados a mano (WP-S22). */
+  static: StaticNotices & {
+    /** Fichas que no están en el v2. */
+    onlyStatic: string[];
+    /** Fichas cargadas a mano que se parecen a otra ficha publicada. */
+    possibleDuplicates: string[];
+  };
   /** Fuentes de decant del v2 que no ofrecen decant, con el motivo. Solo nombres: nunca cantidades. */
   excludedDecants: { brand: string; name: string; reason: string }[];
   /** Perfumes sin foto porque su portada espera la aprobación de José. */
@@ -236,8 +250,19 @@ type Group = {
   kind: "perfume" | "watch";
   minId: number;
   rows: Row[];
+  /** Filas propias de la ficha (sin las de las fichas unidas a ella): dan nombre y marca. */
+  own: Row[];
   slug: string;
+  curated?: StaticProduct;
 };
+
+/** Lo cargado a mano (WP-S22) y las fichas unidas (WP-S14); por defecto, nada. */
+export type Curation = {
+  products: StaticProducts;
+  merged: Readonly<Record<string, string>>;
+};
+
+const NO_CURATION: Curation = { products: {}, merged: {} };
 
 /** Fila sin id válido: va al final y se ordena por `rowKey`, nunca por su posición en el archivo. */
 function rowId(row: Row): number {
@@ -276,11 +301,38 @@ function noteExcludedDecant(group: Group, report: CatalogReport): void {
   report.excludedDecants.push({ brand: text(first.brand), name: text(first.name), reason });
 }
 
+/**
+ * Gemelos: cada línea cargada a mano contra TODAS las fichas publicadas, exista o no su ficha en el
+ * v2 (dos fichas del mismo perfume se unen en `config/merged-slugs.ts`).
+ */
+function noteTwins(
+  products: readonly Product[],
+  curated: StaticProducts,
+  report: CatalogReport,
+): void {
+  const published = products.flatMap((product) =>
+    product.kind === "perfume"
+      ? [{ slug: product.slug, key: looseKey(product.brand, product.name) }]
+      : [],
+  );
+  const seen = new Set<string>();
+  for (const own of published) {
+    if (!Object.hasOwn(curated, own.slug)) continue;
+    for (const other of published) {
+      if (other.slug === own.slug || other.key !== own.key) continue;
+      if (seen.has(`${other.slug}|${own.slug}`)) continue;
+      seen.add(`${own.slug}|${other.slug}`);
+      report.static.possibleDuplicates.push(`${own.slug} se parece a ${other.slug}`);
+    }
+  }
+}
+
 export function buildCatalog(
   input: SnapshotTables,
   classification: PerfumeCategories = PERFUME_CATEGORIES,
   coverFor: CoverFor = () => ({ status: "none", reason: "sin portada configurada" }),
   nameOverrides: Readonly<Record<string, string>> = NAME_OVERRIDES,
+  curation: Curation = NO_CURATION,
 ): BuildResult {
   const report: CatalogReport = {
     emitted: 0,
@@ -290,6 +342,17 @@ export function buildCatalog(
     withoutImage: 0,
     variants: 0,
     decantPerfumes: 0,
+    consultDecants: 0,
+    sealedFormats: 0,
+    testerFormats: 0,
+    static: {
+      deletable: [],
+      overridden: [],
+      hidden: [],
+      attention: [],
+      onlyStatic: [],
+      possibleDuplicates: [],
+    },
     excludedDecants: [],
     pendingCovers: 0,
     withoutBottle: [],
@@ -326,7 +389,7 @@ export function buildCatalog(
     }
     const key = `${kind}|${normalize(brand)}|${normalize(name)}`;
     const id = rowId(raw);
-    const group = groups.get(key) ?? { key, kind, minId: id, rows: [], slug: "" };
+    const group = groups.get(key) ?? { key, kind, minId: id, rows: [], own: [], slug: "" };
     group.minId = Math.min(group.minId, id);
     group.rows.push(raw);
     groups.set(key, group);
@@ -336,6 +399,7 @@ export function buildCatalog(
   );
   for (const group of ordered) {
     group.rows.sort(compareRows);
+    group.own = [...group.rows];
   }
 
   // 2. Slugs estables. Se asignan sobre todos los grupos, visibles o no, en
@@ -352,7 +416,51 @@ export function buildCatalog(
     group.slug = slug;
   }
 
-  // 3. Emitir.
+  // 3. Fichas unidas (WP-S14): las filas de la que desaparece pasan a la que queda. Los slugs ya
+  //    están asignados: unir no le cambia la dirección a nadie más.
+  const bySlug = new Map(ordered.map((group) => [group.slug, group]));
+  for (const [from, to] of Object.entries(curation.merged)) {
+    const source = bySlug.get(from);
+    if (!source || source.kind !== "perfume") continue;
+    bySlug.delete(from);
+    const target = bySlug.get(to);
+    if (!target) {
+      // La ficha que queda no está en el v2: la que hay toma su dirección.
+      source.slug = to;
+      bySlug.set(to, source);
+      continue;
+    }
+    if (target.kind !== "perfume")
+      throw new Error(`No se puede unir «${from}» a un reloj (${to}).`);
+    target.rows.push(...source.rows);
+    target.minId = Math.min(target.minId, source.minId);
+  }
+
+  // 4. Productos cargados a mano: completan la ficha del mismo slug; si no existe, la crean.
+  for (const [slug, curated] of Object.entries(curation.products)) {
+    const existing = bySlug.get(slug);
+    if (existing) {
+      if (existing.kind !== "perfume")
+        throw new Error(`El producto estático «${slug}» es un reloj.`);
+      existing.curated = curated;
+      continue;
+    }
+    report.static.onlyStatic.push(slug);
+    bySlug.set(slug, {
+      key: `perfume|${slug}`,
+      kind: "perfume",
+      minId: Number.MAX_SAFE_INTEGER,
+      rows: [],
+      own: [],
+      slug,
+      curated,
+    });
+  }
+  const groupList = [...bySlug.values()].sort(
+    (a, b) => a.minId - b.minId || (a.key < b.key ? -1 : 1),
+  );
+
+  // 5. Emitir.
   const sold = unitsSold(input);
   const unitsOf = (group: Group, table: Map<number, number>) =>
     group.rows.reduce((sum, row) => sum + (table.get(rowId(row)) ?? 0), 0);
@@ -360,17 +468,17 @@ export function buildCatalog(
   const imageJobs = new Map<string, ImageJob>();
   const bottleJobs = new Map<string, ImageJob>();
   const products: Product[] = [];
-  for (const group of ordered) {
+  for (const group of groupList) {
     const rows = group.rows.filter(isPublished);
-    if (rows.length === 0) {
+    if (rows.length === 0 && !group.curated) {
       if (group.rows.every((row) => row.catalogVisible === false)) report.skipped.hidden += 1;
       else report.skipped.withoutStock += 1;
       noteExcludedDecant(group, report);
       continue;
     }
-    const first = rows[0] as Row;
-    const name = nameOverrides[group.slug] ?? text(first.name);
-    const brand = text(first.brand);
+    const first: Row | undefined = group.own.find(isPublished) ?? group.own[0] ?? rows[0];
+    const name = nameOverrides[group.slug] ?? (text(first?.name) || (group.curated?.name ?? ""));
+    const brand = text(first?.brand) || (group.curated?.brand ?? "");
 
     const base = {
       id: group.slug,
@@ -452,6 +560,14 @@ export function buildCatalog(
           });
         }
       }
+      if (group.curated) {
+        const context = {
+          slug: group.slug,
+          rows: group.rows,
+          concentration: text(first?.concentration),
+        };
+        applyStatic(variants, group.curated, context, report.static);
+      }
       const list = [...variants.values()].sort(
         (a, b) => a.volumeMl - b.volumeMl || (a.id < b.id ? -1 : 1),
       );
@@ -465,6 +581,9 @@ export function buildCatalog(
       if (!category) report.unclassified.push(group.slug);
       const sellsDecants = list.some((variant) => variant.format === "decant");
       if (sellsDecants) report.decantPerfumes += 1;
+      if (list.some((variant) => variant.pricePyg === null)) report.consultDecants += 1;
+      report.sealedFormats += list.filter((variant) => variant.format === "sealed").length;
+      report.testerFormats += list.filter((variant) => variant.format === "tester").length;
       // La foto del v2 no se usa en perfumes: solo portada propia, o placeholder (WP-S10).
       const cover = coverFor(group.slug, sellsDecants ? "decant" : "sealed");
       if (cover.status === "ready") job = { from: "file", path: cover.file };
@@ -477,8 +596,9 @@ export function buildCatalog(
           bottleJobs.set(group.slug, { from: "file", path: bottle.file });
         else if (sellsDecants) report.withoutBottle.push({ brand, name });
       }
-      const concentration = CONCENTRATION_LABEL[text(first.concentration)];
-      const family = FAMILY_LABEL[text(first.olfactiveFamily)];
+      const concentration =
+        CONCENTRATION_LABEL[group.curated?.concentration ?? text(first?.concentration)];
+      const family = FAMILY_LABEL[text(first?.olfactiveFamily)];
       const perfume: Perfume = {
         ...base,
         kind: "perfume",
@@ -505,7 +625,9 @@ export function buildCatalog(
     report.emitted += 1;
   }
 
-  // 5. Orden «nuestra selección» determinista: con foto primero, luego marca y nombre.
+  noteTwins(products, curation.products, report);
+
+  // 6. Orden «nuestra selección» determinista: con foto primero, luego marca y nombre.
   products.sort((a, b) => {
     const photo = Number(imageJobs.has(b.slug)) - Number(imageJobs.has(a.slug));
     return (
@@ -520,6 +642,7 @@ export function buildCatalog(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
   report.unclassified.sort();
+  report.static.possibleDuplicates.sort();
   report.withoutCover.sort(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
@@ -527,7 +650,7 @@ export function buildCatalog(
     (a, b) => a.brand.localeCompare(b.brand, "es") || a.name.localeCompare(b.name, "es"),
   );
 
-  // 6. Más vendidos: el grupo entero (sellado, tester y fuente de decants) es un producto.
+  // 7. Más vendidos: el grupo entero (sellado, tester y fuente de decants) es un producto.
   const rank = (table: Map<number, number>, accepts: (product: Product) => boolean): string[] =>
     ranking(
       emitted

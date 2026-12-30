@@ -52,6 +52,22 @@ test.describe("sin violaciones serias de accesibilidad en las páginas clave (WC
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
     await expectNoSeriousViolations(page);
 
+    // Hay decants «Consultar precio» sin botón de agregar (WP-S22): la primera tarjeta que se puede agregar.
+    await page.goto("/catalogo");
+    await page
+      .locator("article.product-card")
+      .filter({ has: page.locator("button.card-add") })
+      .first()
+      .getByRole("heading")
+      .first()
+      .getByRole("link")
+      .click();
+    await expect(page).toHaveURL(/\/(perfumes|relojes)\//);
+    // Con la navegación del cliente, el título llega un instante después que la dirección.
+    await expect(page).toHaveTitle(/JODA/);
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expectNoSeriousViolations(page);
+
     await page.getByRole("button", { name: "Agregar a la bolsa" }).click();
     await page.getByRole("button", { name: "Ver mi bolsa" }).click();
     await expect(page.getByRole("dialog", { name: "Tu bolsa" })).toBeVisible();

@@ -4,7 +4,7 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { formatPyg } from "@joda/ui/format/money";
-import { startingVariant } from "@/lib/catalog/queries";
+import { CONSULT_PRICE_LABEL, startingVariant } from "@/lib/catalog/queries";
 import type { Product } from "@/lib/catalog/types";
 import { OfferBefore } from "./offer-price";
 
@@ -33,8 +33,14 @@ function ProductRow({ product }: { product: Product }) {
       </span>
       <span className="search-price">
         <OfferBefore offer={priced.offer} />
-        {product.kind === "perfume" && <small>Desde </small>}
-        <strong>{formatPyg(priced.pricePyg)}</strong>
+        {priced.pricePyg === null ? (
+          <strong>{CONSULT_PRICE_LABEL}</strong>
+        ) : (
+          <>
+            {product.kind === "perfume" && <small>Desde </small>}
+            <strong>{formatPyg(priced.pricePyg)}</strong>
+          </>
+        )}
       </span>
     </>
   );

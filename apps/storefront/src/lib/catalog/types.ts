@@ -24,11 +24,15 @@ export type Variant = {
   id: string;
   format: "decant" | "sealed" | "tester";
   label: string;
+  /** 0 = sin tamaño publicado (decant sin precio, set o lista sin ml). */
   volumeMl: number;
-  /** Guaraníes enteros como string (nunca número). */
-  pricePyg: string;
-  /** Guaraníes por ml, entero como string; lo calcula el generador, no la UI. */
-  pricePerMlPyg: string;
+  /**
+   * Guaraníes enteros como string (nunca número). `null` = «Consultar precio» (WP-S22): un decant
+   * sin precio no entra a la bolsa, ni al orden o filtro por precio, ni al JSON-LD.
+   */
+  pricePyg: string | null;
+  /** Guaraníes por ml, entero como string; lo calcula el generador, no la UI. `null` sin precio o sin tamaño. */
+  pricePerMlPyg: string | null;
   availability: Availability;
   offer?: OfferTag;
 };

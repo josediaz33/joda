@@ -167,17 +167,26 @@ export function brandFacets(products: Product[]): FacetOption[] {
   return facet(products.map((product) => product.brand).filter(Boolean));
 }
 
-/** Formatos del perfume ordenados por precio ascendente (y tamaño ante un empate). */
-export function sortedVariants(product: Perfume): Variant[] {
-  return [...product.variants].sort((a, b) => {
-    const diff = BigInt(a.pricePyg) - BigInt(b.pricePyg);
-    return diff < 0n ? -1 : diff > 0n ? 1 : a.volumeMl - b.volumeMl || a.id.localeCompare(b.id);
-  });
+/** Compara dos precios; el «Consultar precio» (`null`) va al final en cualquier sentido. */
+function comparePrice(a: string | null, b: string | null, direction: 1 | -1 = 1): number {
+  if (a === null || b === null) return Number(a === null) - Number(b === null);
+  const diff = BigInt(a) - BigInt(b);
+  return (diff < 0n ? -1 : diff > 0n ? 1 : 0) * direction;
 }
 
-function inRange(pricePyg: string, rangeId: string): boolean {
+/** Formatos del perfume ordenados por precio ascendente (y tamaño ante un empate). */
+export function sortedVariants(product: Perfume): Variant[] {
+  return [...product.variants].sort(
+    (a, b) =>
+      comparePrice(a.pricePyg, b.pricePyg) || a.volumeMl - b.volumeMl || a.id.localeCompare(b.id),
+  );
+}
+
+/** Sin precio no entra a ningún rango. */
+function inRange(pricePyg: string | null, rangeId: string): boolean {
   const range = PRICE_RANGES.find((candidate) => candidate.id === rangeId);
   if (!range) return true;
+  if (pricePyg === null) return false;
   const amount = BigInt(pricePyg);
   return amount >= range.min && (range.max === null || amount <= range.max);
 }
@@ -195,7 +204,7 @@ export type CatalogEntry = {
   /** Formato preseleccionado (perfumes) o `null` (relojes). */
   initial: Variant | null;
   /** Precio con el que se ordena y se muestra al cargar: el del formato preseleccionado. */
-  pricePyg: string;
+  pricePyg: string | null;
 };
 
 function optionsFor(product: Perfume, filters: CatalogFilters): Variant[] {
@@ -215,7 +224,9 @@ export function searchText(product: Product): string {
     formats.has("decant") ? "decant decants" : "",
     formats.has("sealed") ? "sellado sellados frasco" : "",
     formats.has("tester") ? "tester testers" : "",
-    ...product.variants.map((variant) => `${variant.label} ${variant.volumeMl}ml`),
+    ...product.variants.map((variant) =>
+      variant.volumeMl > 0 ? `${variant.label} ${variant.volumeMl}ml` : variant.label,
+    ),
   ];
   return `${product.name} ${product.brand} ${product.family} ${words.join(" ")}`;
 }
@@ -277,9 +288,8 @@ export function filterCatalog(
     a.index - b.index;
   entries.sort((a, b) => {
     if (filters.sort === "seleccion") return selection(a, b);
-    const diff = BigInt(a.entry.pricePyg) - BigInt(b.entry.pricePyg);
-    const byPrice = diff < 0n ? -1 : diff > 0n ? 1 : 0;
-    return (filters.sort === "menor" ? byPrice : -byPrice) || a.index - b.index;
+    const direction = filters.sort === "menor" ? 1 : -1;
+    return comparePrice(a.entry.pricePyg, b.entry.pricePyg, direction) || a.index - b.index;
   });
   return entries.map((item) => item.entry);
 }
@@ -368,7 +378,9 @@ export function catalogFacets(
   const forVolumes = matching(products, filters, { volume: null }, favorites);
 
   // Un producto cuenta una vez por tamaño, aunque lo tenga en dos formatos.
-  const sizes = forVolumes.flatMap((entry) => [...new Set(entry.options.map((o) => o.volumeMl))]);
+  const sizes = forVolumes.flatMap((entry) => [
+    ...new Set(entry.options.map((o) => o.volumeMl).filter((ml) => ml > 0)),
+  ]);
   const volumes = new Set(sizes);
   if (filters.volume !== null) volumes.add(filters.volume);
 

@@ -8,7 +8,7 @@ import { CampaignSlider } from "./campaign-slider";
 import { OffersProvider } from "./offers-provider";
 
 const DURING_CAMPAIGN = new Date("2026-12-23T12:00:00-03:00");
-const AFTER_CAMPAIGN = new Date("2027-01-01T00:00:05-03:00");
+const AFTER_CAMPAIGN = new Date("2027-01-02T00:00:05-03:00");
 const WIDTH = 1000;
 
 let reducedMotion = false;

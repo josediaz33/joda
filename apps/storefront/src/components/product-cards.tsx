@@ -3,11 +3,12 @@ import { useId, useState } from "react";
 import Link from "next/link";
 import { Heart, Plus, Check } from "lucide-react";
 import type { Perfume, Variant, Watch } from "@/lib/catalog/types";
-import { productPath } from "@/lib/catalog/queries";
+import { CONSULT_PRICE_LABEL, productPath } from "@/lib/catalog/queries";
 import { catalogPrice } from "@/lib/campaign/offers";
 import { formatPyg } from "@joda/ui/format/money";
 import { AvailabilityBadge } from "./availability";
 import { CardPhoto } from "./card-photo";
+import { ConsultPriceLink } from "./consult-price";
 import { OfferBefore, OfferSaving } from "./offer-price";
 import { useStore } from "./store-provider";
 import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
@@ -50,6 +51,8 @@ function AddButton({
 
 /** Texto corto del chip: el tamaño; el tester se distingue del sellado del mismo tamaño. */
 function chipLabel(variant: Variant): string {
+  // Sin tamaño (decant sin precio, set): el nombre del formato.
+  if (variant.volumeMl === 0) return variant.label;
   return variant.format === "tester" ? `Tester ${variant.volumeMl} ml` : `${variant.volumeMl} ml`;
 }
 
@@ -84,6 +87,8 @@ export function PerfumeCard({
     product.variants[0];
   const href = productPath(product);
   const price = useChangeMotion<HTMLDivElement>(variant.id, PRICE_SWAP);
+  // `null` = «Consultar precio»: sin bolsa.
+  const { pricePyg } = variant;
   return (
     <article className="product-card">
       <div className="product-media">
@@ -122,27 +127,32 @@ export function PerfumeCard({
           data-offer-price={variant.offer ? "" : undefined}
         >
           <OfferBefore offer={variant.offer} />
-          <strong>{formatPyg(variant.pricePyg)}</strong>
+          <strong>{pricePyg === null ? CONSULT_PRICE_LABEL : formatPyg(pricePyg)}</strong>
           <small>
-            {variant.label} · {formatPyg(variant.pricePerMlPyg)} / ml
+            {variant.label}
+            {variant.pricePerMlPyg !== null && ` · ${formatPyg(variant.pricePerMlPyg)} / ml`}
           </small>
-          <OfferSaving offer={variant.offer} pricePyg={variant.pricePyg} />
+          {pricePyg !== null && <OfferSaving offer={variant.offer} pricePyg={pricePyg} />}
         </div>
         <AvailabilityBadge state={variant.availability} />
-        <AddButton
-          added={addedId === variant.id}
-          name={`${product.name}, ${variant.label}`}
-          onAdd={() => {
-            add({
-              id: variant.id,
-              name: product.name,
-              label: variant.label,
-              pricePyg: catalogPrice(variant),
-              availability: variant.availability,
-            });
-            setAddedId(variant.id);
-          }}
-        />
+        {pricePyg === null ? (
+          <ConsultPriceLink name={product.name} brand={product.brand} className="card-add" />
+        ) : (
+          <AddButton
+            added={addedId === variant.id}
+            name={`${product.name}, ${variant.label}`}
+            onAdd={() => {
+              add({
+                id: variant.id,
+                name: product.name,
+                label: variant.label,
+                pricePyg: catalogPrice({ pricePyg, offer: variant.offer }),
+                availability: variant.availability,
+              });
+              setAddedId(variant.id);
+            }}
+          />
+        )}
       </div>
     </article>
   );

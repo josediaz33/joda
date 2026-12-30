@@ -42,7 +42,7 @@ export const HERO_IMAGE_SIZE = {
 /** Fin de la campaña de Navidad (manda José, no la maqueta, que decía 24/12): hora de Paraguay. */
 export const CHRISTMAS_WINDOW: ScheduleWindow = {
   startsAt: "2026-12-21T00:00:00-03:00",
-  endsAt: "2026-12-31T23:59:59-03:00",
+  endsAt: "2027-01-01T23:59:59-03:00",
 };
 
 export const HERO_SLIDES: readonly HeroSlide[] = [

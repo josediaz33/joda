@@ -38,6 +38,8 @@ const BagPanel = dynamic(() => import("./bag-panel").then((module) => module.Bag
 export type CatalogStatus = "idle" | "loading" | "ready" | "error";
 
 type Store = {
+  /** Número de WhatsApp de la tienda (solo dígitos) o `null` si no está cargado. */
+  whatsapp: string | null;
   /** `false` hasta que se leyó el carrito guardado (el HTML estático no lo conoce). */
   hydrated: boolean;
   /** Líneas del carrito que ya se pudieron mostrar (con nombre, formato y precio vigentes). */
@@ -81,7 +83,13 @@ export function useStore() {
   return value;
 }
 
-export function StoreProvider({ children }: { children: ReactNode }) {
+export function StoreProvider({
+  children,
+  whatsapp = null,
+}: {
+  children: ReactNode;
+  whatsapp?: string | null;
+}) {
   const [lines, setLines] = useState<CartLine[]>([]);
   const [catalog, setCatalog] = useState<ReadonlyMap<string, CartProduct>>(NO_CATALOG);
   const [catalogStatus, setCatalogStatus] = useState<CatalogStatus>("idle");
@@ -151,6 +159,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   );
 
   const value: Store = {
+    whatsapp,
     hydrated,
     items,
     count: itemCount(lines),

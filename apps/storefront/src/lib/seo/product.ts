@@ -44,7 +44,9 @@ export function productDescription(product: Product): string {
   const detail =
     product.description ||
     (product.kind === "perfume" && product.family ? `${product.family}.` : "");
-  const price = `Desde ${formatPyg(startingPrice(product))}.`;
+  const starting = startingPrice(product);
+  const price =
+    starting === null ? "Consultá el precio por WhatsApp." : `Desde ${formatPyg(starting)}.`;
   const formats = product.kind === "perfume" ? ` ${formatsPhrase(product)}` : "";
   return publicText(clip(`${lead}. ${detail ? `${detail} ` : ""}${price}${formats}`));
 }
@@ -125,8 +127,16 @@ function offer(
 }
 
 function perfumeOffers(product: Perfume, url: string): Offer[] {
-  return product.variants.map((variant: Variant) =>
-    offer(url, variant.pricePyg, variant.availability, { sku: variant.id, name: variant.label }),
+  // Sin precio no hay `Offer`: un decant «Consultar precio» no lleva precio en el JSON-LD.
+  return product.variants.flatMap((variant: Variant) =>
+    variant.pricePyg === null
+      ? []
+      : [
+          offer(url, variant.pricePyg, variant.availability, {
+            sku: variant.id,
+            name: variant.label,
+          }),
+        ],
   );
 }
 
@@ -139,6 +149,8 @@ export function productJsonLd(product: Product): Record<string, unknown> {
   const url = absoluteUrl(productPath(product));
   const image = ogImage(product);
   const description = productDescription(product);
+  const offers =
+    product.kind === "perfume" ? perfumeOffers(product, url) : [watchOffer(product, url)];
   return {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -148,7 +160,7 @@ export function productJsonLd(product: Product): Record<string, unknown> {
     url,
     brand: { "@type": "Brand", name: publicText(product.brand) },
     image: [image.url],
-    offers: product.kind === "perfume" ? perfumeOffers(product, url) : watchOffer(product, url),
+    ...(offers.length === 0 ? {} : { offers: product.kind === "perfume" ? offers : offers[0] }),
   };
 }
 

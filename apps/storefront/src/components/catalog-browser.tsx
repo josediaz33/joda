@@ -4,7 +4,7 @@ import Link from "next/link";
 import { X, ChevronDown } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
 import { formatPyg } from "@joda/ui/format/money";
-import { productPath, startingPrice } from "@/lib/catalog/queries";
+import { CONSULT_PRICE_LABEL, productPath, startingPrice } from "@/lib/catalog/queries";
 import {
   GENDER_LABEL,
   PRICE_RANGES,
@@ -22,6 +22,12 @@ import { useOfferedProducts } from "./offers-provider";
 import { PerfumeCard, WatchCard } from "./product-cards";
 import { useStore } from "./store-provider";
 import { useRefocus } from "./use-refocus";
+
+/** «desde Gs. X», o «Consultar precio» si ningún formato lo tiene (WP-S22). */
+function priceFrom(product: Product): string {
+  const price = startingPrice(product);
+  return price === null ? CONSULT_PRICE_LABEL : `desde ${formatPyg(price)}`;
+}
 
 /** Tarjetas que se dibujan por vez: hidratar las ~100 del catálogo completo bloquea el hilo en un celular (WP-S05). */
 export const PAGE_SIZE = 16;
@@ -331,7 +337,7 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
                       <Link href={productPath(product)} prefetch={false}>
                         {product.brand} {product.name}
                       </Link>{" "}
-                      · desde {formatPyg(startingPrice(product))}
+                      · {priceFrom(product)}
                     </li>
                   ))}
                 </ul>

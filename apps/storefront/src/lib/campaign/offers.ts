@@ -42,6 +42,7 @@ const AMOUNT = /^[1-9]\d*$/;
 function findTarget(
   products: readonly Product[],
   target: OfferTarget,
+  beforePyg: string,
 ): { id: string; catalogPyg: string; volumeMl: number } | SkipReason {
   const product = products.find((candidate) => candidate.slug === target.slug);
   if (!product) return "no-publicado";
@@ -50,10 +51,19 @@ function findTarget(
       ? { id: product.slug, catalogPyg: product.pricePyg, volumeMl: 0 }
       : "sin-formato";
   }
-  const variant = product.variants.find(
-    (candidate) => candidate.format === target.format && candidate.volumeMl === target.volumeMl,
-  );
-  if (!variant) return "sin-formato";
+  const sameFormat = product.variants.filter((candidate) => candidate.format === target.format);
+  // 0 = la lista no dice el tamaño: vale el único de ese formato, lo traiga o no el v2; con varios,
+  // el único que está al «antes» de la lista.
+  const atList = sameFormat.filter((candidate) => candidate.pricePyg === beforePyg);
+  const unsized = sameFormat.length === 1 ? sameFormat : atList;
+  const variant =
+    target.volumeMl === 0
+      ? unsized.length === 1
+        ? unsized[0]
+        : undefined
+      : sameFormat.find((candidate) => candidate.volumeMl === target.volumeMl);
+  // Un decant «Consultar precio» no se oferta.
+  if (!variant || variant.pricePyg === null) return "sin-formato";
   if (target.concentration && product.family.split("·")[0]?.trim() !== target.concentration) {
     return "concentracion";
   }
@@ -86,7 +96,7 @@ export function resolveOffers(
       skip("no-cargado");
       continue;
     }
-    const found = findTarget(products, target);
+    const found = findTarget(products, target, beforePyg);
     if (typeof found === "string") {
       skip(found);
       continue;
@@ -145,9 +155,15 @@ export function offerMap(offers: readonly ResolvedOffer[]): OfferMap {
 }
 
 /** La oferta que baja este precio, si la hay. Aplicarla dos veces no hace nada. */
-function offerFor(offers: OfferMap, id: string, pricePyg: string): ResolvedOffer | undefined {
+function offerFor(
+  offers: OfferMap,
+  id: string,
+  pricePyg: string | null,
+): ResolvedOffer | undefined {
   const offer = offers.get(id);
-  return offer && BigInt(pricePyg) > BigInt(offer.offerPyg) ? offer : undefined;
+  return offer && pricePyg !== null && BigInt(pricePyg) > BigInt(offer.offerPyg)
+    ? offer
+    : undefined;
 }
 
 /**
@@ -171,11 +187,15 @@ export function withOffer(product: Product, offers: OfferMap): Product {
   }
   const [head, ...rest] = product.variants.map((variant) => {
     const offer = offerFor(offers, variant.id, variant.pricePyg);
-    return offer
+    return offer && variant.pricePyg !== null
       ? {
           ...variant,
           pricePyg: offer.offerPyg,
-          pricePerMlPyg: offer.offerPricePerMlPyg ?? variant.pricePerMlPyg,
+          // Sin precio por ml en catálogo (set o sin tamaño), tampoco con la oferta.
+          pricePerMlPyg:
+            variant.pricePerMlPyg === null
+              ? null
+              : (offer.offerPricePerMlPyg ?? variant.pricePerMlPyg),
           offer: { beforePyg: offer.beforePyg, catalogPyg: variant.pricePyg },
         }
       : variant;

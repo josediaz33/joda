@@ -27,8 +27,8 @@ vi.mock("next/navigation", () => ({
 }));
 
 const DURING = new Date("2026-12-23T12:00:00-03:00");
-const LAST_SECOND = new Date("2026-12-31T23:59:58-03:00");
-const AFTER = new Date("2027-01-01T00:00:05-03:00");
+const LAST_SECOND = new Date("2027-01-01T23:59:58-03:00");
+const AFTER = new Date("2027-01-02T00:00:05-03:00");
 
 const SLUG = "rasasi-hawas-ice";
 const product = perfume(SLUG, {

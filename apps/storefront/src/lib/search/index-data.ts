@@ -55,7 +55,7 @@ function isProduct(value: unknown): value is Product {
         !!variant &&
         isText(variant.id) &&
         isText(variant.label) &&
-        isAmount(variant.pricePyg) &&
+        (variant.pricePyg === null || isAmount(variant.pricePyg)) &&
         typeof variant.volumeMl === "number",
     )
   );

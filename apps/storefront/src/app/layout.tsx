@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { OffersProvider } from "@/components/offers-provider";
 import { ScheduleGuard } from "@/components/schedule-guard";
 import { StoreProvider } from "@/components/store-provider";
+import { whatsappDigits } from "@/config/business";
 import { ACTIVE_CAMPAIGN } from "@/config/campaign";
 import { loadCampaign } from "@/lib/campaign/load";
 import { HERO_SLIDES } from "@/config/home";
@@ -53,7 +54,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
             hasCombos: combos.length > 0,
           }}
         >
-          <StoreProvider>
+          <StoreProvider whatsapp={whatsappDigits()}>
             <a href="#main" className="skip-link">
               Saltar al contenido
             </a>
