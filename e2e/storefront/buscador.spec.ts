@@ -101,3 +101,69 @@ test.describe("en celular «atrás» cierra el buscador sin salir de la página 
     await expect(page).toHaveURL(/:\d+\/$/);
   });
 });
+
+test.describe("el panel del buscador (WP-S28)", () => {
+  test("con el índice lento hay siluetas; al llegar, resultados con lo buscado resaltado", async ({
+    page,
+  }) => {
+    const name = await firstProductName(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/buscador-index.json", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/catalogo");
+    await page.waitForLoadState("networkidle");
+    await searchBox(page).focus();
+    const skeleton = page.locator(".search-skeleton");
+    await expect(skeleton).toBeVisible();
+    await searchBox(page).fill(name);
+    release();
+    const results = page.getByRole("group", { name: "Productos" }).getByRole("option");
+    await expect(results.first().locator("mark").first()).toBeVisible();
+    await expect(skeleton).toHaveCount(0);
+  });
+
+  test("en escritorio oscurece el resto y un clic ahí lo cierra sin salir", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(Boolean(isMobile), "En celular ocupa la pantalla.");
+    await page.goto("/catalogo");
+    await page.waitForLoadState("networkidle");
+    await searchBox(page).focus();
+    await expect(page.getByRole("listbox", { name: "Sugerencias" })).toBeVisible();
+    await page.mouse.click(16, 600);
+    await expect(searchBox(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL(/\/catalogo$/);
+  });
+
+  for (const width of [360, 768, 1280, 1600]) {
+    for (const instant of ["2026-12-30T12:00:00-03:00", "2027-01-02T12:00:00-03:00"]) {
+      test(`filas parejas a ${width}px el ${instant.slice(0, 10)}`, async ({ page, isMobile }) => {
+        test.skip(Boolean(isMobile), "Los anchos se fijan acá.");
+        await page.setViewportSize({ width, height: 900 });
+        await page.clock.setFixedTime(instant);
+        await page.goto("/catalogo");
+        await page.waitForLoadState("networkidle");
+        await searchBox(page).focus();
+        await searchBox(page).fill("a");
+        const rows = page.locator(".search-panel a.search-row");
+        await expect(rows.first()).toBeVisible();
+        const shapes = await rows.evaluateAll((all) =>
+          all.map((row) => {
+            const { top, height } = row.getBoundingClientRect();
+            const at = (selector: string) =>
+              Math.round(row.querySelector(selector)!.getBoundingClientRect().top - top);
+            // Un nombre de dos líneas solo corre la línea secundaria.
+            const lines = row.querySelector(".search-name")!.getBoundingClientRect().height;
+            const meta = at(".search-meta") - Math.round(lines);
+            return [Math.round(height), at(".search-thumb"), meta, at(".search-amount")].join("/");
+          }),
+        );
+        expect(new Set(shapes).size, shapes.join(" ")).toBe(1);
+      });
+    }
+  }
+});

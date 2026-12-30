@@ -537,7 +537,7 @@ main,
   }
   .header-inner .search-panel {
     left: auto;
-    width: 26rem;
+    width: 35rem;
   }
 }
 @media (min-width: 1001px) and (max-width: 1150px) {
@@ -3850,14 +3850,15 @@ textarea {
   top: calc(100% + var(--spacing-2));
   right: 0;
   left: 0;
-  max-height: min(75vh, 40rem);
+  max-height: min(100dvh - var(--header-h) - var(--spacing-8), 48rem);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: var(--spacing-2);
-  border: 1px solid var(--color-line);
-  border-radius: 10px;
+  border-radius: 0 0 var(--radius-media) var(--radius-media);
   background: var(--color-page);
-  box-shadow: 0 12px 24px #18181b1c;
+  box-shadow: 0 20px 44px #0000002e;
+  /* Las filas cambian de forma según el ancho del panel, no el de la pantalla (WP-S28). */
+  container-type: inline-size;
 }
 .search-status {
   margin: 0;
@@ -3871,16 +3872,10 @@ textarea {
   color: var(--color-muted);
   font-size: var(--text-caption);
   font-weight: 650;
+  line-height: 16px;
 }
 .search-option {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--spacing-3);
-  min-height: 56px;
-  padding: var(--spacing-1) var(--spacing-2);
   border-radius: var(--radius-control);
-  line-height: 1.3;
   scroll-margin-block: var(--spacing-2);
 }
 .search-option:hover {
@@ -3892,17 +3887,50 @@ textarea {
 }
 .search-link {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  min-height: 44px;
+  min-height: 48px;
+  padding-inline: var(--spacing-2);
   font-size: var(--text-small);
   font-weight: 650;
 }
+.search-all {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-top: var(--spacing-2);
+  padding: var(--spacing-2);
+  border: 1px solid var(--color-pine);
+  color: var(--color-pine);
+  font-size: var(--text-small);
+  font-weight: 700;
+  text-align: center;
+}
+/*
+ * Fila de producto: alto fijo, así foto, nombre, línea secundaria y precio caen siempre en el mismo
+ * lugar. Angosta: tres líneas al lado de la foto, con el precio al pie (un nombre largo ocupa dos).
+ */
+.search-row {
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(16px, 1fr);
+  grid-template-areas:
+    "thumb name"
+    "thumb meta"
+    "thumb price";
+  column-gap: var(--spacing-3);
+  height: 80px;
+  padding: var(--spacing-2);
+  line-height: 16px;
+}
 .search-thumb {
+  grid-area: thumb;
   display: grid;
   place-items: center;
   overflow: hidden;
-  width: 48px;
-  height: 48px;
+  width: 64px;
+  height: 64px;
   border-radius: var(--radius-control);
   background: var(--color-surface);
   font-size: 0.625rem;
@@ -3913,24 +3941,155 @@ textarea {
   object-fit: contain;
 }
 .search-name {
-  display: grid;
-  min-width: 0;
-}
-.search-name small,
-.search-price small {
-  color: var(--color-muted);
-  font-size: 0.75rem;
-}
-.search-name strong {
+  grid-area: name;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow-wrap: anywhere;
   font-size: var(--text-small);
   font-weight: 700;
 }
+.search-meta {
+  grid-area: meta;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
 .search-price {
-  text-align: right;
+  grid-area: price;
+  align-self: end;
+  display: flex;
+  align-items: baseline;
+  gap: var(--spacing-2);
+  height: 16px;
   white-space: nowrap;
   font-size: var(--text-small);
   font-variant-numeric: tabular-nums;
+}
+.search-price small {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+}
+.search-price[data-offer] .search-amount strong {
+  color: var(--color-sale);
+}
+.search-row mark {
+  border-radius: 2px;
+  background: var(--color-pine-soft);
+  color: inherit;
+}
+.search-row[aria-selected="true"] mark {
+  background: var(--color-page);
+}
+/* Ancho: como en `Mj4`, el precio en su columna. El «antes» va encima, sin mover el precio. */
+@container (min-width: 32rem) {
+  .search-row {
+    grid-template-columns: 64px minmax(0, 1fr) 9rem;
+    grid-template-rows: 1fr max-content max-content 1fr;
+    grid-template-areas:
+      "thumb . price"
+      "thumb name price"
+      "thumb meta price"
+      "thumb . price";
+    line-height: 20px;
+  }
+  .search-price {
+    position: relative;
+    align-self: center;
+    justify-self: end;
+  }
+  .search-price > .offer-before {
+    position: absolute;
+    right: 0;
+    bottom: 100%;
+  }
+}
+/* Siluetas (WP-S28): la forma de la fila, con un brillo que solo mueve `transform`. */
+.search-skeleton .search-option:hover {
+  background: none;
+}
+.skeleton {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+.skeleton::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #ffffff00, #ffffffcc, #ffffff00);
+  animation: skeleton-shine 1.2s linear infinite;
+}
+@keyframes skeleton-shine {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(100%);
+  }
+}
+.skeleton-label {
+  width: 96px;
+  height: 16px;
+}
+.skeleton.search-name {
+  display: block;
+  width: min(180px, 100%);
+  height: 12px;
+  margin-block: 4px;
+}
+.skeleton.search-meta {
+  width: min(112px, 70%);
+  height: 12px;
+  margin-top: 4px;
+}
+/* El panel baja al abrirse (cada vez que deja de estar oculto). */
+.search-panel:not([hidden]) {
+  animation: search-drop 200ms var(--ease-out);
+}
+@keyframes search-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+@media (min-width: 701px) {
+  /* Empieza donde termina la barra de la cabecera. */
+  .header-inner .search-panel {
+    top: calc(100% + (var(--header-h) - 44px) / 2);
+  }
+  .site-header[data-scrolled] .header-inner .search-panel {
+    top: calc(100% + (var(--header-compact) - 44px) / 2);
+  }
+  /* El resto de la página se oscurece; un clic ahí quita el foco del campo y cierra. */
+  .header-bar:has(.search-box.is-open)::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    top: 100%;
+    right: 0;
+    left: 0;
+    height: 100dvh;
+    background: #18181b59;
+    animation: search-fade 200ms var(--ease-out);
+  }
+}
+@keyframes search-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-panel:not([hidden]),
+  .header-bar:has(.search-box.is-open)::after,
+  .skeleton::after {
+    animation: none;
+  }
 }
 @media (max-width: 700px) {
   .search-box {
@@ -3971,7 +4130,7 @@ textarea {
     max-height: none;
     /* El teclado tapa la parte de abajo: los últimos resultados tienen que poder subir. */
     padding: 0 0 calc(45vh + env(safe-area-inset-bottom));
-    border: 0;
+    border-radius: 0;
     box-shadow: none;
   }
   html:has(.search-box.is-open) {
