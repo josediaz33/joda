@@ -132,7 +132,8 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
   function filter(next: Partial<CatalogFilters>) {
     go(next);
     const top = layout.current?.getBoundingClientRect().top ?? 0;
-    if (top < 0) window.scrollTo({ top: window.scrollY + top - 16 });
+    // 80: la cabecera fija (64) y un respiro.
+    if (top < 0) window.scrollTo({ top: window.scrollY + top - 80 });
   }
   function tabHref(category: CategoryFilter): string {
     return catalogHref({

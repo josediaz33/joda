@@ -11,7 +11,6 @@
 }
 html {
   scroll-behavior: auto;
-  scroll-padding-top: 1.5rem;
   scrollbar-color: var(--color-line-strong) var(--color-surface);
 }
 body {
@@ -247,8 +246,25 @@ legend {
   --header-h: 88px;
   --header-compact: 64px;
 }
-html {
-  scroll-padding-top: calc(var(--header-compact) + 16px);
+/* Anclas y foco del contenido dejan el alto de la cabecera fija. Es margen de ellos y no
+   `scroll-padding` de la página: con eso, enfocar la propia cabecera la hacía saltar. */
+main,
+:is(main, .site-footer) :is(form, [id], a, button, input, select, textarea, summary, [tabindex]) {
+  scroll-margin-top: calc(var(--header-compact) + 16px);
+}
+/* Lo pegado arriba no se corre al enfocarlo: ya está a la vista. */
+:is(.quick-filters, .catalog-sidebar) :is([id], a, button, input, summary, [tabindex]) {
+  scroll-margin-top: 0;
+}
+@media (min-width: 761px) {
+  .product-gallery :is(a, button, [tabindex]) {
+    scroll-margin-top: 0;
+  }
+}
+@media (min-width: 960px) {
+  .order-summary :is(a, button, [tabindex]) {
+    scroll-margin-top: 0;
+  }
 }
 /* Centinela del observador: al salir de la pantalla, el encabezado compacta. */
 .header-sentinel {
@@ -541,12 +557,18 @@ html {
   .header-action > span {
     display: none;
   }
+  /* El trazo del ícono, y no su área de toque, cae en el eje de la página. */
   .mobile-menu-trigger {
     display: inline-flex;
     flex-shrink: 0;
+    margin-left: -14px;
   }
   .mobile-nav {
     display: flex;
+    padding-inline: var(--page-gutter);
+  }
+  .mobile-nav a {
+    padding-inline: 0;
   }
   .header-inner .search-box {
     flex: 1;
@@ -561,7 +583,7 @@ html {
   .header-action b {
     position: absolute;
     top: 0;
-    right: -4px;
+    right: 0;
   }
 }
 @media (max-width: 700px) {
@@ -571,11 +593,11 @@ html {
   /* Dos filas arriba; al bajar, una sola con el buscador siempre a la vista. */
   .header-inner {
     display: grid;
-    grid-template-columns: 44px minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: 44px 44px;
     align-content: center;
     gap: 4px 8px;
-    padding: 0 16px;
+    padding-block: 0;
   }
   .header-inner .brand {
     justify-self: start;
@@ -601,10 +623,9 @@ html {
     font-size: 0.875rem;
   }
   .site-header[data-scrolled] .header-inner {
-    grid-template-columns: 44px auto minmax(0, 1fr) auto;
+    grid-template-columns: auto auto minmax(0, 1fr) auto;
     grid-template-rows: 44px;
     column-gap: 4px;
-    padding: 0 8px;
   }
   .site-header[data-scrolled] .brand-wordmark {
     display: none;
@@ -1753,13 +1774,9 @@ body:has(.catalog-layout) {
     margin: -8px;
     padding: 8px;
   }
-  /* El foco que sube con el teclado no queda detrás de la fila fija. Es margen de lo de abajo y no
-     `scroll-padding` de la página: con eso, enfocar un acceso de la propia fila la desplazaba. */
-  html:has(.quick-filters) {
-    scroll-padding-top: var(--header-compact);
-  }
+  /* El foco que sube con el teclado no queda detrás de la cabecera y la fila fija. */
   .catalog-results > :not(.quick-filters) :is(a, button, input) {
-    scroll-margin-top: 80px;
+    scroll-margin-top: calc(var(--header-compact) + 80px);
   }
 }
 /* Filtro activo: 48px al tocar (celular, tableta y pantallas táctiles), 40px con mouse. */
@@ -3439,9 +3456,18 @@ textarea {
 .campaign-dots {
   position: absolute;
   z-index: 2;
-  left: calc(var(--hero-inset) - 12px);
+  left: calc(var(--hero-inset) - 4px);
   bottom: 16px;
   display: flex;
+  isolation: isolate;
+}
+.campaign-dots::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 10px 4px;
+  border-radius: 12px;
+  background: var(--dots-bg);
 }
 .campaign-dots button {
   display: grid;
@@ -3459,16 +3485,18 @@ textarea {
   height: 4px;
   border-radius: 2px;
   background: currentcolor;
-  opacity: 0.5;
+  opacity: 0.75;
 }
 .campaign-dots button[aria-current]::before {
   width: 22px;
   opacity: 1;
 }
 .campaign-dots.campaign-tone-light {
+  --dots-bg: #18181bbf;
   color: var(--color-champagne);
 }
 .campaign-dots.campaign-tone-dark {
+  --dots-bg: #ffffffd9;
   color: var(--color-ink);
 }
 .button-icon {
@@ -3564,6 +3592,16 @@ textarea {
   color: var(--color-pine);
   font-size: 0.75rem;
   font-weight: 650;
+}
+@media (min-width: 701px) and (max-width: 1000px) {
+  .category-gallery-three .category-description {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .category-gallery-three .category-more {
+    grid-column: 1;
+    grid-row: 3;
+    margin-top: 8px;
+  }
 }
 .section-heading-wrap,
 .row-actions {
@@ -3675,7 +3713,7 @@ textarea {
   }
   .campaign-slide .campaign-copy {
     max-width: none;
-    padding-inline: 24px;
+    padding-inline: var(--page-gutter);
   }
   .campaign-slide.campaign-slide-navidad {
     background: linear-gradient(90deg, #cf2830, #a9101b);
@@ -3719,7 +3757,7 @@ textarea {
     display: none;
   }
   .campaign-dots {
-    left: 4px;
+    left: calc(var(--page-gutter) - 4px);
     bottom: 0;
   }
   .trust-strip {
