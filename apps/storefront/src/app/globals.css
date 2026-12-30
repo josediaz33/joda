@@ -1681,10 +1681,18 @@ body:has(.catalog-layout) {
   }
 }
 .product-grid {
+  --card-gap: 16px;
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  /* Sin separación entre pistas: cada tarjeta ocupa diez (ver «Alineación entre tarjetas»). */
+  gap: 0 16px;
   margin-top: 24px;
+}
+.product-grid:not(.product-row) {
+  margin-bottom: calc(-1 * var(--card-gap));
+}
+.product-grid:not(.product-row) > * {
+  margin-bottom: var(--card-gap);
 }
 .section-heading + .product-grid {
   margin-top: 0;
@@ -1692,8 +1700,10 @@ body:has(.catalog-layout) {
 /* Tarjetas separadas (WP-S25, AyCards): foto, marca, nombre, tamaño, precio y agregar. */
 .product-card {
   min-width: 0;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 10;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
   padding: 16px;
   border: 1px solid var(--color-line);
   border-radius: 10px;
@@ -1807,12 +1817,64 @@ body:has(.catalog-layout) {
 .favorite-button.is-favorite {
   color: var(--color-pine);
 }
+/* Alineación entre tarjetas (WP-S25): las vecinas comparten las pistas de la fila (subgrid), así cada
+   dato queda a la misma altura aunque a una le falte o le ocupe más. Pistas: foto, marca (o lista del
+   combo), nombre, tamaño, precio, detalle, por separado, ahorro, disponibilidad y botón. */
+.product-card > .product-media {
+  grid-row: 1;
+}
 .product-info {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 8px;
+  display: grid;
+  grid-row: 2 / span 9;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+}
+.product-info > * {
+  margin-top: 8px;
+}
+.product-info > .product-brand,
+.product-info > .product-meta {
+  grid-row: 1;
+}
+.product-info > :is(h2, h3) {
+  grid-row: 2;
+}
+.product-info > .card-sizes,
+.product-info > .card-size {
+  grid-row: 3;
+  align-self: start;
+  margin-top: 8px;
+}
+.product-info > .card-price {
+  display: grid;
+  grid-row: 4 / span 4;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+}
+.card-price > .card-amount {
+  grid-row: 1;
+  align-self: start;
+}
+.card-price > small {
+  grid-row: 2;
+  align-self: start;
+}
+.card-price > .offer-before {
+  grid-row: 3;
+  align-self: start;
+}
+.card-price > .offer-saving {
+  grid-row: 4;
+  justify-self: start;
+  align-self: start;
+}
+.product-info > .availability {
+  grid-row: 8;
+  justify-self: start;
+}
+.product-info > .card-add {
+  grid-row: 9;
+  align-self: end;
 }
 .product-brand {
   font-size: 0.75rem;
@@ -1918,8 +1980,6 @@ body:has(.catalog-layout) {
   line-height: 24px;
 }
 .card-price {
-  display: flex;
-  flex-direction: column;
   font-variant-numeric: tabular-nums;
 }
 .card-amount {
@@ -2008,7 +2068,6 @@ body:has(.catalog-layout) {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin-top: auto;
   border: 1px solid var(--color-pine);
   border-radius: 6px;
   min-height: 44px;
@@ -2262,8 +2321,9 @@ a.card-add:hover {
     margin-top: 0.25rem;
   }
   .product-grid {
+    --card-gap: 12px;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px 8px;
+    column-gap: 8px;
   }
   .product-card {
     padding: 8px;
@@ -3298,7 +3358,7 @@ textarea {
   grid-template-columns: none;
   grid-auto-flow: column;
   grid-auto-columns: calc((100% - 48px) / 4);
-  gap: 16px;
+  column-gap: 16px;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   margin: -4px;
@@ -3326,13 +3386,15 @@ textarea {
 }
 .product-rank {
   position: relative;
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-row: span 10;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
   min-width: 0;
   scroll-snap-align: start;
 }
 .product-rank > .product-card {
-  flex: 1;
+  grid-row: 1 / -1;
 }
 .closing-banner {
   align-items: center;
@@ -3436,7 +3498,7 @@ textarea {
   /* La fila llega al borde de la pantalla: la tarjeta que asoma avisa que se desliza. */
   .product-row {
     grid-auto-columns: max(160px, 45%);
-    gap: 8px;
+    column-gap: 8px;
     margin-inline: calc(-1 * var(--page-gutter));
     padding-inline: var(--page-gutter);
     scroll-padding-inline: var(--page-gutter);

@@ -317,6 +317,7 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 ### Cards / Containers
 
 - **Tarjeta (WP-S25):** borde `line`, radio de 10px y padding de 16px (8px en ≤700px). Foto, marca, nombre (dos líneas reservadas), tamaño, precio y agregar. Sin elevación al pasar el cursor.
+- **Alineación entre tarjetas (regla de José, 30/12/2026):** en una misma fila, cada dato empieza a la misma altura: foto, marca o lista del combo, nombre, tamaño, precio, detalle, «Por separado», ahorro, disponibilidad y botón. Las tarjetas comparten las pistas de la fila con CSS `subgrid` (diez pistas); lo que a una le falta deja su hueco y lo que le ocupa más empuja a todas. Un dato nuevo en la tarjeta va en su pista, nunca suelto. Lo verifica `e2e/storefront/alineacion.spec.ts`. Vale para cualquier fila o grilla de la tienda: componentes vecinos, alineados.
 - **Perfume:** el precio por ml va debajo del precio («Gs. … por ml»). La familia queda en la ficha.
 - **Reloj:** marca, modelo y precio (decisión del 30/12/2026, `frontend-spec.md` §8.3).
 - **Tamaños:** con varios formatos, selector (44px) que cambia precio y precio por ml; con uno solo, un chip sin selección con tamaño y formato («100 ml, sellado»).
