@@ -35,6 +35,8 @@
   /* Avisos: texto sobre su fondo (≥ 6:1). */
   --color-success: #17693f;
   --color-success-soft: #e8f5ee;
+  /* Check del aviso breve, sobre fondo oscuro (WP-S27). */
+  --color-success-on-dark: #7fd6a6;
   --color-warning: #8a4b00;
   --color-warning-soft: #fff2dc;
   --color-error: #a8201a;

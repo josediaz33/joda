@@ -12,6 +12,7 @@ import {
   type ResolvedCombo,
 } from "@/lib/campaign/combos";
 import { CardAvailability } from "./availability";
+import { celebrateAdd } from "./celebrate-add";
 import { Rail } from "./product-row";
 import { useStore } from "./store-provider";
 import { PRICE_SWAP, useChangeMotion } from "./use-change-motion";
@@ -76,7 +77,8 @@ function ComboCard({ combo }: { combo: ResolvedCombo }) {
         <CardAvailability state={size.availability} />
         <button
           className={`card-add ${added ? "added" : ""}`}
-          onClick={() => {
+          onClick={(event) => {
+            celebrateAdd(event.currentTarget);
             add(comboCartProduct(combo, size));
             setAddedId(size.id);
           }}

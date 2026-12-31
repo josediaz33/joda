@@ -2277,8 +2277,13 @@ a.card-add:hover {
   position: sticky;
   top: calc(var(--header-compact) + 16px);
   overflow: hidden;
+  padding: 16px;
+  border: 1px solid var(--color-line);
   border-radius: 12px;
   background: var(--photo-frame);
+}
+.product-gallery :is(img, .product-placeholder) {
+  border-radius: 8px;
 }
 .product-summary h1 {
   font-size: clamp(1.625rem, 3vw, 2.25rem);
@@ -2290,22 +2295,40 @@ a.card-add:hover {
 .variant-selector {
   margin-top: 1.5rem;
 }
+/* Recuadros de formato (WP-S27, Mj6): las vecinas comparten las pistas de su fila (subgrid): nombre,
+   precio, anterior, por ml y estado quedan a la misma altura en una o dos filas. */
+.variant-field {
+  container-type: inline-size;
+}
 .variant-options {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  column-gap: 8px;
+  margin-bottom: -16px;
+  padding-top: 12px;
+}
+.variant-field legend {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  font-weight: 500;
 }
 .variant-option {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.125rem;
+  z-index: 1;
+  display: grid;
+  grid-row: span 5;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: subgrid;
+  row-gap: 0;
+  justify-items: start;
+  align-content: start;
   min-height: 44px;
-  padding: 0.75rem 0.875rem;
+  margin-bottom: 16px;
+  padding: 12px 8px;
   background: var(--color-page);
   border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
 }
 .variant-option input {
@@ -2326,33 +2349,118 @@ a.card-add:hover {
   border-color: var(--color-pine);
   box-shadow: inset 0 0 0 1px var(--color-pine);
 }
-.variant-option:not(.is-selected):hover {
+/* Con JavaScript, la elegida la marca el recuadro que se desliza. */
+.variant-options[data-mark] .variant-option {
+  background: transparent;
+}
+.variant-options[data-mark] .variant-option.is-selected {
+  border-color: transparent;
+  box-shadow: none;
+}
+.variant-option:not(.is-selected):hover,
+.variant-options[data-mark] .variant-option:not(.is-selected):hover {
   background: var(--color-surface);
 }
+.variant-mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border: 2px solid var(--color-pine);
+  border-radius: 10px;
+  background: var(--color-pine-soft);
+  pointer-events: none;
+  transition:
+    transform 280ms var(--ease-out),
+    width 280ms var(--ease-out),
+    height 280ms var(--ease-out);
+}
 .variant-name {
-  display: flex;
-  align-items: center;
-  gap: 0.375rem;
-  font-size: 0.875rem;
-  font-weight: 700;
+  grid-row: 1;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 16px;
+  color: var(--color-muted);
 }
 .variant-amount {
-  font-size: 1.0625rem;
-  font-weight: 750;
+  grid-row: 2;
+  font-size: 0.9375rem;
+  font-weight: 800;
+  line-height: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.variant-option :is(.variant-amount, .offer-before, .variant-per-ml) {
+  white-space: nowrap;
+}
+.variant-option .variant-amount.is-consult {
+  font-size: 0.8125rem;
+  white-space: normal;
+}
+.variant-amount[data-offer-price] {
+  color: var(--color-sale);
+}
+.variant-option > .offer-before {
+  grid-row: 3;
+  line-height: 16px;
   font-variant-numeric: tabular-nums;
 }
 .variant-per-ml {
-  margin-bottom: 0.25rem;
-  font-size: 0.8125rem;
+  grid-row: 4;
+  font-size: 0.75rem;
+  line-height: 16px;
   color: var(--color-muted);
   font-variant-numeric: tabular-nums;
+}
+.variant-selector .variant-option > .availability {
+  grid-row: 5;
+  align-self: start;
+  margin-top: 4px;
+  padding: 0;
+  background: none;
+  font-size: 0.75rem;
+  line-height: 16px;
+}
+.variant-option > .availability svg {
+  display: none;
+}
+.variant-tag {
+  padding: 4px 8px;
+  border-radius: 4px;
+  background: var(--color-sale);
+  color: var(--color-page);
+  font-size: 0.75rem;
+  font-weight: 800;
+  line-height: 16px;
+}
+.variant-option > .variant-tag {
+  position: absolute;
+  top: -12px;
+  right: -1px;
+  pointer-events: none;
+}
+/* Columna angosta: tres por fila, o dos cuando son cuatro. */
+@container (max-width: 439px) {
+  .variant-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .variant-options[data-count="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .variant-amount {
+    font-size: 0.8125rem;
+  }
+}
+/* Por debajo de 328px tres recuadros ya no alojan «disponibilidad» ni el precio por ml. */
+@container (max-width: 327px) {
+  .variant-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 .variant-price {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
   gap: 0.25rem 0.75rem;
-  margin: 1.5rem 0 1rem;
+  margin: 1.5rem 0 0.5rem;
   font-variant-numeric: tabular-nums;
 }
 .variant-price strong {
@@ -2360,9 +2468,20 @@ a.card-add:hover {
   font-weight: 750;
   letter-spacing: -0.02em;
 }
+.variant-price[data-offer-price] strong {
+  color: var(--color-sale);
+}
 .variant-price > span {
   color: var(--color-muted);
   font-size: 0.875rem;
+}
+.variant-price > .variant-tag {
+  align-self: center;
+  color: var(--color-page);
+  font-size: 0.75rem;
+}
+.variant-state {
+  margin-bottom: 1rem;
 }
 .purchase-add {
   width: 100%;
@@ -2412,6 +2531,7 @@ a.card-add:hover {
   }
   .product-gallery {
     position: static;
+    padding: 8px;
   }
   .product-gallery img,
   .product-gallery .product-placeholder {
@@ -2499,9 +2619,10 @@ a.card-add:hover {
   min-height: 44px;
   min-width: 44px;
 }
+/* El texto arranca en el eje de la página; el área de toque crece hacia adentro. */
 .breadcrumb a {
   min-width: 44px;
-  justify-content: center;
+  justify-content: flex-start;
 }
 
 /* Pedido por WhatsApp (WP-S03) */
@@ -4018,6 +4139,239 @@ textarea {
   from {
     opacity: 0;
     transform: translateY(14px);
+  }
+}
+/* ===== Agregar a la bolsa y barra fija de la ficha (WP-S27, Mj3 y Mj6) ===== */
+.fly-photo {
+  position: fixed;
+  z-index: 20;
+  border-radius: 10px;
+  background: var(--color-page);
+  box-shadow: 0 8px 24px #0000002e;
+  object-fit: contain;
+  pointer-events: none;
+}
+/* El aviso cuelga de la cabecera: no la tapa ni cuando todavía no compactó. */
+.added-toast {
+  position: absolute;
+  top: calc(100% + 12px);
+  right: max(var(--page-gutter), calc((100% - var(--content-width)) / 2 + var(--page-gutter)));
+  z-index: 13;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 328px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: var(--color-ink);
+  color: var(--color-page);
+  box-shadow: 0 10px 30px #00000033;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-8px);
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out),
+    visibility 0s 200ms;
+}
+.added-toast[data-visible] {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition:
+    opacity 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+}
+.added-toast > svg {
+  flex-shrink: 0;
+  color: var(--color-success-on-dark);
+}
+.added-toast-text {
+  flex: 1;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.added-toast button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 0.8125rem;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.added-toast button:focus-visible {
+  outline-color: var(--color-champagne);
+}
+:root {
+  /* Alto de la barra fija: 56px de contenido, 8px arriba y abajo y la línea. Es su alto real (la
+     barra lo fija) y lo que la página reserva al final; en rem, crece con el tamaño de letra. */
+  --buy-bar-h: calc(3.5rem + 17px);
+}
+.buy-bar {
+  position: fixed;
+  /* Debajo de la cabecera (10): el menú desplegado queda por encima. */
+  z-index: 9;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: calc(var(--buy-bar-h) + env(safe-area-inset-bottom));
+  padding: 8px var(--page-gutter) calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--color-line);
+  background: var(--color-page);
+  box-shadow: 0 -8px 24px #00000012;
+  visibility: hidden;
+  transform: translateY(100%);
+  transition:
+    transform 320ms var(--ease-out),
+    visibility 0s 320ms;
+}
+.buy-bar[data-visible] {
+  visibility: visible;
+  transform: none;
+  transition: transform 320ms var(--ease-out);
+}
+/* El final de la página queda por encima de la barra. */
+body:has(.buy-bar[data-visible]) {
+  padding-bottom: calc(var(--buy-bar-h) + env(safe-area-inset-bottom));
+}
+/* El foco que baja con el teclado no queda detrás de la barra. Margen del contenido y no
+   `scroll-padding` de la página, como con la cabecera: enfocar la propia barra la haría saltar. */
+body:has(.buy-bar[data-visible])
+  :is(main, .site-footer)
+  :is(form, [id], a, button, input, summary, [tabindex]):not(.buy-bar *) {
+  scroll-margin-bottom: calc(var(--buy-bar-h) + 16px);
+}
+.buy-bar-inner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 240px;
+  align-items: center;
+  column-gap: 16px;
+  max-width: calc(var(--content-width) - 2 * var(--page-gutter));
+  height: 100%;
+  margin-inline: auto;
+}
+.buy-bar-inner > img {
+  grid-column: 1;
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+}
+.buy-bar-text {
+  grid-column: 2;
+  display: grid;
+  min-width: 0;
+}
+.buy-bar-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.buy-bar-text strong {
+  font-size: 0.875rem;
+  line-height: 20px;
+}
+.buy-bar-text span {
+  font-size: 0.75rem;
+  line-height: 16px;
+  color: var(--color-muted);
+}
+.buy-bar-price {
+  grid-column: 3;
+  display: grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+.buy-bar-price :is(strong, del) {
+  white-space: nowrap;
+}
+.buy-bar-price strong {
+  font-size: 1.125rem;
+  font-weight: 800;
+  line-height: 1.5rem;
+}
+.buy-bar-price[data-offer-price] strong {
+  color: var(--color-sale);
+}
+.buy-bar-price .offer-before {
+  line-height: 1rem;
+}
+.buy-bar-inner > .purchase-add {
+  grid-column: 4;
+  min-height: 48px;
+  padding-block: 8px;
+}
+@media (max-width: 700px) {
+  /* En celular el precio va bajo el nombre (el anterior, debajo) y el botón dice «Agregar». */
+  :root {
+    --buy-bar-h: calc(4rem + 17px);
+  }
+  .buy-bar-inner {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto auto;
+    column-gap: 8px;
+    align-content: center;
+  }
+  .buy-bar-inner > img {
+    grid-row: 1 / span 2;
+    width: 48px;
+    height: 48px;
+  }
+  .buy-bar-text {
+    grid-row: 1;
+  }
+  .buy-bar-text strong {
+    font-size: 0.8125rem;
+    line-height: 1rem;
+  }
+  .buy-bar-text span {
+    line-height: 1rem;
+  }
+  .buy-bar-price {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+    justify-items: start;
+  }
+  .buy-bar-price strong {
+    font-size: 0.875rem;
+    line-height: 1rem;
+  }
+  .buy-bar-inner > .purchase-add {
+    grid-column: 3;
+    grid-row: 1 / span 2;
+    width: auto;
+    min-width: 112px;
+    padding-inline: 12px;
+  }
+  .buy-bar .button-whatsapp svg {
+    display: none;
+  }
+  .buy-bar-long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .added-toast {
+    top: calc(100% + 8px);
+    right: var(--page-gutter);
+    left: var(--page-gutter);
+    width: auto;
+  }
+  /* En el catálogo, debajo de la fila de filtros fija (65px). */
+  body:has(.quick-filters) .added-toast {
+    top: calc(100% + 73px);
+  }
+}
+@media (max-width: 359px) {
+  .buy-bar-inner > img {
+    width: 40px;
+    height: 40px;
   }
 }
 /* Tarjeta → ficha: la foto viaja hasta su lugar; el resto cambia sin animación. */

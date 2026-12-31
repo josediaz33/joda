@@ -8,6 +8,7 @@ import { catalogPrice } from "@/lib/campaign/offers";
 import { formatPyg } from "@joda/ui/format/money";
 import { CardAvailability } from "./availability";
 import { CardPhoto } from "./card-photo";
+import { celebrateAdd } from "./celebrate-add";
 import { ConsultPriceLink } from "./consult-price";
 import { OfferBefore, OfferSaving } from "./offer-price";
 import { ProductBadge } from "./product-badge";
@@ -42,7 +43,13 @@ function AddButton({
   onAdd: () => void;
 }) {
   return (
-    <button className={`card-add ${added ? "added" : ""}`} onClick={onAdd}>
+    <button
+      className={`card-add ${added ? "added" : ""}`}
+      onClick={(event) => {
+        celebrateAdd(event.currentTarget);
+        onAdd();
+      }}
+    >
       {added && <Check size={20} aria-hidden="true" />}
       {added ? "Agregado" : "Agregar"}
       <span className="sr-only"> {name} a la bolsa</span>
