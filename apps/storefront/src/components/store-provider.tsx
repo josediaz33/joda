@@ -57,10 +57,14 @@ type Store = {
   removedCount: number;
   dismissRemoved: () => void;
   add: (product: CartProduct) => void;
+  /** Cuántas veces se agregó en esta visita y desde qué botón fue la última (el aviso, WP-S27). */
+  added: { count: number; trigger: HTMLElement | null };
   changeQuantity: (id: string, amount: number) => void;
   remove: (id: string) => void;
   clear: () => void;
-  openBag: () => void;
+  /** `returnTo`: a dónde vuelve el foco al cerrar; si no es un elemento, el que lo tiene ahora. */
+  openBag: (returnTo?: unknown) => void;
+  bagOpen: boolean;
   /**
    * Las líneas al precio de AHORA MISMO (WP-S12): relee la hora antes de armar el pedido, por si la
    * campaña venció con la pantalla abierta.
@@ -83,6 +87,19 @@ export function useStore() {
   return value;
 }
 
+/**
+ * Devuelve el foco al botón con el que se abrió la bolsa, sin mover la página. Si ya no está, quedó
+ * inerte (la barra fija escondida) o nunca tuvo el foco (Safari no lo da al hacer clic), va al botón
+ * de la bolsa de la cabecera.
+ */
+function focusBack(target: HTMLElement | null) {
+  const usable =
+    target && target !== document.body && target.isConnected && !target.closest("[inert]");
+  (usable ? target : document.querySelector<HTMLElement>("[data-bag-button]"))?.focus({
+    preventScroll: true,
+  });
+}
+
 export function StoreProvider({
   children,
   whatsapp = null,
@@ -99,6 +116,7 @@ export function StoreProvider({
   const [open, setOpen] = useState(false);
   const [bagMounted, setBagMounted] = useState(false);
   const [notice, setNotice] = useState("");
+  const [added, setAdded] = useState<Store["added"]>({ count: 0, trigger: null });
   const [favorites, setFavorites] = useState<string[]>([]);
   const [lastOrder, setLastOrder] = useState<{ url: string; validUntil: number | null } | null>(
     null,
@@ -177,15 +195,20 @@ export function StoreProvider({
       setCatalog((current) => new Map(current).set(product.id, product));
       setLines((current) => addLine(current, product.id));
       setNotice(`${product.name}, ${product.label}, añadido a tu bolsa.`);
+      const trigger = document.activeElement as HTMLElement | null;
+      setAdded((current) => ({ count: current.count + 1, trigger }));
     },
+    added,
     changeQuantity: (id, amount) => setLines((current) => changeQuantity(current, id, amount)),
     remove: (id) => setLines((current) => removeLine(current, id)),
     clear: () => {
       setLines([]);
       setNotice("Tu bolsa quedó vacía.");
     },
-    openBag: () => {
-      returnFocus.current = document.activeElement as HTMLElement;
+    bagOpen: open,
+    openBag: (returnTo) => {
+      returnFocus.current =
+        returnTo instanceof HTMLElement ? returnTo : (document.activeElement as HTMLElement | null);
       setBagMounted(true);
       setOpen(true);
     },
@@ -215,7 +238,7 @@ export function StoreProvider({
         <BagPanel
           open={open}
           onOpenChange={setOpen}
-          onCloseFocus={() => returnFocus.current?.focus()}
+          onCloseFocus={() => focusBack(returnFocus.current)}
         />
       )}
     </StoreContext.Provider>

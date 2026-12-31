@@ -311,7 +311,9 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 
 - **Filtro activo:** bosque suave con texto bosque e icono de quitar; 48px en táctil y 40px en escritorio.
 - **Volumen de tarjeta:** radios nativos dentro de etiquetas, 44px. Borde `line`; elegido en bosque suave con borde bosque y peso 750.
-- **Volumen de ficha:** mínimo 44px, borde `line`; elegido en bosque suave con borde bosque de 2px y check.
+- **Volumen de ficha (WP-S27):** recuadros de radio 10px con formato, precio, anterior, precio por ml y, si no es «Disponible», el estado; las filas alineadas con `subgrid`. La marca del elegido (bosque suave, borde de 2px) se desliza en 280ms. Cuatro por fila; en columna angosta tres, o dos si son cuatro o si la columna baja de 328px. Ningún precio se parte. Entre filas, 16px (la etiqueta sobresale 12px). La leyenda va en gris. La oferta lleva `-N%` en rojo en la esquina y el precio en rojo.
+- **Foto de la ficha:** marco con borde `line`, radio de 12px y 16px de aire (8px en celular).
+- **Estado en la ficha:** siempre bajo el precio grande, también «Disponible».
 - **Continuidad:** la tarjeta y la ficha comparten la variante elegida; ordenar no reinicia el formato.
 
 ### Cards / Containers
@@ -352,6 +354,19 @@ El contador de la bolsa es un círculo carbón con número blanco (invertido sob
 ### Bag
 
 Muestra nombre, formato, cantidad e importe de línea. Los controles de cantidad son de 44×44px. Un estado accesible anuncia el agregado. Importes y subtotal se calculan con strings PYG y BigInt.
+
+### Buy bar (WP-S27)
+
+Solo en la ficha: sube desde abajo cuando el botón principal ya quedó arriba de la pantalla. Foto, nombre, formato elegido, precio y «Agregar a la bolsa» (en ≤700px, «Agregar» y el precio bajo el nombre); «Consultar precio» abre WhatsApp. Comparte el estado «Agregado». Fondo blanco con borde `line`, área segura abajo. Alto fijo (73px; 81px en ≤700px, donde el precio anterior va bajo el vigente) y el precio nunca se parte; la página suma ese alto al final para no tapar el pie.
+
+### Added feedback (WP-S27)
+
+- **Botón:** se hunde (0,95 en 240ms).
+- **Vuelo:** copia decorativa de la foto hasta el ícono de la bolsa (600ms); el contador salta al llegar.
+- **Aviso:** carbón con check verde claro, «Agregado a tu bolsa» y «Ver bolsa». Bajo la cabecera (derecha en escritorio, a lo ancho en celular y bajo los filtros fijos del catálogo), dura 4s, espera con mouse o foco, no roba el foco ni se anuncia: lo dice el `role="status"` de la tienda. Uno solo. Se va al abrir la bolsa.
+- **«Ver bolsa» y teclado:** el aviso vive en la cabecera, al principio del orden de foco, y dura 4s: desde una tarjeta no se alcanza a tiempo con Tab. No es el único camino (el botón de la bolsa de la cabecera y «Ver mi bolsa» en la ficha); con el foco o el mouse encima espera.
+- Al cerrar la bolsa, el foco vuelve a donde se abrió sin mover la página; si ese botón no está o no tuvo foco, al de la bolsa de la cabecera.
+- Con menos movimiento no se hunde ni vuela; quedan el estado y el aviso.
 
 ## Catalog filters (WP-S20)
 
