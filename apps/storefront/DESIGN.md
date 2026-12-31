@@ -156,13 +156,12 @@ components:
     backgroundColor: "{colors.surface}"
     textColor: "{colors.muted}"
   card-add:
-    backgroundColor: "{colors.page}"
-    textColor: "{colors.pine}"
+    backgroundColor: "{colors.pine}"
+    textColor: "{colors.page}"
     rounded: "{rounded.control}"
     width: "100%"
   card-add-hover:
-    backgroundColor: "{colors.pine}"
-    textColor: "{colors.page}"
+    backgroundColor: "{colors.pine-dark}"
   card-add-added:
     backgroundColor: "{colors.pine-soft}"
     textColor: "{colors.pine}"
@@ -201,7 +200,7 @@ La elección de volumen es parte de la tarjeta y continúa en la ficha, el preci
 
 Fuentes normativas: `packages/ui/src/styles/storefront-tokens.css` (solo la tienda; el admin usa `tokens.css`), `src/app/globals.css` y `src/components`; contexto factual: `PRODUCT.md`; diseño aprobado: `joda-images/03-maqueta/MEJORAS-UI.md` (30/12/2026). `src/app/design-tokens.test.ts` comprueba el contraste AA y que no vuelvan los colores anteriores.
 
-**Todavía no está en el código** (diseño aprobado, con su WP; en el texto va como «pendiente»): tarjetas, etiquetas, puestos y carga de fotos (S25); formato deslizante, barra fija y aviso al agregar (S27); buscador nuevo (S28); ofertas y confirmación (S30).
+El diseño aprobado está completo en el código (WP-S24 a S30); no quedan piezas pendientes. No se implementan la página «Propuestas» ni la tarjeta que se eleva (descartadas por José).
 
 ## Colors
 
@@ -225,8 +224,8 @@ Fuentes normativas: `packages/ui/src/styles/storefront-tokens.css` (solo la tien
 
 - **Dorado** (`gold`): solo detalles (selección de texto, barra de carga). **Nunca** como texto sobre blanco ni como fondo de botón.
 - **Champagne** (`champagne`): énfasis del titular sobre un banner oscuro.
-- **Naranja** (`orange`): solo los puestos de «Los más vendidos», con texto oscuro (pendiente, S25).
-- **Rojo de oferta** (`sale`): solo precios rebajados (pendiente en el precio y en la etiqueta de porcentaje, S25 y S30). El «Ahorrás» ya va en `sale-strong` sobre `sale-soft`.
+- **Naranja** (`orange`): solo los puestos de «Los más vendidos», con texto oscuro.
+- **Rojo de oferta** (`sale`): solo precios rebajados (precio y etiqueta `-N%`); el precio anterior va tachado en gris. El «Ahorrás» va en `sale-strong` sobre `sale-soft`.
 
 ### Estados
 
@@ -263,7 +262,7 @@ Contenedor de 1320px como máximo, con margen interior fluido y separación de s
 - **Tarjeta:** fotografía cuadrada; información debajo, selector de volumen, precio y agregado a ancho completo.
 - **Cabecera (WP-S26):** ver «Header».
 - **Campaña:** banner a todo el ancho, sin esquinas, con el texto HTML encima y alineado al contenido; altura mínima `clamp(30rem, 44.4vw, 46rem)`. En ≤1000px quedan la línea superior, el título y el botón, y la foto va bajo el encabezado. En ≤700px la foto es 4:5.
-- **Sin campaña:** el slider empieza por decants, no hay enlace ni sección de ofertas y todos los precios son los de catálogo; nada deja un hueco.
+- **Sin campaña:** el slider empieza por decants, no hay enlace ni sección de ofertas (salvo el aviso de «Offers» a quien llega a `#ofertas`) y todos los precios son los de catálogo; nada deja un hueco.
 - **Ficha:** dos columnas iguales; en ≤760px se apila con la foto 5:4.
 - **Bolsa:** panel lateral derecho, altura de ventana; padding 1.5rem en móvil.
 
@@ -346,7 +345,7 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 - **Al bajar y en las demás páginas:** fijo, blanco, con borde `line` y sombra `0 6px 20px #0000000f`. Sin JavaScript, sólido y arriba del banner.
 - **Contenido:** monograma de 40px y «JODA», categorías, buscador en píldora, favoritos y bolsa. En ≤1000px las categorías van al menú; en ≤700px el buscador va en una segunda fila y al bajar pasa a la única fila, sin la palabra «JODA».
 - **Lo pegado arriba** (filtros, columna, foto de la ficha, resumen) se ubica bajo la cabecera compacta. Para que no tape anclas ni foco, el contenido lleva `scroll-margin-top`; la página no usa `scroll-padding-top` (haría saltar al enfocar la propia cabecera).
-- **Eje:** menú, marca, buscador, texto del banner, puntos y títulos arrancan en `--page-gutter`; la insignia de la bolsa termina en él.
+- **Eje:** marca, buscador, texto del banner, puntos y títulos arrancan en `--page-gutter`; la insignia de la bolsa termina en él. En celular y tableta (≤1000px) lo que cae en el eje es el trazo del ícono de menú, y la marca arranca después; no se corre al compactar.
 
 ### Navigation
 
@@ -390,6 +389,18 @@ La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qu
 - **«Elegí tu estilo»:** cinco portadas 4:5 con el título en vertical y un degradado lateral.
 - **«Los más vendidos» › Perfumes:** solo sellados y testers, ordenados por ventas reales; muestra los puestos.
 - **Vigencias:** lo vencido del HTML estático lo oculta un script en `<head>` (`ScheduleGuard`).
+- **Barra de WhatsApp y foco:** el contenido lleva `scroll-margin-bottom` para que lo enfocado no quede detrás.
+
+## Offers (WP-S30, `DsOfertas`)
+
+- **Banner:** 420px de alto, radio de 12px, foto a todo el ancho; «Ofertas de Navidad» y «hasta N % menos» en champagne (N sale de las ofertas vigentes), texto, cuenta regresiva (cuatro recuadros blancos de 64px, sin anuncios por segundo) y «Ver todas las ofertas» (`button-light`, a `/catalogo?ofertas=1`). En ≤700px la foto va arriba (280px), con los bordes fundidos sobre `pine-dark`, y el texto debajo.
+- **Fila:** «En oferta ahora», con flechas; las tarjetas del catálogo con `-N%`, precio en rojo, anterior tachado y «Ahorrás».
+- **Terminada:** quien llega a `#ofertas`, o la estaba mirando cuando venció, ve «Las ofertas de Navidad terminaron» (bloque `surface`, reloj, «Ver el catálogo»). Al entrar al inicio sin más no se muestra nada. En un export armado después sale en el HTML y se muestra con `:target`, también sin JavaScript.
+
+## Order confirmation (WP-S30, `AyConfirmacion`)
+
+Columna centrada de 520px: check de 96px que se dibuja (500ms el círculo, 350ms la tilde; quieto con menos movimiento), «Tu pedido está armado», tres pasos numerados en un recuadro (el primero en bosque) y botones de 48px del mismo ancho: «Abrir WhatsApp de nuevo», «Seguir explorando» (contorno gris) y «Vaciar mi bolsa» (rojo).
+
 - **Filas de productos:** una sola línea, sin barra de desplazamiento visible (flechas circulares en escritorio; en móvil se desliza y la fila llega al borde de la pantalla). En móvil hay una barra fija de WhatsApp.
 
 ## Live search and motion (WP-S13)
@@ -397,7 +408,7 @@ La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qu
 **Librerías permitidas:** Embla para carruseles y MiniSearch para la búsqueda. Primero CSS, Web Animations y View Transitions.
 
 - **Buscador (WP-S28, `Mj4`):** combobox accesible (flechas, Enter, Escape, Tab). Al enfocar, los más pedidos y accesos; al escribir, hasta 8 productos y, al pie, la salida al catálogo como botón con borde. El panel baja (200ms) desde el borde de la cabecera, sin borde, esquinas de abajo de 12px, y el resto de la página se oscurece (velo fijo, que no alarga la página; tocarlo cierra, también en táctil). En ≤700px es un diálogo a pantalla completa.
-  - **Fila:** 80px fijos, con el texto seguido y centrado con la foto; foto de 64px, nombre (hasta dos líneas), «marca, familia» y precio vigente con «Desde» en perfumes; oferta en rojo con el anterior tachado. Panel ancho: precio en columna de 144px, centrado, y el tachado encima. Panel angosto: el precio es la tercera línea.
+  - **Fila:** 80px fijos; foto de 64px, nombre (hasta dos líneas), «marca, familia» y precio vigente con «Desde» en perfumes; oferta en rojo con el anterior tachado. Panel ancho: texto y precio (columna de 144px, con el tachado encima) centrados con la foto. Panel angosto: el precio es la tercera línea y el texto, seguido, se apoya en el pie de la foto, así precio y línea secundaria quedan a la misma altura en todas las filas.
   - **Coincidencia:** `mark` en bosque suave sobre el comienzo de las palabras que coinciden; un error tolerado no se resalta.
   - **Carga:** siluetas con la forma de la fila solo si el índice tarda más de 250ms. Resultados en cascada (40ms entre filas, el último a 240ms como mucho) una vez por apertura para lo sugerido y una para los resultados, no con cada letra.
 - **Formato:** el precio entra de abajo en 220ms.
@@ -419,7 +430,7 @@ Portada de perfume (WP-S10): lienzo blanco de 1080×1080, frasco real a la izqui
 
 - **Progreso:** tres tramos con barra de 4px (`line`; bosque en el actual y los hechos), número en círculo de 24px y nombre del paso.
 - **Tarjetas de opción:** radio nativo dentro de la tarjeta, ícono de 24px, título y explicación; 80px de alto mínimo. Seleccionada: bosque suave con borde bosque.
-- **Resumen:** miniatura de 64px por producto. En ≥960px es una columna fija de 384px.
+- **Resumen:** miniatura de 64px por producto. En ≥960px es una columna fija de 384px; debajo, va arriba de los pasos con el mismo ancho que el formulario (640px como máximo).
 - **Acciones:** en ≤700px van en una barra fija abajo.
 - **Pasos e historial:** «atrás» vuelve al paso anterior. No se guarda ningún dato personal en el navegador.
 

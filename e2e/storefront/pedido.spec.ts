@@ -128,6 +128,15 @@ test.describe("el pedido avanza por pasos sin perder datos (WP-S21)", () => {
     await next(page, "Revisar pedido");
     await next(page, "Enviar pedido por WhatsApp");
     await expect(page).toHaveURL(/\/pedido\/confirmacion$/);
+    // Confirmación (WP-S30): tres pasos numerados y botones del mismo ancho.
+    await expect(page.locator(".next-step-number")).toHaveText(["1", "2", "3"]);
+    const widths = await page
+      .locator(".confirmation-actions .button")
+      .evaluateAll((all) => all.map((node) => Math.round(node.getBoundingClientRect().width)));
+    expect(widths).toHaveLength(3);
+    expect(new Set(widths).size).toBe(1);
+    const { violations } = await new AxeBuilder({ page }).analyze();
+    expect(violations.filter((violation) => violation.impact !== "minor")).toEqual([]);
 
     const url = await page.evaluate(() => (window as unknown as { opened: string }).opened);
     expect(url).toMatch(/^https:\/\/wa\.me\/\d+\?text=/);

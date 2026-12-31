@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
+import { builtAfterCampaign, NO_OFFERS_REASON } from "./campaign-export";
 
 // Filtros del catálogo (WP-S29): selección múltiple, las URL de siempre, «Solo ofertas» con y sin
 // campaña, filas parejas y el panel del celular (atrás, scroll y foco).
@@ -145,7 +146,9 @@ test.describe("filtros con selección múltiple (WP-S29)", () => {
   test("«Solo ofertas» filtra durante la campaña y no existe fuera de ella", async ({
     page,
     isMobile,
+    request,
   }) => {
+    test.skip(await builtAfterCampaign(request), NO_OFFERS_REASON);
     await page.goto("/catalogo");
     const groups = await panel(page, isMobile);
     const offers = groups.getByRole("switch", { name: "Solo ofertas" });

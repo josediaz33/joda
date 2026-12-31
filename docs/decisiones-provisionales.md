@@ -63,11 +63,12 @@ Este archivo es el **índice**: dice qué WP tiene decisiones abiertas y en qué
 | S13  | [decisiones/WP-S13.md](decisiones/WP-S13.md)   | 5     |
 | S22  | [decisiones/WP-S22.md](decisiones/WP-S22.md)   | 12    |
 | S23  | [decisiones/WP-S23.md](decisiones/WP-S23.md)   | 3     |
-| S24  | [decisiones/WP-S24.md](decisiones/WP-S24.md)   | 4     |
+| S24  | [decisiones/WP-S24.md](decisiones/WP-S24.md)   | 3     |
 | S25  | [decisiones/WP-S25.md](decisiones/WP-S25.md)   | 3     |
 | S26  | [decisiones/WP-S26.md](decisiones/WP-S26.md)   | 5     |
 | S27  | [decisiones/WP-S27.md](decisiones/WP-S27.md)   | 5     |
 | S29  | [decisiones/WP-S29.md](decisiones/WP-S29.md)   | 5     |
+| S30  | [decisiones/WP-S30.md](decisiones/WP-S30.md)   | 5     |
 | T01  | [decisiones/WP-T01.md](decisiones/WP-T01.md)   | 12    |
 | T02  | [decisiones/WP-T02.md](decisiones/WP-T02.md)   | 14    |
 | T03  | [decisiones/WP-T03.md](decisiones/WP-T03.md)   | 10    |

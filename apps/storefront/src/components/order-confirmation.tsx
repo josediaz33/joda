@@ -4,6 +4,18 @@ import Link from "next/link";
 import { MessageCircle, Trash2 } from "lucide-react";
 import { useStore } from "./store-provider";
 
+const NEXT_STEPS = [
+  { title: "Enviá el mensaje por WhatsApp", detail: "Sin ese envío, tu pedido no llega." },
+  {
+    title: "Confirmamos disponibilidad y total",
+    detail: "Te respondemos en el mismo chat; si elegiste delivery, también con el costo de envío.",
+  },
+  {
+    title: "Coordinamos pago y entrega",
+    detail: "No pagás nada en este sitio y no hay stock reservado hasta que confirmemos.",
+  },
+];
+
 /** Próximos pasos después de armar el pedido; el pedido se confirma por WhatsApp. */
 export function OrderConfirmation() {
   const { hydrated, count, clear, lastOrderUrl } = useStore();
@@ -16,28 +28,38 @@ export function OrderConfirmation() {
 
   return (
     <section className="section confirmation" aria-labelledby="confirmation-title">
+      <svg
+        className="confirmation-check"
+        width="96"
+        height="96"
+        viewBox="0 0 96 96"
+        aria-hidden="true"
+      >
+        <circle cx="48" cy="48" r="44" />
+        <path d="M29 50l13 13 26-29" />
+      </svg>
       <h1 id="confirmation-title" ref={heading} tabIndex={-1}>
-        {cleared ? "Tu bolsa quedó vacía." : "Tu pedido está listo para enviar."}
+        {cleared ? "Tu bolsa quedó vacía." : "Tu pedido está armado"}
       </h1>
       <p className="lead">
         {cleared
           ? "Gracias por elegir JODA Parfums. Cuando quieras, seguí explorando la colección."
-          : "Se abrió WhatsApp con tu pedido escrito. Para que llegue, enviá el mensaje desde ahí."}
+          : "Falta un paso: enviá el mensaje que se abrió en WhatsApp."}
       </p>
       {!cleared && (
         <>
           <ol className="next-steps">
-            <li>
-              <strong>Enviá el mensaje por WhatsApp.</strong> Sin ese envío, tu pedido no llega.
-            </li>
-            <li>
-              <strong>Confirmamos disponibilidad y total.</strong> Te respondemos por el mismo chat;
-              si elegiste delivery, también el costo de envío.
-            </li>
-            <li>
-              <strong>Coordinamos el pago y la entrega.</strong> No pagás nada en este sitio y no
-              hay stock reservado hasta que confirmemos.
-            </li>
+            {NEXT_STEPS.map((step, index) => (
+              <li key={step.title}>
+                <span className="next-step-number" aria-hidden="true">
+                  {index + 1}
+                </span>
+                <div>
+                  <strong>{step.title}</strong>
+                  <p>{step.detail}</p>
+                </div>
+              </li>
+            ))}
           </ol>
           <div className="confirmation-actions">
             {lastOrderUrl && (
@@ -48,9 +70,12 @@ export function OrderConfirmation() {
                 rel="noopener noreferrer"
               >
                 <MessageCircle size={20} aria-hidden="true" />
-                ¿No se abrió? Abrir WhatsApp de nuevo
+                Abrir WhatsApp de nuevo
               </a>
             )}
+            <Link prefetch={false} className="button button-neutral" href="/catalogo">
+              Seguir explorando
+            </Link>
             {hydrated && count > 0 && (
               <button
                 type="button"
@@ -64,9 +89,6 @@ export function OrderConfirmation() {
                 Vaciar mi bolsa
               </button>
             )}
-            <Link prefetch={false} className="text-link" href="/catalogo">
-              Seguir explorando
-            </Link>
           </div>
           {hydrated && count > 0 && (
             <p className="small muted">
@@ -77,9 +99,11 @@ export function OrderConfirmation() {
         </>
       )}
       {cleared && (
-        <Link prefetch={false} className="button" href="/catalogo">
-          Ver todos los productos
-        </Link>
+        <div className="confirmation-actions">
+          <Link prefetch={false} className="button" href="/catalogo">
+            Ver todos los productos
+          </Link>
+        </div>
       )}
     </section>
   );

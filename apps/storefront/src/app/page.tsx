@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { BestSellers, type BestSellerTab } from "@/components/best-sellers";
 import { ComboRow } from "@/components/combo-row";
 import { OfferCampaign, type OfferCardData } from "@/components/offer-campaign";
+import { OffersEnded } from "@/components/offers-ended";
 import { DecantFeature } from "@/components/decant-feature";
 import { Hero, ProductCovers, StyleCovers } from "@/components/hero";
 import { ProductRow } from "@/components/product-row";
@@ -72,9 +73,15 @@ export default async function Home() {
       <StyleCovers />
       {/* 04 */}
       <BestSellers tabs={tabs} />
-      {/* 05 · Oferta activa (se va sola al vencer) */}
-      {!hasEnded(ACTIVE_CAMPAIGN.window, buildTime) && (
-        <OfferCampaign banner={ACTIVE_CAMPAIGN.banner} cards={offerCards} />
+      {/* 05 · Oferta activa (se va sola al vencer; terminada, solo la ve quien llega a `#ofertas`) */}
+      {hasEnded(ACTIVE_CAMPAIGN.window, buildTime) ? (
+        <OffersEnded ended={ACTIVE_CAMPAIGN.ended} />
+      ) : (
+        <OfferCampaign
+          banner={ACTIVE_CAMPAIGN.banner}
+          ended={ACTIVE_CAMPAIGN.ended}
+          cards={offerCards}
+        />
       )}
       {/* 06 · Combos de decants */}
       <ComboRow combos={combos} />

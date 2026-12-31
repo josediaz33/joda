@@ -398,7 +398,7 @@ Notas: [notas-bloque-F](wp/notas-bloque-F.md).
 | ☑      | [WP-S27](wp/cerrados/WP-S27.md) | Ficha y agregar        | S26        |
 | ☑      | [WP-S28](wp/cerrados/WP-S28.md) | Buscador               | S27        |
 | ☑      | [WP-S29](wp/cerrados/WP-S29.md) | Filtros múltiples      | S28        |
-| ☐      | [WP-S30](wp/WP-S30.md)          | Ofertas y confirmación | S29        |
+| ☑      | [WP-S30](wp/cerrados/WP-S30.md) | Ofertas y confirmación | S29        |
 
 ## Bloque G — Storefront
 
