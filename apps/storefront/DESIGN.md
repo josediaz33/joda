@@ -9,6 +9,7 @@ colors:
   ink: "#18181b"
   muted: "#5f5f66"
   on-dark: "#d4d4d8"
+  success-on-dark: "#7fd6a6"
   pine: "#153d31"
   pine-dark: "#0d2b22"
   pine-soft: "#e7f1ea"
@@ -134,9 +135,9 @@ components:
   navigation-category-selected:
     textColor: "{colors.pine}"
   filter-chip:
-    backgroundColor: "{colors.pine-soft}"
-    textColor: "{colors.pine}"
-    rounded: "{rounded.control}"
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.ink}"
+    rounded: "999px"
     padding: "0.25rem 0.75rem"
   notice:
     rounded: "{rounded.section}"
@@ -257,7 +258,7 @@ Correspondencia: buscar `search`, bolsa `shopping-bag`, favoritos `heart`, menú
 
 Contenedor de 1320px como máximo, con margen interior fluido y separación de sección definidos en el frontmatter. El pie limita sus filas internas a 1224px.
 
-- **Catálogo:** cuatro columnas sobre 1000px y tres hasta 700px, separadas 16px. En ≤700px, dos columnas con 12px entre filas y 8px entre columnas.
+- **Catálogo:** cuatro columnas desde 1200px y tres por debajo, hasta 700px, separadas 16px. En ≤700px, dos columnas con 12px entre filas y 8px entre columnas.
 - **Categorías fotográficas:** tres en escritorio y una en móvil («Conocé todos nuestros productos»), con borde `line`.
 - **Tarjeta:** fotografía cuadrada; información debajo, selector de volumen, precio y agregado a ancho completo.
 - **Cabecera (WP-S26):** ver «Header».
@@ -284,7 +285,7 @@ Las transiciones de color, fondo y borde duran 160ms; el resto del movimiento es
 
 ## Shapes
 
-Controles levemente redondeados; medios y contenedores amplios, más radio. Líneas de 1px salvo el indicador activo de navegación y el foco. Los botones no tienen forma de píldora; favoritos y contadores son circulares.
+Controles levemente redondeados; medios y contenedores amplios, más radio. Líneas de 1px salvo el indicador activo de navegación y el foco. Los botones no tienen forma de píldora, salvo las etiquetas de filtro, que son la excepción; favoritos y contadores son circulares.
 
 La imagen original del logo se conserva; el monograma se encuadra con recorte CSS. No redibujar el símbolo.
 
@@ -372,7 +373,7 @@ Solo en la ficha: sube desde abajo cuando el botón principal ya quedó arriba d
 
 Casillas en grupos plegables; el precio, con botones de opción (uno solo, y el marcado se quita con otro clic). Dentro de un grupo lo elegido suma y entre grupos se cruza. La cantidad de cada opción es la que se ve con ella como única elegida de su grupo y los demás filtros; lo que daría cero no se ofrece. Orden: «Solo ofertas» (interruptor, solo con campaña; apagado en `line-strong`, más oscuro que en la maqueta para llegar a 3:1), Género, Tipo (Diseñador, Árabe, Nicho), Tamaño, Precio, Marca (las 8 con más productos, «Ver más» y un campo para buscar) y Familia olfativa (las de más productos primero). En Relojes quedan «Solo ofertas», Precio y Marca.
 
-- **Escritorio (>1000px):** columna de 264px, fija a 16px del borde, sin barra de desplazamiento visible. Abiertos al entrar Género, Tipo y Precio, y todo grupo con algo elegido. Filas de 32px; encabezados de 48px. Arriba de las tarjetas, las etiquetas de lo aplicado y «Limpiar todo», o «Sin filtros aplicados» (la fila no desaparece). Grilla de cuatro columnas desde 1200px y tres debajo.
+- **Escritorio (>1000px):** columna de 264px, fija a 16px debajo de la cabecera compacta, sin barra de desplazamiento visible. Abiertos al entrar Género, Tipo y Precio, y todo grupo con algo elegido. Filas de 32px; encabezados de 48px. Arriba de las tarjetas, las etiquetas de lo aplicado y «Limpiar todo», o «Sin filtros aplicados» (la fila no desaparece). Grilla de cuatro columnas desde 1200px y tres debajo.
 - **Móvil y tableta (≤1000px):** fila deslizable fija al llegar arriba con «Filtros (n)» y los accesos rápidos. Las etiquetas van en una línea, con «Limpiar todo» siempre a la vista. Ambas filas se desvanecen en los últimos 48px cuando hay más para deslizar.
 - **Panel inferior:** 85dvh fijos, entra desde abajo; filas de 44px, «Limpiar» y «Ver N productos». Lo elegido se aplica al tocarlo. Atrapa el foco, traba el desplazamiento y se cierra con la X, Escape, el fondo o «atrás»; cerrarlo no mueve la página. Con menos movimiento no se anima.
 - **URL:** cada valor repite su parámetro (`genero=masculino&genero=unisex`); «Solo ofertas» es `ofertas=1`. Precio, tamaño, ofertas y dos o más facetas llevan `noindex`.
@@ -389,6 +390,7 @@ La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qu
 - **«Elegí tu estilo»:** cinco portadas 4:5 con el título en vertical y un degradado lateral.
 - **«Los más vendidos» › Perfumes:** solo sellados y testers, ordenados por ventas reales; muestra los puestos.
 - **Vigencias:** lo vencido del HTML estático lo oculta un script en `<head>` (`ScheduleGuard`).
+- **Filas de productos:** una sola línea, sin barra de desplazamiento visible (flechas circulares en escritorio; en móvil se desliza y la fila llega al borde de la pantalla). En móvil hay una barra fija de WhatsApp.
 - **Barra de WhatsApp y foco:** el contenido lleva `scroll-margin-bottom` para que lo enfocado no quede detrás.
 
 ## Offers (WP-S30, `DsOfertas`)
@@ -400,8 +402,6 @@ La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qu
 ## Order confirmation (WP-S30, `AyConfirmacion`)
 
 Columna centrada de 520px: check de 96px que se dibuja (500ms el círculo, 350ms la tilde; quieto con menos movimiento), «Tu pedido está armado», tres pasos numerados en un recuadro (el primero en bosque) y botones de 48px del mismo ancho: «Abrir WhatsApp de nuevo», «Seguir explorando» (contorno gris) y «Vaciar mi bolsa» (rojo).
-
-- **Filas de productos:** una sola línea, sin barra de desplazamiento visible (flechas circulares en escritorio; en móvil se desliza y la fila llega al borde de la pantalla). En móvil hay una barra fija de WhatsApp.
 
 ## Live search and motion (WP-S13)
 
