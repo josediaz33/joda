@@ -136,7 +136,7 @@ Aspecto y movimiento en `joda-images/03-maqueta/MEJORAS-UI.md`; el detalle vigen
 - Los tokens nuevos van **solo** en `packages/ui/src/styles/storefront-tokens.css`; el admin no cambia.
 - Fondo blanco y grises neutros; el dorado es un detalle (nunca texto sobre blanco), el naranja es solo de «Los más vendidos» y el rojo, solo de precios rebajados, errores y botones de borrar.
 - Íconos Lucide con trazo 1,75 y tamaños 16, 20 y 24. Los avisos llevan siempre ícono y texto.
-- Todo tiene que verse bien **con campaña y sin campaña** activa: sin enlaces ni secciones de una campaña vencida, y la ficha a precio normal.
+- Todo tiene que verse bien **con campaña y sin campaña** activa: sin enlaces ni secciones de una campaña vencida (salvo «Las ofertas terminaron» a quien llega a `#ofertas`), y la ficha a precio normal.
 - Los precios y ofertas publicados están confirmados: el diseño no los cambia.
 
 ---
@@ -412,7 +412,7 @@ El escalón de "últimas unidades" es honesto y es el mensaje de urgencia real q
 
 Un perfume tiene sellado de 125 ml y decants de 2, 5 y 10 ml. El selector debe mostrar simultáneamente tamaño, precio y **precio por mililitro** — que es exactamente lo que compara un comprador de decants, y no mostrarlo lo obliga a hacer la cuenta.
 
-En la tienda, el precio por mililitro se mantiene en la ficha y en la tarjeta (30/12/2026).
+En la tienda, el precio por mililitro se mantiene en la ficha y en la tarjeta (30/12/2026). La campaña de ofertas y la confirmación del pedido están descritas en `apps/storefront/DESIGN.md` («Offers» y «Order confirmation»).
 
 ```
 ○  2 ml     Gs.  58.000      Gs. 29.000/ml

@@ -596,7 +596,8 @@ main,
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows: 44px 44px;
     align-content: center;
-    gap: 4px 8px;
+    /* El mismo hueco que compactada: la marca no se corre al bajar (WP-S30). */
+    gap: 4px;
     padding-block: 0;
   }
   .header-inner .brand {
@@ -625,7 +626,6 @@ main,
   .site-header[data-scrolled] .header-inner {
     grid-template-columns: auto auto minmax(0, 1fr) auto;
     grid-template-rows: 44px;
-    column-gap: 4px;
   }
   .site-header[data-scrolled] .brand-wordmark {
     display: none;
@@ -2893,6 +2893,8 @@ textarea {
   border-radius: var(--radius-media);
   background: var(--color-surface);
   align-self: start;
+  /* El mismo ancho que el formulario (WP-S30). */
+  max-width: 640px;
 }
 .order-summary h2 {
   font-size: 1.125rem;
@@ -3239,36 +3241,109 @@ textarea {
   gap: 8px;
   width: 100%;
 }
+/* Confirmación (WP-S30, AyConfirmacion): columna centrada de 520px. */
 .confirmation {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 1.25rem;
-  max-width: 720px;
+  align-items: center;
+  gap: 16px;
+  max-width: calc(520px + 2 * var(--page-gutter));
+  text-align: center;
+}
+.confirmation-check {
+  flex: none;
+  fill: none;
+  stroke: var(--color-pine);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.confirmation-check circle {
+  stroke-width: 5;
+  stroke-dasharray: 277;
+  animation: confirm-ring 500ms ease both;
+}
+.confirmation-check path {
+  stroke-width: 7;
+  stroke-dasharray: 61;
+  animation: confirm-tick 350ms 400ms ease both;
+}
+@keyframes confirm-ring {
+  from {
+    stroke-dashoffset: 277;
+  }
+}
+@keyframes confirm-tick {
+  from {
+    stroke-dashoffset: 61;
+  }
 }
 .confirmation .lead {
-  font-size: 1.0625rem;
+  color: var(--color-muted);
+  font-size: 0.9375rem;
 }
 .next-steps {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-  margin: 0;
-  padding-left: 1.5rem;
+  width: 100%;
+  margin: 8px 0;
+  padding: 0 24px;
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  list-style: none;
+  text-align: left;
 }
 .next-steps li {
-  padding-left: 0.5rem;
+  display: grid;
+  grid-template-columns: 32px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+  padding: 16px 0;
+}
+.next-steps li + li {
+  border-top: 1px solid var(--color-line);
+}
+.next-step-number {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  font-size: 0.875rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.next-steps li:first-child .next-step-number {
+  background: var(--color-pine);
+  color: var(--color-page);
 }
 .next-steps strong {
   display: block;
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+.next-steps p {
+  color: var(--color-muted);
+  font-size: 0.8125rem;
 }
 .confirmation-actions {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 0.75rem;
+  gap: 16px;
   width: 100%;
-  max-width: 420px;
+}
+.confirmation-actions .button {
+  width: 100%;
+}
+/* Acción secundaria de la confirmación: contorno gris y texto carbón. */
+.button-neutral {
+  border-color: var(--color-line);
+  background: var(--color-page);
+  color: var(--color-ink);
+}
+.button-neutral:hover,
+.button-neutral:active {
+  border-color: var(--color-line);
+  background: var(--color-surface);
 }
 @media (max-width: 700px) {
   .checkout-actions {
@@ -4014,6 +4089,13 @@ textarea {
   body:has(.whatsapp-bar) {
     padding-bottom: 4.0625rem;
   }
+  /* El foco que baja con el teclado no queda detrás de la barra (WP-S30). Margen del contenido y no
+     `scroll-padding` de la página, como con la barra de compra. */
+  body:has(.whatsapp-bar)
+    :is(main, .site-footer)
+    :is([id], a, button, input, summary, [tabindex]):not(.whatsapp-bar *) {
+    scroll-margin-bottom: 80px;
+  }
 }
 @media (max-width: 380px) {
   .campaign h2 {
@@ -4046,36 +4128,93 @@ textarea {
 .variant-price > .offer-before {
   font-size: 0.875rem;
 }
-/* Banner de la campaña: `.campaign` con la foto a todo el ancho y el texto encima. */
+/* Banner de la campaña (WP-S30, DsOfertas): más bajo, con la foto a todo el ancho y el texto encima. */
 .offer-banner {
   position: relative;
-  min-height: clamp(23rem, 41.6vw - 2rem, 32rem);
+  min-height: 420px;
   margin-bottom: var(--spacing-8);
 }
-.countdown {
-  margin-top: var(--spacing-4);
-  font-size: 0.75rem;
+.offer-banner .campaign-copy {
+  align-self: start;
+  padding: 40px;
 }
-.countdown > div {
+.offer-banner h2 {
+  font-size: 2.625rem;
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.04em;
+}
+/* El porcentaje, siempre en la segunda línea. */
+.offer-banner h2 span {
+  display: block;
+}
+.offer-banner .campaign-copy > p {
+  margin-top: var(--spacing-4);
+}
+.offer-banner .campaign-image img {
+  object-position: 80% 35%;
+}
+.countdown {
   display: flex;
-  flex-wrap: wrap;
   gap: var(--spacing-2);
-  margin-top: var(--spacing-2);
+  margin-top: var(--spacing-4);
 }
 .countdown span {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 4rem;
-  padding: var(--spacing-2);
-  border-radius: var(--radius-control);
+  width: 64px;
+  padding: var(--spacing-2) 0;
+  border-radius: 8px;
   background: var(--color-page);
   color: var(--color-ink);
 }
 .countdown strong {
   font-size: var(--text-title);
-  line-height: 1.2;
+  line-height: 32px;
   font-variant-numeric: tabular-nums;
+}
+.countdown small {
+  color: var(--color-muted);
+  font-size: 0.75rem;
+  line-height: 16px;
+}
+/* Terminada la campaña: en el HTML estático solo lo ve quien llega a `#ofertas`. */
+.offers-ended:not(.is-shown):not(:target) {
+  display: none;
+}
+.offers-ended-box {
+  display: flex;
+  align-items: center;
+  gap: var(--spacing-4);
+  padding: var(--spacing-6);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.offers-ended-box > svg {
+  flex: none;
+}
+.offers-ended-box > div {
+  flex: 1;
+  min-width: 0;
+}
+.offers-ended h2 {
+  font-size: 1rem;
+  line-height: 24px;
+}
+.offers-ended p {
+  color: var(--color-muted);
+  font-size: 0.875rem;
+}
+@media (max-width: 700px) {
+  /* Ícono junto al texto y el botón abajo, a todo el ancho. */
+  .offers-ended-box {
+    flex-wrap: wrap;
+    padding: var(--spacing-4);
+  }
+  .offers-ended-box > .button {
+    width: 100%;
+  }
 }
 /* Combos: la tarjeta del catálogo con el nombre sobre la foto. */
 .combo-card .product-media img {
@@ -4104,20 +4243,44 @@ textarea {
 .combo-card .product-meta {
   font-size: 0.75rem;
 }
+@media (min-width: 701px) and (max-width: 1000px) {
+  .offer-banner {
+    grid-template-columns: 60% 40%;
+  }
+  .offer-banner .campaign-copy {
+    padding: var(--spacing-8);
+  }
+  .offer-banner h2 {
+    font-size: 2rem;
+  }
+  .offer-banner .campaign-copy > p {
+    max-width: 32ch;
+  }
+}
 @media (max-width: 700px) {
-  /* La foto entera arriba y el texto debajo, sobre su mismo verde. */
+  /* La foto arriba, más baja, y el texto debajo, sobre su mismo verde; los bordes se funden. */
   .offer-banner {
     min-height: 0;
-    padding-top: 112%;
+    padding-top: 280px;
     background: var(--color-pine-dark);
   }
   .offer-banner .campaign-image img {
+    right: auto;
     bottom: auto;
+    left: 50%;
+    width: 240px;
     height: auto;
+    translate: -50% 0;
+    mask-image: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
   }
-  /* El menú suma «Combos» y la campaña: entran sin desplazarse desde 360 px. */
-  .countdown span {
-    min-width: 3.5rem;
+  .offer-banner .campaign-copy {
+    padding: 0 var(--spacing-4) var(--spacing-6);
+  }
+  .offer-banner h2 {
+    font-size: 2rem;
+  }
+  .offer-banner .campaign-actions .button {
+    width: 100%;
   }
   .combo-title {
     padding-top: var(--spacing-2);
@@ -4210,13 +4373,14 @@ textarea {
 .search-row {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
-  grid-template-rows: 1fr max-content max-content max-content 1fr;
+  /* Panel angosto: el texto, seguido, se apoya en el pie de la foto; línea secundaria y precio quedan
+     a la misma altura en todas las filas, con nombre de una o de dos líneas (WP-S30). */
+  grid-template-rows: 1fr max-content max-content 16px;
   grid-template-areas:
     "thumb ."
     "thumb name"
     "thumb meta"
-    "thumb price"
-    "thumb .";
+    "thumb price";
   column-gap: var(--spacing-3);
   height: 80px;
   padding: var(--spacing-2);

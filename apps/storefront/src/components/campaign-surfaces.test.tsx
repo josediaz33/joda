@@ -14,6 +14,7 @@ import { CatalogBrowser } from "./catalog-browser";
 import { Checkout } from "./checkout";
 import { Header } from "./header";
 import { OfferCampaign } from "./offer-campaign";
+import { OffersEnded } from "./offers-ended";
 import { OffersProvider } from "./offers-provider";
 import { OrderConfirmation } from "./order-confirmation";
 import { ProductRow } from "./product-row";
@@ -103,6 +104,7 @@ const SURFACES = [
     <OfferCampaign
       key="o"
       banner={ACTIVE_CAMPAIGN.banner}
+      ended={ACTIVE_CAMPAIGN.ended}
       cards={[{ id: `${SLUG}-sealed-100`, product }]}
     />,
   ],
@@ -179,16 +181,55 @@ describe("WP-S12 · el precio de oferta es el mismo en todas las superficies", (
     expect(nav().getByRole("link", { name: "Combos" }).getAttribute("href")).toBe("/#combos");
   });
 
-  it("«Hasta X % OFF» sale de las ofertas vigentes", () => {
-    render(
-      <Shop>
-        <OfferCampaign
-          banner={ACTIVE_CAMPAIGN.banner}
-          cards={[{ id: `${SLUG}-sealed-100`, product }]}
-        />
-      </Shop>,
-    );
-    expect(screen.getByRole("heading", { level: 2 }).textContent).toContain("Hasta 31 % OFF");
+  const campaign = (
+    <Shop>
+      <OfferCampaign
+        banner={ACTIVE_CAMPAIGN.banner}
+        ended={ACTIVE_CAMPAIGN.ended}
+        cards={[{ id: `${SLUG}-sealed-100`, product }]}
+      />
+    </Shop>
+  );
+  const endedNotice = () => screen.queryByRole("heading", { name: ACTIVE_CAMPAIGN.ended.title });
+
+  it("«hasta N % menos» sale de las ofertas vigentes y el botón lleva a «Solo ofertas»", () => {
+    render(campaign);
+    const [title] = screen.getAllByRole("heading", { level: 2 });
+    expect(title?.textContent).toContain("hasta 31\u00a0% menos");
+    const all = screen.getByRole("link", { name: ACTIVE_CAMPAIGN.banner.button });
+    expect(all.getAttribute("href")).toBe("/catalogo?ofertas=1");
+    expect(endedNotice()).toBeNull();
+  });
+
+  it("si vence con las ofertas en pantalla, avisa que terminaron y lleva al catálogo", () => {
+    vi.setSystemTime(LAST_SECOND);
+    render(campaign);
+    expect(endedNotice()).toBeNull();
+    act(() => void vi.advanceTimersByTime(5000));
+    expect(endedNotice()).not.toBeNull();
+    const link = screen.getByRole("link", { name: ACTIVE_CAMPAIGN.ended.button });
+    expect(link.getAttribute("href")).toBe("/catalogo");
+    expect(text()).not.toContain(OFFER);
+  });
+
+  it("el aviso armado en el HTML queda a cargo de :target (sin JavaScript)", () => {
+    render(<OffersEnded ended={ACTIVE_CAMPAIGN.ended} />);
+    const notice = document.getElementById("ofertas");
+    expect(notice?.className).toBe("offers-ended section");
+  });
+
+  it("entrar al inicio con la campaña ya vencida no muestra el aviso", () => {
+    vi.setSystemTime(AFTER);
+    render(campaign);
+    expect(endedNotice()).toBeNull();
+  });
+
+  it("quien llega a #ofertas con la campaña vencida ve el aviso, aunque el HTML trajera las ofertas", () => {
+    vi.setSystemTime(AFTER);
+    window.history.replaceState(null, "", "/#ofertas");
+    HTMLElement.prototype.scrollIntoView = () => {};
+    render(campaign);
+    expect(endedNotice()).not.toBeNull();
   });
 });
 
@@ -285,6 +326,20 @@ describe("WP-S12 · bolsa guardada y mensaje de WhatsApp", () => {
     );
     await settle();
   };
+
+  it("al vaciar la bolsa en la confirmación, el foco va al título nuevo (WP-S30)", async () => {
+    render(
+      <Shop>
+        <OrderConfirmation />
+      </Shop>,
+    );
+    await settle();
+    const empty = screen.getByRole("button", { name: "Vaciar mi bolsa" });
+    empty.focus();
+    fireEvent.click(empty);
+    const title = screen.getByRole("heading", { name: "Tu bolsa quedó vacía." });
+    expect(document.activeElement).toBe(title);
+  });
 
   it("en campaña, el resumen y el mensaje llevan el precio de oferta", async () => {
     await renderCheckout();

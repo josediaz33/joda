@@ -1,14 +1,17 @@
 "use client";
-// Sección 05 del inicio (WP-S12): la campaña de ofertas vigente y su fila de productos. Se va sola al
-// vencer. El banner usa `.campaign` (foto a todo el ancho y texto encima) y las tarjetas, las del catálogo.
-import { ArrowRight } from "lucide-react";
+// Sección 05 del inicio (WP-S12, WP-S30): la campaña de ofertas vigente y su fila de productos. Al vencer
+// se va sola y, si se la estaba mirando o se llegó por `#ofertas`, queda «Las ofertas terminaron». El
+// banner usa `.campaign` (foto a todo el ancho y texto encima) y las tarjetas, las del catálogo.
+import Link from "next/link";
 import { OFFER_BANNER_SIZE, type Campaign } from "@/config/campaign";
 import { maxDiscountPercent, withOffer } from "@/lib/campaign/offers";
 import type { Perfume, Product, Variant, Watch } from "@/lib/catalog/types";
 import { Countdown } from "./countdown";
+import { OffersEnded } from "./offers-ended";
 import { useOffers } from "./offers-provider";
 import { PerfumeCard, WatchCard } from "./product-cards";
 import { Rail } from "./product-row";
+import { useEndedNotice } from "./use-ended-notice";
 
 export type OfferCardData = { id: string; product: Product };
 
@@ -18,14 +21,17 @@ type Entry =
 
 export function OfferCampaign({
   banner,
+  ended,
   cards,
 }: {
   banner: Campaign["banner"];
+  ended: Campaign["ended"];
   /** En el orden de la lista de la campaña, con la foto de la oferta. */
   cards: OfferCardData[];
 }) {
   const { active, offers, now, endsAt } = useOffers();
-  if (!active) return null;
+  const showEnded = useEndedNotice(active, endsAt);
+  if (!active) return showEnded ? <OffersEnded key="ended" ended={ended} shown /> : null;
   const entries = cards.flatMap(({ id, product }): Entry[] => {
     const priced = withOffer(product, offers);
     if (priced.kind === "watch") {
@@ -44,18 +50,17 @@ export function OfferCampaign({
     >
       <div className="campaign offer-banner campaign-tone-light">
         <div className="campaign-copy">
-          <span className="campaign-eyebrow">{banner.eyebrow}</span>
           <h2 id="offers-title">
-            {banner.titlePrefix} <span>Hasta {maxDiscountPercent(offers.values())} % OFF</span>
+            {banner.title} <span>hasta {maxDiscountPercent(offers.values())}&nbsp;% menos</span>
           </h2>
           <p>{banner.copy}</p>
           {endsAt !== null && (
             <Countdown endsAt={endsAt} label={banner.countdownLabel} initialNow={now} />
           )}
           <div className="campaign-actions">
-            <a className="button button-light" href="#ofertas-lista">
-              {banner.button} <ArrowRight size={20} aria-hidden="true" />
-            </a>
+            <Link prefetch={false} className="button button-light" href="/catalogo?ofertas=1">
+              {banner.button}
+            </Link>
           </div>
         </div>
         <picture className="campaign-image">
@@ -76,7 +81,7 @@ export function OfferCampaign({
           />
         </picture>
       </div>
-      <Rail titleId="offers-title" listId="ofertas-lista" railKey="ofertas">
+      <Rail titleId="offers-list-title" title={banner.listTitle} railKey="ofertas">
         {entries.map((entry) => (
           <li key={entry.id} className="product-rank">
             {entry.variant ? (

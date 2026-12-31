@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { builtAfterCampaign, NO_OFFERS_REASON } from "./campaign-export";
 
 // Ficha y agregar a la bolsa (WP-S27, Mj6 y Mj3): recuadros de formato, barra fija, vuelo y aviso.
 
@@ -35,6 +36,7 @@ test.describe("barra fija con oferta en pantallas angostas (WP-S27)", () => {
     }) => {
       // Está en oferta en el catálogo real y en el de muestra del CI (como en `vigencia.spec.ts`).
       const path = "/perfumes/rasasi-hawas-ice";
+      test.skip(await builtAfterCampaign(request), NO_OFFERS_REASON);
       const sitemap = await (await request.get("/sitemap.xml")).text();
       test.skip(!sitemap.includes(path), "El catálogo no tiene el producto en oferta.");
       await page.setViewportSize({ width, height: 740 });

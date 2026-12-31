@@ -191,7 +191,7 @@ test.describe("el panel del buscador (WP-S28)", () => {
         await searchBox(page).fill("a");
         const rows = page.locator(".search-panel a.search-row");
         await expect(rows.first()).toBeVisible();
-        // En cada fila: alto y foto iguales, el texto seguido (sin huecos) y centrado con la foto.
+        // En cada fila: alto y foto iguales, y el texto a la misma altura respecto de la foto.
         const off = () =>
           rows.evaluateAll((all) =>
             all.flatMap((row) => {
@@ -208,13 +208,16 @@ test.describe("el panel del buscador (WP-S28)", () => {
               const center = middle(thumb.top, thumb.bottom);
               // Angosto: el precio es la tercera línea. Ancho: es una columna, centrada.
               const stacked = price.left < name.right;
-              const gaps = [
-                height - 80,
-                thumb.top - top - 8,
-                meta.top - name.bottom,
-                middle(name.top, stacked ? price.bottom : meta.bottom) - center,
-                stacked ? price.top - meta.bottom : middle(price.top, price.bottom) - center,
-              ];
+              // Angosto (WP-S30): el texto, seguido, se apoya en el pie de la foto; así línea
+              // secundaria y precio quedan a la misma altura con nombre de una o de dos líneas.
+              const text = stacked
+                ? [meta.top - name.bottom, price.top - meta.bottom, price.bottom - thumb.bottom]
+                : [
+                    meta.top - name.bottom,
+                    middle(name.top, meta.bottom) - center,
+                    middle(price.top, price.bottom) - center,
+                  ];
+              const gaps = [height - 80, thumb.top - top - 8, ...text];
               return gaps.some((gap) => Math.abs(gap) > 1)
                 ? [`${row.textContent}: ${gaps.map(Math.round).join("/")}`]
                 : [];

@@ -105,7 +105,9 @@ export function PerfumeCard({
     options[0] ??
     product.variants[0];
   const href = productPath(product);
-  const price = useChangeMotion<HTMLDivElement>(variant.id, PRICE_SWAP);
+  // Solo al elegir formato. Al filtrar (o al aplicar el filtro de la URL al cargar) el formato mostrado
+  // cambia solo, y fundir el precio lo deja un instante sin contraste.
+  const price = useChangeMotion<HTMLDivElement>(selectedId ?? null, PRICE_SWAP);
   // `null` = «Consultar precio»: sin bolsa.
   const { pricePyg } = variant;
   return (

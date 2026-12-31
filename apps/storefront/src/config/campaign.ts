@@ -41,14 +41,18 @@ export type Campaign = {
   navLabel: string;
   window: ScheduleWindow;
   banner: {
-    eyebrow: string;
-    /** El título termina con «Hasta X % OFF», calculado. */
-    titlePrefix: string;
+    /** Primera línea del título; la segunda es «hasta N % menos», calculada de las ofertas. */
+    title: string;
     copy: string;
+    /** Nombre de la cuenta regresiva para el lector de pantalla. */
     countdownLabel: string;
+    /** Lleva a `/catalogo?ofertas=1`. */
     button: string;
+    listTitle: string;
     image: { desktop: string; mobile: string };
   };
+  /** Lo que ve quien llega a `#ofertas` con la campaña terminada (`DsOfertas`). */
+  ended: { title: string; copy: string; button: string };
   /** De qué archivos de `joda-images` salen las imágenes; solo lo lee `home-images`. */
   sources: { banner: string; photos: string };
   offers: readonly OfferEntry[];
@@ -338,15 +342,20 @@ export const ACTIVE_CAMPAIGN: Campaign = {
   navLabel: "Navidad",
   window: CHRISTMAS_WINDOW,
   banner: {
-    eyebrow: "Oferta de Navidad",
-    titlePrefix: "¡Apurate!",
+    title: "Ofertas de Navidad",
     copy: "Perfumes con precio navideño hasta el 1 de enero. Envíos a todo el país.",
-    countdownLabel: "La oferta termina en:",
-    button: "Comprar ahora",
+    countdownLabel: "Tiempo que queda de la oferta",
+    button: "Ver todas las ofertas",
+    listTitle: "En oferta ahora",
     image: {
       desktop: "/images/banners/oferta-desktop.webp",
       mobile: "/images/banners/oferta-mobile.webp",
     },
+  },
+  ended: {
+    title: "Las ofertas de Navidad terminaron",
+    copy: "Los productos siguen disponibles a precio normal.",
+    button: "Ver el catálogo",
   },
   sources: {
     banner: "01-web/banners/navidad-oferta.webp",
