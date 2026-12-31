@@ -327,6 +327,20 @@ describe("WP-S12 · bolsa guardada y mensaje de WhatsApp", () => {
     await settle();
   };
 
+  it("al vaciar la bolsa en la confirmación, el foco va al título nuevo (WP-S30)", async () => {
+    render(
+      <Shop>
+        <OrderConfirmation />
+      </Shop>,
+    );
+    await settle();
+    const empty = screen.getByRole("button", { name: "Vaciar mi bolsa" });
+    empty.focus();
+    fireEvent.click(empty);
+    const title = screen.getByRole("heading", { name: "Tu bolsa quedó vacía." });
+    expect(document.activeElement).toBe(title);
+  });
+
   it("en campaña, el resumen y el mensaje llevan el precio de oferta", async () => {
     await renderCheckout();
     expect(text()).toContain(OFFER);

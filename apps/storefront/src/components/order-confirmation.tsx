@@ -22,9 +22,10 @@ export function OrderConfirmation() {
   const [cleared, setCleared] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
 
+  // Al entrar y al vaciar la bolsa: el botón que tenía el foco desaparece y el título es otro.
   useEffect(() => {
     heading.current?.focus();
-  }, []);
+  }, [cleared]);
 
   return (
     <section className="section confirmation" aria-labelledby="confirmation-title">

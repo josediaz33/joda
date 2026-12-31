@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { formatPyg } from "@joda/ui/format/money";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { perfume, variant, watch } from "@/lib/catalog/fixtures";
-import type { Perfume, Watch } from "@/lib/catalog/types";
+import type { Perfume, Variant, Watch } from "@/lib/catalog/types";
 import { PerfumeCard, WatchCard } from "./product-cards";
 import { StoreProvider, useStore } from "./store-provider";
 import { photoPlan, staggerDelay } from "./use-photo-reveal";
@@ -80,6 +80,30 @@ describe("WP-S25 · lo que dice la tarjeta", () => {
     fireEvent.click(screen.getByRole("radio", { name: "5 ml" }));
     expect(text()).toContain(formatPyg("30000"));
     expect(text()).toContain(`${formatPyg("6000")} por ml`);
+  });
+
+  it("el precio se funde al elegir formato y no cuando un filtro cambia el mostrado", async () => {
+    const animate = vi.fn();
+    Object.defineProperty(HTMLElement.prototype, "animate", { configurable: true, value: animate });
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    const [three, five, ten] = decants.variants as [Variant, Variant, Variant];
+    const filtered = (
+      <StoreProvider>
+        <PerfumeCard product={decants} options={[five, ten]} initial={five} />
+      </StoreProvider>
+    );
+    const view = render(
+      <StoreProvider>
+        <PerfumeCard product={decants} options={[three, five, ten]} initial={three} />
+      </StoreProvider>,
+    );
+    await act(async () => {});
+    view.rerender(filtered);
+    expect(text()).toContain(formatPyg("30000"));
+    expect(animate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("radio", { name: "10 ml" }));
+    expect(animate).toHaveBeenCalledTimes(1);
+    Reflect.deleteProperty(HTMLElement.prototype, "animate");
   });
 
   it.each([

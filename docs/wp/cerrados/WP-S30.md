@@ -24,5 +24,6 @@ Mejoras de interfaz aprobadas (`joda-images/03-maqueta/MEJORAS-UI.md`); el siste
 - Confirmación centrada con check animado, pasos numerados y botones del mismo ancho; «Vaciar mi bolsa» sigue rojo.
 - Pendientes del bloque: foco tras la barra de WhatsApp, salto del logo, filas del buscador, resumen del pedido en tableta, specs al día y e2e que funciona con el export armado después de la campaña.
 - Decisiones: [decisiones/WP-S30.md](../../decisiones/WP-S30.md).
+- Revisión: foco al título al vaciar la bolsa, el precio de la tarjeta se funde solo al elegir formato (axe intermitente); resto en [WP-S31](../WP-S31.md).
 
 **PR:** [#211](https://github.com/josediaz33/joda/pull/211)
