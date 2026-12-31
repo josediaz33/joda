@@ -55,6 +55,12 @@ test.describe("el buscador en vivo lleva a una ficha (WP-S13)", () => {
       page.getByRole("listbox", { name: "Sugerencias" }).getByRole("option").first(),
     ).toBeVisible();
     await searchBox(page).press("ArrowDown");
+    // A media cascada las filas están traslúcidas (WP-S28): se mide cuando terminan de entrar.
+    await page
+      .locator(".search-panel")
+      .evaluate((panel) =>
+        Promise.all(panel.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+      );
     const { violations } = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"])
       .analyze();
