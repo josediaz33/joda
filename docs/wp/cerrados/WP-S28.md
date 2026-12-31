@@ -18,10 +18,10 @@ Mejoras de interfaz aprobadas (`joda-images/03-maqueta/MEJORAS-UI.md`); el siste
 ## Resolución
 
 - `header-search.tsx` y `search-results.tsx`: panel que baja, fondo oscurecido, filas de 80px como `Mj4` (nombre, «marca, familia», precio) y salida al catálogo como botón.
-- Siluetas solo si el índice tarda más de 250 ms; cascada con Web Animations (`use-cascade.ts`), el último a 240 ms como mucho, una vez por vista.
+- Siluetas solo si el índice tarda más de 250 ms; cascada con Web Animations (`use-cascade.ts`), el último a 240 ms como mucho, una vez por apertura.
 - Coincidencia con `mark` (`lib/search/highlight.ts`): el texto accesible no cambia.
 - El ancho del panel decide la forma de la fila (consulta de contenedor); alineación cubierta por `buscador.spec.ts`.
 - Teclado, Escape, foco, «atrás» en celular, error y «menos movimiento», sin cambios de comportamiento.
 - Se conservaron «Desde», el conteo en la salida al catálogo y los grupos «Los más pedidos» y «Explorar».
 
-**PR:** [rama feat/s28-buscador](https://github.com/josediaz33/joda/pulls?q=head%3Afeat%2Fs28-buscador)
+**PR:** [#209](https://github.com/josediaz33/joda/pull/209)

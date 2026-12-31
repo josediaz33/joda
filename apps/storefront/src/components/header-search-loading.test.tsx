@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createEngine } from "@/lib/search/engine";
 import { SEARCH_PRODUCTS } from "@/lib/search/fixtures";
-import { buildSearchIndex } from "@/lib/search/index-data";
+import type { SearchData } from "@/lib/search/load";
 import { HeaderSearch, SKELETON_DELAY } from "./header-search";
 import { OffersProvider } from "./offers-provider";
 import { CASCADE_MAX_DELAY } from "./use-cascade";
@@ -12,24 +13,27 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
-const INDEX = buildSearchIndex(SEARCH_PRODUCTS, {
-  decants: ["lattafa-khamrah"],
-  watches: ["casio-mtp"],
-  perfumes: [],
-});
+/** La carga se sustituye entera: cada prueba decide cuándo llega y nada queda guardado entre ellas. */
+const loadSearch = vi.fn<() => Promise<SearchData>>();
+vi.mock("@/lib/search/load", () => ({ loadSearch: () => loadSearch() }));
 
-/** El índice queda en el aire hasta que la prueba lo entrega (o lo rechaza). */
+const DATA: SearchData = {
+  products: SEARCH_PRODUCTS,
+  suggested: SEARCH_PRODUCTS.slice(0, 2),
+  search: createEngine(SEARCH_PRODUCTS),
+};
+
 let deliver: () => void;
 let fail: () => void;
 const animate = vi.fn();
 
 beforeEach(() => {
   vi.useFakeTimers();
-  vi.stubGlobal(
-    "fetch",
+  loadSearch.mockReset();
+  loadSearch.mockImplementation(
     () =>
-      new Promise<Response>((resolve, reject) => {
-        deliver = () => resolve(new Response(JSON.stringify(INDEX)));
+      new Promise<SearchData>((resolve, reject) => {
+        deliver = () => resolve(DATA);
         fail = () => reject(new Error("sin red"));
       }),
   );
@@ -47,13 +51,11 @@ afterEach(() => {
 const input = () => screen.getByRole("combobox");
 const panel = () => document.querySelector<HTMLElement>(".search-panel")!;
 const skeleton = () => document.querySelector(".search-skeleton");
+const scrim = () => document.querySelector(".search-scrim");
 const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
-/** Espera a que terminen las promesas de la carga (incluida la del motor, que es un import). */
-const settle = async (done: () => boolean) => {
-  for (let i = 0; i < 100 && !done(); i += 1) await wait(10);
-};
+const type = (value: string) => fireEvent.change(input(), { target: { value } });
 
-async function open() {
+function open() {
   render(
     <OffersProvider
       data={{
@@ -70,53 +72,79 @@ async function open() {
   act(() => input().focus());
 }
 
-// Va primera: la carga fallida no queda guardada y las que siguen vuelven a pedir el índice.
-describe("WP-S28 · el error de carga sigue a la vista", () => {
-  it("si el índice falla después de las siluetas, lo dice en el panel", async () => {
-    await open();
-    await wait(SKELETON_DELAY);
-    await act(async () => fail());
-    await settle(() => !skeleton());
-    expect([skeleton(), panel().hidden]).toEqual([null, false]);
-    expect(panel().textContent).toContain("No pudimos cargar las sugerencias");
-  });
-});
+async function openLoaded() {
+  open();
+  await act(async () => deliver());
+}
 
 describe("WP-S28 · las siluetas salen solo si el índice tarda", () => {
-  // El pedido es uno por visita (módulo): esta prueba deja cargado el índice para las siguientes.
   it("antes del umbral no hay nada; después, siluetas; al llegar, resultados", async () => {
-    await open();
+    open();
     await wait(SKELETON_DELAY - 1);
     expect([skeleton(), panel().hidden]).toEqual([null, true]);
     await wait(1);
     expect([skeleton() !== null, panel().hidden]).toEqual([true, false]);
     expect(screen.getByRole("status").textContent).toBe("Cargando…");
     await act(async () => deliver());
-    await settle(() => !skeleton());
     expect([skeleton(), screen.queryAllByRole("option").length > 0]).toEqual([null, true]);
+  });
+
+  it("si llega enseguida no se muestran", async () => {
+    await openLoaded();
+    await wait(SKELETON_DELAY);
+    expect(skeleton()).toBeNull();
+  });
+
+  it("si falla después de las siluetas, el panel lo dice", async () => {
+    open();
+    await wait(SKELETON_DELAY);
+    await act(async () => fail());
+    expect([skeleton(), panel().hidden]).toEqual([null, false]);
+    expect(panel().textContent).toContain("No pudimos cargar las sugerencias");
   });
 });
 
-describe("WP-S28 · los resultados entran en cascada corta", () => {
-  it("el último no se retrasa más del tope y escribir de a una letra no la repite", async () => {
-    await open();
-    await act(async () => deliver());
-    await settle(() => screen.queryAllByRole("option").length > 0);
+describe("WP-S28 · los resultados entran en cascada corta, una sola vez", () => {
+  it("el último no se retrasa más del tope", async () => {
+    await openLoaded();
     animate.mockClear();
-    fireEvent.change(input(), { target: { value: "a" } });
+    type("a");
     const delays = animate.mock.calls.map(([, options]) => options.delay as number);
     expect(delays.length).toBe(screen.getAllByRole("option").length);
     expect(Math.max(...delays)).toBeLessThanOrEqual(CASCADE_MAX_DELAY);
+  });
+
+  it("no se repite con cada letra, al pasar por «sin resultados» ni al vaciar", async () => {
+    await openLoaded();
+    type("a");
     animate.mockClear();
-    fireEvent.change(input(), { target: { value: "am" } });
+    for (const value of ["am", "amzzz", "am", "", "a"]) type(value);
     expect(animate).not.toHaveBeenCalled();
+  });
+
+  it("al volver a abrir corre de nuevo", async () => {
+    await openLoaded();
+    fireEvent.keyDown(input(), { key: "Escape" });
+    animate.mockClear();
+    fireEvent.click(input());
+    expect(animate).toHaveBeenCalled();
   });
 
   it("con «menos movimiento» no hay cascada", async () => {
     vi.stubGlobal("matchMedia", (media: string) => ({ matches: media.includes("reduced") }));
-    await open();
-    await settle(() => screen.queryAllByRole("option").length > 0);
-    fireEvent.change(input(), { target: { value: "amber" } });
+    await openLoaded();
+    type("amber");
     expect(animate).not.toHaveBeenCalled();
+  });
+});
+
+describe("WP-S28 · tocar lo oscurecido cierra aunque el campo conserve el foco", () => {
+  // Como WebKit táctil: llega el clic sin que el campo pierda el foco antes.
+  it("cierra con el clic, sin que el `mousedown` lo haga antes", async () => {
+    await openLoaded();
+    expect(fireEvent.mouseDown(scrim()!)).toBe(false);
+    expect(input().getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(scrim()!);
+    expect([input().getAttribute("aria-expanded"), scrim()]).toEqual(["false", null]);
   });
 });

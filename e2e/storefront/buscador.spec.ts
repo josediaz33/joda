@@ -139,6 +139,40 @@ test.describe("el panel del buscador (WP-S28)", () => {
     await expect(page).toHaveURL(/\/catalogo$/);
   });
 
+  for (const path of ["/no-existe", "/pedido"]) {
+    test(`abrirlo no alarga ni corre una página corta (${path})`, async ({ page, isMobile }) => {
+      test.skip(Boolean(isMobile), "En celular ocupa la pantalla.");
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      const measure = () =>
+        page.evaluate(() => [
+          document.documentElement.scrollHeight,
+          document.documentElement.clientWidth,
+          Math.round(document.querySelector(".header-bar .brand")!.getBoundingClientRect().left),
+        ]);
+      const before = await measure();
+      await searchBox(page).focus();
+      await expect(page.getByRole("listbox", { name: "Sugerencias" })).toBeVisible();
+      await expect(page.locator(".search-scrim")).toBeVisible();
+      expect(await measure()).toEqual(before);
+    });
+  }
+
+  test("en una pantalla táctil ancha, tocar lo oscurecido lo cierra sin salir", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "Necesita toque: el proyecto de celular, a lo ancho.");
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("/catalogo");
+    await page.waitForLoadState("networkidle");
+    await searchBox(page).focus();
+    await expect(page.getByRole("listbox", { name: "Sugerencias" })).toBeVisible();
+    await page.touchscreen.tap(16, 900);
+    await expect(searchBox(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL(/\/catalogo$/);
+  });
+
   for (const width of [360, 768, 1280, 1600]) {
     for (const instant of ["2026-12-30T12:00:00-03:00", "2027-01-02T12:00:00-03:00"]) {
       test(`filas parejas a ${width}px el ${instant.slice(0, 10)}`, async ({ page, isMobile }) => {
@@ -151,18 +185,37 @@ test.describe("el panel del buscador (WP-S28)", () => {
         await searchBox(page).fill("a");
         const rows = page.locator(".search-panel a.search-row");
         await expect(rows.first()).toBeVisible();
-        const shapes = await rows.evaluateAll((all) =>
-          all.map((row) => {
-            const { top, height } = row.getBoundingClientRect();
-            const at = (selector: string) =>
-              Math.round(row.querySelector(selector)!.getBoundingClientRect().top - top);
-            // Un nombre de dos líneas solo corre la línea secundaria.
-            const lines = row.querySelector(".search-name")!.getBoundingClientRect().height;
-            const meta = at(".search-meta") - Math.round(lines);
-            return [Math.round(height), at(".search-thumb"), meta, at(".search-amount")].join("/");
-          }),
-        );
-        expect(new Set(shapes).size, shapes.join(" ")).toBe(1);
+        // En cada fila: alto y foto iguales, el texto seguido (sin huecos) y centrado con la foto.
+        const off = () =>
+          rows.evaluateAll((all) =>
+            all.flatMap((row) => {
+              const box = (selector: string) =>
+                row.querySelector(selector)!.getBoundingClientRect();
+              const { top, height } = row.getBoundingClientRect();
+              const [thumb, name, meta, price] = [
+                box(".search-thumb"),
+                box(".search-name"),
+                box(".search-meta"),
+                box(".search-price"),
+              ];
+              const middle = (from: number, to: number) => (from + to) / 2;
+              const center = middle(thumb.top, thumb.bottom);
+              // Angosto: el precio es la tercera línea. Ancho: es una columna, centrada.
+              const stacked = price.left < name.right;
+              const gaps = [
+                height - 80,
+                thumb.top - top - 8,
+                meta.top - name.bottom,
+                middle(name.top, stacked ? price.bottom : meta.bottom) - center,
+                stacked ? price.top - meta.bottom : middle(price.top, price.bottom) - center,
+              ];
+              return gaps.some((gap) => Math.abs(gap) > 1)
+                ? [`${row.textContent}: ${gaps.map(Math.round).join("/")}`]
+                : [];
+            }),
+          );
+        // La cascada mueve las filas enteras: las medidas dentro de cada una no cambian.
+        expect(await off()).toEqual([]);
       });
     }
   }

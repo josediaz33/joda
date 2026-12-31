@@ -94,10 +94,7 @@ function SearchForm({ initial }: { initial: string }) {
   }
   const options = groups.flatMap((group) => group.options);
   const loading = open && !data && !failed;
-  useCascade(
-    panel,
-    open && data ? (query ? (found.length ? "results" : "none") : "suggested") : "",
-  );
+  useCascade(panel, open, data ? (query ? (found.length ? "results" : "") : "suggested") : "");
 
   useEffect(() => {
     if (!loading) return;
@@ -200,6 +197,16 @@ function SearchForm({ initial }: { initial: string }) {
         if (modal && event.key === "Escape" && !event.defaultPrevented) leave();
       }}
     >
+      {/* En iOS tocar algo no interactivo no quita el foco: el velo cierra por su cuenta. Sin el
+          `preventDefault` se iría antes del clic y el toque caería en lo de abajo. */}
+      {open && (
+        <div
+          className="search-scrim"
+          aria-hidden="true"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={leave}
+        />
+      )}
       <div
         className="search-surface"
         role={modal ? "dialog" : undefined}

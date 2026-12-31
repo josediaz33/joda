@@ -46,13 +46,15 @@ function ProductRow({ product, query }: { product: Product; query: string }) {
           "JODA"
         )}
       </span>
+      {/* La marca va antes del nombre para el lector de pantalla; a la vista la ubica la grilla. */}
+      <small className="search-meta">
+        <Highlighted text={meta} query={query} />
+      </small>{" "}
       <strong className="search-name">
         <Highlighted text={product.name} query={query} />
       </strong>
-      <small className="search-meta">
-        <Highlighted text={meta} query={query} />
-      </small>
       <span className="search-price" data-offer={priced.offer ? "" : undefined}>
+        <OfferBefore offer={priced.offer} />{" "}
         <span className="search-amount">
           {priced.pricePyg === null ? (
             <strong>{CONSULT_PRICE_LABEL}</strong>
@@ -62,8 +64,7 @@ function ProductRow({ product, query }: { product: Product; query: string }) {
               <strong>{formatPyg(priced.pricePyg)}</strong>
             </>
           )}
-        </span>{" "}
-        <OfferBefore offer={priced.offer} />
+        </span>
       </span>
     </>
   );

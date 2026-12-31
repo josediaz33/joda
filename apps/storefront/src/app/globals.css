@@ -3908,17 +3908,19 @@ textarea {
   text-align: center;
 }
 /*
- * Fila de producto: alto fijo, así foto, nombre, línea secundaria y precio caen siempre en el mismo
- * lugar. Angosta: tres líneas al lado de la foto, con el precio al pie (un nombre largo ocupa dos).
+ * Fila de producto: alto fijo, con el texto seguido y centrado respecto de la foto. Angosta: nombre,
+ * línea secundaria y precio al lado de la foto (un nombre largo ocupa dos líneas).
  */
 .search-row {
   display: grid;
   grid-template-columns: 64px minmax(0, 1fr);
-  grid-template-rows: auto auto minmax(16px, 1fr);
+  grid-template-rows: 1fr max-content max-content max-content 1fr;
   grid-template-areas:
+    "thumb ."
     "thumb name"
     "thumb meta"
-    "thumb price";
+    "thumb price"
+    "thumb .";
   column-gap: var(--spacing-3);
   height: 80px;
   padding: var(--spacing-2);
@@ -3960,7 +3962,6 @@ textarea {
 }
 .search-price {
   grid-area: price;
-  align-self: end;
   display: flex;
   align-items: baseline;
   gap: var(--spacing-2);
@@ -3972,6 +3973,10 @@ textarea {
 .search-price small {
   color: var(--color-muted);
   font-size: 0.75rem;
+}
+/* En el documento va antes (se lee «Antes … Desde …»); a la vista, después del precio. */
+.search-price > .offer-before {
+  order: 1;
 }
 .search-price[data-offer] .search-amount strong {
   color: var(--color-sale);
@@ -4058,6 +4063,9 @@ textarea {
     transform: translateY(-8px);
   }
 }
+.search-scrim {
+  display: none;
+}
 @media (min-width: 701px) {
   /* Empieza donde termina la barra de la cabecera. */
   .header-inner .search-panel {
@@ -4066,16 +4074,15 @@ textarea {
   .site-header[data-scrolled] .header-inner .search-panel {
     top: calc(100% + (var(--header-compact) - 44px) / 2);
   }
-  /* El resto de la página se oscurece; un clic ahí quita el foco del campo y cierra. */
-  .header-bar:has(.search-box.is-open)::after {
-    content: "";
-    position: absolute;
+  /* El resto de la página se oscurece; tocar ahí cierra. Fijo: no alarga el documento. Queda debajo
+     de las dos franjas de la cabecera y encima de la página. */
+  .search-scrim {
+    display: block;
+    position: fixed;
     z-index: -1;
-    top: 100%;
-    right: 0;
-    left: 0;
-    height: 100dvh;
+    inset: 0;
     background: #18181b59;
+    cursor: pointer;
     animation: search-fade 200ms var(--ease-out);
   }
 }
@@ -4086,7 +4093,7 @@ textarea {
 }
 @media (prefers-reduced-motion: reduce) {
   .search-panel:not([hidden]),
-  .header-bar:has(.search-box.is-open)::after,
+  .search-scrim,
   .skeleton::after {
     animation: none;
   }

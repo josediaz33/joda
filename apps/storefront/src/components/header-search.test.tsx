@@ -86,7 +86,7 @@ describe("WP-S13 · el buscador en vivo se usa entero con el teclado (patrón co
   it("muestra marca, nombre y precio de lo que se escribe", async () => {
     await open();
     type("kamrah");
-    expect(names()[0]).toContain("KhamrahLattafa, cítrico");
+    expect(names()[0]).toContain("Lattafa, cítrico Khamrah");
     expect(names()[0]).toContain("30.000");
   });
 
