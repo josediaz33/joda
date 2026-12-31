@@ -3,9 +3,11 @@ import {
   DEFAULT_FILTERS,
   brandFacets,
   catalogFacets,
+  clearedFilters,
   defaultVariant,
   familyFacets,
   filterCatalog,
+  isNoindexView,
   normalizeText,
   panelFilterCount,
   parseFilters,
@@ -81,7 +83,7 @@ describe("WP-S02 · categorías y formatos visibles", () => {
   });
 
   it("el tamaño deja un solo formato por producto y excluye relojes", () => {
-    const entries = filterCatalog(products, { ...DEFAULT_FILTERS, volume: 5 });
+    const entries = filterCatalog(products, { ...DEFAULT_FILTERS, volume: [5] });
     expect(entries.map((e) => e.product.id).sort()).toEqual([
       "armaf-club",
       "dior-sauvage",
@@ -98,16 +100,16 @@ describe("WP-S02 · marca, familia olfativa y rango de precio", () => {
       label: "Casio",
       count: 2,
     });
-    expect(names({ brand: "casio" }).sort()).toEqual(["casio-aq-230", "casio-mtp"]);
+    expect(names({ brand: ["casio"] }).sort()).toEqual(["casio-aq-230", "casio-mtp"]);
   });
 
   it("las familias salen de lo que sigue a «·» y se agrupan sin acentos", () => {
     expect(familyFacets(products).map((f) => f.key)).toEqual(["amaderada", "citrica", "gourmand"]);
-    expect(names({ family: "citrica" })).toEqual(["dior-sauvage"]);
+    expect(names({ family: ["citrica"] })).toEqual(["dior-sauvage"]);
   });
 
   it("filtrar por familia excluye relojes y perfumes sin familia", () => {
-    expect(names({ family: "gourmand" })).toEqual(["lattafa-khamrah"]);
+    expect(names({ family: ["gourmand"] })).toEqual(["lattafa-khamrah"]);
   });
 
   it("el rango de precio deja solo los formatos que caen dentro, extremos incluidos", () => {
@@ -171,21 +173,19 @@ describe("WP-S02 · orden y formato preseleccionado", () => {
 });
 
 describe("WP-S02 · los filtros viven en la URL", () => {
-  const read = (query: string) => {
-    const params = new URLSearchParams(query);
-    return parseFilters((key) => params.get(key));
-  };
+  const read = (query: string) => parseFilters(new URLSearchParams(query));
 
   it("ida y vuelta sin perder nada", () => {
     const filters: CatalogFilters = {
       category: "decants",
       query: "oud árabe",
-      gender: "unisex",
-      segment: "arabe",
-      family: "floral",
-      brand: "lattafa",
+      gender: ["masculino", "unisex"],
+      segment: ["disenador", "arabe"],
+      family: ["floral", "citrica"],
+      brand: ["lattafa", "dior"],
       price: "50-150",
-      volume: 10,
+      volume: [3, 10],
+      offersOnly: true,
       sort: "menor",
     };
     expect(read(serializeFilters(filters))).toEqual(filters);
@@ -198,17 +198,17 @@ describe("WP-S02 · los filtros viven en la URL", () => {
 
   it("un valor inválido cae al valor por defecto", () => {
     expect(read("categoria=zapatos&orden=azar&precio=gratis&volumen=-3")).toEqual(DEFAULT_FILTERS);
-    expect(read("volumen=abc").volume).toBeNull();
+    expect(read("volumen=abc").volume).toEqual([]);
   });
 
   it("la búsqueda se recorta y la familia llega normalizada", () => {
     expect(read(`q=${"a".repeat(200)}`).query).toHaveLength(80);
-    expect(read("familia=Cítrica").family).toBe("citrica");
+    expect(read("familia=Cítrica").family).toEqual(["citrica"]);
   });
 
   it("cuenta solo los filtros del panel", () => {
     expect(panelFilterCount({ ...DEFAULT_FILTERS, category: "perfumes", query: "x" })).toBe(0);
-    expect(panelFilterCount({ ...DEFAULT_FILTERS, family: "floral", volume: 5 })).toBe(2);
+    expect(panelFilterCount({ ...DEFAULT_FILTERS, family: ["floral"], volume: [5] })).toBe(2);
   });
 });
 
@@ -231,7 +231,7 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
   it("cada marca ofrecida con la categoría activa devuelve al menos un producto", () => {
     for (const category of ["perfumes", "decants", "relojes"] as const) {
       for (const brand of facets({ category }).brands) {
-        expect(names({ category, brand: brand.key }).length).toBe(brand.count);
+        expect(names({ category, brand: [brand.key] }).length).toBe(brand.count);
         expect(brand.count).toBeGreaterThan(0);
       }
     }
@@ -254,12 +254,12 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
   });
 
   it("las facetas se cruzan: con una familia elegida, las marcas son las de esa familia", () => {
-    expect(keys(facets({ family: "gourmand" }).brands)).toEqual(["lattafa"]);
-    expect(keys(facets({ brand: "armaf" }).families)).toEqual(["amaderada"]);
+    expect(keys(facets({ family: ["gourmand"] }).brands)).toEqual(["lattafa"]);
+    expect(keys(facets({ brand: ["armaf"] }).families)).toEqual(["amaderada"]);
   });
 
   it("una faceta ignora su propio filtro: con una marca elegida se puede pasar a otra", () => {
-    expect(keys(facets({ brand: "dior" }).brands)).toContain("lattafa");
+    expect(keys(facets({ brand: ["dior"] }).brands)).toContain("lattafa");
   });
 
   it("los tamaños respetan categoría y precio, y los rangos vacíos desaparecen", () => {
@@ -275,9 +275,9 @@ describe("WP-S02b · las facetas solo ofrecen opciones con resultados", () => {
   it("conserva la opción elegida aunque dé cero resultados, para poder quitarla", () => {
     const { brands, families, volumes, priceRanges } = facets({
       category: "perfumes",
-      brand: "armaf",
-      family: "amaderada",
-      volume: 3,
+      brand: ["armaf"],
+      family: ["amaderada"],
+      volume: [3],
       price: "hasta-50",
     });
     expect(brands).toContainEqual({ key: "armaf", label: "Armaf", count: 0 });
@@ -302,27 +302,26 @@ describe("WP-S09 · filtros de género y tipo", () => {
     catalogFacets(products, { ...DEFAULT_FILTERS, ...filters });
 
   it("el género es exacto y deja fuera relojes y perfumes sin clasificar", () => {
-    expect(names({ gender: "masculino" }).sort()).toEqual(["armaf-club", "dior-sauvage"]);
-    expect(names({ gender: "unisex" })).toEqual(["lattafa-khamrah"]);
-    expect(names({ gender: "femenino" })).toEqual([]);
+    expect(names({ gender: ["masculino"] }).sort()).toEqual(["armaf-club", "dior-sauvage"]);
+    expect(names({ gender: ["unisex"] })).toEqual(["lattafa-khamrah"]);
+    expect(names({ gender: ["femenino"] })).toEqual([]);
   });
 
   it("el tipo se cruza con el género", () => {
-    expect(names({ segment: "arabe" }).sort()).toEqual(["armaf-club", "lattafa-khamrah"]);
-    expect(names({ segment: "arabe", gender: "masculino" })).toEqual(["armaf-club"]);
+    expect(names({ segment: ["arabe"] }).sort()).toEqual(["armaf-club", "lattafa-khamrah"]);
+    expect(names({ segment: ["arabe"], gender: ["masculino"] })).toEqual(["armaf-club"]);
   });
 
   it("viajan en la URL como «genero» y «tipo», y un valor desconocido se ignora", () => {
-    const read = (query: string) => {
-      const params = new URLSearchParams(query);
-      return parseFilters((key) => params.get(key));
-    };
+    const read = (query: string) => parseFilters(new URLSearchParams(query));
     expect(read("genero=femenino&tipo=disenador")).toMatchObject({
-      gender: "femenino",
-      segment: "disenador",
+      gender: ["femenino"],
+      segment: ["disenador"],
     });
     expect(read("genero=ninos&tipo=toString")).toEqual(DEFAULT_FILTERS);
-    expect(panelFilterCount({ ...DEFAULT_FILTERS, gender: "unisex", segment: "nicho" })).toBe(2);
+    expect(panelFilterCount({ ...DEFAULT_FILTERS, gender: ["unisex"], segment: ["nicho"] })).toBe(
+      2,
+    );
   });
 
   it("ofrece solo las opciones con resultados, con su nombre y su conteo", () => {
@@ -330,14 +329,14 @@ describe("WP-S09 · filtros de género y tipo", () => {
       { key: "masculino", label: "Masculino", count: 2 },
       { key: "unisex", label: "Unisex", count: 1 },
     ]);
-    expect(facets({ gender: "unisex" }).segments).toEqual([
+    expect(facets({ gender: ["unisex"] }).segments).toEqual([
       { key: "arabe", label: "Árabe", count: 1 },
     ]);
     expect(facets({ category: "relojes" }).genders).toEqual([]);
   });
 
   it("conserva la opción elegida aunque dé cero, para poder quitarla", () => {
-    expect(facets({ segment: "nicho" }).segments).toContainEqual({
+    expect(facets({ segment: ["nicho"] }).segments).toContainEqual({
       key: "nicho",
       label: "Nicho",
       count: 0,
@@ -390,19 +389,19 @@ describe("WP-S20 · la cantidad de cada opción es la que se ve al aplicarla", (
     ["decants", { category: "decants" }],
     ["perfumes", { category: "perfumes" }],
     ["decants hasta 50.000", { category: "decants", price: "hasta-50" }],
-    ["árabes de 5 ml", { segment: "arabe", volume: 5 }],
+    ["árabes de 5 ml", { segment: ["arabe"], volume: [5] }],
   ])("en %s: género, tipo, tamaño, precio, familia y marca", (_name, base) => {
     const f = catalogFacets(products, { ...DEFAULT_FILTERS, ...base });
-    expect(shown(f.genders, base, (key) => ({ gender: key as "unisex" }))).toEqual(
+    expect(shown(f.genders, base, (key) => ({ gender: [key as "unisex"] }))).toEqual(
       counts(f.genders),
     );
-    expect(shown(f.segments, base, (key) => ({ segment: key as "arabe" }))).toEqual(
+    expect(shown(f.segments, base, (key) => ({ segment: [key as "arabe"] }))).toEqual(
       counts(f.segments),
     );
-    expect(shown(f.volumes, base, (key) => ({ volume: Number(key) }))).toEqual(counts(f.volumes));
+    expect(shown(f.volumes, base, (key) => ({ volume: [Number(key)] }))).toEqual(counts(f.volumes));
     expect(shown(f.priceRanges, base, (key) => ({ price: key }))).toEqual(counts(f.priceRanges));
-    expect(shown(f.families, base, (key) => ({ family: key }))).toEqual(counts(f.families));
-    expect(shown(f.brands, base, (key) => ({ brand: key }))).toEqual(counts(f.brands));
+    expect(shown(f.families, base, (key) => ({ family: [key] }))).toEqual(counts(f.families));
+    expect(shown(f.brands, base, (key) => ({ brand: [key] }))).toEqual(counts(f.brands));
   });
 });
 
@@ -420,15 +419,15 @@ describe("WP-S20 · marcas: las 8 con más productos, «Ver más» y buscador", 
     brand("i", 2),
     brand("lattafa", 1),
   ];
-  const show = (state: Partial<{ query: string; expanded: boolean; selected: string }>) =>
-    visibleBrands(brands, { query: "", expanded: false, selected: "", ...state }).map((b) => b.key);
+  const show = (state: Partial<{ query: string; expanded: boolean; selected: string[] }>) =>
+    visibleBrands(brands, { query: "", expanded: false, selected: [], ...state }).map((b) => b.key);
 
   it("sin más, muestra las 8 con más productos", () => {
     expect(show({})).toEqual(["b", "c", "d", "e", "f", "g", "h", "i"]);
   });
 
-  it("la elegida se mantiene a la vista aunque no esté entre las 8", () => {
-    expect(show({ selected: "lattafa" })).toEqual([
+  it("las elegidas se mantienen a la vista aunque no estén entre las 8", () => {
+    expect(show({ selected: ["lattafa", "b"] })).toEqual([
       "b",
       "c",
       "d",
@@ -445,5 +444,176 @@ describe("WP-S20 · marcas: las 8 con más productos, «Ver más» y buscador", 
     expect(show({ expanded: true })).toHaveLength(10);
     expect(show({ query: "LAT" })).toEqual(["lattafa"]);
     expect(show({ query: "zzz" })).toEqual([]);
+  });
+});
+
+describe("WP-S29 · selección múltiple: dentro del grupo suma, entre grupos cruza", () => {
+  const read = (query: string) => parseFilters(new URLSearchParams(query));
+
+  it("género, tipo, tamaño, marca y familia suman sus valores", () => {
+    expect(names({ gender: ["masculino", "unisex"] }).sort()).toEqual([
+      "armaf-club",
+      "dior-sauvage",
+      "lattafa-khamrah",
+    ]);
+    expect(names({ segment: ["disenador", "arabe"] })).toHaveLength(3);
+    expect(names({ brand: ["dior", "casio"] }).sort()).toEqual([
+      "casio-aq-230",
+      "casio-mtp",
+      "dior-sauvage",
+    ]);
+    expect(names({ family: ["citrica", "gourmand"] }).sort()).toEqual([
+      "dior-sauvage",
+      "lattafa-khamrah",
+    ]);
+    expect(names({ volume: [3, 100] }).sort()).toEqual([
+      "armaf-club",
+      "dior-sauvage",
+      "lattafa-khamrah",
+      "sin-familia",
+    ]);
+  });
+
+  it("entre grupos hay que cumplir todos", () => {
+    expect(names({ gender: ["masculino", "unisex"], brand: ["lattafa", "casio"] })).toEqual([
+      "lattafa-khamrah",
+    ]);
+    expect(names({ segment: ["arabe", "disenador"], family: ["citrica"] })).toEqual([
+      "dior-sauvage",
+    ]);
+  });
+
+  it("varios tamaños dejan los formatos de cualquiera de ellos", () => {
+    const [club] = filterCatalog(products, {
+      ...DEFAULT_FILTERS,
+      brand: ["armaf"],
+      volume: [3, 5],
+    });
+    expect(club?.options.map((option) => option.volumeMl)).toEqual([3, 5]);
+  });
+
+  it("la URL repite el parámetro, sin duplicados ni valores desconocidos", () => {
+    const filters = read(
+      "genero=unisex&genero=masculino&genero=unisex&genero=ninos&marca=Dior&marca=DIOR&marca=&volumen=10&volumen=3&volumen=x",
+    );
+    expect(filters.gender).toEqual(["masculino", "unisex"]);
+    expect(filters.brand).toEqual(["dior"]);
+    expect(filters.volume).toEqual([3, 10]);
+    expect(serializeFilters(filters)).toBe(
+      "genero=masculino&genero=unisex&marca=dior&volumen=3&volumen=10",
+    );
+  });
+
+  it("el precio admite un solo valor", () => {
+    expect(read("precio=hasta-50&precio=mas-500").price).toBe("hasta-50");
+  });
+
+  it("la cantidad de una opción no cambia por lo elegido en su mismo grupo", () => {
+    const facets = (filters: Partial<CatalogFilters>) =>
+      catalogFacets(products, { ...DEFAULT_FILTERS, ...filters });
+    expect(facets({ gender: ["masculino"] }).genders).toEqual(facets({}).genders);
+    expect(facets({ brand: ["dior", "armaf"] }).brands).toEqual(facets({}).brands);
+    expect(facets({ volume: [3, 5] }).volumes).toEqual(facets({}).volumes);
+  });
+
+  it("conserva todas las elegidas que quedaron en cero", () => {
+    const { brands } = catalogFacets(products, {
+      ...DEFAULT_FILTERS,
+      category: "relojes",
+      brand: ["dior", "armaf", "casio"],
+    });
+    expect(brands.map((brand) => [brand.key, brand.count])).toEqual([
+      ["armaf", 0],
+      ["casio", 2],
+      ["dior", 0],
+    ]);
+  });
+
+  it("«Limpiar» quita búsqueda y filtros, y deja categoría y orden", () => {
+    const filters = read(
+      "categoria=decants&orden=menor&q=x&genero=unisex&precio=mas-500&ofertas=1",
+    );
+    expect(serializeFilters(clearedFilters(filters))).toBe("categoria=decants&orden=menor");
+  });
+});
+
+describe("WP-S29 · las URL anteriores significan lo mismo", () => {
+  const read = (query: string) => parseFilters(new URLSearchParams(query));
+
+  it.each([
+    "categoria=perfumes",
+    "categoria=decants",
+    "categoria=relojes",
+    "categoria=favoritos",
+    "categoria=decants&volumen=3",
+    "categoria=decants&volumen=5",
+    "categoria=decants&volumen=10",
+    "genero=masculino",
+    "genero=femenino",
+    "tipo=nicho",
+    "tipo=disenador",
+    "tipo=arabe",
+    "q=casio",
+    "familia=citrica",
+    "marca=jean+paul+gaultier",
+    "precio=150-300",
+    "orden=menor",
+  ])("%s se lee y se vuelve a escribir igual", (query) => {
+    expect(serializeFilters(read(query))).toBe(query);
+  });
+});
+
+describe("WP-S29 · «Solo ofertas»", () => {
+  const offer = { beforePyg: "90000", catalogPyg: "90000" };
+  const onSale: Product[] = [
+    perfume("con-oferta", {
+      variants: [
+        { ...variant("con-oferta", "decant", 5, 40000), offer },
+        variant("con-oferta", "sealed", 100, 280000),
+      ],
+    }),
+    perfume("sin-oferta", { variants: [variant("sin-oferta", "decant", 5, 30000)] }),
+    watch("reloj-oferta", { offer }),
+    watch("reloj"),
+  ];
+  const filters = { ...DEFAULT_FILTERS, offersOnly: true };
+
+  it("deja solo lo que tiene precio de oferta, y solo esos formatos", () => {
+    const entries = filterCatalog(onSale, filters);
+    expect(entries.map((entry) => entry.product.id)).toEqual(["con-oferta", "reloj-oferta"]);
+    expect(entries[0]?.options.map((option) => option.volumeMl)).toEqual([5]);
+  });
+
+  it("cuenta los productos en oferta con los demás filtros, y cero fuera de campaña", () => {
+    expect(catalogFacets(onSale, DEFAULT_FILTERS).offers).toBe(2);
+    expect(catalogFacets(onSale, { ...DEFAULT_FILTERS, category: "relojes" }).offers).toBe(1);
+    expect(catalogFacets(products, DEFAULT_FILTERS).offers).toBe(0);
+  });
+
+  it("viaja en la URL como «ofertas=1»", () => {
+    expect(serializeFilters(filters)).toBe("ofertas=1");
+    expect(parseFilters(new URLSearchParams("ofertas=si")).offersOnly).toBe(false);
+  });
+});
+
+describe("WP-S29 · las vistas combinadas no se indexan (frontend-spec §6.3)", () => {
+  const noindex = (query: string) => isNoindexView(parseFilters(new URLSearchParams(query)));
+
+  it.each(["", "categoria=perfumes", "genero=masculino", "marca=dior", "orden=menor"])(
+    "«%s» se indexa (con canónica a /catalogo)",
+    (query) => {
+      expect(noindex(query)).toBe(false);
+    },
+  );
+
+  it.each([
+    "genero=masculino&tipo=arabe",
+    "genero=masculino&genero=femenino",
+    "categoria=decants&genero=masculino",
+    "precio=hasta-50",
+    "volumen=5",
+    "ofertas=1",
+  ])("«%s» no", (query) => {
+    expect(noindex(query)).toBe(true);
   });
 });

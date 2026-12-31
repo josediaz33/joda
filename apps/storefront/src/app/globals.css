@@ -891,9 +891,6 @@ main,
 .category-gallery a:hover .category-description {
   background: var(--color-pine-soft);
 }
-.active-filters button {
-  padding-top: 0;
-}
 .decant-banner {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1462,12 +1459,6 @@ main,
 h1 {
   font-size: var(--text-section);
 }
-ul.plain,
-.active-filters ul {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
 .section-heading h1 {
   font-size: var(--text-section);
 }
@@ -1508,16 +1499,6 @@ ul.plain,
   align-items: center;
   gap: 1rem;
 }
-.filter-count {
-  border-radius: 50%;
-  background: var(--color-pine);
-  color: var(--color-page);
-  width: 20px;
-  height: 20px;
-  display: grid;
-  place-items: center;
-  font-size: 0.75rem;
-}
 .sort-control {
   position: relative;
   display: flex;
@@ -1538,36 +1519,53 @@ ul.plain,
   position: absolute;
   right: 0;
 }
+/* Filtros aplicados (WP-S29): en escritorio la fila está siempre, así elegir no empuja las tarjetas. */
 .active-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
+  min-height: 40px;
   margin-bottom: 16px;
+}
+.active-filters p {
+  margin: 0;
+  color: var(--color-muted);
+  font-size: 0.875rem;
 }
 .active-filters ul {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 .active-filters button {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
+  gap: 8px;
   min-height: 40px;
-  padding: 4px 16px;
-  border: 0;
-  border-radius: 6px;
-  background: var(--color-pine-soft);
-  color: var(--color-pine);
+  padding: 0 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
   font-size: 0.8125rem;
-  font-weight: 650;
+  font-weight: 700;
 }
-/* Filtros a un clic (WP-S20): columna fija en escritorio; hasta 1000px, fila de accesos y panel
-   inferior. Escala de 8 puntos. */
+.active-filters button:hover {
+  border-color: var(--color-line-strong);
+}
+.active-filters .text-link {
+  min-height: 40px;
+  font-weight: 700;
+}
+/* Columna de filtros en escritorio; hasta 1000px, accesos rápidos y panel inferior (WP-S29).
+   Escala de 8 puntos. */
 .catalog-layout {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: 264px minmax(0, 1fr);
   align-items: start;
   gap: 32px;
   margin-top: 24px;
@@ -1587,70 +1585,146 @@ body:has(.catalog-layout) {
   top: calc(var(--header-compact) + 16px);
   max-height: calc(100dvh - var(--header-compact) - 32px);
   overflow-y: auto;
-  scrollbar-width: thin;
+  scrollbar-width: none;
   /* Lugar para el anillo de foco, que si no lo recorta el desplazamiento. */
   margin: -8px;
   padding: 8px;
 }
+.catalog-sidebar::-webkit-scrollbar {
+  display: none;
+}
+.filters-title {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  margin: 0 0 16px;
+  font-size: 1.125rem;
+  font-weight: 800;
+}
 .facet-groups {
   display: flex;
   flex-direction: column;
-  gap: 24px;
 }
-.facet-group {
-  display: flex;
-  flex-direction: column;
+.facet-groups > * {
+  border-top: 1px solid var(--color-line);
 }
 .facet-group h3 {
-  margin: 0 0 8px;
-  font-size: 0.8125rem;
-  font-weight: 750;
+  margin: 0;
 }
-.facet-options {
+.facet-toggle,
+.facet-offers {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.facet-options.is-rows {
-  flex-direction: column;
-  flex-wrap: nowrap;
-}
-.catalog-sidebar .facet-options:not(.is-rows) .facet-option {
-  padding-inline: 8px;
-}
-.facet-option {
-  display: inline-flex;
-  flex-shrink: 0;
   align-items: center;
+  width: 100%;
+  min-height: 48px;
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  font-weight: 800;
+}
+.facet-toggle {
   justify-content: space-between;
   gap: 8px;
-  min-height: 40px;
-  padding: 4px 16px;
-  border: 1px solid var(--color-line);
-  border-radius: 6px;
-  background: var(--color-page);
-  color: var(--color-ink);
-  font-size: 0.8125rem;
-  font-weight: 650;
+  padding: 0;
+  border: 0;
+  background: none;
   text-align: left;
 }
-.facet-option:hover {
-  border-color: var(--color-line-strong);
+.facet-toggle svg {
+  flex: none;
+  transition: transform var(--duration-fast) var(--ease-out);
 }
-.facet-option[aria-pressed="true"] {
+.facet-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+.facet-offers {
+  gap: 8px;
+  cursor: pointer;
+}
+.facet-offers input {
+  appearance: none;
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 24px;
+  margin: 0 0 0 auto;
+  border-radius: 999px;
+  background: var(--color-line-strong);
+  cursor: pointer;
+  transition: background-color var(--duration-fast);
+}
+.facet-offers input::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--color-page);
+  transition: transform var(--duration-fast) var(--ease-out);
+}
+.facet-offers input:checked {
+  background: var(--color-pine);
+}
+.facet-offers input:checked::after {
+  transform: translateX(16px);
+}
+.facet-body {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 8px;
+}
+.facet-body[hidden] {
+  display: none;
+}
+.facet-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+.facet-row input {
+  appearance: none;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  border: 1.5px solid var(--color-line-strong);
+  border-radius: 4px;
+  background: var(--color-page) center / 14px no-repeat;
+  cursor: pointer;
+}
+.facet-row input[type="radio"] {
+  border-radius: 50%;
+}
+.facet-row:hover input {
   border-color: var(--color-pine);
-  box-shadow: inset 0 0 0 1px var(--color-pine);
-  background: var(--color-pine-soft);
-  color: var(--color-pine);
+}
+.facet-row input:checked {
+  border-color: var(--color-pine);
+  background-color: var(--color-pine);
+}
+.facet-row input[type="checkbox"]:checked {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+}
+.facet-row input[type="radio"]:checked {
+  box-shadow: inset 0 0 0 3px var(--color-page);
+}
+.facet-row:has(input:checked) {
+  font-weight: 700;
+}
+.facet-label {
+  min-width: 0;
 }
 .facet-count {
+  margin-left: auto;
   color: var(--color-muted);
   font-size: 0.75rem;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
-}
-.facet-option[aria-pressed="true"] .facet-count {
-  color: var(--color-pine);
 }
 .brand-search {
   height: 40px;
@@ -1669,11 +1743,50 @@ body:has(.catalog-layout) {
 }
 .facet-more {
   align-self: flex-start;
-  margin-top: 8px;
+  min-height: 32px;
 }
 .quick-filters {
   display: none;
 }
+.quick-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.quick-chip:hover {
+  border-color: var(--color-line-strong);
+}
+.quick-chip[aria-pressed="true"] {
+  border-color: var(--color-pine);
+  background: var(--color-pine-soft);
+  color: var(--color-pine);
+}
+.quick-more {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+  color: var(--color-page);
+}
+.quick-more:hover {
+  border-color: var(--color-ink);
+}
+.filter-overlay[data-state="open"] {
+  animation: fade-in var(--duration-panel) var(--ease-out);
+}
+.filter-overlay[data-state="closed"] {
+  animation: fade-out var(--duration-fast) ease-in forwards;
+}
+/* Alto fijo: plegar un grupo no mueve el panel ni sus botones. */
 .filter-sheet {
   position: fixed;
   z-index: 40;
@@ -1683,49 +1796,65 @@ body:has(.catalog-layout) {
   display: flex;
   flex-direction: column;
   max-width: 640px;
-  max-height: 85dvh;
+  height: 85dvh;
   margin-inline: auto;
-  border-radius: 12px 12px 0 0;
+  border-radius: 16px 16px 0 0;
   background: var(--color-page);
   box-shadow: 0 -8px 48px #18181b26;
+}
+.filter-sheet[data-state="open"] {
   animation: sheet-in var(--duration-panel) var(--ease-out);
+}
+.filter-sheet[data-state="closed"] {
+  animation: sheet-out var(--duration-fast) ease-in forwards;
+}
+.sheet-grip {
+  flex: none;
+  width: 40px;
+  height: 4px;
+  margin: 8px auto 0;
+  border-radius: 999px;
+  background: var(--color-on-dark);
 }
 .sheet-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
   padding: 8px 16px;
-  border-bottom: 1px solid var(--color-line);
 }
 .sheet-head h2 {
   margin: 0;
-  font-size: 1rem;
+  font-size: 1.25rem;
+  font-weight: 800;
 }
 .sheet-head .icon-button {
-  min-width: 48px;
-  min-height: 48px;
+  min-width: 44px;
+  min-height: 44px;
+  margin-right: -8px;
 }
 .sheet-body {
+  flex: 1;
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
-  padding: 16px;
+  padding: 0 16px 16px;
 }
 .sheet-foot {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 16px;
   padding: 16px;
   padding-bottom: max(16px, env(safe-area-inset-bottom));
   border-top: 1px solid var(--color-line);
 }
-.sheet-foot .button {
+.sheet-foot .button:last-child {
   flex: 1;
 }
-.filter-sheet :is(.facet-option, .brand-search, .facet-more, .text-link) {
-  min-height: 48px;
+.filter-sheet :is(.facet-row, .facet-more, .brand-search) {
+  min-height: 44px;
 }
 .filter-sheet .brand-search {
+  flex: none;
   font-size: 16px;
 }
 @keyframes sheet-in {
@@ -1734,6 +1863,21 @@ body:has(.catalog-layout) {
   }
   to {
     transform: translateY(0);
+  }
+}
+@keyframes sheet-out {
+  to {
+    transform: translateY(100%);
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes fade-out {
+  to {
+    opacity: 0;
   }
 }
 @media (min-width: 1001px) and (max-width: 1199px) {
@@ -1746,7 +1890,8 @@ body:has(.catalog-layout) {
     display: block;
     margin-top: 8px;
   }
-  .catalog-sidebar {
+  .catalog-sidebar,
+  .active-filters[data-empty] {
     display: none;
   }
   /* Se fija justo debajo de la cabecera compacta, que queda siempre arriba (WP-S26). */
@@ -1762,9 +1907,6 @@ body:has(.catalog-layout) {
     border-bottom: 1px solid var(--color-line);
     background: var(--color-page);
   }
-  .quick-filters .facet-option {
-    min-height: 48px;
-  }
   .quick-scroll {
     display: flex;
     gap: 8px;
@@ -1779,10 +1921,33 @@ body:has(.catalog-layout) {
     scroll-margin-top: calc(var(--header-compact) + 80px);
   }
 }
-/* Filtro activo: 48px al tocar (celular, tableta y pantallas táctiles), 40px con mouse. */
+/* Filtro activo: 44px al tocar (como los accesos rápidos), 40px con mouse. */
 @media (max-width: 1000px), (pointer: coarse) {
+  .active-filters :is(button, .text-link) {
+    min-height: 44px;
+  }
+}
+/* En una sola línea: con muchos elegidos las tarjetas no bajan más; «Limpiar todo» queda a la vista. */
+@media (max-width: 1000px) {
+  .active-filters {
+    flex-wrap: nowrap;
+  }
+  .active-filters ul {
+    flex-wrap: nowrap;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: -4px;
+    padding: 4px;
+  }
+  .active-filters li {
+    flex: none;
+  }
   .active-filters button {
-    min-height: 48px;
+    white-space: nowrap;
+  }
+  .active-filters .text-link {
+    flex: none;
   }
 }
 /* Sin JavaScript no hay con qué filtrar: quedan las categorías y la lista completa. */
@@ -1791,7 +1956,8 @@ body:has(.catalog-layout) {
     display: block;
   }
   .catalog-sidebar,
-  .quick-filters {
+  .quick-filters,
+  .active-filters {
     display: none;
   }
 }
@@ -4363,9 +4529,9 @@ body:has(.buy-bar[data-visible])
     left: var(--page-gutter);
     width: auto;
   }
-  /* En el catálogo, debajo de la fila de filtros fija (65px). */
+  /* En el catálogo, debajo de la fila de filtros fija (61px). */
   body:has(.quick-filters) .added-toast {
-    top: calc(100% + 73px);
+    top: calc(100% + 69px);
   }
 }
 @media (max-width: 359px) {

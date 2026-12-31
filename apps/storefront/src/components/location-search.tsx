@@ -12,13 +12,15 @@ import { useSearchParams } from "next/navigation";
 // `LocationSearchSync` es lo único que queda bajo `Suspense`: no pinta nada, solo avisa cuándo el
 // router de Next cambió la URL.
 
-const CHANGE_EVENT = "joda:location-search";
+export const LOCATION_CHANGE = "joda:location-search";
+/** Marca de la entrada de historial que abre el panel de filtros (`use-history-entry.ts`). */
+export const SHEET_ENTRY = "jodaFilters";
 
 function subscribe(onChange: () => void): () => void {
-  window.addEventListener(CHANGE_EVENT, onChange);
+  window.addEventListener(LOCATION_CHANGE, onChange);
   window.addEventListener("popstate", onChange);
   return () => {
-    window.removeEventListener(CHANGE_EVENT, onChange);
+    window.removeEventListener(LOCATION_CHANGE, onChange);
     window.removeEventListener("popstate", onChange);
   };
 }
@@ -31,8 +33,10 @@ function subscribe(onChange: () => void): () => void {
  * atrás/adelante siguen funcionando por `popstate`.
  */
 export function replaceLocationSearch(url: string): void {
-  window.history.replaceState(null, "", url);
-  window.dispatchEvent(new Event(CHANGE_EVENT));
+  // La marca del panel abierto se conserva; el resto del estado lo repone Next.
+  const state = window.history.state?.[SHEET_ENTRY] ? { [SHEET_ENTRY]: true } : null;
+  window.history.replaceState(state, "", url);
+  window.dispatchEvent(new Event(LOCATION_CHANGE));
 }
 
 /** `?categoria=perfumes&…` actual, o `""` en el servidor y durante la hidratación. */
@@ -48,7 +52,7 @@ export function useLocationSearch(): string {
 export function LocationSearchSync() {
   const params = useSearchParams();
   useLayoutEffect(() => {
-    window.dispatchEvent(new Event(CHANGE_EVENT));
+    window.dispatchEvent(new Event(LOCATION_CHANGE));
   }, [params]);
   return null;
 }
