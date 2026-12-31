@@ -7,10 +7,18 @@ import { productPath } from "@/lib/catalog/queries";
 import { withOffer } from "@/lib/campaign/offers";
 import { loadSearch, type SearchData } from "@/lib/search/load";
 import { useOffers } from "./offers-provider";
+import { useCascade } from "./use-cascade";
 import { useModalSearch, useSmallScreen } from "./use-modal-search";
-import { SearchResults, type SearchGroup, type SearchOption } from "./search-results";
+import {
+  SearchResults,
+  SearchSkeleton,
+  type SearchGroup,
+  type SearchOption,
+} from "./search-results";
 
 const MAX_RESULTS = 8;
+/** Si el índice llega antes, no hay siluetas: un destello molesta más que la espera. */
+export const SKELETON_DELAY = 250;
 
 const catalogSearch = (query: string) =>
   query ? `/catalogo?q=${encodeURIComponent(query)}` : "/catalogo";
@@ -26,9 +34,11 @@ function SearchForm({ initial }: { initial: string }) {
   const [active, setActive] = useState(-1);
   const [data, setData] = useState<SearchData | null>(null);
   const [failed, setFailed] = useState(false);
+  const [slow, setSlow] = useState(false);
   const { offers, active: campaign, hasCombos, navLabel } = useOffers();
   const listId = `${useId()}search`;
   const box = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const small = useSmallScreen();
   const modal = open && small;
   const takeEntry = useModalSearch(modal, box);
@@ -64,22 +74,36 @@ function SearchForm({ initial }: { initial: string }) {
     if (found.length) {
       groups.push({
         label: "Productos",
+        untitled: true,
         options: found.slice(0, MAX_RESULTS).map(productOption),
       });
     }
     groups.push({
       label: "Catálogo",
+      untitled: true,
       options: [
         inCatalog
           ? {
               label: `Ver ${inCatalog === 1 ? "el resultado" : `los ${inCatalog} resultados`} en el catálogo`,
               href: catalogSearch(query),
+              button: true,
             }
-          : { label: "Ver todo el catálogo", href: "/catalogo" },
+          : { label: "Ver todo el catálogo", href: "/catalogo", button: true },
       ],
     });
   }
   const options = groups.flatMap((group) => group.options);
+  const loading = open && !data && !failed;
+  useCascade(panel, open, data ? (query ? (found.length ? "results" : "") : "suggested") : "");
+
+  useEffect(() => {
+    if (!loading) return;
+    const timer = setTimeout(() => setSlow(true), SKELETON_DELAY);
+    return () => {
+      clearTimeout(timer);
+      setSlow(false);
+    };
+  }, [loading]);
 
   function show() {
     setOpen(true);
@@ -173,6 +197,16 @@ function SearchForm({ initial }: { initial: string }) {
         if (modal && event.key === "Escape" && !event.defaultPrevented) leave();
       }}
     >
+      {/* En iOS tocar algo no interactivo no quita el foco: el velo cierra por su cuenta. Sin el
+          `preventDefault` se iría antes del clic y el toque caería en lo de abajo. */}
+      {open && (
+        <div
+          className="search-scrim"
+          aria-hidden="true"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={leave}
+        />
+      )}
       <div
         className="search-surface"
         role={modal ? "dialog" : undefined}
@@ -239,11 +273,13 @@ function SearchForm({ initial }: { initial: string }) {
         </span>
         {/* Sin `preventDefault` en mousedown, tocar un resultado desenfoca el campo y lo cierra antes. */}
         <div
+          ref={panel}
           className="search-panel"
-          hidden={!open}
+          hidden={!open || (loading && !slow)}
           onMouseDown={(event) => event.preventDefault()}
         >
-          {status && (
+          {loading && slow && <SearchSkeleton titled={!query} />}
+          {status && !loading && (
             <p className="search-status" aria-hidden="true">
               {status}
             </p>
@@ -251,6 +287,7 @@ function SearchForm({ initial }: { initial: string }) {
           <SearchResults
             listId={listId}
             groups={open ? groups : []}
+            query={query}
             active={active}
             replace={modal}
             onChoose={choose}

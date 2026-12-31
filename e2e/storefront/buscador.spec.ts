@@ -55,6 +55,12 @@ test.describe("el buscador en vivo lleva a una ficha (WP-S13)", () => {
       page.getByRole("listbox", { name: "Sugerencias" }).getByRole("option").first(),
     ).toBeVisible();
     await searchBox(page).press("ArrowDown");
+    // A media cascada las filas están traslúcidas (WP-S28): se mide cuando terminan de entrar.
+    await page
+      .locator(".search-panel")
+      .evaluate((panel) =>
+        Promise.all(panel.getAnimations({ subtree: true }).map((animation) => animation.finished)),
+      );
     const { violations } = await new AxeBuilder({ page })
       .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"])
       .analyze();
@@ -100,4 +106,123 @@ test.describe("en celular «atrás» cierra el buscador sin salir de la página 
     await page.goBack();
     await expect(page).toHaveURL(/:\d+\/$/);
   });
+});
+
+test.describe("el panel del buscador (WP-S28)", () => {
+  test("con el índice lento hay siluetas; al llegar, resultados con lo buscado resaltado", async ({
+    page,
+  }) => {
+    const name = await firstProductName(page);
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    await page.route("**/buscador-index.json", async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto("/catalogo");
+    await page.waitForLoadState("networkidle");
+    await searchBox(page).focus();
+    const skeleton = page.locator(".search-skeleton");
+    await expect(skeleton).toBeVisible();
+    await searchBox(page).fill(name);
+    release();
+    const results = page.getByRole("group", { name: "Productos" }).getByRole("option");
+    await expect(results.first().locator("mark").first()).toBeVisible();
+    await expect(skeleton).toHaveCount(0);
+  });
+
+  test("en escritorio oscurece el resto y un clic ahí lo cierra sin salir", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(Boolean(isMobile), "En celular ocupa la pantalla.");
+    await page.goto("/catalogo");
+    await page.waitForLoadState("networkidle");
+    await searchBox(page).focus();
+    await expect(page.getByRole("listbox", { name: "Sugerencias" })).toBeVisible();
+    await page.mouse.click(16, 600);
+    await expect(searchBox(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL(/\/catalogo$/);
+  });
+
+  for (const path of ["/no-existe", "/pedido"]) {
+    test(`abrirlo no alarga ni corre una página corta (${path})`, async ({ page, isMobile }) => {
+      test.skip(Boolean(isMobile), "En celular ocupa la pantalla.");
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
+      const measure = () =>
+        page.evaluate(() => [
+          document.documentElement.scrollHeight,
+          document.documentElement.clientWidth,
+          Math.round(document.querySelector(".header-bar .brand")!.getBoundingClientRect().left),
+        ]);
+      const before = await measure();
+      await searchBox(page).focus();
+      await expect(page.getByRole("listbox", { name: "Sugerencias" })).toBeVisible();
+      await expect(page.locator(".search-scrim")).toBeVisible();
+      expect(await measure()).toEqual(before);
+    });
+  }
+
+  test("en una pantalla táctil ancha, tocar lo oscurecido lo cierra sin salir", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(!isMobile, "Necesita toque: el proyecto de celular, a lo ancho.");
+    await page.setViewportSize({ width: 768, height: 1024 });
+    await page.goto("/catalogo");
+    await page.waitForLoadState("networkidle");
+    await searchBox(page).focus();
+    await expect(page.getByRole("listbox", { name: "Sugerencias" })).toBeVisible();
+    await page.touchscreen.tap(16, 900);
+    await expect(searchBox(page)).toHaveAttribute("aria-expanded", "false");
+    await expect(page).toHaveURL(/\/catalogo$/);
+  });
+
+  for (const width of [360, 768, 1280, 1600]) {
+    for (const instant of ["2026-12-30T12:00:00-03:00", "2027-01-02T12:00:00-03:00"]) {
+      test(`filas parejas a ${width}px el ${instant.slice(0, 10)}`, async ({ page, isMobile }) => {
+        test.skip(Boolean(isMobile), "Los anchos se fijan acá.");
+        await page.setViewportSize({ width, height: 900 });
+        await page.clock.setFixedTime(instant);
+        await page.goto("/catalogo");
+        await page.waitForLoadState("networkidle");
+        await searchBox(page).focus();
+        await searchBox(page).fill("a");
+        const rows = page.locator(".search-panel a.search-row");
+        await expect(rows.first()).toBeVisible();
+        // En cada fila: alto y foto iguales, el texto seguido (sin huecos) y centrado con la foto.
+        const off = () =>
+          rows.evaluateAll((all) =>
+            all.flatMap((row) => {
+              const box = (selector: string) =>
+                row.querySelector(selector)!.getBoundingClientRect();
+              const { top, height } = row.getBoundingClientRect();
+              const [thumb, name, meta, price] = [
+                box(".search-thumb"),
+                box(".search-name"),
+                box(".search-meta"),
+                box(".search-price"),
+              ];
+              const middle = (from: number, to: number) => (from + to) / 2;
+              const center = middle(thumb.top, thumb.bottom);
+              // Angosto: el precio es la tercera línea. Ancho: es una columna, centrada.
+              const stacked = price.left < name.right;
+              const gaps = [
+                height - 80,
+                thumb.top - top - 8,
+                meta.top - name.bottom,
+                middle(name.top, stacked ? price.bottom : meta.bottom) - center,
+                stacked ? price.top - meta.bottom : middle(price.top, price.bottom) - center,
+              ];
+              return gaps.some((gap) => Math.abs(gap) > 1)
+                ? [`${row.textContent}: ${gaps.map(Math.round).join("/")}`]
+                : [];
+            }),
+          );
+        // La cascada mueve las filas enteras: las medidas dentro de cada una no cambian.
+        expect(await off()).toEqual([]);
+      });
+    }
+  }
 });
