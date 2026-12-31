@@ -312,8 +312,8 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 - **Filtro activo (WP-S29):** pastilla `surface` con borde `line`, texto carbón e icono de quitar; 44px en táctil y 40px en escritorio.
 - **Acceso rápido (celular):** pastilla de 44px; elegido en bosque suave con texto y borde bosque. «Filtros (n)» va en carbón.
 - **Volumen de tarjeta:** radios nativos dentro de etiquetas, 44px. Borde `line`; elegido en bosque suave con borde bosque y peso 750.
-- **Volumen de ficha (WP-S27):** recuadros de radio 10px con formato, precio, anterior, precio por ml y, si no es «Disponible», el estado; las filas alineadas con `subgrid`. La marca del elegido (bosque suave, borde de 2px) se desliza en 280ms. Cuatro por fila; en columna angosta tres, o dos si son cuatro o si la columna baja de 328px. Ningún precio se parte. Entre filas, 16px (la etiqueta sobresale 12px). La leyenda va en gris.
-- **Foto de la ficha:** marco con borde `line`, radio de 12px y 16px de aire (8px en celular). La oferta lleva `-N%` en rojo en la esquina y el precio en rojo.
+- **Volumen de ficha (WP-S27):** recuadros de radio 10px con formato, precio, anterior, precio por ml y, si no es «Disponible», el estado; las filas alineadas con `subgrid`. La marca del elegido (bosque suave, borde de 2px) se desliza en 280ms. Cuatro por fila; en columna angosta tres, o dos si son cuatro o si la columna baja de 328px. Ningún precio se parte. Entre filas, 16px (la etiqueta sobresale 12px). La leyenda va en gris. La oferta lleva `-N%` en rojo en la esquina y el precio en rojo.
+- **Foto de la ficha:** marco con borde `line`, radio de 12px y 16px de aire (8px en celular).
 - **Estado en la ficha:** siempre bajo el precio grande, también «Disponible».
 - **Continuidad:** la tarjeta y la ficha comparten la variante elegida; ordenar no reinicia el formato.
 
@@ -396,7 +396,10 @@ La maqueta `joda-images/03-maqueta` define qué secciones tiene el inicio, en qu
 
 **Librerías permitidas:** Embla para carruseles y MiniSearch para la búsqueda. Primero CSS, Web Animations y View Transitions.
 
-- **Buscador:** combobox accesible (flechas, Enter, Escape, Tab). Al enfocar, los más pedidos y accesos; al escribir, hasta 8 productos con foto, marca, nombre y precio vigente. Panel blanco, borde `line`; opción activa en bosque suave. En ≤700px es un diálogo a pantalla completa.
+- **Buscador (WP-S28, `Mj4`):** combobox accesible (flechas, Enter, Escape, Tab). Al enfocar, los más pedidos y accesos; al escribir, hasta 8 productos y, al pie, la salida al catálogo como botón con borde. El panel baja (200ms) desde el borde de la cabecera, sin borde, esquinas de abajo de 12px, y el resto de la página se oscurece (velo fijo, que no alarga la página; tocarlo cierra, también en táctil). En ≤700px es un diálogo a pantalla completa.
+  - **Fila:** 80px fijos, con el texto seguido y centrado con la foto; foto de 64px, nombre (hasta dos líneas), «marca, familia» y precio vigente con «Desde» en perfumes; oferta en rojo con el anterior tachado. Panel ancho: precio en columna de 144px, centrado, y el tachado encima. Panel angosto: el precio es la tercera línea.
+  - **Coincidencia:** `mark` en bosque suave sobre el comienzo de las palabras que coinciden; un error tolerado no se resalta.
+  - **Carga:** siluetas con la forma de la fila solo si el índice tarda más de 250ms. Resultados en cascada (40ms entre filas, el último a 240ms como mucho) una vez por apertura para lo sugerido y una para los resultados, no con cada letra.
 - **Formato:** el precio entra de abajo en 220ms.
 - **Agregado y bolsa:** el check aparece con un rebote corto y el contador pulsa al sumar.
 - **Secciones del inicio:** las que todavía no se ven aparecen al llegar (480ms, una vez).
