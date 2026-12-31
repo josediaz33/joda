@@ -87,11 +87,13 @@ test.describe("el catálogo se muestra por tandas y filtra desde la URL (WP-S05)
     });
     await page.goto("/catalogo?categoria=perfumes");
     // En celular los grupos viven en el panel inferior; en escritorio, en la columna.
-    if (isMobile) await page.getByRole("button", { name: "Más filtros" }).click();
+    if (isMobile) await page.getByRole("button", { name: /^Filtros/ }).click();
     const panel = isMobile
       ? page.getByRole("dialog", { name: "Filtros" })
       : page.locator("#catalog-filters");
-    const brands = panel.getByRole("group", { name: "Marca" }).locator(".facet-option");
+    const group = panel.getByRole("group", { name: "Marca" });
+    await group.getByRole("button", { name: "Marca" }).click();
+    const brands = group.locator(".facet-row");
     await expect(brands.first()).toBeVisible();
     await page.waitForLoadState("networkidle");
     requests.length = 0;
@@ -100,10 +102,10 @@ test.describe("el catálogo se muestra por tandas y filtra desde la URL (WP-S05)
       const brand = brands.nth(index);
       const offered = (await brand.locator(".facet-count").innerText()).trim();
       await brand.click();
-      await expect(brand).toHaveAttribute("aria-pressed", "true");
+      await expect(brand.locator("input")).toBeChecked();
       await expect(page.locator(".result-count")).toHaveText(new RegExp(`^${offered} productos?$`));
       await brand.click();
-      await expect(brand).toHaveAttribute("aria-pressed", "false");
+      await expect(brand.locator("input")).not.toBeChecked();
     }
     expect(requests).toEqual([]);
   });
@@ -124,13 +126,13 @@ test.describe("el catálogo se muestra por tandas y filtra desde la URL (WP-S05)
 });
 
 test.describe("filtros a un clic en celular (WP-S20)", () => {
-  test("la fila de accesos queda fija al bajar y «Más filtros» abre el panel inferior", async ({
+  test("la fila de accesos queda fija al bajar y «Filtros» abre el panel inferior", async ({
     page,
     isMobile,
   }) => {
     test.skip(!isMobile, "La fila y el panel son de celular.");
     await page.goto("/catalogo");
-    const more = page.getByRole("button", { name: "Más filtros" });
+    const more = page.getByRole("button", { name: /^Filtros/ });
     await expect(more).toBeVisible();
     await expect(page.locator("#catalog-filters")).toBeHidden();
 

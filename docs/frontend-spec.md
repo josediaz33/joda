@@ -457,7 +457,8 @@ Al cargar flete y despacho, la tabla recalcula el costo puesto y el margen proye
 
 - **Selección múltiple** en género, tipo, tamaño, marca y familia olfativa; el **precio** admite un solo valor.
 - **«Solo ofertas»** se oculta si no hay campaña activa.
-- Las URL de filtros que ya existen siguen funcionando. Las facetas combinadas siguen `noindex` (§6.3).
+- Dentro de un grupo lo elegido **suma** y entre grupos **se cruza**. El parámetro se repite por valor (`genero=masculino&genero=unisex`); «Solo ofertas» es `ofertas=1`.
+- Las URL de filtros que ya existen siguen funcionando. Las facetas combinadas siguen `noindex` (§6.3): en el export estático lo agrega el navegador; la canónica sigue siendo `/catalogo`.
 
 ---
 

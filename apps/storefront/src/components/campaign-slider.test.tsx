@@ -147,6 +147,13 @@ describe("WP-S11 · el navegador vuelve a filtrar las diapositivas por fecha", (
     expect(html).toContain("campaign-slide-decants");
   });
 
+  it("los enlaces por tamaño van a una vista que no se indexa: llevan «nofollow» (§6.3)", () => {
+    renderSlider();
+    const sizes = [...document.querySelectorAll(".campaign-formats a")];
+    expect(sizes.length).toBeGreaterThan(0);
+    expect(sizes.map((link) => link.getAttribute("rel"))).toEqual(sizes.map(() => "nofollow"));
+  });
+
   it("con el HTML armado en campaña, muestra las tres", () => {
     renderSlider();
     expect(titles()).toBe(3);

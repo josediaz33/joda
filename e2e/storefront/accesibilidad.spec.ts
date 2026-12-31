@@ -11,6 +11,7 @@ const PAGES = [
   ["inicio", "/"],
   ["catálogo", "/catalogo"],
   ["catálogo filtrado", "/catalogo?categoria=decants&genero=masculino"],
+  ["catálogo con selección múltiple", "/catalogo?genero=masculino&genero=unisex&precio=50-150"],
   ["pedido vacío", "/pedido"],
   ["cómo funcionan los decants", "/como-funcionan-los-decants"],
   ["envíos y pagos", "/envios-y-pagos"],
@@ -84,7 +85,7 @@ test.describe("sin violaciones serias de accesibilidad en las páginas clave (WC
   test("panel de filtros del celular abierto", async ({ page, isMobile }) => {
     test.skip(!isMobile, "El panel inferior es de celular.");
     await page.goto("/catalogo");
-    await page.getByRole("button", { name: "Más filtros" }).click();
+    await page.getByRole("button", { name: /^Filtros/ }).click();
     await expect(page.getByRole("dialog", { name: "Filtros" })).toBeVisible();
     await expectNoSeriousViolations(page);
   });

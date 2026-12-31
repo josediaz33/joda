@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useId, useMemo, useRef, useState } from "react";
+import { Suspense, useEffect, useId, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { X, ChevronDown } from "lucide-react";
 import type { Product } from "@/lib/catalog/types";
@@ -10,7 +10,9 @@ import {
   PRICE_RANGES,
   SEGMENT_LABEL,
   catalogFacets,
+  clearedFilters,
   filterCatalog,
+  isNoindexView,
   parseFilters,
   serializeFilters,
   type CatalogFilters,
@@ -18,7 +20,7 @@ import {
 } from "@/lib/catalog/filters";
 import { FilterGroups, QuickFilters } from "./catalog-filters";
 import { LocationSearchSync, replaceLocationSearch, useLocationSearch } from "./location-search";
-import { useOfferedProducts } from "./offers-provider";
+import { useOfferedProducts, useOffers } from "./offers-provider";
 import { PerfumeCard, WatchCard } from "./product-cards";
 import { useStore } from "./store-provider";
 import { useRefocus } from "./use-refocus";
@@ -102,7 +104,12 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
   const search = useLocationSearch();
   const params = useMemo(() => new URLSearchParams(search), [search]);
   const { favorites } = useStore();
-  const filters = useMemo(() => parseFilters((key) => params.get(key)), [params]);
+  const { active: onSale } = useOffers();
+  const filters = useMemo(() => {
+    const parsed = parseFilters(params);
+    // Sin campaña, «Solo ofertas» no existe: una URL vieja muestra el catálogo completo.
+    return onSale ? parsed : { ...parsed, offersOnly: false };
+  }, [params, onSale]);
   const filtersTitle = useId();
   const layout = useRef<HTMLDivElement>(null);
   const activeList = useRef<HTMLDivElement>(null);
@@ -125,6 +132,17 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
   );
   const { families, brands } = facets;
 
+  // Página estática: la canónica ya es `/catalogo`; las vistas que no se indexan se marcan acá.
+  const noindex = isNoindexView(filters);
+  useEffect(() => {
+    if (!noindex) return;
+    const robots = document.createElement("meta");
+    robots.name = "robots";
+    robots.content = "noindex, follow";
+    document.head.appendChild(robots);
+    return () => robots.remove();
+  }, [noindex]);
+
   function go(next: Partial<CatalogFilters>) {
     replaceLocationSearch(catalogHref({ ...filters, ...next }));
   }
@@ -140,60 +158,49 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
       ...filters,
       category,
       // El tamaño cambia de una categoría a otra; género, tipo y familia no aplican a los relojes.
-      volume: null,
-      gender: category === "relojes" ? "" : filters.gender,
-      segment: category === "relojes" ? "" : filters.segment,
-      family: category === "relojes" ? "" : filters.family,
+      volume: [],
+      gender: category === "relojes" ? [] : filters.gender,
+      segment: category === "relojes" ? [] : filters.segment,
+      family: category === "relojes" ? [] : filters.family,
     });
   }
 
-  const chips: { key: string; label: string; clear: Partial<CatalogFilters> }[] = [];
-  if (filters.query)
-    chips.push({ key: "q", label: `Búsqueda: ${filters.query}`, clear: { query: "" } });
-  if (filters.gender)
-    chips.push({
-      key: "genero",
-      label: `Género: ${GENDER_LABEL[filters.gender]}`,
-      clear: { gender: "" },
+  // Una etiqueta por cada valor elegido: quitarla deja los demás.
+  const chips: { key: string; text: string; label: string; clear: Partial<CatalogFilters> }[] = [];
+  const chip = (key: string, group: string, text: string, clear: Partial<CatalogFilters>) =>
+    chips.push({ key, text, label: group ? `${group}: ${text}` : text, clear });
+  const without = <T,>(list: readonly T[], value: T) => list.filter((item) => item !== value);
+  const named = (options: { key: string; label: string }[], key: string) =>
+    options.find((option) => option.key === key)?.label ?? key;
+  if (filters.query) chip("q", "", `Búsqueda: ${filters.query}`, { query: "" });
+  if (filters.offersOnly) chip("ofertas", "", "En oferta", { offersOnly: false });
+  for (const gender of filters.gender)
+    chip(`genero-${gender}`, "Género", GENDER_LABEL[gender], {
+      gender: without(filters.gender, gender),
     });
-  if (filters.segment)
-    chips.push({
-      key: "tipo",
-      label: `Tipo: ${SEGMENT_LABEL[filters.segment]}`,
-      clear: { segment: "" },
+  for (const segment of filters.segment)
+    chip(`tipo-${segment}`, "Tipo", SEGMENT_LABEL[segment], {
+      segment: without(filters.segment, segment),
     });
-  if (filters.family)
-    chips.push({
-      key: "familia",
-      label: `Aroma: ${families.find((f) => f.key === filters.family)?.label ?? filters.family}`,
-      clear: { family: "" },
-    });
-  if (filters.brand)
-    chips.push({
-      key: "marca",
-      label: `Marca: ${brands.find((b) => b.key === filters.brand)?.label ?? filters.brand}`,
-      clear: { brand: "" },
+  for (const volume of filters.volume)
+    chip(`volumen-${volume}`, "Tamaño", `${volume} ml`, {
+      volume: without(filters.volume, volume),
     });
   if (filters.price)
-    chips.push({
-      key: "precio",
-      label: PRICE_RANGES.find((range) => range.id === filters.price)?.label ?? filters.price,
-      clear: { price: "" },
+    chip("precio", "", PRICE_RANGES.find((range) => range.id === filters.price)?.label ?? "", {
+      price: "",
     });
-  if (filters.volume !== null)
-    chips.push({ key: "volumen", label: `Tamaño: ${filters.volume} ml`, clear: { volume: null } });
+  for (const brand of filters.brand)
+    chip(`marca-${brand}`, "Marca", named(brands, brand), {
+      brand: without(filters.brand, brand),
+    });
+  for (const family of filters.family)
+    chip(`familia-${family}`, "Aroma", named(families, family), {
+      family: without(filters.family, family),
+    });
 
   const anyFilter = chips.length > 0;
-  const cleared: CatalogFilters = {
-    ...filters,
-    query: "",
-    gender: "",
-    segment: "",
-    family: "",
-    brand: "",
-    price: "",
-    volume: null,
-  };
+  const cleared = clearedFilters(filters);
   const count = entries.length;
 
   return (
@@ -246,10 +253,15 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
       </div>
       <div className="catalog-layout" ref={layout}>
         <section id="catalog-filters" className="catalog-sidebar" aria-labelledby={filtersTitle}>
-          <h2 id={filtersTitle} className="sr-only">
+          <h2 id={filtersTitle} className="filters-title">
             Filtros
           </h2>
-          <FilterGroups filters={filters} facets={facets} onChange={filter} />
+          <FilterGroups
+            filters={filters}
+            facets={facets}
+            onChange={filter}
+            defaultOpen={["gender", "segment", "price"]}
+          />
         </section>
         <div className="catalog-results">
           <QuickFilters
@@ -259,38 +271,44 @@ export function CatalogBrowser({ products: listed }: { products: Product[] }) {
             count={count}
             onClear={() => filter(cleared)}
           />
-          {anyFilter && (
-            <div className="active-filters" ref={activeList}>
-              <ul aria-label="Filtros activos">
-                {chips.map((chip, index) => (
-                  <li key={chip.key}>
-                    <button
-                      onClick={(event) => {
-                        // El foco pasa a la etiqueta que ocupa su lugar, o a la cantidad.
-                        refocus(event.currentTarget, () => {
-                          const rest =
-                            activeList.current?.querySelectorAll<HTMLElement>("li button");
-                          return rest?.[Math.min(index, rest.length - 1)] ?? resultCount.current;
-                        });
-                        go(chip.clear);
-                      }}
-                      aria-label={`Quitar filtro ${chip.label}`}
-                    >
-                      {chip.label}
-                      <X size={16} aria-hidden="true" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <FilterLink
-                className="text-link"
-                href={catalogHref(cleared)}
-                onNavigate={(link) => refocus(link, () => resultCount.current)}
-              >
-                Limpiar todo
-              </FilterLink>
-            </div>
-          )}
+          {/* En escritorio la fila está siempre: elegir el primer filtro no empuja las tarjetas. */}
+          <div className="active-filters" ref={activeList} data-empty={!anyFilter || undefined}>
+            {anyFilter ? (
+              <>
+                <ul aria-label="Filtros activos">
+                  {chips.map((item, index) => (
+                    <li key={item.key}>
+                      <button
+                        type="button"
+                        onClick={(event) => {
+                          // El foco pasa a la etiqueta que ocupa su lugar, o a la cantidad.
+                          refocus(event.currentTarget, () => {
+                            const rest =
+                              activeList.current?.querySelectorAll<HTMLElement>("li button");
+                            return rest?.[Math.min(index, rest.length - 1)] ?? resultCount.current;
+                          });
+                          go(item.clear);
+                        }}
+                        aria-label={`Quitar filtro ${item.label}`}
+                      >
+                        {item.text}
+                        <X size={16} aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <FilterLink
+                  className="text-link"
+                  href={catalogHref(cleared)}
+                  onNavigate={(link) => refocus(link, () => resultCount.current)}
+                >
+                  Limpiar todo
+                </FilterLink>
+              </>
+            ) : (
+              <p>Sin filtros aplicados</p>
+            )}
+          </div>
           {count ? (
             <>
               <div className="product-grid">

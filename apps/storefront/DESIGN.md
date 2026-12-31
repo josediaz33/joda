@@ -201,7 +201,7 @@ La elección de volumen es parte de la tarjeta y continúa en la ficha, el preci
 
 Fuentes normativas: `packages/ui/src/styles/storefront-tokens.css` (solo la tienda; el admin usa `tokens.css`), `src/app/globals.css` y `src/components`; contexto factual: `PRODUCT.md`; diseño aprobado: `joda-images/03-maqueta/MEJORAS-UI.md` (30/12/2026). `src/app/design-tokens.test.ts` comprueba el contraste AA y que no vuelvan los colores anteriores.
 
-**Todavía no está en el código** (diseño aprobado, con su WP; en el texto va como «pendiente»): tarjetas, etiquetas, puestos y carga de fotos (S25); formato deslizante, barra fija y aviso al agregar (S27); buscador nuevo (S28); filtros múltiples y «Solo ofertas» (S29); ofertas y confirmación (S30).
+**Todavía no está en el código** (diseño aprobado, con su WP; en el texto va como «pendiente»): tarjetas, etiquetas, puestos y carga de fotos (S25); formato deslizante, barra fija y aviso al agregar (S27); buscador nuevo (S28); ofertas y confirmación (S30).
 
 ## Colors
 
@@ -309,7 +309,8 @@ La imagen original del logo se conserva; el monograma se encuadra con recorte CS
 
 ### Chips and format controls
 
-- **Filtro activo:** bosque suave con texto bosque e icono de quitar; 48px en táctil y 40px en escritorio.
+- **Filtro activo (WP-S29):** pastilla `surface` con borde `line`, texto carbón e icono de quitar; 44px en táctil y 40px en escritorio.
+- **Acceso rápido (celular):** pastilla de 44px; elegido en bosque suave con texto y borde bosque. «Filtros (n)» va en carbón.
 - **Volumen de tarjeta:** radios nativos dentro de etiquetas, 44px. Borde `line`; elegido en bosque suave con borde bosque y peso 750.
 - **Volumen de ficha (WP-S27):** recuadros de radio 10px con formato, precio, anterior, precio por ml y, si no es «Disponible», el estado; las filas alineadas con `subgrid`. La marca del elegido (bosque suave, borde de 2px) se desliza en 280ms. Cuatro por fila; en columna angosta tres, o dos si son cuatro o si la columna baja de 328px. Ningún precio se parte. Entre filas, 16px (la etiqueta sobresale 12px). La leyenda va en gris. La oferta lleva `-N%` en rojo en la esquina y el precio en rojo.
 - **Foto de la ficha:** marco con borde `line`, radio de 12px y 16px de aire (8px en celular).
@@ -368,15 +369,16 @@ Solo en la ficha: sube desde abajo cuando el botón principal ya quedó arriba d
 - Al cerrar la bolsa, el foco vuelve a donde se abrió sin mover la página; si ese botón no está o no tuvo foco, al de la bolsa de la cabecera.
 - Con menos movimiento no se hunde ni vuela; quedan el estado y el aviso.
 
-## Catalog filters (WP-S20)
+## Catalog filters (WP-S20, WP-S29)
 
-Cada opción es un botón con su cantidad (`aria-pressed`): un clic aplica y otro quita. La cantidad es la de productos que se ven al aplicarla con los demás filtros; lo que daría cero no se ofrece. Orden: Género, Tipo, Tamaño, Precio, Familia olfativa y Marca (las 8 con más productos, «Ver más» y un campo para buscar). En Relojes quedan solo Precio y Marca. La selección múltiple y «Solo ofertas» (30/12/2026) todavía no están en el código.
+Casillas en grupos plegables; el precio, con botones de opción (uno solo, y el marcado se quita con otro clic). Dentro de un grupo lo elegido suma y entre grupos se cruza. La cantidad de cada opción es la que se ve con ella como única elegida de su grupo y los demás filtros; lo que daría cero no se ofrece. Orden: «Solo ofertas» (interruptor, solo con campaña; apagado en `line-strong`, más oscuro que en la maqueta para llegar a 3:1), Género, Tipo (Diseñador, Árabe, Nicho), Tamaño, Precio, Marca (las 8 con más productos, «Ver más» y un campo para buscar) y Familia olfativa (las de más productos primero). En Relojes quedan «Solo ofertas», Precio y Marca.
 
-- **Opción:** borde `line`, radio de control. Elegida: bosque suave, texto y borde bosque de 2px (sin cambiar el peso). Alto 40px en la columna y 48px en móvil.
-- **Escritorio (>1000px):** columna de 240px, fija a 16px del borde, con desplazamiento propio. Grilla de cuatro columnas desde 1200px y tres debajo.
-- **Móvil y tableta (≤1000px):** fila deslizable fija al llegar arriba. «Más filtros» abre un panel inferior (85dvh) con los mismos grupos y «Ver N productos».
-- **Foco:** si el control usado desaparece, el foco pasa a la etiqueta siguiente, al título de su grupo o a la cantidad de productos.
-- **Sin JavaScript:** la columna y la fila no se muestran.
+- **Escritorio (>1000px):** columna de 264px, fija a 16px del borde, sin barra de desplazamiento visible. Abiertos al entrar Género, Tipo y Precio, y todo grupo con algo elegido. Filas de 32px; encabezados de 48px. Arriba de las tarjetas, las etiquetas de lo aplicado y «Limpiar todo», o «Sin filtros aplicados» (la fila no desaparece). Grilla de cuatro columnas desde 1200px y tres debajo.
+- **Móvil y tableta (≤1000px):** fila deslizable fija al llegar arriba con «Filtros (n)» y los accesos rápidos. Las etiquetas van en una línea, con «Limpiar todo» siempre a la vista. Ambas filas se desvanecen en los últimos 48px cuando hay más para deslizar.
+- **Panel inferior:** 85dvh fijos, entra desde abajo; filas de 44px, «Limpiar» y «Ver N productos». Lo elegido se aplica al tocarlo. Atrapa el foco, traba el desplazamiento y se cierra con la X, Escape, el fondo o «atrás»; cerrarlo no mueve la página. Con menos movimiento no se anima.
+- **URL:** cada valor repite su parámetro (`genero=masculino&genero=unisex`); «Solo ofertas» es `ofertas=1`. Precio, tamaño, ofertas y dos o más facetas llevan `noindex`.
+- **Foco:** si el control usado desaparece, el foco pasa a la etiqueta siguiente, al botón de su grupo, a «Filtros» o a la cantidad de productos.
+- **Sin JavaScript:** la columna, la fila y las etiquetas no se muestran.
 
 ## Home page (WP-S11)
 
