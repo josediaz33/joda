@@ -19,7 +19,7 @@ const LINKS = [
   "tipo=nicho",
   "tipo=disenador",
   "tipo=arabe",
-  "q=casio",
+  "q=relojes",
 ];
 
 const results = (page: Page) => page.locator(".result-count");
