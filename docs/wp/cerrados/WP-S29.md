@@ -23,3 +23,5 @@ Mejoras de interfaz aprobadas (`joda-images/03-maqueta/MEJORAS-UI.md`); el siste
 - `catalog-filters.tsx` y `catalog-browser.tsx`: casillas, grupos plegables, etiquetas y panel inferior.
 - `use-history-entry.ts`: «atrás» cierra el panel sin perder lo elegido ni mover la página.
 - Verifica `e2e/storefront/filtros.spec.ts`. No depende del código de S28. Decisiones: [decisiones/WP-S29.md](../../decisiones/WP-S29.md).
+
+**PR:** [#210](https://github.com/josediaz33/joda/pull/210)
