@@ -5,11 +5,33 @@
 import { useEffect, useRef } from "react";
 import { LOCATION_CHANGE, SHEET_ENTRY, replaceLocationSearch } from "./location-search";
 
+/** En la entrada de abajo: le pone la URL actual y devuelve la restauración del desplazamiento. */
+function settle(path: string, url: string, restoration: ScrollRestoration) {
+  // El router de Next ya leyó la URL vieja: con este cambio aplica la actual, que es la que queda.
+  if (window.location.pathname === path) replaceLocationSearch(url);
+  // Después del viaje: antes, el navegador todavía puede restaurar el desplazamiento.
+  window.setTimeout(() => {
+    window.history.scrollRestoration = restoration;
+  });
+}
+
 export function useHistoryEntry(open: boolean, close: () => void) {
   const latest = useRef(close);
   useEffect(() => {
     latest.current = close;
   });
+
+  // Recargada con el panel abierto, su entrada sigue ahí y el panel no: se deshace.
+  useEffect(() => {
+    // Se mira al montar: después, la marca ya puede ser la del panel recién abierto.
+    if (!window.history.state?.[SHEET_ENTRY]) return;
+    const timer = window.setTimeout(() => {
+      const { pathname, href } = window.location;
+      window.addEventListener("popstate", () => settle(pathname, href, "auto"), { once: true });
+      window.history.back();
+    });
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -23,14 +45,7 @@ export function useHistoryEntry(open: boolean, close: () => void) {
     window.history.scrollRestoration = "manual";
     window.history.pushState({ ...window.history.state, [SHEET_ENTRY]: true }, "");
 
-    // El router de Next ya leyó la URL vieja: con este cambio aplica la actual, que es la que queda.
-    const keep = () => {
-      if (window.location.pathname === path) replaceLocationSearch(url);
-      // Después del viaje: antes, el navegador todavía puede restaurar el desplazamiento.
-      window.setTimeout(() => {
-        window.history.scrollRestoration = restoration;
-      });
-    };
+    const keep = () => settle(path, url, restoration);
     let popped = false;
     const onBack = () => {
       popped = true;

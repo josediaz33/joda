@@ -1713,7 +1713,8 @@ body:has(.catalog-layout) {
 .facet-row input[type="radio"]:checked {
   box-shadow: inset 0 0 0 3px var(--color-page);
 }
-.facet-row:has(input:checked) {
+.facet-row:has(input:checked),
+.facet-row:has(input:checked) .facet-count {
   font-weight: 700;
 }
 .facet-label {
@@ -1913,8 +1914,15 @@ body:has(.catalog-layout) {
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
-    margin: -8px;
-    padding: 8px;
+    /* Hasta el borde de la pantalla. */
+    margin: -8px calc(-1 * var(--page-gutter)) -8px -8px;
+    padding: 8px 48px 8px 8px;
+  }
+  /* Lo que sigue se desvanece: se ve que la fila se desliza. Al final queda el relleno, sin velo. */
+  .quick-scroll,
+  .active-filters ul {
+    mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent);
+    scroll-padding-inline-end: 48px;
   }
   /* El foco que sube con el teclado no queda detrás de la cabecera y la fila fija. */
   .catalog-results > :not(.quick-filters) :is(a, button, input) {
@@ -1931,14 +1939,15 @@ body:has(.catalog-layout) {
 @media (max-width: 1000px) {
   .active-filters {
     flex-wrap: nowrap;
+    gap: 0;
   }
   .active-filters ul {
     flex-wrap: nowrap;
     min-width: 0;
     overflow-x: auto;
     scrollbar-width: none;
-    margin: -4px;
-    padding: 4px;
+    margin: -4px 0 -4px -4px;
+    padding: 4px 48px 4px 4px;
   }
   .active-filters li {
     flex: none;

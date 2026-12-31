@@ -53,6 +53,13 @@ function Row({
   name: string;
   onToggle: (control: HTMLInputElement) => void;
 }) {
+  // Un botón de opción ya marcado no avisa cambios, y el espacio no le hace clic: se quita a mano.
+  const removes = radio && checked;
+  const space = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key !== " ") return false;
+    event.preventDefault();
+    return true;
+  };
   return (
     <label className="facet-row">
       <input
@@ -60,8 +67,9 @@ function Row({
         name={name}
         checked={checked}
         onChange={(event) => onToggle(event.currentTarget)}
-        // Un botón de opción ya marcado no avisa cambios: el clic lo quita.
-        onClick={radio && checked ? (event) => onToggle(event.currentTarget) : undefined}
+        onClick={removes ? (event) => onToggle(event.currentTarget) : undefined}
+        onKeyDown={removes ? space : undefined}
+        onKeyUp={removes ? (event) => space(event) && onToggle(event.currentTarget) : undefined}
       />
       <span className="facet-label">{option.label}</span>{" "}
       <span className="facet-count">{option.count}</span>

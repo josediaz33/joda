@@ -188,6 +188,8 @@ export function CampaignSlider({ slides, buildTime }: { slides: HeroSlide[]; bui
                     {slide.formats.map((size) => (
                       <Link
                         prefetch={false}
+                        // Vista combinada: `noindex` (frontend-spec §6.3).
+                        rel="nofollow"
                         key={size}
                         href={`/catalogo?categoria=decants&volumen=${size}`}
                       >

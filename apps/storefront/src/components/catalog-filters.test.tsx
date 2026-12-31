@@ -198,6 +198,27 @@ describe("WP-S29 · selección múltiple en la interfaz", () => {
     expect(window.location.search).toBe("");
   });
 
+  it("el precio marcado también se quita con la barra espaciadora", () => {
+    show("/catalogo?precio=hasta-50");
+    const price = group("Precio").getByRole("radio", { name: /^Hasta/ }) as HTMLInputElement;
+    fireEvent.keyUp(price, { key: " " });
+    expect(window.location.search).toBe("");
+    expect(price.checked).toBe(false);
+  });
+
+  it("recargada con el panel abierto, deshace su entrada y conserva la URL", async () => {
+    window.history.replaceState(null, "", "/catalogo");
+    window.history.pushState({ jodaFilters: true }, "", "/catalogo?genero=unisex");
+    render(
+      <StoreProvider>
+        <CatalogBrowser products={sampleCatalog()} />
+      </StoreProvider>,
+    );
+    await waitFor(() => expect(window.history.state?.jodaFilters).toBeUndefined());
+    await waitFor(() => expect(window.history.scrollRestoration).toBe("auto"));
+    expect(window.location.search).toBe("?genero=unisex");
+  });
+
   it("los grupos se pliegan, y uno con algo elegido por la URL se abre solo", () => {
     show("/catalogo?marca=dior");
     const toggle = (name: string) => group(name).getByRole("button", { name });

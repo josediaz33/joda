@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 
 // Filtros del catálogo (WP-S29): selección múltiple, las URL de siempre, «Solo ofertas» con y sin
@@ -6,21 +7,68 @@ import { expect, test, type Page } from "@playwright/test";
 const CAMPAIGN = "2026-12-30T12:00:00-03:00";
 const NO_CAMPAIGN = "2027-01-02T12:00:00-03:00";
 
-/** Los enlaces al catálogo que ya existen (inicio, menú, pie, banners y ficha). */
-const LINKS = [
-  "categoria=perfumes",
-  "categoria=decants",
-  "categoria=relojes",
-  "categoria=decants&volumen=3",
-  "categoria=decants&volumen=5",
-  "categoria=decants&volumen=10",
-  "genero=masculino",
-  "genero=femenino",
-  "tipo=nicho",
-  "tipo=disenador",
-  "tipo=arabe",
-  "q=relojes",
-];
+type Item = {
+  slug: string;
+  kind: "perfume" | "watch";
+  brand: string;
+  gender?: string | null;
+  segment?: string | null;
+  variants?: { format: string; volumeMl: number }[];
+};
+
+/** El catálogo con el que se construyó el export (de muestra en el CI, real en local). */
+const catalog = () =>
+  (
+    JSON.parse(
+      readFileSync(
+        new URL("../../apps/storefront/.generated/catalog.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { products: Item[] }
+  ).products;
+
+const brandKey = (brand: string) =>
+  brand.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/\s+/g, " ").trim();
+
+/** Cada enlace que ya existe (o que se puede haber compartido) y lo que tiene que mostrar. */
+function links(products: Item[]): [string, (item: Item) => boolean][] {
+  const perfume = (item: Item) => item.kind === "perfume";
+  const decant = (item: Item, ml?: number) =>
+    perfume(item) &&
+    item.variants!.some((v) => v.format === "decant" && (!ml || v.volumeMl === ml));
+  const gender = (value: string) => (item: Item) => perfume(item) && item.gender === value;
+  const segment = (value: string) => (item: Item) => perfume(item) && item.segment === value;
+  const both = products.find((item) => perfume(item) && item.gender && item.segment)!;
+  const brand = brandKey(products[0]!.brand);
+  return [
+    ["categoria=perfumes", (i) => perfume(i) && i.variants!.some((v) => v.format !== "decant")],
+    ["categoria=decants", (i) => decant(i)],
+    ["categoria=relojes", (i) => i.kind === "watch"],
+    ["categoria=decants&volumen=3", (i) => decant(i, 3)],
+    ["categoria=decants&volumen=5", (i) => decant(i, 5)],
+    ["categoria=decants&volumen=10", (i) => decant(i, 10)],
+    ["genero=masculino", gender("masculino")],
+    ["genero=femenino", gender("femenino")],
+    ["tipo=nicho", segment("nicho")],
+    ["tipo=disenador", segment("disenador")],
+    ["tipo=arabe", segment("arabe")],
+    [
+      `genero=${both.gender}&tipo=${both.segment}`,
+      (i) => gender(both.gender!)(i) && segment(both.segment!)(i),
+    ],
+    [`${new URLSearchParams({ marca: brand })}`, (i) => brandKey(i.brand) === brand],
+    ["q=relojes", (i) => i.kind === "watch"],
+  ];
+}
+
+/** Las fichas de todas las tarjetas de la vista, después de pedir todas las tandas. */
+async function shown(page: Page) {
+  const more = page.getByRole("button", { name: "Ver más productos" });
+  while (await more.isVisible()) await more.click();
+  return page
+    .locator(".catalog-results > .product-grid h2 a")
+    .evaluateAll((anchors) => anchors.map((a) => a.getAttribute("href")!.split("/").pop()!).sort());
+}
 
 const results = (page: Page) => page.locator(".result-count");
 const amount = async (page: Page) => Number((await results(page).innerText()).split(" ")[0]);
@@ -38,14 +86,18 @@ test.describe("filtros con selección múltiple (WP-S29)", () => {
     await page.clock.setFixedTime(CAMPAIGN);
   });
 
-  test("las URL que ya existen siguen filtrando", async ({ page }) => {
-    await page.goto("/catalogo");
-    await page.locator(".product-card").first().waitFor();
-    const all = await amount(page);
-    for (const query of LINKS) {
+  test("las URL que ya existen muestran exactamente lo suyo", async ({ page }) => {
+    test.slow();
+    const products = catalog();
+    for (const [query, matches] of links(products)) {
+      const expected = products
+        .filter(matches)
+        .map((item) => item.slug)
+        .sort();
+      expect(expected.length, query).toBeGreaterThan(0);
       await page.goto(`/catalogo?${query}`);
-      await expect.poll(() => amount(page), query).toBeLessThan(all);
-      expect(await amount(page), query).toBeGreaterThan(0);
+      await expect(results(page), query).toHaveText(new RegExp(`^${expected.length} productos?$`));
+      expect(await shown(page), query).toEqual(expected);
       expect(new URL(page.url()).search, query).toBe(`?${query}`);
     }
   });
@@ -72,6 +124,22 @@ test.describe("filtros con selección múltiple (WP-S29)", () => {
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
     expect(new URL(page.url()).search).toBe("?genero=masculino&genero=femenino");
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute("href", /\/catalogo$/);
+  });
+
+  test("el precio se marca y se quita con la barra espaciadora", async ({ page, isMobile }) => {
+    await page.goto("/catalogo");
+    const groups = await panel(page, isMobile);
+    const price = groups.getByRole("group", { name: "Precio" });
+    const toggle = price.getByRole("button", { name: "Precio" });
+    if ((await toggle.getAttribute("aria-expanded")) === "false") await toggle.click();
+    const radio = price.getByRole("radio").first();
+    await radio.focus();
+    await page.keyboard.press("Space");
+    await expect(radio).toBeChecked();
+    await expect(page).toHaveURL(/precio=/);
+    await page.keyboard.press("Space");
+    await expect(radio).not.toBeChecked();
+    await expect(page).not.toHaveURL(/precio=/);
   });
 
   test("«Solo ofertas» filtra durante la campaña y no existe fuera de ella", async ({
@@ -170,6 +238,30 @@ test.describe("panel de filtros del celular (WP-S29)", () => {
     await expect(
       page.getByRole("button", { name: "Quitar filtro Género: Masculino" }),
     ).toBeVisible();
+  });
+
+  test("recargar con el panel abierto no deja una entrada de más", async ({ page }) => {
+    await page.goto("/");
+    await page.goto("/catalogo");
+    const sheet = await open(page);
+    await sheet.getByText("Masculino").click();
+    await page.reload();
+    await expect.poll(() => page.evaluate(() => history.state?.jodaFilters ?? false)).toBe(false);
+    await expect.poll(() => page.evaluate(() => history.scrollRestoration)).toBe("auto");
+    await expect(page).toHaveURL(/\/catalogo\?genero=masculino$/);
+    await expect(sheet).toBeHidden();
+    await page.goBack();
+    await expect(page).toHaveURL(/\/$/);
+  });
+
+  test("las filas que se deslizan se desvanecen en el borde", async ({ page }) => {
+    await page.goto("/catalogo?genero=masculino&genero=femenino&genero=unisex&tipo=arabe");
+    for (const row of [".quick-scroll", ".active-filters ul"]) {
+      const list = page.locator(row);
+      await expect(list).toBeVisible();
+      expect(await list.evaluate((n) => n.scrollWidth > n.clientWidth), row).toBe(true);
+      await expect(list).toHaveCSS("mask-image", /linear-gradient/);
+    }
   });
 
   test("cerrarlo no mueve la página y devuelve el foco", async ({ page }) => {
